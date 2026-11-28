@@ -123,12 +123,7 @@ def hosted_gateway() -> tuple[str, str] | None:
     return base.rstrip("/"), key
 
 
-def hosted_speech() -> tuple[str, str] | None:
-    """(url, token) for the organization's live speech server, while the
-    token is valid: the AI key answer's `speech`, kept beside the gateway key
-    (`src-tauri/src/hosted_ai.rs`). None when the plan has no speech, or this
-    computer isn't signed in. Read fresh each time: the app renews the token
-    every few minutes."""
+def _speech_entry() -> dict | None:
     path = os.environ.get(HOSTED_AI_FILE_ENV)
     if not path:
         return None
@@ -136,14 +131,41 @@ def hosted_speech() -> tuple[str, str] | None:
         speech = json.loads(Path(path).read_text()).get("speech")
     except (OSError, json.JSONDecodeError, AttributeError):
         return None
-    if not isinstance(speech, dict):
+    if not isinstance(speech, dict) or not _speech_url_ok(speech.get("url")):
         return None
-    url, token, expires = speech.get("url"), speech.get("token"), speech.get("expires_at")
-    if not (isinstance(url, str) and isinstance(token, str) and isinstance(expires, (int, float))):
+    return speech
+
+
+def _speech_url_ok(url) -> bool:
+    """Only an encrypted socket, except to this computer (development)."""
+    if not isinstance(url, str):
+        return False
+    return url.startswith("wss://") or url.startswith(("ws://127.0.0.1", "ws://localhost"))
+
+
+def hosted_speech_url() -> str | None:
+    """The organization's live speech server, when its plan has one, even
+    while the token is out of date (just woken, or a renewal still on its
+    way): the session connects once the app has renewed it."""
+    speech = _speech_entry()
+    return speech["url"].rstrip("/") if speech is not None else None
+
+
+def hosted_speech() -> tuple[str, str] | None:
+    """(url, token) for the organization's live speech server, while the
+    token is valid: the AI key answer's `speech`, kept beside the gateway key
+    (`src-tauri/src/hosted_ai.rs`). None when the plan has no speech, or this
+    computer isn't signed in. Read fresh each time: the app renews the token
+    every few minutes."""
+    speech = _speech_entry()
+    if speech is None:
+        return None
+    token, expires = speech.get("token"), speech.get("expires_at")
+    if not (isinstance(token, str) and isinstance(expires, (int, float))):
         return None
     if expires <= time.time() * 1000:
         return None
-    return url.rstrip("/"), token
+    return speech["url"].rstrip("/"), token
 
 
 def endpoint(provider: str, own_base_url: str) -> tuple[str, str] | None:

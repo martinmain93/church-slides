@@ -79,6 +79,12 @@ jobs:
         working-directory: sidecar
         run: uv run pytest -q
 
+      # The speech server's websocket (speech-server/), with the image's own
+      # FastAPI (requirements.txt pins it).
+      - name: Speech server pytest
+        working-directory: sidecar
+        run: uv run --with fastapi==0.165.0 --with httpx==0.28.1 python -m pytest -q ../speech-server/tests
+
       - name: Cargo test
         working-directory: src-tauri
         run: cargo test --lib

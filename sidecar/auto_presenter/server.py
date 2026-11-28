@@ -26,7 +26,7 @@ from pydantic import TypeAdapter, ValidationError
 from websockets.asyncio.server import ServerConnection
 
 from auto_presenter import server_assist
-from auto_presenter.api_keys import hosted_gateway, hosted_speech
+from auto_presenter.api_keys import hosted_gateway, hosted_speech, hosted_speech_url
 from auto_presenter.api_keys import (
     get_key as get_instruction_api_key,
 )
@@ -923,18 +923,19 @@ async def _start_audio_session(
                 lambda: os.environ.get("AUTO_PRESENTER_REMOTE_SPEECH_TOKEN"),
                 fallback=backend,
             )
-            backend.warm()  # starts waking the GPU; doesn't wait for it
-        elif msg.online_speech and (where := hosted_speech()) is not None:
+            backend.warm()
+        elif msg.online_speech and (url := hosted_speech_url()) is not None:
             from auto_presenter.asr.remote_backend import RemoteStreamingBackend
 
             # The organization's speech server, with this computer's Whisper
             # standing in whenever it can't be reached. The token is reread
-            # at each connect: the app renews it every few minutes.
+            # at each connect: the app renews it every few minutes (and one
+            # out of date at Start, say just after waking, is renewed then).
             backend = RemoteStreamingBackend(
-                where[0], lambda: (hosted_speech() or (None, None))[1], fallback=backend
+                url, lambda: (hosted_speech() or (None, None))[1], fallback=backend
             )
-            backend.warm()  # starts waking the GPU; doesn't wait for it
-            log.info("live speech online, %s", where[0])
+            backend.warm()
+            log.info("live speech online, %s", url)
         _state.remote_speech = backend if hasattr(backend, "on_phones") else None
     elif msg.backend == "mlx":
         if not MLXWhisperBackend.is_available():

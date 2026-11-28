@@ -67,3 +67,17 @@ def test_an_expired_or_broken_speech_token_is_ignored(keys):
     assert api_keys.hosted_speech() is None
     keys.write_text("not json")
     assert api_keys.hosted_speech() is None
+
+
+def test_the_speech_server_is_known_while_its_token_is_out_of_date(keys):
+    # just woken: the session still goes online, and connects once the app renews the token
+    write_speech(keys, {"url": "wss://speech.test/", "token": "t.sig", "expires_at": time.time() * 1000 - 1})
+    assert api_keys.hosted_speech_url() == "wss://speech.test"
+    assert api_keys.hosted_speech() is None
+
+
+def test_only_an_encrypted_speech_server(keys):
+    write_speech(keys, {"url": "ws://speech.test", "token": "t.sig", "expires_at": time.time() * 1000 + 60_000})
+    assert api_keys.hosted_speech_url() is None and api_keys.hosted_speech() is None
+    write_speech(keys, {"url": "ws://127.0.0.1:8790", "token": "t.sig", "expires_at": time.time() * 1000 + 60_000})
+    assert api_keys.hosted_speech_url() == "ws://127.0.0.1:8790"

@@ -1,19 +1,23 @@
 /**
  * Asks, once, whether live AI may listen online (docs/roadmap/HOSTED_SPEECH.md):
  * on a computer without Apple silicon, signed in to an organization whose
- * plan has online speech. Online, the AI follows songs as well as on a Mac;
- * the service's audio goes to the organization's speech server while the AI
- * is on, and nothing is kept. The answer can be changed in Settings → AI.
+ * plan has online speech, with the AI switched on and able to run here.
+ * Online, the AI follows songs as well as on a Mac; the service's audio goes
+ * to our speech server while the AI is on, and nothing is kept. The answer
+ * can be changed in Settings → AI.
  *
  * Held back during a service and while another first-run screen is up, so it
- * never lands in front of the projector. Until it's answered, the AI listens
- * on this computer as before.
+ * never lands in front of the projector; the others wait while it's up
+ * (`onAskingChange`). Until it's answered, the AI listens on this computer
+ * as before.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Globe } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { useAiAvailability } from "@/lib/aiAvailability";
+import { isAiEnabled, useAiEnabled } from "@/lib/aiPrefs";
 import { loadAudioInputPrefs, resolveLiveAsr } from "@/lib/audioInputPrefs";
 import { getSettings, hostedAiStatus, openLink, updateSettings } from "@/lib/tauri";
 import { PRIVACY_URL } from "@/lib/usage";
@@ -21,22 +25,32 @@ import { PRIVACY_URL } from "@/lib/usage";
 /** The plan's speech arrives with the AI key, within a minute of signing in. */
 const CHECK_EVERY_MS = 60_000;
 
-/** Whether to ask now: unanswered, the plan has speech, and this computer
- * would otherwise listen with Whisper on its processor. `done` stops the
- * checking: answered, or a computer that never needs asking. */
+/** Whether to ask now: this computer would listen with Whisper on its
+ * processor, unanswered, the AI is switched on, and the plan has speech.
+ * `done` stops the checking: answered, or a computer that never needs
+ * asking (Apple silicon, checked first so a Mac stops at once). */
 export async function shouldAskOnlineSpeech(): Promise<{ ask: boolean; done: boolean }> {
-  const s = await getSettings();
-  if (s.online_speech === true || s.online_speech === false) return { ask: false, done: true };
-  if (!(await hostedAiStatus()).speech) return { ask: false, done: false };
   // Apple silicon always listens on the computer: nothing to ask there.
   const asr = await resolveLiveAsr(loadAudioInputPrefs());
   if (asr.backend !== "whisper") return { ask: false, done: true };
+  const s = await getSettings();
+  if (s.online_speech === true || s.online_speech === false) return { ask: false, done: true };
+  if (!isAiEnabled()) return { ask: false, done: false };
+  if (!(await hostedAiStatus()).speech) return { ask: false, done: false };
   return { ask: true, done: true };
 }
 
-export function OnlineSpeechPrompt({ held }: { held: boolean }) {
+export function OnlineSpeechPrompt({
+  held,
+  onAskingChange,
+}: {
+  held: boolean;
+  /** Whether the question is on screen, so other first-run screens can wait their turn. */
+  onAskingChange?: (asking: boolean) => void;
+}) {
   const [asking, setAsking] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const aiOn = useAiEnabled();
+  const show = asking && !held && aiOn;
 
   useEffect(() => {
     let cancelled = false;
@@ -57,14 +71,39 @@ export function OnlineSpeechPrompt({ held }: { held: boolean }) {
     };
   }, []);
 
-  if (!asking || held) return null;
+  if (!show) return null; // (Ask's cleanup says it's gone)
+  return <Ask onAskingChange={onAskingChange} onAnswered={() => setAsking(false)} />;
+}
+
+/** The question itself, once the computer can run the AI at all (the machine
+ * check and the speech model): asking about something it can't use would be
+ * a decision with no effect. */
+function Ask({
+  onAskingChange,
+  onAnswered,
+}: {
+  onAskingChange?: (asking: boolean) => void;
+  onAnswered: () => void;
+}) {
+  const { availability } = useAiAvailability();
+  const ready = availability.kind === "ready" && availability.assistOnly !== true;
+  const [saving, setSaving] = useState(false);
+  const primary = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    onAskingChange?.(ready);
+    return () => onAskingChange?.(false);
+  }, [ready, onAskingChange]);
+  useEffect(() => {
+    if (ready) primary.current?.focus();
+  }, [ready]);
+  if (!ready) return null;
 
   async function answer(online: boolean) {
     setSaving(true);
     try {
       const s = await getSettings();
       await updateSettings({ ...s, online_speech: online });
-      setAsking(false);
+      onAnswered();
     } catch {
       setSaving(false); // leave it up; they can answer again
     }
@@ -80,10 +119,10 @@ export function OnlineSpeechPrompt({ held }: { held: boolean }) {
       <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
         <h2 id="online-speech-title" className="flex items-center gap-2 text-base font-semibold">
           <Globe className="size-4" />
-          Listen online?
+          Let the AI listen online?
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          On this computer, the AI follows songs best online. While the AI is on, the
+          The AI follows songs better online on this computer. While the AI is on, the
           service&rsquo;s audio is sent to our speech server to be turned into words. Nothing
           is kept.
         </p>
@@ -101,7 +140,7 @@ export function OnlineSpeechPrompt({ held }: { held: boolean }) {
           <Button type="button" variant="outline" disabled={saving} onClick={() => void answer(false)}>
             Keep it on this computer
           </Button>
-          <Button type="button" disabled={saving} onClick={() => void answer(true)}>
+          <Button ref={primary} type="button" disabled={saving} onClick={() => void answer(true)}>
             Use online
           </Button>
         </div>

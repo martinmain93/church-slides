@@ -39,6 +39,9 @@ WINDOW_S = 6.0
 MIN_HARMONY = 0.5
 #: Trailing seconds the harmony must also hold over for `sustained`.
 SUSTAIN_S = 45.0
+#: How far short of `sustain_s` the heard span may fall (the analyser's own
+#: update spacing).
+SPAN_SLACK_S = 1.0
 
 
 @dataclass
@@ -80,9 +83,14 @@ class BandPresence:
     @property
     def sustained(self) -> bool:
         """Playing, and over the last `sustain_s` too: for overriding a high
-        talking score, where room tone mistaken for a band moves the screen."""
+        talking score, where room tone mistaken for a band moves the screen.
+        "Held" is the mean over that span (a band heard for most of it
+        passes); until the session has heard that long (talk before the first
+        song) it is False, not a guess from the few seconds there are."""
+        if not self.playing or self._rows[-1][0] - self._rows[0][0] < self.sustain_s - SPAN_SLACK_S:
+            return False
         h = self._mean(self.sustain_s)
-        return self.playing and h is not None and h >= self.min_harmony
+        return h is not None and h >= self.min_harmony
 
     def reset(self) -> None:
         self._rows.clear()

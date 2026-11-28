@@ -466,7 +466,7 @@ only, not for the API:
   "models": { "chat": ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
               "transcription": ["whisper-large-v3-turbo", "whisper-large-v3"] },
   "features": ["ai", "speech"],
-  "speech": { "url": "wss://…", "token": "…", "expiresAt": 1731990000000 } }
+  "speech": { "url": "wss://<this server>/speech", "token": "…", "expiresAt": 1731990000000 } }
 ```
 
 `features` lists the hosted features the organization's plan has on now:
@@ -498,13 +498,19 @@ doesn't have gets `not_on_plan` (402).
 
 ### Live speech
 
-The app streams the service's audio to `speech.url` + `/stream?token=…` and
-gets words back; the protocol is the speech server's
-(`speech-server/README.md`). The token is checked only when a stream
-connects, so the app renews it with the key. The speech server reports each
-stream's usage to the Church Slides server, which can stop a stream whose
-organization is no longer on a plan with speech or is over today's
-allowance (close code 4402); the app's own engine takes over.
+The app streams the service's audio to `speech.url` + `/stream`, with the
+token in `Authorization: Bearer <token>`, and gets words back; the
+messages are the speech server's (`speech-server/README.md`). The server
+checks the token, that the person still has `run_live`, and the plan and
+today's allowance before relaying the socket to its speech server (HTTP 403
+otherwise, which the app doesn't retry with that token), and allows an
+organization 3 streams at once (429). The token is checked only when a
+stream connects, so the app renews it with the key. The speech server
+reports each stream's usage to the Church Slides server, which stops a
+stream (close code 4402) whose person no longer runs services there, or
+whose organization is well past today's allowance; a plan that ends or an
+allowance reached only refuses new streams. The app's own engine takes
+over either way.
 
 ### `GET {api}/orgs/{orgId}/usage?from=YYYY-MM-DD&to=YYYY-MM-DD`
 

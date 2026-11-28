@@ -117,6 +117,7 @@ function Inner() {
   const [recordServices, setRecordServices] = useState(true);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [consentAsking, setConsentAsking] = useState(false);
+  const [onlineAsking, setOnlineAsking] = useState(false);
 
   const bumpReload = () => setReloadKey((k) => k + 1);
 
@@ -417,16 +418,17 @@ function Inner() {
         <AudioSetupWizard onClose={() => setWizardOpen(false)} />
       )}
       {/* A newer release, offered at startup — never in the middle of a service. */}
-      <UpdatePrompt held={view.kind === "presentation" || view.kind === "operator"} />
+      <UpdatePrompt held={onlineAsking || view.kind === "presentation" || view.kind === "operator"} />
       <UsageConsentPrompt
         held={wizardOpen || view.kind === "presentation" || view.kind === "operator"}
         onAskingChange={setConsentAsking}
       />
       <OnlineSpeechPrompt
         held={wizardOpen || consentAsking || view.kind === "presentation" || view.kind === "operator"}
+        onAskingChange={setOnlineAsking}
       />
       <BringSongsPrompt
-        held={wizardOpen || consentAsking || view.kind === "presentation" || view.kind === "operator"}
+        held={wizardOpen || consentAsking || onlineAsking || view.kind === "presentation" || view.kind === "operator"}
         onImported={(message) => {
           toast.success(message);
           bumpReload();

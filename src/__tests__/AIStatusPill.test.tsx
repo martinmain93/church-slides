@@ -24,6 +24,9 @@ vi.mock("@/lib/recordingClient", () => ({
   useSessionStartFailure: () => mockStartFailure(),
 }));
 
+const mockHealth = vi.fn<() => unknown>(() => null);
+vi.mock("@/lib/pipelineHealth", () => ({ usePipelineHealth: () => mockHealth() }));
+
 import { AIStatusPill } from "@/components/presentation/AIStatusPill";
 
 const READY = { kind: "ready", model: "small.en", hosted: false };
@@ -321,5 +324,35 @@ describe("AIStatusPill in the operator view", () => {
     render(<AIStatusPill />);
     await act(async () => screen.getByTestId("ai-toggle").click());
     expect(mockSetMode).toHaveBeenCalledWith("active");
+  });
+});
+
+describe("AIStatusPill while this computer stands in for online speech", () => {
+  afterEach(() => mockHealth.mockReturnValue(null));
+
+  it.each([
+    ["assist", "tracking", "AI: assisting"],
+    ["active", "tracking", "AI: tracking"],
+    ["active", "uncertain", "AI: searching"],
+    ["active", "following_human", "AI: following you"],
+  ])("says so in %s / %s, the operator's default included", (mode, state, label) => {
+    mockHealth.mockReturnValue({ speechOnline: false });
+    mockStatus.mockReturnValue({ mode, state });
+    render(<AIStatusPill operator />);
+    const pill = screen.getByText(label).closest("[title]")!;
+    expect(pill.textContent).toContain("on this computer");
+    expect(pill.getAttribute("title")).toMatch(/Listening on this computer/);
+  });
+
+  it("says nothing with the AI off, or while online speech is listening", () => {
+    mockHealth.mockReturnValue({ speechOnline: false });
+    mockStatus.mockReturnValue({ mode: "off", state: "idle" });
+    render(<AIStatusPill operator />);
+    expect(screen.queryByText("on this computer")).toBeNull();
+    cleanup();
+    mockHealth.mockReturnValue({ speechOnline: true });
+    mockStatus.mockReturnValue({ mode: "assist", state: "tracking" });
+    render(<AIStatusPill operator />);
+    expect(screen.queryByText("on this computer")).toBeNull();
   });
 });

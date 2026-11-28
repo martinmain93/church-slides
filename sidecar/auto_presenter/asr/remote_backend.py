@@ -8,12 +8,14 @@ as `QwenStreamer` would. The server and its wire protocol: speech-server/
 
 Nothing here waits on the network in the audio path: audio goes out through
 a sender thread, words come in on a receiver thread, and the session's
-thread only queues frames and drains words. A dropped connection is retried
-with backoff; while it's down, no words arrive (the fallback to the
-computer's own engine, `fallback`, listens until the server answers again:
-a few seconds of silent retrying, then
-the fallback, with backoff on the reconnects. That also covers the minute a
-cold GPU takes to wake.
+thread only queues frames and drains words. A stream counts as up only while
+the server keeps answering: it sends "alive" every second with how much
+audio it has received, so a link that stalls, falls behind or goes quiet is
+dropped within `SILENT_S` / `MAX_LAG_S`, the same as one that closes. While
+no stream is up, the computer's own engine (`fallback`) listens, `RETRY_S`
+after the server was last heard; reconnects back off, and a server that
+refuses the token isn't asked again until the app has a new one. That also
+covers the minute a cold GPU takes to wake.
 """
 
 from __future__ import annotations
@@ -45,6 +47,31 @@ CONNECT_TIMEOUT_S = 120.0
 MAX_BACKOFF_S = 30.0
 #: Seconds without the server before the computer's own engine takes over.
 RETRY_S = 3.0
+#: A connected stream that hasn't heard from the server this long is dropped
+#: (the server says "alive" every second while audio arrives).
+SILENT_S = 3.0
+#: A connected stream whose audio the server has received this far behind
+#: the room is dropped: an uplink too slow for the audio (it needs about
+#: 260 kbit/s).
+MAX_LAG_S = 3.0
+#: A stream up at least this long resets the reconnect backoff; a shorter
+#: one (a server that accepts and drops) doubles it.
+STABLE_S = 30.0
+#: A stream is trusted, and the computer's own engine stops, once it has
+#: been up this long.
+SETTLE_S = 1.0
+#: No audio this long (the AI switched off) and the stream closes; the next
+#: audio opens a new one.
+IDLE_S = 30.0
+#: The longest a closing stream waits for its last words.
+FINISH_S = 3.0
+#: Frames waiting to go out before the stream counts as stalled.
+MAX_QUEUED = 100
+#: Close codes (and the handshake's HTTP 403) that mean "not with this
+#: token": a bad or expired token, or the plan's allowance used up.
+REFUSED_CODES = {4401, 4402}
+
+_END = object()  # the sender's "say end, then stop"
 
 
 class RemoteStreamingBackend:
@@ -68,43 +95,39 @@ class RemoteStreamingBackend:
         #: True while the computer's own engine is listening in the server's
         #: place (the streaming session's, for the operator's status pill).
         self.falling_back = False
+        #: The last token the server refused: not tried again.
+        self.refused_token: str | None = None
 
     def name(self) -> str:
         return "remote-qwen3-asr"
 
-    def connect(self):
+    def token(self) -> str | None:
+        """The token to connect with, or None (none yet, or the server
+        refused it: the app renews it every few minutes)."""
+        token = self._token()
+        return token if token and token != self.refused_token else None
+
+    def connect(self, token: str):
         from websockets.sync.client import connect
 
-        token = self._token()
-        if not token:
-            raise ConnectionError("no speech token")
+        # the token goes in a header, not the URL, so no log along the way keeps it
         ws = connect(
-            f"{self.url}/stream?token={token}",
+            f"{self.url}/stream",
+            additional_headers={"Authorization": f"Bearer {token}"},
             open_timeout=CONNECT_TIMEOUT_S,
             max_size=2**22,
             compression=None,
         )
         ready = json.loads(ws.recv(timeout=CONNECT_TIMEOUT_S))
         if ready.get("type") != "ready":
-            ws.close()
-            raise ConnectionError(f"unexpected first message {ready!r}")
+            ws.close_socket()
+            raise ConnectionError(f"unexpected first message {ready.get('type')!r}")
         self.ready_info = ready
         return ws
 
     def warm(self) -> None:
-        """Start waking the server (a cold GPU takes a minute or more) without
-        waiting for it, and warm the computer's own engines."""
-
-        def wake() -> None:
-            t = time.monotonic()
-            try:
-                self.connect().close()
-                took = time.monotonic() - t
-                log.info("speech server ready in %.1f s (%s)", took, self.ready_info)
-            except Exception as exc:
-                log.warning("speech server didn't wake: %s", exc)
-
-        threading.Thread(target=wake, daemon=True).start()
+        """Warm the computer's own engines. The server isn't woken here: the
+        first audio does that (nothing goes online before the AI listens)."""
         for engine in (self.fallback, self.whisper):
             if engine is not None and hasattr(engine, "warm"):
                 engine.warm()
@@ -116,91 +139,179 @@ class RemoteStreamingBackend:
         return (e for e in self.streamer().transcribe(frames) if e.is_final)
 
 
+def _refused(exc: Exception) -> bool:
+    """Refused before the stream began: the handshake's 403, or a close
+    straight after it."""
+    response = getattr(exc, "response", None)  # websockets' InvalidStatus
+    if getattr(response, "status_code", None) == 403:
+        return True
+    rcvd = getattr(exc, "rcvd", None)  # websockets' ConnectionClosed
+    return getattr(rcvd, "code", None) in REFUSED_CODES
+
+
 class _Stream:
     """One websocket, opened and fed by its own threads.
 
     Connecting can take a minute (a cold GPU), so it happens off the audio
     path: frames wait meanwhile, only the newest `PENDING_S` of them, and
-    the stream starts at the oldest one kept.
+    the stream starts at the oldest one kept. Nothing here blocks the
+    caller: a stalled socket is shut from a thread of its own.
     """
 
     PENDING_S = 4.0
 
-    def __init__(self, backend: RemoteStreamingBackend, words: queue.Queue) -> None:
+    def __init__(self, backend: RemoteStreamingBackend, words: queue.Queue, token: str) -> None:
         self.backend = backend
         self.words = words
+        self.token = token
         self.closed = threading.Event()
         self.connected = threading.Event()
+        #: when it connected, and when the server last said anything (monotonic)
+        self.up_at = 0.0
+        self.heard_at = 0.0
+        #: the audio clock the server has received up to (its "alive"), and
+        #: the newest frame handed to this stream
+        self.acked_t: float | None = None
+        self.sent_t = 0.0
+        #: the server refused this token (a 403 at connect, or 4401/4402)
+        self.refused = False
         self._lock = threading.Lock()
         self._pending: list[AudioFrame] = []
-        self._out: queue.Queue = queue.Queue()
+        self._abandoned = False
+        self._out: queue.Queue = queue.Queue(maxsize=MAX_QUEUED)
         self.ws: Any = None
-        threading.Thread(target=self._run, daemon=True).start()
+        threading.Thread(target=self._run, daemon=True, name="speech-send").start()
 
     def _run(self) -> None:
         try:
-            self.ws = self.backend.connect()
+            ws = self.backend.connect(self.token)
         except Exception as exc:
-            log.warning("speech server unreachable: %s", exc)
+            self.refused = _refused(exc)
+            log.warning("speech server unreachable: %s", type(exc).__name__ if self.refused else exc)
             self.closed.set()
             return
         with self._lock:
+            self.ws = ws
             pending, self._pending = self._pending, []
+            self.up_at = self.heard_at = time.monotonic()
             self.connected.set()
+        if self.closed.is_set():  # abandoned while connecting
+            _close_socket(ws)
+            return
         try:
-            t0 = pending[0].t_start if pending else None
-            self.ws.send(
+            t0 = pending[0].t_start if pending else 0.0
+            ws.send(
                 json.dumps(
-                    {
-                        "type": "start",
-                        "t0": t0 if t0 is not None else 0.0,
-                        "phones": self.backend.on_phones is not None,
-                    }
+                    {"type": "start", "t0": t0, "phones": self.backend.on_phones is not None}
                 )
             )
             for f in pending:
-                self.ws.send(_pcm(f))
-            threading.Thread(target=self._receiver, daemon=True).start()
-            while (item := self._out.get()) is not None:
-                self.ws.send(item)
-            self.ws.send(json.dumps({"type": "end"}))
+                ws.send(_pcm(f))
+            threading.Thread(target=self._receiver, daemon=True, name="speech-recv").start()
+            while True:
+                try:
+                    item = self._out.get(timeout=IDLE_S)
+                except queue.Empty:
+                    item = _END  # no audio for a while (the AI is off): free the server
+                if item is None:
+                    return
+                if item is _END:
+                    ws.send(json.dumps({"type": "end"}))
+                    return
+                ws.send(item)
         except Exception as exc:
-            log.warning("speech stream send failed: %s", exc)
-            self.closed.set()
+            if not self.closed.is_set():
+                log.warning("speech stream send failed: %s", exc)
+            self.abandon()
 
     def _receiver(self) -> None:
+        ws = self.ws
         try:
-            for raw in self.ws:
+            for raw in ws:
+                self.heard_at = time.monotonic()
                 m = json.loads(raw)
-                if m.get("type") == "words":
+                kind = m.get("type")
+                if kind == "alive":
+                    self.acked_t = float(m["t"])
+                elif kind == "words":
                     self.words.put(m)
-                elif m.get("type") == "phones" and (on := self.backend.on_phones) is not None:
+                elif kind == "phones" and (on := self.backend.on_phones) is not None:
                     on(float(m["t_end"]), _logits(m), m.get("ms"))
         except Exception as exc:
-            log.warning("speech stream closed: %s", exc)
+            if not self.closed.is_set():
+                log.warning("speech stream closed: %s", exc)
         finally:
+            if getattr(ws, "close_code", None) in REFUSED_CODES:
+                self.refused = True
+                log.warning("speech server stopped the stream (%s)", ws.close_code)
             self.closed.set()
+            self._put(None)  # the sender stops too
+
+    def _put(self, item) -> bool:
+        try:
+            self._out.put_nowait(item)
+            return True
+        except queue.Full:
+            return False
 
     def send(self, frame: AudioFrame) -> None:
+        self.sent_t = frame.t_end
         with self._lock:
             if not self.connected.is_set():
                 self._pending.append(frame)
                 while self._pending and frame.t_end - self._pending[0].t_start > self.PENDING_S:
                     self._pending.pop(0)
                 return
-        self._out.put(_pcm(frame))
+        if not self._put(_pcm(frame)):
+            log.warning("speech stream stalled; dropping it")
+            self.abandon()
 
-    def finish(self, timeout: float = 10.0) -> None:
-        """Flush the last words (waits up to `timeout`), then close."""
-        self._out.put(None)
-        if self.connected.is_set():
-            self.closed.wait(timeout)
-        try:
-            if self.ws is not None:
-                self.ws.close()
-        except Exception:
-            pass
+    def healthy(self, now: float) -> bool:
+        """Connected, and the server keeps up: heard from lately, and the
+        audio it has received isn't far behind."""
+        if not self.connected.is_set() or self.closed.is_set():
+            return False
+        if now - self.heard_at > SILENT_S:
+            return False
+        return self.acked_t is None or self.sent_t - self.acked_t <= MAX_LAG_S
+
+    def abandon(self) -> None:
+        """Drop it now: its threads end and the socket shuts, off the caller's
+        thread (a stalled send holds the socket's lock)."""
         self.closed.set()
+        self._put(None)
+        with self._lock:
+            ws, first = self.ws, not self._abandoned
+            self._abandoned = True
+        if ws is not None and first:
+            threading.Thread(target=_close_socket, args=(ws,), daemon=True).start()
+
+    def finish(self, wait: bool = False) -> None:
+        """Ask the server for the last words, then close: within `FINISH_S`
+        at most. `wait`: block until then (the session's end); otherwise it
+        happens in the background."""
+        if not self.connected.is_set():
+            self.abandon()
+            return
+        if not self._put(_END):
+            self.abandon()
+            return
+
+        def close() -> None:
+            self.closed.wait(FINISH_S)
+            self.abandon()
+
+        if wait:
+            close()
+        else:
+            threading.Thread(target=close, daemon=True, name="speech-finish").start()
+
+
+def _close_socket(ws) -> None:
+    try:
+        (getattr(ws, "close_socket", None) or ws.close)()
+    except Exception:
+        pass
 
 
 def _logits(m: dict) -> np.ndarray:
@@ -222,12 +333,20 @@ class _Local:
         from auto_presenter.asr.streaming import SlidingWindowWrapper
 
         self._frames: queue.Queue = queue.Queue()
+        self._stopped = False
         hooks = {"pass_timer": pass_timer} if pass_timer is not None else {}
         self._wrapper = SlidingWindowWrapper(
-            backend, emission_observer=lambda ev, at: words.put((ev, at)), **hooks
+            backend, emission_observer=self._emit(words), **hooks
         )
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
+
+    def _emit(self, words: queue.Queue):
+        def emit(ev, at) -> None:
+            if not self._stopped:  # once the server is back, its words alone
+                words.put((ev, at))
+
+        return emit
 
     def _run(self) -> None:
         def frames():
@@ -244,6 +363,7 @@ class _Local:
         self._frames.put(frame)
 
     def stop(self, wait: bool = False) -> None:
+        self._stopped = not wait  # at the end, its last words still count
         self._frames.put(None)
         if wait:
             self._thread.join(10.0)
@@ -268,63 +388,82 @@ class RemoteStreamer:
     def transcribe(self, frames: Iterable[AudioFrame]) -> Iterator[TranscriptEvent]:
         words: queue.Queue = queue.Queue()
         stream: _Stream | None = None
-        down_since: float | None = None
         local: _Local | None = None
+        #: when the server was last known good (a fresh start counts)
+        last_up = time.monotonic()
         next_try = 0.0
         backoff = 0.0
         side: list[AudioFrame] = []
         last_side_t = float("-inf")
         expected_t: float | None = None
         latest_t = 0.0
-        for frame in frames:
-            if expected_t is not None and frame.t_start - expected_t > GAP_RESET_SECONDS and stream:
-                stream.finish(timeout=0)  # paused and resumed: a new stream, as on the Mac
-                stream = None
-                yield from self._drain(words, latest_t)
-            expected_t = latest_t = frame.t_end
-            side.append(frame)
-            while side and frame.t_end - side[0].t_start > SIDE_WINDOW_SECONDS:
-                side.pop(0)
+        ended = False
+        try:
+            for frame in frames:
+                if expected_t is not None and frame.t_start - expected_t > GAP_RESET_SECONDS:
+                    # paused and resumed: a new stream, as on the Mac, and a fresh start
+                    if stream is not None:
+                        stream.finish()
+                        stream = None
+                    side = []
+                    last_up = time.monotonic()
+                    yield from self._drain(words, latest_t)
+                expected_t = latest_t = frame.t_end
+                side.append(frame)
+                while side and frame.t_end - side[0].t_start > SIDE_WINDOW_SECONDS:
+                    side.pop(0)
 
-            if stream is not None and stream.closed.is_set():
-                # never connected, or dropped: try again with backoff
-                was_up = stream.connected.is_set()
-                stream = None
-                backoff = 0.0 if was_up else min(MAX_BACKOFF_S, max(2.0, backoff * 2))
-                next_try = time.monotonic() + backoff * random.uniform(0.8, 1.2)
-            if stream is None and time.monotonic() >= next_try:
-                stream = _Stream(self.backend, words)
-            if stream is not None:
-                stream.send(frame)
-            now = time.monotonic()
-            if stream is not None and stream.connected.is_set() and not stream.closed.is_set():
-                down_since = None
-                if local is not None:
-                    log.info("speech server answering; the computer's own engine stops")
-                    local.stop()
-                    local = None
-            else:
-                down_since = now if down_since is None else down_since
-                fallback = self.backend.fallback
-                if local is None and fallback is not None and now - down_since >= RETRY_S:
+                now = time.monotonic()
+                if stream is not None and stream.connected.is_set() and not stream.healthy(now):
+                    if not stream.closed.is_set():
+                        log.warning("speech server not keeping up; dropping the stream")
+                    stream.abandon()
+                if stream is not None and stream.closed.is_set():
+                    # never connected, dropped or refused: try again later
+                    lived = now - stream.up_at if stream.connected.is_set() else 0.0
+                    backoff = 0.0 if lived >= STABLE_S else min(MAX_BACKOFF_S, max(2.0, backoff * 2))
+                    if stream.refused:
+                        self.backend.refused_token = stream.token
+                    stream = None
+                    next_try = now + backoff * random.uniform(0.8, 1.2)
+                if stream is None and now >= next_try:
+                    if (token := self.backend.token()) is not None:
+                        stream = _Stream(self.backend, words, token)
+                    else:
+                        next_try = now + 5.0  # no usable token yet: look again soon
+                if stream is not None:
+                    stream.send(frame)
+
+                if stream is not None and stream.healthy(now) and now - stream.up_at >= SETTLE_S:
+                    last_up = stream.heard_at  # so a quiet server is covered RETRY_S after its last word
+                    if local is not None:
+                        log.info("speech server answering; the computer's own engine stops")
+                        local.stop()
+                        local = None
+                elif local is None and self.backend.fallback is not None and now - last_up >= RETRY_S:
                     log.warning("speech server unavailable; the computer's own engine takes over")
-                    local = _Local(fallback, words, self.pass_timer)
-            self.falling_back = local is not None
-            self.backend.falling_back = self.falling_back
-            if local is not None:
-                local.send(frame)
+                    local = _Local(self.backend.fallback, words, self.pass_timer)
+                self.falling_back = local is not None
+                self.backend.falling_back = self.falling_back
+                if local is not None:
+                    local.send(frame)
 
-            if self.side_pass is not None and frame.t_end - last_side_t >= self.side_pass_seconds:
-                last_side_t = frame.t_end
-                try:
-                    self.side_pass(side, frame.t_end)
-                except Exception:
-                    log.exception("side pass failed; transcription carries on")
-            yield from self._drain(words, latest_t)
-        if stream is not None:
-            stream.finish()
-        if local is not None:
-            local.stop(wait=True)
+                if self.side_pass is not None and frame.t_end - last_side_t >= self.side_pass_seconds:
+                    last_side_t = frame.t_end
+                    try:
+                        self.side_pass(side, frame.t_end)
+                    except Exception:
+                        log.exception("side pass failed; transcription carries on")
+                yield from self._drain(words, latest_t)
+            ended = True
+        finally:
+            # also when the session stops mid-way (the generator is closed):
+            # nothing may stay open on the server or here
+            if stream is not None:
+                stream.finish(wait=ended)
+            if local is not None:
+                local.stop(wait=ended)
+            self.falling_back = self.backend.falling_back = False
         yield from self._drain(words, latest_t)
 
     def _drain(self, words: queue.Queue, now_t: float) -> Iterator[TranscriptEvent]:

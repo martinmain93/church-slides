@@ -40,7 +40,7 @@
  * requests away (its rate limit, `asr_refused`) is said once as well.
  */
 
-import { useEffect, useState } from "react";
+import { cloneElement, isValidElement, useEffect, useState } from "react";
 import { Sparkles } from "lucide-react";
 
 import { availabilitySummary, useAiAvailability } from "@/lib/aiAvailability";
@@ -101,12 +101,10 @@ export function behindMessage(health: PipelineHealth): string {
   return late + "Other busy apps can slow it down: close the ones you don't need.";
 }
 
-/** Online speech can't be reached and this computer is listening instead:
- * worth a word to the operator, never a problem (it switches back itself). */
-const OFFLINE_NOTE = (h: PipelineHealth | null) =>
-  h?.speechOnline === false
-    ? "\n\nThe online speech server can't be reached, so this computer is listening instead. It switches back by itself."
-    : "";
+/** Online speech isn't listening, so this computer is: worth a word to the
+ * operator, never a problem. (It may be away, or today's online time used
+ * up, so no promise of when it's back.) */
+const OFFLINE_NOTE = "\n\nListening on this computer for now: online speech isn't available.";
 
 function OfflineTag() {
   return <span className="ml-1 text-[9px] font-normal normal-case opacity-80">on this computer</span>;
@@ -222,7 +220,7 @@ export function AIStatusPill({ operator = false }: {
   }, [status?.state]);
 
   // The operator view opens a menu; elsewhere the pill switches on and off.
-  const renderPill = (onPillClick: (e: React.MouseEvent<HTMLButtonElement>) => void) => {
+  const renderState = (onPillClick: (e: React.MouseEvent<HTMLButtonElement>) => void) => {
     if (error) {
       return (
         <Pill className="border-destructive/50 bg-destructive/15 text-red-100" title={error} onClick={onPillClick}>
@@ -450,10 +448,7 @@ export function AIStatusPill({ operator = false }: {
       return (
         <Pill
           className="border-emerald-500/40 bg-emerald-500/15 text-emerald-100"
-          title={
-            "The AI is following the lyrics and changing slides. Click to turn it off and drive the slides yourself." +
-            OFFLINE_NOTE(health)
-          }
+          title="The AI is following the lyrics and changing slides. Click to turn it off and drive the slides yourself."
           onClick={onPillClick}
           busy={switching}
         >
@@ -462,7 +457,6 @@ export function AIStatusPill({ operator = false }: {
             <span className="relative inline-flex size-1.5 rounded-full bg-emerald-300" />
           </span>
           <span>AI: tracking</span>
-          {health?.speechOnline === false && <OfflineTag />}
         </Pill>
       );
     }
@@ -471,17 +465,28 @@ export function AIStatusPill({ operator = false }: {
     return (
       <Pill
         className="border-emerald-500/30 bg-emerald-500/10 text-emerald-200/90"
-        title={
-          "The AI is on, waiting to recognise the lyrics before it changes slides. Click to turn it off." +
-          OFFLINE_NOTE(health)
-        }
+        title="The AI is on, waiting to recognise the lyrics before it changes slides. Click to turn it off."
         onClick={onPillClick}
         busy={switching}
       >
         AI: ready
-        {health?.speechOnline === false && <OfflineTag />}
       </Pill>
     );
+  };
+
+  // While the computer stands in for online speech, every pill the AI is on
+  // in says so (one place, so no state can miss it).
+  const renderPill = (onPillClick: (e: React.MouseEvent<HTMLButtonElement>) => void) => {
+    const pill = renderState(onPillClick);
+    const aiOn =
+      !error &&
+      !(startFailure && showStartFailure) &&
+      availability.kind === "ready" &&
+      status != null &&
+      status.mode !== "off";
+    return health?.speechOnline === false && aiOn && isValidElement<PillProps>(pill) && pill.type === Pill
+      ? cloneElement(pill, { offline: true })
+      : pill;
   };
 
   if (!operator) return renderPill(toggle);
@@ -530,19 +535,26 @@ export function AIStatusPill({ operator = false }: {
   );
 }
 
-function Pill({
-  className,
-  children,
-  title,
-  onClick,
-  busy,
-}: {
+interface PillProps {
   className?: string;
   children: React.ReactNode;
   title?: string;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   busy?: boolean;
-}) {
+  /** This computer is listening in online speech's place. */
+  offline?: boolean;
+}
+
+function Pill({ className, children, title, onClick, busy, offline }: PillProps) {
+  if (offline) {
+    title = (title ?? "") + OFFLINE_NOTE;
+    children = (
+      <>
+        {children}
+        <OfflineTag />
+      </>
+    );
+  }
   const classes = cn(
     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] uppercase tracking-wide",
     className,

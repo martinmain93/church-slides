@@ -40,3 +40,14 @@ def test_sustained_needs_the_band_held_over_the_longer_window():
     for t in range(120, 128):
         b.observe(float(t), _probs(0.95))
     assert not b.playing and not b.sustained
+
+
+def test_not_sustained_until_the_session_has_heard_that_long():
+    # talk before the first song: room tone reads as chords from the start
+    b = BandPresence(window_s=6.0, min_harmony=0.5, sustain_s=45.0)
+    for t in range(0, 30):
+        b.observe(float(t), _probs(0.1))
+    assert b.playing and not b.sustained
+    for t in range(30, 46):
+        b.observe(float(t), _probs(0.1))
+    assert b.sustained

@@ -50,15 +50,33 @@ class StepWatch(logging.Handler):
 #: whether it may go on (docs/PLANS_AND_USAGE.md in the server repo).
 REPORT_EVERY_S = 60.0
 #: After a "stop", that organization's new streams are refused this long
-#: (as long as a token lasts).
+#: (as long as a token lasts), on this container; others learn at their
+#: next report.
 REFUSE_FOR_S = 15 * 60.0
+#: A stream closes when no "start" arrives this soon after it opens, or no
+#: audio for this long (the app closes its own after 30 s).
+START_WITHIN_S = 10.0
+IDLE_S = 60.0
+#: How often the server says "alive" while audio arrives, with how much it
+#: has received: the app drops a stream that goes quiet or falls behind.
+ALIVE_EVERY_S = 1.0
+#: The largest audio message (1 s of 16 kHz int16), and how far ahead of the
+#: wall clock a stream's audio may run (an app catching up after connecting
+#: sends up to 4 s at once).
+MAX_FRAME_BYTES = 32000
+AHEAD_S = 10.0
+FASTER_THAN = 1.5
+#: Audio waiting for the engine before the stream counts as flooding it.
+MAX_QUEUED_FRAMES = 600
 
 
 class UsageReporter:
     """Posts a stream's cumulative totals, signed with the shared secret.
     `post(body) -> bool | None`: whether the stream may go on, or None when
-    the server couldn't be reached (the stream goes on: the service never
-    stops, and the next report carries the totals)."""
+    the server couldn't be reached or failed (a timeout, a 5xx: the stream
+    goes on, since the service never stops, and the next report carries the
+    totals). A report the server refuses (4xx: a bad signature, a report it
+    can't read) is a stop, or a stream could keep itself from being counted."""
 
     def __init__(self, secret: str, url: str | None, post=None) -> None:
         self.secret = secret
@@ -84,9 +102,17 @@ class UsageReporter:
                 "User-Agent": "church-slides-speech-server",
             },
         )
+        import urllib.error
+
         try:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return bool(json.loads(r.read()).get("continue", True))
+        except urllib.error.HTTPError as exc:
+            if 400 <= exc.code < 500:
+                log.error("usage report refused (%s): stopping the stream", exc.code)
+                return False
+            log.warning("usage report failed: %s", exc)
+            return None
         except Exception as exc:
             log.warning("usage report failed: %s", exc)
             return None
@@ -131,6 +157,7 @@ def make_api(
     import asyncio
     import base64
     import json
+    import math
     import queue
     import threading
     import time
@@ -155,11 +182,20 @@ def make_api(
     def health():
         return {"ok": True, "load_s": round(load_s, 1), "gpu": gpu, "build": build}
 
+    def token_of(ws) -> str:
+        """From the header (the app, or the front relaying it), never the URL:
+        a URL ends up in access logs."""
+        for name in ("x-speech-token", "authorization"):
+            v = ws.headers.get(name, "")
+            if v:
+                return v.removeprefix("Bearer ").strip()
+        return ""
+
     # (no `from __future__ import annotations` in this file: FastAPI must see
     # `WebSocket` itself, or it reads `ws` as a missing query parameter)
     @api.websocket("/stream")
     async def stream(ws: WebSocket):
-        claims = tokens.verify(secret, ws.query_params.get("token", ""))
+        claims = tokens.verify(secret, token_of(ws))
         if claims is None:
             await ws.close(code=4401)
             return
@@ -175,8 +211,16 @@ def make_api(
         log.info("stream open org=%s stream=%s", org, stream_id)
         await ws.send_text(json.dumps(ready))
         loop = asyncio.get_running_loop()
-        frames: queue.Queue = queue.Queue()
+        frames: queue.Queue = queue.Queue(maxsize=MAX_QUEUED_FRAMES + 1)
         outbox: asyncio.Queue = asyncio.Queue()
+        #: why the stream ended early: a close code for the app
+        ended = asyncio.Event()
+        close_code = [1000]
+
+        def end(code: int) -> None:
+            if not ended.is_set():
+                close_code[0] = code
+                ended.set()
 
         def run() -> None:
             last_pass = [0.0]
@@ -194,6 +238,7 @@ def make_api(
                     yield f
 
             streamer = backend.streamer(pass_timer=Timer)
+            failed = False
             try:
                 for ev in streamer.transcribe(gen()):
                     watch.ok()
@@ -208,8 +253,13 @@ def make_api(
                     loop.call_soon_threadsafe(outbox.put_nowait, json.dumps(msg))
             except Exception:
                 log.exception("stream failed org=%s", org)
+                failed = True
             finally:
                 loop.call_soon_threadsafe(outbox.put_nowait, None)
+                if failed:
+                    # an open socket with no words would keep the app off its
+                    # own engine: close it, and the app falls back at once
+                    loop.call_soon_threadsafe(end, 1011)
 
         async def sender() -> None:
             while (m := await outbox.get()) is not None:
@@ -232,15 +282,23 @@ def make_api(
 
         worker = threading.Thread(target=run, daemon=True)
         send_task = asyncio.create_task(sender())
-        t = t0 = 0.0
+        #: the stream's clock (the app's, from its "start"), and the audio it
+        #: has actually sent: what is counted, whatever the clock says
+        t = 0.0
+        samples = [0]
         started = False
+        last_audio = opened
+        last_alive = 0.0
+
+        def audio_seconds() -> float:
+            return samples[0] / SAMPLE_RATE
 
         def totals(final: bool) -> dict:
             return {
                 "stream": stream_id,
                 "org": org,
                 "user": claims.get("user"),
-                "audio_seconds": round(t - t0, 1),
+                "audio_seconds": round(audio_seconds(), 1),
                 "wall_seconds": round(time.monotonic() - opened, 1),
                 "gpu_seconds": round(gpu_s[0], 2),
                 "gpu": gpu,
@@ -255,60 +313,123 @@ def make_api(
                 await asyncio.sleep(report_every_s)
                 if await asyncio.to_thread(reporter.report, totals(False)) is False:
                     log.info("stream stopped by the server org=%s stream=%s", org, stream_id)
-                    await ws.close(code=4402)
+                    end(4402)
                     return
 
-        lease_task = asyncio.create_task(lease()) if reporter is not None else None
-        try:
+        async def watchdog() -> None:
+            """No "start", no audio for a while, or audio faster than real time."""
             while True:
-                msg = await ws.receive()
+                await asyncio.sleep(1.0)
+                now = time.monotonic()
+                if not started and now - opened > START_WITHIN_S:
+                    return end(1008)
+                if now - last_audio > IDLE_S:
+                    return end(1000)
+
+        def handle(msg) -> bool:
+            """One message from the app; False at its "end"."""
+            nonlocal t, started, phones, last_audio, last_alive
+            if msg.get("text") is not None:
+                m = json.loads(msg["text"])
+                kind = m.get("type") if isinstance(m, dict) else None
+                if kind == "start":
+                    if started:
+                        raise ValueError("a second start")
+                    t0 = float(m.get("t0", 0.0))
+                    if not math.isfinite(t0) or not 0.0 <= t0 < 1e7:
+                        raise ValueError("t0 out of range")
+                    t = t0
+                    if m.get("phones") and phone_head is not None:
+                        phones = next_line.PhoneListener(encode, phone_head, on_logits)
+                    worker.start()
+                    started = True
+                elif kind == "end":
+                    return False
+                return True
+            data = msg.get("bytes")
+            if not data or not started:
+                return True
+            if len(data) % 2 or len(data) > MAX_FRAME_BYTES:
+                raise ValueError("not 16-bit audio of at most 1 s")
+            now = time.monotonic()
+            n = len(data) // 2
+            samples[0] += n
+            if audio_seconds() > FASTER_THAN * (now - opened) + AHEAD_S:
+                raise OverflowError("audio faster than real time")
+            pcm = np.frombuffer(data, dtype="<i2").astype(np.float32) / 32768.0
+            try:
+                frames.put_nowait(AudioFrame(samples=pcm, t_start=t, t_end=t + n / SAMPLE_RATE))
+            except queue.Full:
+                raise OverflowError("the engine is this far behind") from None
+            t += n / SAMPLE_RATE
+            last_audio = now
+            if phones is not None:
+                phones.feed(pcm, t)
+            if now - last_alive >= ALIVE_EVERY_S:
+                last_alive = now
+                outbox.put_nowait(json.dumps({"type": "alive", "t": round(t, 3)}))
+            return True
+
+        lease_task = asyncio.create_task(lease()) if reporter is not None else None
+        watch_task = asyncio.create_task(watchdog())
+        ended_task = asyncio.create_task(ended.wait())
+        try:
+            while not ended.is_set():
+                recv = asyncio.ensure_future(ws.receive())
+                done, _ = await asyncio.wait({recv, ended_task}, return_when=asyncio.FIRST_COMPLETED)
+                if recv not in done:
+                    recv.cancel()
+                    break
+                msg = recv.result()
                 if msg["type"] == "websocket.disconnect":
                     break
-                if msg.get("text"):
-                    m = json.loads(msg["text"])
-                    if m.get("type") == "start":
-                        t = t0 = float(m.get("t0", 0.0))
-                        if m.get("phones") and phone_head is not None and phones is None:
-                            phones = next_line.PhoneListener(encode, phone_head, on_logits)
-                        if not started:
-                            worker.start()
-                            started = True
-                    elif m.get("type") == "end":
-                        break
-                elif msg.get("bytes") and started:
-                    pcm = np.frombuffer(msg["bytes"], dtype="<i2").astype(np.float32) / 32768.0
-                    n = len(pcm) / SAMPLE_RATE
-                    frames.put(AudioFrame(samples=pcm, t_start=t, t_end=t + n))
-                    t += n
-                    if phones is not None:
-                        phones.feed(pcm, t)
-        except WebSocketDisconnect:
-            pass
-        except RuntimeError:
-            pass  # closed by the lease
+                if not handle(msg):
+                    break
+        except (WebSocketDisconnect, RuntimeError):
+            pass  # the app went away
+        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+            log.warning("stream closed org=%s stream=%s: %s", org, stream_id, exc)
+            end(1008)
         finally:
-            if lease_task is not None:
-                lease_task.cancel()
-            frames.put(None)
+            for task in (lease_task, watch_task, ended_task):
+                if task is not None:
+                    task.cancel()
+            try:
+                frames.put_nowait(None)
+            except queue.Full:
+                pass
             if phones is not None:
                 phones.stop()
-        if started:
-            await asyncio.to_thread(worker.join)
-        try:
-            await send_task
-            await ws.close()
-        except Exception:
-            pass
-        # the app's wake-up connection carries no audio: not a stream to count
-        if reporter is not None and t > t0:
-            await asyncio.to_thread(reporter.report, totals(True))
-        log.info(
-            "stream closed org=%s stream=%s after %.0f s, %.0f s of audio, %.1f GPU s",
-            org,
-            stream_id,
-            time.monotonic() - opened,
-            t - t0,
-            gpu_s[0],
-        )
+            try:
+                if started:
+                    if ended.is_set() and close_code[0] != 1000:
+                        while True:  # the engine stops at once: no more words wanted
+                            try:
+                                frames.get_nowait()
+                            except queue.Empty:
+                                break
+                        frames.put(None)
+                    await asyncio.to_thread(worker.join)
+                else:
+                    outbox.put_nowait(None)
+                try:
+                    await send_task
+                    await ws.close(code=close_code[0])
+                except Exception:
+                    pass
+            finally:
+                # always counted, however it ended; the app's wake-up
+                # connection carries no audio, so isn't a stream to count
+                if reporter is not None and samples[0] > 0:
+                    await asyncio.to_thread(reporter.report, totals(True))
+                log.info(
+                    "stream closed org=%s stream=%s after %.0f s, %.0f s of audio, %.1f GPU s (%s)",
+                    org,
+                    stream_id,
+                    time.monotonic() - opened,
+                    audio_seconds(),
+                    gpu_s[0],
+                    close_code[0],
+                )
 
     return api

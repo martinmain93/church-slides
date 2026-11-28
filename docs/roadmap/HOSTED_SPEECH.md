@@ -37,19 +37,22 @@ dropped.
   upgrade prompt.
 - **Pilot:** free for every organization, with the daily allowance the AI
   gateway already has (6 hours of audio).
-- **Default on.** Once the operator has agreed, hosted is what live AI uses
-  on these computers. Settings → AI can turn it off.
+- **Off until the operator agrees.** Once they have, hosted is what live AI
+  uses on these computers. Settings → AI can turn it off; the setting shows
+  only while the plan has speech.
 
 ## The one-time screen
 
-Shown the first time live AI would start with hosted speech available on
-this computer, and never again once answered.
+Shown once, on a screen that isn't a service (never in front of the room),
+when this computer would use Whisper, the AI is switched on and able to run
+here, and the plan has speech; never again once answered. Other first-run
+questions wait while it's up.
 
-> **Listen online?**
-> On this computer, the AI follows songs best online. While the AI is on,
+> **Let the AI listen online?**
+> The AI follows songs better online on this computer. While the AI is on,
 > the service's audio is sent to our speech server to be turned into words.
 > Nothing is kept.
-> [Use online] [Keep it on this computer]
+> [Keep it on this computer] [Use online]
 
 Either answer can be changed later in Settings → AI.
 
@@ -57,9 +60,10 @@ Either answer can be changed later in Settings → AI.
 
 ```
 app ──sign-in──▶ api.churchslides.app  POST /v1/orgs/:id/ai/key
- │                 ◀── { key, base_url, …, speech: { url, token, expires_at } }
- └─engine──wss, 0.1 s audio frames──▶ speech server (Modal GPU)
-          ◀── words (Qwen3-ASR streaming) + next-line phones every 0.25 s
+ │                 ◀── { key, base_url, …, speech: { url: wss://api…/speech, token, expires_at } }
+ └─engine──wss /speech/stream, 0.1 s frames──▶ api.churchslides.app (token, role,
+          plan and open streams checked) ──Modal proxy token──▶ speech server (GPU)
+          ◀── words (Qwen3-ASR streaming), next-line phones every 0.25 s, "alive" every 1 s
 ```
 
 1. **One key answer.** The existing AI key (`hosted_ai.rs`, renewed every
@@ -68,7 +72,10 @@ app ──sign-in──▶ api.churchslides.app  POST /v1/orgs/:id/ai/key
 2. **The token** is HMAC-signed with a secret the Worker and the speech
    server share, and carries the organization id and an expiry. The speech
    server checks it on connect and needs no database.
-3. **Audio goes straight to the speech server,** not through the Worker.
+3. **Audio goes through the Church Slides server** (a `SpeechRelay` object
+   per organization, which keeps nothing), because a request to the GPU
+   starts one: only that server, with Modal's proxy token, can reach it
+   (since 2026-11-28; it used to go straight to the GPU).
 4. **The app's engine** uses `asr/remote_backend.py` with Whisper on the
    processor as the fallback, and the Qwen next-line check fed by the
    server's phones (`next_line.RemotePhones`, `qwen_tuning()`).
@@ -80,8 +87,12 @@ app ──sign-in──▶ api.churchslides.app  POST /v1/orgs/:id/ai/key
 The service never stops, and nothing shows an error to the room. Built and
 tested in the prototype:
 
-1. **No answer for 3 s:** Whisper on the processor takes over silently. The
-   app reconnects with backoff and switches back.
+1. **No answer for 3 s:** Whisper on the processor takes over silently. "No
+   answer" is anything that stops words arriving: the link down, a stalled
+   or too-slow uplink (the server's `alive` 3 s behind what was sent), a
+   server gone quiet, or a stream refused. The app reconnects with backoff
+   (doubling after any stream that lasts under 30 s), doesn't retry a token
+   the server refused, and switches back once the server answers again.
 2. **No processor path** (a computer too slow for it): the screen blanks,
    and the app retries with backoff, as for any absolute failure.
 3. **A broken server** (steps failing) exits after 8 failures in a row, so
@@ -182,9 +193,8 @@ its "before" is on older code, so it shows no regression, not a gain.
 
 ### Deployed (2026-11-28)
 
-- **Speech server** build `c514ad77` on Modal `production`
-  (`wss://martinmain93-production--church-slides-speech-speech-web.us-east.modal.run`)
-  and `staging`, with `USAGE_URL` pointing at each environment's server.
+- **Speech server** build `c514ad77` on Modal `production` and `staging`,
+  with `USAGE_URL` pointing at each environment's server.
 - **Server** `main` (0411d03) on production: migration 0007 (plans),
   `SPEECH_URL` and `SPEECH_TOKEN_SECRET` set, so `/ai/key` hands out speech.
 - **Checked:** a 130 s stream for the production organization gave words

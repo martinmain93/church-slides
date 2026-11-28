@@ -58,7 +58,7 @@
 <main>
   <p class="small"><a href="./">← Church Slides</a></p>
   <h1>Privacy</h1>
-  <p class="small">Last updated 27 November 2026</p>
+  <p class="small">Last updated 28 November 2026</p>
 
   <p>
     Church Slides is made by Martin Main, an individual developer in Nova Scotia, Canada. This page
@@ -217,8 +217,9 @@
     <li><strong>Listening online.</strong> On a computer without Apple silicon, signed in to an
       organization whose plan includes it, the AI can listen online, which follows songs better than
       that computer can on its own. The app asks first, and you can turn it off in Settings &rarr; AI.
-      While the AI is on, the service’s audio streams to our speech server, which runs on computers we
-      rent from Modal, in the United States. The server turns the audio into words and sends them back.
+      While the AI is on, the service’s audio streams through our server to our speech server, which
+      runs on computers we rent from Modal, in the United States, so Modal never sees your internet
+      address. The speech server turns the audio into words and sends them back.
       It doesn’t keep the audio or the words. We keep a record of each stream: when, who started it,
       how long it ran, the computer time it took and what it cost us. Your church is responsible for
       telling the people present that the audio leaves the building.</li>
@@ -258,7 +259,7 @@
     <li><strong>AI through your organization:</strong> passed to
       <a href="https://groq.com/privacy-policy/">Groq</a>, in the United States, which runs it for us
       under its terms.</li>
-    <li><strong>Listening online:</strong> our speech server on
+    <li><strong>Listening online:</strong> through our own server on Cloudflare to our speech server on
       <a href="https://modal.com/legal/privacy-policy">Modal</a>, in the United States. Nothing said is
       kept.</li>
     <li><strong>Records of AI use</strong> (requests and streams, with who, how much and the cost):

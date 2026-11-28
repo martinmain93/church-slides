@@ -26,6 +26,11 @@ ENV = os.environ.get("SPEECH_ENV", "staging")
 BUILD = os.environ.get("SPEECH_BUILD", "dev")
 #: Containers at most: each takes 4 streams (below).
 MAX_CONTAINERS = {"staging": 2, "production": 10}.get(ENV, 2)
+#: Only the Church Slides server may reach staging and production: it checks
+#: the token, the member and the organization's streams before anything
+#: wakes a GPU (a request here starts one), and relays the stream with the
+#: environment's Modal proxy token. Research (`main`) is reached directly.
+BEHIND_THE_SERVER = ENV in ("staging", "production")
 
 QWEN = ("Qwen/Qwen3-ASR-0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0")
 ALIGNER = ("Qwen/Qwen3-ForcedAligner-0.6B", "c7cbfc2048c462b0d63a45797104fc9db3ad62b7")
@@ -218,7 +223,7 @@ class Speech:
         self.load_s = time.monotonic() - t
         print(f"loaded in {self.load_s:.1f}s on {self.gpu}, build {BUILD}", flush=True)
 
-    @modal.asgi_app()
+    @modal.asgi_app(requires_proxy_auth=BEHIND_THE_SERVER)
     def web(self):
         sys.path.insert(0, "/root/speech")
         from server import UsageReporter, make_api

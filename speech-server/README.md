@@ -40,19 +40,34 @@ modal secret create --env <env> church-slides-speech SPEECH_TOKEN_SECRET=<random
     USAGE_URL=https://<church slides server>/internal/speech/usage
 ```
 
-The Church Slides server for that environment holds the same secret.
+The Church Slides server for that environment holds the same secret, and a
+Modal proxy token for the environment, which it relays streams with:
+
+```sh
+modal workspace proxy-tokens create --name speech-<env> --json > <file>   # never print it
+modal workspace proxy-tokens allow <token id> <env>
+wrangler secret put MODAL_PROXY_KEY --env <env>      # and MODAL_PROXY_SECRET
+```
+
+Staging and production only answer requests carrying it
+(`requires_proxy_auth`): a request starts a GPU, so nothing else may reach
+them. The app connects to the Church Slides server's `/speech/stream`, which
+checks the token, the person and the organization's open streams first
+(`src/speech.ts` there). Research (`main`) is reached directly.
 
 ## Test
 
 ```sh
-cd sidecar && uv run --no-sync --with fastapi --with httpx python -m pytest ../speech-server/tests -q
+cd sidecar && uv run --with fastapi==0.165.0 --with httpx==0.28.1 python -m pytest ../speech-server/tests -q
 ```
 
 ## Protocol (version 0)
 
 `GET /health` → `{"ok": true, "load_s", "gpu", "build"}`.
 
-`wss://<host>/stream?token=<token>`. A missing, forged or expired token is
+`wss://<host>/stream`, with the token in `Authorization: Bearer <token>`
+(or `X-Speech-Token`, as the Church Slides server relays it), never in the
+URL, which ends up in access logs. A missing, forged or expired token is
 refused before the websocket opens (HTTP 403).
 
 Tokens are `<payload>.<signature>`, both base64url without padding. The
@@ -67,14 +82,31 @@ signature is HMAC-SHA256 of the payload text with the shared secret
 | client → server | binary: 16 kHz mono int16 little-endian PCM, contiguous from `t0` |
 | server → client | `{"type": "words", "final": bool, "segment_id": int, "ends_segment": bool, "pass_s": float, "words": [[text, t_start, t_end, confidence], …]}` |
 | server → client | `{"type": "phones", "t_end": <audio s>, "shape": [frames, phones], "logits": <base64 float16>, "ms": <server ms>}` every 0.25 s of audio, when `phones` was asked for |
+| server → client | `{"type": "alive", "t": <audio s received up to>}` every second while audio arrives |
 | client → server | `{"type": "end"}`: flush the last words and close |
 
-Word times are on the audio clock the client set with `t0`.
+Word times are on the audio clock the client set with `t0`. The app drops a
+stream that says nothing for 3 s or whose `alive` falls 3 s behind what it
+has sent (a stalled link, an uplink slower than the audio's 260 kbit/s), and
+its own engine listens meanwhile.
 
-A stream the Church Slides server says to stop (the plan ended, or today's
-allowance is used up) is closed with code 4402, and that organization's new
-streams are refused (HTTP 403) for 15 minutes. The app's own engine takes
-over either way.
+The server closes a stream:
+
+| Code | When |
+|---|---|
+| 1000 | after `end`, or no audio for 60 s |
+| 1008 | no `start` within 10 s, a second `start`, a `t0` that isn't a finite clock, audio that isn't 16-bit or is over 1 s a message, audio arriving faster than 1.5× real time, or the engine 60 s behind |
+| 1011 | the engine failed (the app falls back at once rather than wait on a silent socket) |
+| 4402 | the Church Slides server said stop (below) |
+
+Audio is counted from the samples received, whatever `t0` says, and the
+last report is sent however the stream ends.
+
+A stream the Church Slides server says to stop (the person no longer runs
+services there, or today's use is well past the allowance) is closed with
+code 4402, and that organization's new streams are refused (HTTP 403) on
+that container for 15 minutes; other containers learn at their first
+report. The app doesn't retry that token, and its own engine takes over.
 
 ## Usage reports
 
@@ -90,13 +122,15 @@ to `USAGE_URL` (the Church Slides server's `/internal/speech/usage`):
 signed in `X-Speech-Signature` (HMAC-SHA256 of the body, base64url, with
 the shared secret). `gpu_seconds` is the time the stream's steps and checks
 held the GPU. The answer is `{"continue": bool}`. When the server can't be
-reached, the stream goes on and the next report carries the totals.
+reached or fails (a timeout, a 5xx), the stream goes on and the next report
+carries the totals; a report it refuses (4xx) stops the stream.
 
 ## What it keeps
 
 Nothing. It logs connections (organization id, duration, seconds of
 audio, GPU seconds), timings and failures, never words or audio, and
-reports the same counts to the Church Slides server.
+reports the same counts to the Church Slides server. Modal sees the
+Church Slides server's address, not the church's.
 
 ## Failures
 

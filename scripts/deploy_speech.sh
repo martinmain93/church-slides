@@ -8,7 +8,11 @@
 # MODAL_TOKEN_ID / MODAL_TOKEN_SECRET. Each environment needs, once:
 #   modal environment create <env>
 #   modal secret create --env <env> church-slides-speech SPEECH_TOKEN_SECRET=<random>
-# with the same secret set on the Church Slides server for that environment.
+# with the same secret set on the Church Slides server for that environment,
+# and a proxy token the server relays streams with (only it can reach the GPU):
+#   modal workspace proxy-tokens create --name speech-<env> --json > <file>
+#   modal workspace proxy-tokens allow <token id> <env>
+# kept in $SPEECH_PROXY_TOKEN_FILE (default below) for the health check here.
 set -euo pipefail
 
 env="${1:-}"
@@ -37,14 +41,25 @@ s = modal.Cls.from_name('church-slides-speech', 'Speech', environment_name='$env
 print(s().web.get_web_url())")"
 [[ "$url" == https://* ]] || { echo "no web URL for $env" >&2; exit 1; }
 
+proxy="${SPEECH_PROXY_TOKEN_FILE:-$HOME/Development/auto-presenter-research/work/modal-proxy-$env.json}"
+[[ -r "$proxy" ]] || { echo "no proxy token at $proxy" >&2; exit 1; }
+headers="$(mktemp)"; chmod 600 "$headers"; trap 'rm -f "$headers"' EXIT
+python3 -c "
+import json, sys
+t = json.load(open(sys.argv[1]))
+print(f'Modal-Key: {t[\"Modal-Key\"]}'); print(f'Modal-Secret: {t[\"Modal-Secret\"]}')" "$proxy" > "$headers"
+
 echo "waking $url"
 # A container of the previous build can stay warm and answer for a while
 # after a deploy (Modal drains it), so wait for the new one.
 for _ in $(seq 1 30); do
-  health="$(curl -fsS -m 180 "$url/health" || true)"
+  health="$(curl -fsS -m 180 -H @"$headers" "$url/health" || true)"
   grep -q "\"build\":\"$build\"" <<<"$health" && break
   sleep 10
 done
 echo "$health"
 grep -q "\"build\":\"$build\"" <<<"$health" || { echo "health still reports another build" >&2; exit 1; }
-echo "speech server $build is live on $env: ${url/https:/wss:}"
+# and nothing without the proxy token
+code="$(curl -s -o /dev/null -w '%{http_code}' -m 30 "$url/health" || true)"
+[[ "$code" == 401 || "$code" == 403 ]] || { echo "the GPU answers without the proxy token ($code)" >&2; exit 1; }
+echo "speech server $build is live on $env: ${url/https:/wss:} (through the Church Slides server only)"

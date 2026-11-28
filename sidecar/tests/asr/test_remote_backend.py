@@ -6,6 +6,7 @@ import threading
 import time
 
 import numpy as np
+import pytest
 
 from auto_presenter.asr import remote_backend as rb
 from auto_presenter.asr.remote_backend import RemoteStreamingBackend
@@ -82,7 +83,7 @@ def texts(events):
 
 def test_words_come_back_from_the_server(monkeypatch):
     be = RemoteStreamingBackend("wss://x", lambda: "t")
-    monkeypatch.setattr(be, "connect", lambda: FakeWS())
+    monkeypatch.setattr(be, "connect", lambda token: FakeWS())
     out = texts(be.streamer().transcribe(frames(20)))
     assert out.count("sung") >= 15
 
@@ -91,7 +92,7 @@ def test_falls_back_while_the_server_is_away_and_returns(monkeypatch):
     monkeypatch.setattr(rb, "RETRY_S", 0.05)
     up = threading.Event()
 
-    def connect():
+    def connect(token):
         if not up.is_set():
             raise ConnectionError("cold")
         return FakeWS()
@@ -139,7 +140,7 @@ def test_phones_reach_the_check(monkeypatch):
 
     ws = PhonesWS()
     be = RemoteStreamingBackend("wss://x", lambda: "t")
-    monkeypatch.setattr(be, "connect", lambda: ws)
+    monkeypatch.setattr(be, "connect", lambda token: ws)
     got = []
     be.on_phones = lambda t, lg, ms: got.append((t, lg, ms))
     list(be.streamer().transcribe(frames(10)))
@@ -170,3 +171,160 @@ def test_remote_phones_hand_the_newest_tick_on():
     time.sleep(0.1)
     rp.stop()
     assert 5.0 not in seen and seen == sorted(seen) and rp.ms[-1] == 5.0
+
+
+# --- real sockets: what a church's network and a failing server do ---------
+
+
+class Server:
+    """A speech server on a real local websocket. `behave(ws, n)` handles the
+    n-th connection after "ready"; the default answers like the real one."""
+
+    def __init__(self, behave=None, refuse=False):
+        from websockets.sync.server import serve
+
+        self.connects = 0
+        self.closed = threading.Event()
+        self.headers = []
+        self.behave = behave or self.answer
+
+        def handler(ws):
+            self.connects += 1
+            self.headers.append(ws.request.headers.get("Authorization"))
+            if refuse:
+                ws.close(4402)
+                return
+            ws.send(json.dumps({"type": "ready"}))
+            try:
+                self.behave(ws, self.connects)
+            except Exception:
+                pass
+            finally:
+                self.closed.set()
+
+        self._srv = serve(handler, "127.0.0.1", 0)
+        self.url = f"ws://127.0.0.1:{self._srv.socket.getsockname()[1]}"
+        threading.Thread(target=self._srv.serve_forever, daemon=True).start()
+
+    @staticmethod
+    def answer(ws, n):
+        t = 0.0
+        for m in ws:
+            if isinstance(m, bytes):
+                d = len(m) // 2 / 16000
+                ws.send(json.dumps({"type": "alive", "t": t + d}))
+                ws.send(json.dumps({"type": "words", "final": True, "segment_id": 0,
+                                    "ends_segment": False, "words": [["sung", t, t + d, 0.9]]}))
+                t += d
+            elif json.loads(m)["type"] == "start":
+                t = json.loads(m)["t0"]
+            else:
+                return
+
+    def stop(self):
+        self._srv.shutdown()
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    for k, v in {"RETRY_S": 0.3, "SILENT_S": 0.4, "SETTLE_S": 0.1, "MAX_BACKOFF_S": 1.0,
+                 "FINISH_S": 0.5, "MAX_LAG_S": 0.5}.items():
+        monkeypatch.setattr(rb, k, v)
+
+
+def run(be, n, dt=0.05):
+    s = be.streamer()
+    seen = []
+    for e in s.transcribe(frames(n, dt=dt, sleep=dt)):
+        seen.extend(w.text for w in e.words)
+    return seen, s
+
+
+def test_a_real_server_answers_with_the_token_in_a_header(quick):
+    srv = Server()
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    seen, _ = run(be, 20)
+    assert seen.count("sung") >= 15
+    assert srv.headers == ["Bearer tok"]
+    srv.stop()
+
+
+def test_a_server_that_goes_quiet_is_dropped_and_the_computer_listens(quick):
+    def quiet(ws, n):
+        for _m in ws:
+            pass  # reads the audio, never answers
+
+    srv = Server(quiet)
+    be = RemoteStreamingBackend(srv.url, lambda: "tok", fallback=Local())
+    seen, s = run(be, 40)
+    assert "local" in seen
+    assert srv.connects <= 3  # backed off, not a reconnect a frame
+    srv.stop()
+
+
+def test_accept_then_drop_backs_off_and_falls_back(quick):
+    def drop(ws, n):
+        time.sleep(0.05)
+
+    srv = Server(drop)
+    be = RemoteStreamingBackend(srv.url, lambda: "tok", fallback=Local())
+    seen, _ = run(be, 60)  # 3 s
+    assert "local" in seen
+    assert srv.connects <= 4, srv.connects
+    srv.stop()
+
+
+def test_a_refused_token_isnt_tried_again(quick):
+    srv = Server(refuse=True)
+    be = RemoteStreamingBackend(srv.url, lambda: "tok", fallback=Local())
+    seen, _ = run(be, 60)
+    assert "local" in seen and srv.connects == 1
+    assert be.refused_token == "tok"
+    srv.stop()
+
+
+def test_falling_behind_drops_the_stream(quick):
+    def behind(ws, n):
+        for m in ws:
+            if isinstance(m, bytes):
+                ws.send(json.dumps({"type": "alive", "t": 0.0}))  # received nothing yet
+
+    srv = Server(behind)
+    be = RemoteStreamingBackend(srv.url, lambda: "tok", fallback=Local())
+    seen, _ = run(be, 40)
+    assert "local" in seen
+    srv.stop()
+
+
+def test_stopping_mid_service_closes_the_stream(quick):
+    srv = Server()
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    gen = be.streamer().transcribe(frames(1000, dt=0.05, sleep=0.05))
+    for _ in range(5):
+        next(gen)
+    gen.close()  # the session's Stop
+    assert srv.closed.wait(2.0)
+    srv.stop()
+
+
+def test_a_stalled_send_never_holds_up_the_session(monkeypatch, quick):
+    """A link that stops draining blocks the socket's send: the session goes
+    on (the computer listens) and ends on time."""
+    release = threading.Event()
+
+    class Stalled(FakeWS):
+        def send(self, item):
+            if isinstance(item, bytes):
+                release.wait()  # as sendall on a full buffer
+                raise OSError("shut")
+            super().send(item)
+
+        def close_socket(self):
+            release.set()
+
+    be = RemoteStreamingBackend("wss://x", lambda: "t", fallback=Local())
+    monkeypatch.setattr(be, "connect", lambda token: Stalled())
+    t = time.monotonic()
+    seen, _ = run(be, 40)
+    assert "local" in seen
+    assert time.monotonic() - t < 40 * 0.05 + 1.5

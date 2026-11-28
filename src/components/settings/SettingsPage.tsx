@@ -937,13 +937,14 @@ function OnlineSpeechField({
     let cancelled = false;
     void Promise.all([hostedAiStatus(), resolveLiveAsr(loadAudioInputPrefs())])
       .then(([status, asr]) => {
-        if (!cancelled) setOffered(asr.backend === "whisper" && (status.speech === true || value !== null));
+        // only where it can do something: an answer stays saved for when the plan has it again
+        if (!cancelled) setOffered(asr.backend === "whisper" && status.speech === true);
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [value]);
+  }, []);
   if (!offered) return null;
   return (
     <Section>
@@ -952,13 +953,14 @@ function OnlineSpeechField({
           <div className="flex items-center gap-1.5 text-sm font-medium">
             Listen online
             <InfoTip>
-              While the AI is on, the service&rsquo;s audio goes to your organization&rsquo;s
-              speech server to be turned into words, and nothing is kept. On this computer the AI
-              follows songs best that way. If the internet drops, this computer listens instead
-              until it&rsquo;s back.
+              While the AI is on, the service&rsquo;s audio goes to our speech server to be turned
+              into words, and nothing is kept. On this computer the AI follows songs best that way.
+              If the internet drops, this computer listens instead until it&rsquo;s back.
             </InfoTip>
           </div>
-          <p className="text-xs text-muted-foreground">The AI follows songs best online.</p>
+          <p className="text-xs text-muted-foreground">
+            Sends the service&rsquo;s audio online so the AI follows songs better.
+          </p>
         </div>
         <Toggle value={value === true} onChange={onChange} ariaLabel="Listen online" />
       </div>

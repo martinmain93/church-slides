@@ -73,11 +73,19 @@ fn read(app_data: &Path) -> Option<HostedAi> {
 fn write(app_data: &Path, h: &HostedAi) -> anyhow::Result<()> {
     let p = path(app_data);
     let tmp = p.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec_pretty(h)?)?;
+    let _ = std::fs::remove_file(&tmp);
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    // only this person can read it, from the moment it exists
     #[cfg(unix)]
     {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600));
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    {
+        use std::io::Write;
+        let mut f = opts.open(&tmp)?;
+        f.write_all(&serde_json::to_vec_pretty(h)?)?;
     }
     std::fs::rename(tmp, p)?;
     Ok(())
