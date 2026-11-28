@@ -82,20 +82,22 @@ signature is HMAC-SHA256 of the payload text with the shared secret
 | client → server | binary: 16 kHz mono int16 little-endian PCM, contiguous from `t0` |
 | server → client | `{"type": "words", "final": bool, "segment_id": int, "ends_segment": bool, "pass_s": float, "words": [[text, t_start, t_end, confidence], …]}` |
 | server → client | `{"type": "phones", "t_end": <audio s>, "shape": [frames, phones], "logits": <base64 float16>, "ms": <server ms>}` every 0.25 s of audio, when `phones` was asked for |
-| server → client | `{"type": "alive", "t": <audio s received up to>}` every second while audio arrives |
+| server → client | `{"type": "alive", "t": <audio s received up to>, "done": <audio s the engine has taken in>}` every second while audio arrives |
 | client → server | `{"type": "end"}`: flush the last words and close |
 
 Word times are on the audio clock the client set with `t0`. The app drops a
-stream that says nothing for 3 s or whose `alive` falls 3 s behind what it
-has sent (a stalled link, an uplink slower than the audio's 260 kbit/s), and
-its own engine listens meanwhile.
+stream that says nothing for 3 s, whose `alive` stays more than 3 s behind
+what it has sent for 2 s (a stalled link, an uplink slower than the audio's
+260 kbit/s), or whose engine (`done`) is 8 s behind (a step hung or
+failing), and its own engine listens meanwhile. Frames the app dropped on
+the way are sent as silence, so the server's clock stays the room's.
 
 The server closes a stream:
 
 | Code | When |
 |---|---|
 | 1000 | after `end`, or no audio for 60 s |
-| 1008 | no `start` within 10 s, a second `start`, a `t0` that isn't a finite clock, audio that isn't 16-bit or is over 1 s a message, audio arriving faster than 1.5× real time, or the engine 60 s behind |
+| 1008 | no `start` within 10 s, a second `start`, a `t0` that isn't a finite clock, audio that isn't 16-bit or is over 1 s a message, audio arriving faster than 1.5× real time, or the engine 10 s behind |
 | 1011 | the engine failed (the app falls back at once rather than wait on a silent socket) |
 | 4402 | the Church Slides server said stop (below) |
 

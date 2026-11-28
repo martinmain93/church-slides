@@ -66,8 +66,11 @@ ALIVE_EVERY_S = 1.0
 MAX_FRAME_BYTES = 32000
 AHEAD_S = 10.0
 FASTER_THAN = 1.5
-#: Audio waiting for the engine before the stream counts as flooding it.
-MAX_QUEUED_FRAMES = 600
+#: Audio waiting for the engine before the stream counts as flooding it, or
+#: the engine as stuck (about 10 s of the app's 0.1 s frames).
+MAX_QUEUED_FRAMES = 100
+#: How long a closing stream waits for its engine to finish.
+JOIN_S = 10.0
 
 
 class UsageReporter:
@@ -210,6 +213,8 @@ def make_api(
         stream_id = uuid.uuid4().hex
         #: GPU time this stream's steps and checks took (the ledger's gpu_seconds)
         gpu_s = [0.0]
+        #: the audio clock the engine has taken in up to
+        done_t = [0.0]
         log.info("stream open org=%s stream=%s", org, stream_id)
         await ws.send_text(json.dumps(ready))
         loop = asyncio.get_running_loop()
@@ -237,6 +242,7 @@ def make_api(
 
             def gen():
                 while (f := frames.get()) is not None:
+                    done_t[0] = f.t_start  # how far the engine has got: the app checks it
                     yield f
 
             streamer = backend.streamer(pass_timer=Timer)
@@ -341,6 +347,7 @@ def make_api(
                     if not math.isfinite(t0) or not 0.0 <= t0 < 1e7:
                         raise ValueError("t0 out of range")
                     t = t0
+                    done_t[0] = t0
                     if m.get("phones") and phone_head is not None:
                         phones = next_line.PhoneListener(encode, phone_head, on_logits)
                     worker.start()
@@ -369,7 +376,9 @@ def make_api(
                 phones.feed(pcm, t)
             if now - last_alive >= ALIVE_EVERY_S:
                 last_alive = now
-                outbox.put_nowait(json.dumps({"type": "alive", "t": round(t, 3)}))
+                outbox.put_nowait(
+                    json.dumps({"type": "alive", "t": round(t, 3), "done": round(done_t[0], 3)})
+                )
             return True
 
         lease_task = asyncio.create_task(lease()) if reporter is not None else None
@@ -398,8 +407,9 @@ def make_api(
                     task.cancel()
             try:
                 frames.put_nowait(None)
-            except queue.Full:
-                pass
+            except queue.Full:  # the engine 10 s behind: one frame less, and it stops
+                frames.get_nowait()
+                frames.put_nowait(None)
             if phones is not None:
                 phones.stop()
             try:
@@ -411,7 +421,9 @@ def make_api(
                             except queue.Empty:
                                 break
                         frames.put(None)
-                    await asyncio.to_thread(worker.join)
+                    await asyncio.to_thread(worker.join, JOIN_S)  # a hung step mustn't hold the handler
+                    if worker.is_alive():
+                        outbox.put_nowait(None)
                 else:
                     outbox.put_nowait(None)
                 try:

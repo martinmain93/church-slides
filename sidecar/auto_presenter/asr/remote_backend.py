@@ -65,6 +65,13 @@ STABLE_S = 30.0
 #: A stream is trusted, and the computer's own engine stops, once it has
 #: been up this long.
 SETTLE_S = 1.0
+#: ...and this long after a stream that didn't last (a server that accepts
+#: and drops), so the computer doesn't hand back and forth.
+SETTLE_AFTER_DROP_S = 5.0
+#: The server's engine this far behind the audio it has received (a step
+#: hung, or failing) and the stream is dropped: receiving alone isn't
+#: listening.
+MAX_ENGINE_LAG_S = 8.0
 #: No audio this long (the AI switched off) and the stream closes; the next
 #: audio opens a new one.
 IDLE_S = 30.0
@@ -179,6 +186,8 @@ class _Stream:
         self.acked_t: float | None = None
         self.sent_t = 0.0
         self._behind_since: float | None = None
+        #: how far the server's engine has got (its "alive" `done`)
+        self.done_t: float | None = None
         #: the server refused this token (a 403 at connect, or 4401/4402)
         self.refused = False
         self._lock = threading.Lock()
@@ -239,6 +248,8 @@ class _Stream:
                 kind = m.get("type")
                 if kind == "alive":
                     self.acked_t = float(m["t"])
+                    if m.get("done") is not None:  # older servers don't say
+                        self.done_t = float(m["done"])
                 elif kind == "words":
                     self.words.put(m)
                 elif kind == "phones" and (on := self.backend.on_phones) is not None:
@@ -261,6 +272,12 @@ class _Stream:
             return False
 
     def send(self, frame: AudioFrame) -> None:
+        if self.sent_t and 1e-3 < frame.t_start - self.sent_t <= GAP_RESET_SECONDS:
+            # a few frames dropped on the way: silence in their place, or the
+            # server's clock (t0 + what it was sent) falls behind the room's
+            gap = frame.t_start - self.sent_t
+            self.send(AudioFrame(samples=np.zeros(int(round(gap * 16000)), np.float32),
+                                 t_start=self.sent_t, t_end=frame.t_start))
         self.sent_t = frame.t_end
         with self._lock:
             if not self.connected.is_set():
@@ -278,6 +295,8 @@ class _Stream:
         if not self.connected.is_set() or self.closed.is_set():
             return False
         if now - self.heard_at > SILENT_S:
+            return False
+        if self.done_t is not None and self.sent_t - self.done_t > MAX_ENGINE_LAG_S:
             return False
         if self.acked_t is None or self.sent_t - self.acked_t <= MAX_LAG_S:
             self._behind_since = None
@@ -404,6 +423,7 @@ class RemoteStreamer:
         last_up = time.monotonic()
         next_try = 0.0
         backoff = 0.0
+        settle = SETTLE_S
         side: list[AudioFrame] = []
         last_side_t = float("-inf")
         expected_t: float | None = None
@@ -433,6 +453,9 @@ class RemoteStreamer:
                     # never connected, dropped or refused: try again later
                     lived = now - stream.up_at if stream.connected.is_set() else 0.0
                     backoff = 0.0 if lived >= STABLE_S else min(MAX_BACKOFF_S, max(2.0, backoff * 2))
+                    settle = SETTLE_S if lived >= STABLE_S else SETTLE_AFTER_DROP_S
+                    if stream.connected.is_set():
+                        last_up = now - RETRY_S  # gone, not just quiet: the computer listens now
                     if stream.refused:
                         self.backend.refused_token = stream.token
                     stream = None
@@ -445,7 +468,7 @@ class RemoteStreamer:
                 if stream is not None:
                     stream.send(frame)
 
-                if stream is not None and stream.healthy(now) and now - stream.up_at >= SETTLE_S:
+                if stream is not None and stream.healthy(now) and now - stream.up_at >= settle:
                     last_up = stream.heard_at  # so a quiet server is covered RETRY_S after its last word
                     if local is not None:
                         log.info("speech server answering; the computer's own engine stops")

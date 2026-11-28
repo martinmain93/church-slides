@@ -351,3 +351,41 @@ def test_audio_held_while_connecting_isnt_mistaken_for_falling_behind(quick, mon
     assert srv.connects == 1, srv.connects
     assert seen.count("sung") >= 90
     srv.stop()
+
+
+def test_a_server_whose_engine_stalls_is_dropped(quick, monkeypatch):
+    """Receiving isn't listening: "alive" says how far the engine has got."""
+    monkeypatch.setattr(rb, "MAX_ENGINE_LAG_S", 0.5)
+
+    def stuck(ws, n):
+        t = 0.0
+        for m in ws:
+            if isinstance(m, bytes):
+                t += len(m) // 2 / 16000
+                ws.send(json.dumps({"type": "alive", "t": t, "done": 0.0}))
+
+    srv = Server(stuck)
+    be = RemoteStreamingBackend(srv.url, lambda: "tok", fallback=Local())
+    seen, _ = run(be, 40)
+    assert "local" in seen
+    srv.stop()
+
+
+def test_dropped_frames_are_sent_as_silence():
+    sent = []
+
+    class Rec(FakeWS):
+        def send(self, item):
+            if isinstance(item, bytes):
+                sent.append(len(item) // 2)
+            super().send(item)
+
+    be = RemoteStreamingBackend("wss://x", lambda: "t")
+    be.connect = lambda token: Rec()
+    s = rb._Stream(be, queue.Queue(), "t")
+    assert s.connected.wait(1.0)
+    f = lambda a, b: AudioFrame(samples=np.zeros(int(16000 * (b - a)), np.float32), t_start=a, t_end=b)  # noqa: E731
+    s.send(f(0.0, 0.1))
+    s.send(f(0.3, 0.4))  # 0.2 s dropped on the way
+    time.sleep(0.2)
+    assert sent == [1600, 3200, 1600]
