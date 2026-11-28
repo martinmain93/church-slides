@@ -177,11 +177,11 @@ export function useRecordingSession(
           // when a hosted model's key is on file). Off where the feature is
           // hidden: nobody there can see it, or switch it off.
           spoken_instructions: FEATURES.spokenInstructions ? spokenChoice : false,
-          // The operator said yes to listening online (asked once, Settings →
-          // AI). Only for Whisper on this computer, which stands in whenever
-          // the speech server can't be reached; the engine also needs a
-          // speech token from the organization's plan.
-          online_speech: asr.backend === "whisper" && saved?.online_speech === true,
+          // The operator chose to listen online (Settings → AI; asked once
+          // where Whisper would listen, off by default on Apple silicon). This
+          // computer's own engine stands in whenever the speech server can't
+          // be reached; the engine also needs a speech token from the plan.
+          online_speech: saved?.online_speech === true,
         },
         // First-time Whisper start downloads the model before the session
         // can ack; the default 5 s request timeout would reject spuriously.

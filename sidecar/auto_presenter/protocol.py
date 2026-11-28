@@ -602,10 +602,10 @@ class StartAudioSessionRequest(_Base):
     #: None to let the engine decide (on when a hosted model's key is on file).
     spoken_instructions: bool | None = None
     #: Listen through the organization's online speech server, when the
-    #: operator agreed (Settings → AI) and this computer has a speech token
-    #: from its organization (`api_keys.hosted_speech`). Only on computers
-    #: that would otherwise run Whisper on the processor (`backend="whisper"`),
-    #: which stands in whenever the server can't be reached.
+    #: operator chose it (Settings → AI) and this computer has a speech URL
+    #: from its organization's plan (`api_keys.hosted_speech_url`). On any
+    #: computer: this one's own engine (Whisper, or Qwen on Apple silicon)
+    #: stands in whenever the server can't be reached.
     online_speech: bool = False
 
 

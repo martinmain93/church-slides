@@ -30,7 +30,11 @@ dropped.
 ## Who gets it
 
 - **Computers without Apple silicon**, signed in to an organization whose
-  plan includes hosted speech. Apple silicon always stays on the computer.
+  plan includes hosted speech: asked once (below).
+- **Apple silicon too, as a choice** (2026-11-28): Settings → AI → Listen
+  online, off by default and never asked, since the Mac follows songs as
+  well on its own. Online, the Mac's Qwen engine stands in whenever the
+  server is away, and the follower still scores with the Mac's Whisper.
 - **The server decides the plan,** never the app (CONTRIBUTING.md,
   principle 5). No speech in the key answer means "not for this
   organization", and the app quietly uses the processor path, with no

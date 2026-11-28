@@ -357,7 +357,9 @@ def _pcm(frame: AudioFrame) -> bytes:
 
 
 class _Local:
-    """The computer's own windowed engine on its own thread, fed frame by frame."""
+    """The computer's own engine on its own thread, fed frame by frame: a
+    windowed one (Whisper), or one that streams its own words (Qwen on
+    Apple silicon, `streamer`)."""
 
     def __init__(self, backend, words: queue.Queue, pass_timer) -> None:
         from auto_presenter.asr.streaming import SlidingWindowWrapper
@@ -365,9 +367,12 @@ class _Local:
         self._frames: queue.Queue = queue.Queue()
         self._stopped = False
         hooks = {"pass_timer": pass_timer} if pass_timer is not None else {}
-        self._wrapper = SlidingWindowWrapper(
-            backend, emission_observer=self._emit(words), **hooks
-        )
+        if hasattr(backend, "streamer"):
+            self._wrapper = backend.streamer(emission_observer=self._emit(words), **hooks)
+        else:
+            self._wrapper = SlidingWindowWrapper(
+                backend, emission_observer=self._emit(words), **hooks
+            )
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 

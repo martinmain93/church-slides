@@ -389,3 +389,29 @@ def test_dropped_frames_are_sent_as_silence():
     s.send(f(0.3, 0.4))  # 0.2 s dropped on the way
     time.sleep(0.2)
     assert sent == [1600, 3200, 1600]
+
+
+def test_a_streaming_engine_stands_in_too(quick):
+    """On Apple silicon the computer's own engine streams its own words
+    (Qwen): it stands in the same way while the server is away."""
+
+    class Streaming:
+        def name(self):
+            return "qwen"
+
+        def streamer(self, emission_observer=None, **_):
+            class S:
+                def transcribe(self, frames):
+                    for f in frames:
+                        ev = TranscriptEvent(
+                            words=[Word(text="mac", t_start=f.t_start, t_end=f.t_end, confidence=1.0)],
+                            is_final=True,
+                        )
+                        emission_observer(ev, f.t_end)
+                        yield ev
+
+            return S()
+
+    be = RemoteStreamingBackend("ws://127.0.0.1:9", lambda: "tok", fallback=Streaming())
+    seen, _ = run(be, 40)
+    assert "mac" in seen
