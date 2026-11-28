@@ -35,6 +35,11 @@ dropped.
   online, off by default and never asked, since the Mac follows songs as
   well on its own. Online, the Mac's Qwen engine stands in whenever the
   server is away, and the follower still scores with the Mac's Whisper.
+  Measured in real time on 6 public LibriVox goldens (2026-11-28, Low Power
+  Mode on): on the Mac 0.318 wrong-slide (perceived 0.136), online through
+  staging 0.393 (0.324), worse on all 6. Online is for a Mac that can't
+  keep up, not a better default; why it's this much worse than the Windows
+  path's gate (0.240 on the church goldens) isn't known yet.
 - **The server decides the plan,** never the app (CONTRIBUTING.md,
   principle 5). No speech in the key answer means "not for this
   organization", and the app quietly uses the processor path, with no
