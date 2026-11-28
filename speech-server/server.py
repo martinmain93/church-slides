@@ -435,7 +435,9 @@ def make_api(
                 # always counted, however it ended; the app's wake-up
                 # connection carries no audio, so isn't a stream to count
                 if reporter is not None and samples[0] > 0:
-                    await asyncio.to_thread(reporter.report, totals(True))
+                    # its own thread, not awaited: a handler cancelled while
+                    # closing still sends it
+                    threading.Thread(target=reporter.report, args=(totals(True),), daemon=True).start()
                 log.info(
                     "stream closed org=%s stream=%s after %.0f s, %.0f s of audio, %.1f GPU s (%s)",
                     org,

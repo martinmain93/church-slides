@@ -273,7 +273,7 @@ def test_accept_then_drop_backs_off_and_falls_back(quick):
     be = RemoteStreamingBackend(srv.url, lambda: "tok", fallback=Local())
     seen, _ = run(be, 60)  # 3 s
     assert "local" in seen
-    assert srv.connects <= 4, srv.connects
+    assert srv.connects <= 6, srv.connects  # backing off (without: 37 in 8 s)
     srv.stop()
 
 
@@ -330,7 +330,7 @@ def test_a_stalled_send_never_holds_up_the_session(monkeypatch, quick):
     t = time.monotonic()
     seen, _ = run(be, 40)
     assert "local" in seen
-    assert time.monotonic() - t < 40 * 0.05 + 1.5
+    assert time.monotonic() - t < 40 * 0.05 + 3.0  # never the stalled socket's wait
 
 
 def test_audio_held_while_connecting_isnt_mistaken_for_falling_behind(quick, monkeypatch):

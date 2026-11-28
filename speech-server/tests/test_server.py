@@ -47,6 +47,14 @@ def auth(token):
     return {"Authorization": f"Bearer {token}"}
 
 
+def reported(got, n=1, within=3.0):
+    """The final report goes from its own thread: wait for it."""
+    end = time.monotonic() + within
+    while len(got.got) < n and time.monotonic() < end:
+        time.sleep(0.02)
+    return got.got
+
+
 def words_only(ws, n):
     """The next `n` messages that aren't "alive"."""
     out = []
@@ -171,7 +179,7 @@ def test_usage_is_reported_when_a_stream_closes():
             ws.send_bytes(pcm())
         words_only(ws, 5)
         ws.send_text(json.dumps({"type": "end"}))
-    assert len(got.got) == 1
+    assert len(reported(got)) == 1
     final = got.got[0]
     assert final["org"] == "org_1" and final["final"] is True
     assert final["audio_seconds"] == pytest.approx(0.5)
@@ -287,7 +295,7 @@ def test_a_bad_clock_closes_the_stream_and_audio_is_still_counted(t0):
         ws.send_text(json.dumps({"type": "start", "t0": t0}))  # a second start, or a bad one
 
     assert closes_with(c, tokens.mint(SECRET, 60, "org_6"), send) == 1008
-    assert got.got[-1]["final"] and got.got[-1]["audio_seconds"] == pytest.approx(0.5)
+    assert reported(got)[-1]["final"] and got.got[-1]["audio_seconds"] == pytest.approx(0.5)
 
 
 def test_malformed_audio_closes_the_stream_but_it_is_counted():
@@ -301,7 +309,7 @@ def test_malformed_audio_closes_the_stream_but_it_is_counted():
         ws.send_bytes(b"\x01")  # odd length
 
     assert closes_with(c, tokens.mint(SECRET, 60, "org_7"), send) == 1008
-    assert got.got[-1]["audio_seconds"] == pytest.approx(0.5)
+    assert reported(got)[-1]["audio_seconds"] == pytest.approx(0.5)
 
 
 def test_audio_faster_than_real_time_is_closed(monkeypatch):
