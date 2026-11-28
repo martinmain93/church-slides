@@ -119,7 +119,7 @@ production environments.
   timings and failures, never words or audio.
 - **Still yours:** a spend limit in Modal's dashboard.
 
-### 3. Server (built 2026-11-27, church-slides-server branch `speech-usage`)
+### 3. Server (built 2026-11-27, merged and in production 2026-11-28)
 
 - **Plans** (`pilot`: ai + speech; `free`: none), the plan an organization
   is on in D1, with room for billing (source, external reference, dates).
@@ -179,6 +179,20 @@ Measured in real time after the fix:
 The other 5 talk recordings (120 min) made no moves before and the change
 only holds more, so they weren't rerun. The Mac run was in Low Power Mode;
 its "before" is on older code, so it shows no regression, not a gain.
+
+### Deployed (2026-11-28)
+
+- **Speech server** build `c514ad77` on Modal `production`
+  (`wss://martinmain93-production--church-slides-speech-speech-web.us-east.modal.run`)
+  and `staging`, with `USAGE_URL` pointing at each environment's server.
+- **Server** `main` (0411d03) on production: migration 0007 (plans),
+  `SPEECH_URL` and `SPEECH_TOKEN_SECRET` set, so `/ai/key` hands out speech.
+- **Checked:** a 130 s stream for the production organization gave words
+  and phones, and all 3 usage reports reached `api.churchslides.app`
+  (200); the same on staging.
+- **Not yet:** the app side (`hosted-speech`) isn't merged or released, so
+  no installed app asks for speech yet. The in-app check on a Windows or
+  Intel computer is still to do.
 
 ### 5. Privacy, terms and release
 
