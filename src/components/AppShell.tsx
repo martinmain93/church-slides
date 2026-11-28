@@ -12,6 +12,7 @@ import { LibraryView } from "@/components/library/LibraryView";
 import { AudioSetupWizard } from "@/components/onboarding/AudioSetupWizard";
 import { BringSongsPrompt } from "@/components/onboarding/BringSongsPrompt";
 import { UsageConsentPrompt, useAppOpenUsage } from "@/components/onboarding/UsageConsentPrompt";
+import { OnlineSpeechPrompt } from "@/components/onboarding/OnlineSpeechPrompt";
 import { FeedbackHost, OPEN_FEEDBACK_EVENT } from "@/components/FeedbackDialog";
 import { OperatorView } from "@/components/presentation/OperatorView";
 import { PresentationView } from "@/components/presentation/PresentationView";
@@ -116,6 +117,7 @@ function Inner() {
   const [recordServices, setRecordServices] = useState(true);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [consentAsking, setConsentAsking] = useState(false);
+  const [onlineAsking, setOnlineAsking] = useState(false);
 
   const bumpReload = () => setReloadKey((k) => k + 1);
 
@@ -416,13 +418,17 @@ function Inner() {
         <AudioSetupWizard onClose={() => setWizardOpen(false)} />
       )}
       {/* A newer release, offered at startup — never in the middle of a service. */}
-      <UpdatePrompt held={view.kind === "presentation" || view.kind === "operator"} />
+      <UpdatePrompt held={onlineAsking || view.kind === "presentation" || view.kind === "operator"} />
       <UsageConsentPrompt
         held={wizardOpen || view.kind === "presentation" || view.kind === "operator"}
         onAskingChange={setConsentAsking}
       />
-      <BringSongsPrompt
+      <OnlineSpeechPrompt
         held={wizardOpen || consentAsking || view.kind === "presentation" || view.kind === "operator"}
+        onAskingChange={setOnlineAsking}
+      />
+      <BringSongsPrompt
+        held={wizardOpen || consentAsking || onlineAsking || view.kind === "presentation" || view.kind === "operator"}
         onImported={(message) => {
           toast.success(message);
           bumpReload();

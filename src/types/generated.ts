@@ -707,6 +707,7 @@ export interface ParticleFilterTunables {
   assist_tier?: boolean;
   asr_short_context?: boolean;
   asr_qwen_streaming?: boolean;
+  asr_remote?: boolean;
   music_change_watch?: boolean;
   song_openings_watch?: boolean;
   openings_mid_song_nudge?: number;
@@ -773,6 +774,7 @@ export interface PipelineHealthMessage {
   chord_ms_per_s?: number;
   chord_frame_ms_p95?: number;
   low_power_mode?: boolean;
+  speech_online?: boolean | null;
   battery_percent?: number | null;
   on_battery?: boolean;
 }
@@ -1269,6 +1271,7 @@ export interface StartAudioSessionRequest {
   start_item_idx?: number | null;
   start_slide_idx?: number;
   spoken_instructions?: boolean | null;
+  online_speech?: boolean;
 }
 
 export interface StopAudioSessionRequest {
@@ -1419,6 +1422,7 @@ export const DEFAULT_PARTICLE_FILTER_TUNABLES: ParticleFilterTunables = {
   assist_tier: false,
   asr_short_context: false,
   asr_qwen_streaming: true,
+  asr_remote: false,
   music_change_watch: true,
   song_openings_watch: true,
   openings_mid_song_nudge: 0.5,

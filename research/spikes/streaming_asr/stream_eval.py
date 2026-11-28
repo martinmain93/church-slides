@@ -282,7 +282,7 @@ async def run_ws(stream: Stream, clip: Clip, keys: dict, t0: float, out: Path, v
         log.close()
 
 
-def run_wrapper(label: str, backend, clip: Clip, t0: float, out: Path) -> None:
+def run_wrapper(label: str, backend, clip: Clip, t0: float, out: Path, window: float | None = None) -> None:
     """A chunked-Whisper baseline through the app's SlidingWindowWrapper,
     fed in real time. The wrapper's `available_at` (window end + pass time)
     is when each event could first act — the app's own latency definition."""
@@ -312,7 +312,11 @@ def run_wrapper(label: str, backend, clip: Clip, t0: float, out: Path) -> None:
                 time.sleep(delay)  # a frame exists only once it has been sung
             yield AudioFrame(samples[i : i + n], t_start, (i + len(samples[i : i + n])) / SR)
 
-    wrapper = SlidingWindowWrapper(backend, emission_observer=observe)
+    kw = {"window_seconds": window} if window else {}
+    if callable(getattr(backend, "streamer", None)):  # streams its own words (Qwen, remote)
+        wrapper = backend.streamer(emission_observer=observe)
+    else:
+        wrapper = SlidingWindowWrapper(backend, emission_observer=observe, **kw)
     with out.open("w") as log:
         log.write(json.dumps({"meta": {"label": label, "model": backend.name()}}) + "\n")
         try:
@@ -385,6 +389,28 @@ async def run_clip(clip: Clip, providers: list[str], keys: dict, variants: list[
             prompt = " ".join(terms)[:800] if v == "kt" else None
             be = groq_backend(keys["GROQ_API_KEY"], prompt)
             threads.append(threading.Thread(target=run_wrapper, args=(f"groq-{v}", be, clip, t0, outdir / f"groq-{v}.jsonl")))
+    if "remote" in providers:
+        # REMOTE_SPEECH_URL + REMOTE_SPEECH_TOKEN: the streaming Qwen engine on a
+        # server (speech-server/), asr.remote_backend.
+        from auto_presenter.asr.remote_backend import RemoteStreamingBackend
+
+        token = os.environ["REMOTE_SPEECH_TOKEN"]
+        be = RemoteStreamingBackend(os.environ["REMOTE_SPEECH_URL"], lambda: token)
+        label = os.environ.get("REMOTE_LABEL", "remote")
+        # REMOTE_COPIES: that many streams at once, as that many churches would
+        for k in range(int(os.environ.get("REMOTE_COPIES", "1"))):
+            lab = label if k == 0 else f"{label}_{k}"
+            be_k = be if k == 0 else RemoteStreamingBackend(os.environ["REMOTE_SPEECH_URL"], lambda: token)
+            if os.environ.get("REMOTE_PHONES"):
+                # Ask for the next-line check's phones too, as the app does,
+                # and log how late each tick arrives (room clock - t_end).
+                plog = (outdir / f"{lab}.phones.jsonl").open("w")
+
+                def on_phones(t_end, logits, ms, plog=plog):
+                    plog.write(json.dumps({"late": time.monotonic() - t0 - t_end, "ms": ms}) + "\n")
+
+                be_k.on_phones = on_phones
+            threads.append(threading.Thread(target=run_wrapper, args=(lab, be_k, clip, t0, outdir / f"{lab}.jsonl")))
     if "mlx" in providers:
         from auto_presenter.asr.mlx_backend import MLXWhisperBackend
 

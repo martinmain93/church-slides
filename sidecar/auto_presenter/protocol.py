@@ -601,6 +601,12 @@ class StartAudioSessionRequest(_Base):
     #: Act on spoken requests this service: the operator's saved choice, or
     #: None to let the engine decide (on when a hosted model's key is on file).
     spoken_instructions: bool | None = None
+    #: Listen through the organization's online speech server, when the
+    #: operator agreed (Settings → AI) and this computer has a speech token
+    #: from its organization (`api_keys.hosted_speech`). Only on computers
+    #: that would otherwise run Whisper on the processor (`backend="whisper"`),
+    #: which stands in whenever the server can't be reached.
+    online_speech: bool = False
 
 
 class StopAudioSessionRequest(_Base):
@@ -754,6 +760,11 @@ class ParticleFilterTunables(BaseModel):
     #: it beat Whisper on the real-time gold eval, 0.249 vs 0.272 wrong-slide
     #: (docs/research/QWEN3_ASR_IMPROVEMENTS.md). The kill switch; not shown.
     asr_qwen_streaming: bool = True
+    #: Research: with `backend="whisper"`, stream speech to the streaming Qwen
+    #: engine on a GPU server (`asr.remote_backend`, speech-server/),
+    #: Whisper on the processor as the fallback.
+    #: AUTO_PRESENTER_REMOTE_SPEECH_{URL,TOKEN} until the app hands them over.
+    asr_remote: bool = False
     #: Let a key or tempo change in the music (`music.change_watch`) lower the
     #: bar for a song change the words propose. The kill switch, like
     #: `score_follower`; not shown in the Tunables panel.
@@ -907,6 +918,10 @@ class PipelineHealthMessage(_Base):
     #: (`pipeline.power`): Low Power Mode, or a battery near empty, slows the
     #: engine several-fold even on a fast machine — and even once plugged in.
     low_power_mode: bool = False
+    #: Online speech: None when this session listens on this computer only,
+    #: True while the speech server answers, False while this computer's own
+    #: engine stands in for it.
+    speech_online: bool | None = None
     #: None when not behind, or there is no battery.
     battery_percent: int | None = None
     on_battery: bool = False

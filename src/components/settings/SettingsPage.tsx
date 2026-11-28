@@ -14,6 +14,8 @@ import {
 import {
   getAppIdentity,
   getSettings,
+  SETTINGS_CHANGED,
+  hostedAiStatus,
   listSongs,
   openLink,
   updateSettings,
@@ -25,6 +27,7 @@ import { useAudioLevels } from "@/lib/audioLevels";
 import { useTranscriptStream } from "@/lib/transcriptStream";
 import {
   loadAudioInputPrefs,
+  resolveLiveAsr,
   saveAudioInputPrefs,
   type AudioInputPrefs,
 } from "@/lib/audioInputPrefs";
@@ -51,6 +54,7 @@ import { refreshInstructionModels, useInstructionModels } from "@/lib/instructio
 import { CHECK_FOR_UPDATE_EVENT } from "@/components/UpdatePrompt";
 import { isInTauri } from "@/lib/invoke";
 import { getVersion } from "@tauri-apps/api/app";
+import { useAiAvailability } from "@/lib/aiAvailability";
 import { Button } from "@/components/ui/button";
 import { ModelDownloadProgress } from "@/components/ui/ModelDownloadProgress";
 import { VuMeter } from "@/components/ui/VuMeter";
@@ -86,8 +90,12 @@ export function SettingsPage({
         if (cancelled) return;
         toast.error(`Could not load settings: ${err instanceof Error ? err.message : err}`);
       });
+    // a first-run question answered while this page is open
+    const reload = () => void getSettings().then((s) => !cancelled && setSettings(s)).catch(() => undefined);
+    window.addEventListener(SETTINGS_CHANGED, reload);
     return () => {
       cancelled = true;
+      window.removeEventListener(SETTINGS_CHANGED, reload);
     };
   }, [toast]);
 
@@ -97,7 +105,11 @@ export function SettingsPage({
     const previous = settings;
     setSettings({ ...settings, ...patch });
     try {
-      setSettings(await updateSettings({ ...settings, ...patch }));
+      // Merged into what's saved now, not this page's copy: a question
+      // answered elsewhere while it was open (Listen online, the usage
+      // question) must not be undone by the next change here.
+      const current = await getSettings();
+      setSettings(await updateSettings({ ...current, ...patch }));
     } catch (err) {
       setSettings(previous);
       toast.error(`Couldn't save: ${err instanceof Error ? err.message : err}`);
@@ -143,6 +155,10 @@ export function SettingsPage({
                     <AiRequirements />
                     <ModelDownloadProgress />
                   </Section>
+                  <OnlineSpeechField
+                    value={settings.online_speech ?? null}
+                    onChange={(on) => void saveSettings({ online_speech: on })}
+                  />
                   {FEATURES.spokenInstructions && (
                     <Section>
                       <div className="space-y-1.5">
@@ -914,6 +930,54 @@ function SpokenRequestsToggle({
     >
       <Toggle value={on} onChange={onChange} ariaLabel="Act on spoken requests" />
     </Field>
+  );
+}
+
+/** Listen online: shown on a computer without Apple silicon once its
+ * organization's plan has online speech, or once it was asked. */
+function OnlineSpeechField({
+  value,
+  onChange,
+}: {
+  value: boolean | null;
+  onChange: (on: boolean) => void;
+}) {
+  const [offered, setOffered] = useState(false);
+  const { availability } = useAiAvailability();
+  // where live AI can't run at all, listening online can't help either
+  const cantRun = availability.kind === "too_slow" || availability.kind === "engine_unavailable";
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([hostedAiStatus(), resolveLiveAsr(loadAudioInputPrefs())])
+      .then(([status, asr]) => {
+        // only where it can do something: an answer stays saved for when the plan has it again
+        if (!cancelled) setOffered(asr.backend === "whisper" && status.speech === true);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  if (!offered || cantRun) return null;
+  return (
+    <Section>
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-1.5 text-sm font-medium">
+            Listen online
+            <InfoTip>
+              While the AI is on, the service&rsquo;s audio goes to our speech server to be turned
+              into words, and nothing is kept. On this computer the AI follows songs best that way.
+              If the internet drops, this computer listens instead until it&rsquo;s back.
+            </InfoTip>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Sends the service&rsquo;s audio online so the AI follows songs better.
+          </p>
+        </div>
+        <Toggle value={value === true} onChange={onChange} ariaLabel="Listen online" />
+      </div>
+    </Section>
   );
 }
 

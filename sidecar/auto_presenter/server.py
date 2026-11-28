@@ -26,7 +26,7 @@ from pydantic import TypeAdapter, ValidationError
 from websockets.asyncio.server import ServerConnection
 
 from auto_presenter import server_assist
-from auto_presenter.api_keys import hosted_gateway
+from auto_presenter.api_keys import hosted_gateway, hosted_speech, hosted_speech_url
 from auto_presenter.api_keys import (
     get_key as get_instruction_api_key,
 )
@@ -257,6 +257,10 @@ _mlx_download_locks: dict[str, asyncio.Lock] = {}
 def _whisper_load_lock(model_size: str) -> threading.Lock:
     with _whisper_load_locks_guard:
         return _whisper_load_locks.setdefault(model_size, threading.Lock())
+
+
+def _env(name: str) -> str | None:
+    return os.environ.get(name) or None
 
 
 async def _load_whisper_backend_async(
@@ -873,6 +877,7 @@ async def _start_audio_session(
     # the asyncio loop (and the other WS clients).
     backend: ASRBackend
     loop = asyncio.get_running_loop()
+    _state.remote_speech = None
     if msg.backend == "whisper":
         await _broadcast_state_update(StateUpdate(state="starting"), setlist_id=msg.setlist_id)
 
@@ -910,6 +915,28 @@ async def _start_audio_session(
             else None
         )
         backend.min_step_seconds = ASSIST_TRANSCRIBE_EVERY_S if assist else 0.0
+        if tun is not None and tun.asr_remote and _env("AUTO_PRESENTER_REMOTE_SPEECH_URL"):
+            from auto_presenter.asr.remote_backend import RemoteStreamingBackend
+
+            backend = RemoteStreamingBackend(
+                os.environ["AUTO_PRESENTER_REMOTE_SPEECH_URL"],
+                lambda: os.environ.get("AUTO_PRESENTER_REMOTE_SPEECH_TOKEN"),
+                fallback=backend,
+            )
+            backend.warm()
+        elif msg.online_speech and (url := hosted_speech_url()) is not None:
+            from auto_presenter.asr.remote_backend import RemoteStreamingBackend
+
+            # The organization's speech server, with this computer's Whisper
+            # standing in whenever it can't be reached. The token is reread
+            # at each connect: the app renews it every few minutes (and one
+            # out of date at Start, say just after waking, is renewed then).
+            backend = RemoteStreamingBackend(
+                url, lambda: (hosted_speech() or (None, None))[1], fallback=backend
+            )
+            backend.warm()
+            log.info("live speech online, %s", url)
+        _state.remote_speech = backend if hasattr(backend, "on_phones") else None
     elif msg.backend == "mlx":
         if not MLXWhisperBackend.is_available():
             await _send_error(
@@ -1636,6 +1663,11 @@ async def _broadcast_pipeline_health(health: PipelineHealth) -> None:
             low_power_mode=power.low_power_mode if power else False,
             battery_percent=power.battery_percent if power else None,
             on_battery=power.on_battery if power else False,
+            speech_online=(
+                None
+                if _state.remote_speech is None
+                else not getattr(_state.remote_speech, "falling_back", False)
+            ),
             **_scorer_health(),
         )
     )
@@ -1909,7 +1941,7 @@ async def _observe_singing(matcher: MatchingEngine, event) -> None:
     scheduler = getattr(matcher, "scheduler", None)
     if scheduler is not None:
         scheduler.talking_score = _state.singing.score
-        scheduler.band_playing = _state.band.playing
+        scheduler.band_playing = _state.band.sustained
     await _report_singing(was)
 
 

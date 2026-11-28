@@ -1,0 +1,143 @@
+# Speech server
+
+Live speech for computers without Apple silicon: the Mac's streaming
+Qwen3-ASR engine (`sidecar/auto_presenter/asr/qwen_backend.py`) and the
+Qwen next-line check, on an NVIDIA GPU rented from Modal, behind a
+websocket. The app streams the service's audio in and gets words and
+next-line phones back (`asr/remote_backend.py`), with Whisper on the
+computer standing in whenever the server is away.
+
+Design and plan: `docs/roadmap/HOSTED_SPEECH.md`. Measurements:
+`docs/research/HOSTED_SPEECH_GPU.md` (0.243 wrong-slide against 0.295 for
+Whisper on the processor).
+
+| File | |
+|---|---|
+| `app.py` | The Modal app: image, GPUs, scaling |
+| `server.py` | The websocket (FastAPI), runs anywhere |
+| `tokens.py` | Speech tokens: minting and checking |
+| `serve_local.py` | The server on a Mac's GPU, for checking the protocol |
+| `requirements.txt` | The image's packages, pinned |
+| `warm/` | Public-domain audio the build compiles the GPU kernels with |
+| `tests/` | The websocket with a fake engine |
+
+## Deploy
+
+```sh
+scripts/deploy_speech.sh staging
+scripts/deploy_speech.sh production     # clean tree, pushed commit
+```
+
+The image copies `sidecar/auto_presenter` in at build, so a deploy is tied
+to one commit; `/health` reports it as `build`. Each build compiles GPU
+kernels on an L4 and an A10 (about 5 minutes when the engine changed).
+
+Each Modal environment needs, once:
+
+```sh
+modal environment create <env>
+modal secret create --env <env> church-slides-speech SPEECH_TOKEN_SECRET=<random> \
+    USAGE_URL=https://<church slides server>/internal/speech/usage
+```
+
+The Church Slides server for that environment holds the same secret, and
+the workspace's Modal proxy token (Modal's aren't per environment), which
+it relays streams with:
+
+```sh
+modal workspace proxy-tokens create --name speech-relay --json > <file>   # once; never print it
+wrangler secret put MODAL_PROXY_KEY --env <env>      # and MODAL_PROXY_SECRET
+```
+
+Staging and production only answer requests carrying it
+(`requires_proxy_auth`): a request starts a GPU, so nothing else may reach
+them. The app connects to the Church Slides server's `/speech/stream`, which
+checks the token, the person and the organization's open streams first
+(`src/speech.ts` there). Research (`main`) is reached directly.
+
+## Test
+
+```sh
+cd sidecar && uv run --with fastapi==0.165.0 --with httpx==0.28.1 python -m pytest ../speech-server/tests -q
+```
+
+## Protocol (version 0)
+
+`GET /health` → `{"ok": true, "load_s", "gpu", "build"}`.
+
+`wss://<host>/stream`, with the token in `Authorization: Bearer <token>`
+(or `X-Speech-Token`, as the Church Slides server relays it), never in the
+URL, which ends up in access logs. A missing, forged or expired token is
+refused before the websocket opens (HTTP 403).
+
+Tokens are `<payload>.<signature>`, both base64url without padding. The
+payload is JSON `{"exp": <unix seconds>, "org": "<organization id>"}`; the
+signature is HMAC-SHA256 of the payload text with the shared secret
+(`tokens.py`).
+
+| Direction | Message |
+|---|---|
+| server → client | `{"type": "ready", "load_s", "gpu", "build"}` once connected |
+| client → server | `{"type": "start", "t0": <audio seconds of the first sample>, "phones": <bool>}` |
+| client → server | binary: 16 kHz mono int16 little-endian PCM, contiguous from `t0` |
+| server → client | `{"type": "words", "final": bool, "segment_id": int, "ends_segment": bool, "pass_s": float, "words": [[text, t_start, t_end, confidence], …]}` |
+| server → client | `{"type": "phones", "t_end": <audio s>, "shape": [frames, phones], "logits": <base64 float16>, "ms": <server ms>}` every 0.25 s of audio, when `phones` was asked for |
+| server → client | `{"type": "alive", "t": <audio s received up to>, "done": <audio s the engine has taken in>}` every second while audio arrives |
+| client → server | `{"type": "end"}`: flush the last words and close |
+
+Word times are on the audio clock the client set with `t0`. The app drops a
+stream that says nothing for 3 s, whose `alive` stays more than 3 s behind
+what it has sent for 2 s (a stalled link, an uplink slower than the audio's
+260 kbit/s), or whose engine (`done`) is 8 s behind (a step hung or
+failing), and its own engine listens meanwhile. Frames the app dropped on
+the way are sent as silence, so the server's clock stays the room's.
+
+The server closes a stream:
+
+| Code | When |
+|---|---|
+| 1000 | after `end`, or no audio for 60 s |
+| 1008 | no `start` within 10 s, a second `start`, a `t0` that isn't a finite clock, audio that isn't 16-bit or is over 1 s a message, audio arriving faster than 1.5× real time, or the engine 10 s behind |
+| 1011 | the engine failed (the app falls back at once rather than wait on a silent socket) |
+| 4402 | the Church Slides server said stop (below) |
+
+Audio is counted from the samples received, whatever `t0` says, and the
+last report is sent however the stream ends.
+
+A stream the Church Slides server says to stop (the person no longer runs
+services there, or today's use is well past the allowance) is closed with
+code 4402, and that organization's new streams are refused (HTTP 403) on
+that container for 15 minutes; other containers learn at their first
+report. The app doesn't retry that token, and its own engine takes over.
+
+## Usage reports
+
+Every 60 s and when a stream closes, the server posts that stream's totals
+to `USAGE_URL` (the Church Slides server's `/internal/speech/usage`):
+
+```json
+{"stream": "<id>", "org": "...", "user": "...", "audio_seconds": 600.0,
+ "wall_seconds": 610.2, "gpu_seconds": 118.4, "gpu": "NVIDIA L4, 8.9",
+ "build": "...", "final": false}
+```
+
+signed in `X-Speech-Signature` (HMAC-SHA256 of the body, base64url, with
+the shared secret). `gpu_seconds` is the time the stream's steps and checks
+held the GPU. The answer is `{"continue": bool}`. When the server can't be
+reached or fails (a timeout, a 5xx), the stream goes on and the next report
+carries the totals; a report it refuses (400 or 401) stops the stream.
+
+## What it keeps
+
+Nothing. It logs connections (organization id, duration, seconds of
+audio, GPU seconds), timings and failures, never words or audio, and
+reports the same counts to the Church Slides server. Modal sees the
+Church Slides server's address, not the church's.
+
+## Failures
+
+- **Steps failing 8 in a row** (a GPU kernel that won't load): the process
+  exits, so Modal replaces the container. A server that answers without
+  words would keep the app off its fallback.
+- **No GPU free:** Modal takes the next type in `GPUS`, then waits; the app
+  uses Whisper meanwhile.
