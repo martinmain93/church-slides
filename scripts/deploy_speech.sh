@@ -10,9 +10,9 @@
 #   modal secret create --env <env> church-slides-speech SPEECH_TOKEN_SECRET=<random>
 # with the same secret set on the Church Slides server for that environment,
 # and a proxy token the server relays streams with (only it can reach the GPU):
-#   modal workspace proxy-tokens create --name speech-<env> --json > <file>
-#   modal workspace proxy-tokens allow <token id> <env>
-# kept in $SPEECH_PROXY_TOKEN_FILE (default below) for the health check here.
+#   modal workspace proxy-tokens create --name speech-relay --json > <file>
+# (one for the workspace: Modal's proxy tokens aren't per environment), kept
+# in $SPEECH_PROXY_TOKEN_FILE (default below) for the health check here.
 set -euo pipefail
 
 env="${1:-}"
@@ -41,7 +41,7 @@ s = modal.Cls.from_name('church-slides-speech', 'Speech', environment_name='$env
 print(s().web.get_web_url())")"
 [[ "$url" == https://* ]] || { echo "no web URL for $env" >&2; exit 1; }
 
-proxy="${SPEECH_PROXY_TOKEN_FILE:-$HOME/Development/auto-presenter-research/work/modal-proxy-$env.json}"
+proxy="${SPEECH_PROXY_TOKEN_FILE:-$HOME/Development/auto-presenter-research/work/modal-proxy.json}"
 [[ -r "$proxy" ]] || { echo "no proxy token at $proxy" >&2; exit 1; }
 headers="$(mktemp)"; chmod 600 "$headers"; trap 'rm -f "$headers"' EXIT
 python3 -c "

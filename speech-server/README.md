@@ -40,12 +40,12 @@ modal secret create --env <env> church-slides-speech SPEECH_TOKEN_SECRET=<random
     USAGE_URL=https://<church slides server>/internal/speech/usage
 ```
 
-The Church Slides server for that environment holds the same secret, and a
-Modal proxy token for the environment, which it relays streams with:
+The Church Slides server for that environment holds the same secret, and
+the workspace's Modal proxy token (Modal's aren't per environment), which
+it relays streams with:
 
 ```sh
-modal workspace proxy-tokens create --name speech-<env> --json > <file>   # never print it
-modal workspace proxy-tokens allow <token id> <env>
+modal workspace proxy-tokens create --name speech-relay --json > <file>   # once; never print it
 wrangler secret put MODAL_PROXY_KEY --env <env>      # and MODAL_PROXY_SECRET
 ```
 
