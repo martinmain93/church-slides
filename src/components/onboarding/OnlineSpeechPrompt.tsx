@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { useAiAvailability } from "@/lib/aiAvailability";
 import { isAiEnabled, useAiEnabled } from "@/lib/aiPrefs";
 import { loadAudioInputPrefs, resolveLiveAsr } from "@/lib/audioInputPrefs";
-import { getSettings, hostedAiStatus, openLink, updateSettings } from "@/lib/tauri";
+import { getSettings, hostedAiStatus, openLink, SETTINGS_CHANGED, updateSettings } from "@/lib/tauri";
 import { PRIVACY_URL } from "@/lib/usage";
 
 /** The plan's speech arrives with the AI key, within a minute of signing in. */
@@ -69,7 +69,8 @@ export function OnlineSpeechPrompt({
       cancelled = true;
       if (timer !== undefined) window.clearInterval(timer);
     };
-  }, []);
+    // checked again the moment the AI is switched on, not up to a minute later
+  }, [aiOn]);
 
   if (!show) return null; // (Ask's cleanup says it's gone)
   return <Ask onAskingChange={onAskingChange} onAnswered={() => setAsking(false)} />;
@@ -86,7 +87,8 @@ function Ask({
   onAnswered: () => void;
 }) {
   const { availability } = useAiAvailability();
-  const ready = availability.kind === "ready" && availability.assistOnly !== true;
+  // Assist-only computers too: the AI listens there as well
+  const ready = availability.kind === "ready";
   const [saving, setSaving] = useState(false);
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -103,6 +105,7 @@ function Ask({
     try {
       const s = await getSettings();
       await updateSettings({ ...s, online_speech: online });
+      window.dispatchEvent(new Event(SETTINGS_CHANGED));
       onAnswered();
     } catch {
       setSaving(false); // leave it up; they can answer again
@@ -123,8 +126,8 @@ function Ask({
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
           The AI follows songs better online on this computer. While the AI is on, the
-          service&rsquo;s audio is sent to our speech server to be turned into words. Nothing
-          is kept.
+          service&rsquo;s audio is sent to our speech server to be turned into words. The audio
+          isn&rsquo;t kept.
         </p>
         <p className="mt-3 text-xs text-muted-foreground">
           Change it any time in Settings &rarr; AI.{" "}

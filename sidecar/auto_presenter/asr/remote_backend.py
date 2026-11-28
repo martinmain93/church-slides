@@ -37,6 +37,8 @@ from auto_presenter.asr.types import TranscriptEvent, Word
 from auto_presenter.audio.types import AudioFrame
 
 log = logging.getLogger(__name__)
+# websockets logs the handshake's headers at DEBUG, the token's among them
+logging.getLogger("websockets.client").setLevel(logging.INFO)
 
 #: A pause longer than this starts a new stream (`qwen_backend.GAP_RESET_SECONDS`).
 GAP_RESET_SECONDS = 0.5
@@ -54,6 +56,9 @@ SILENT_S = 3.0
 #: the room is dropped: an uplink too slow for the audio (it needs about
 #: 260 kbit/s).
 MAX_LAG_S = 3.0
+#: ...for at least this long: the audio held while connecting goes out at
+#: once, and the server's next "alive" may still read it as behind.
+BEHIND_FOR_S = 2.0
 #: A stream up at least this long resets the reconnect backoff; a shorter
 #: one (a server that accepts and drops) doubles it.
 STABLE_S = 30.0
@@ -173,6 +178,7 @@ class _Stream:
         #: the newest frame handed to this stream
         self.acked_t: float | None = None
         self.sent_t = 0.0
+        self._behind_since: float | None = None
         #: the server refused this token (a 403 at connect, or 4401/4402)
         self.refused = False
         self._lock = threading.Lock()
@@ -273,7 +279,12 @@ class _Stream:
             return False
         if now - self.heard_at > SILENT_S:
             return False
-        return self.acked_t is None or self.sent_t - self.acked_t <= MAX_LAG_S
+        if self.acked_t is None or self.sent_t - self.acked_t <= MAX_LAG_S:
+            self._behind_since = None
+            return True
+        if self._behind_since is None:
+            self._behind_since = now
+        return now - self._behind_since < BEHIND_FOR_S
 
     def abandon(self) -> None:
         """Drop it now: its threads end and the socket shuts, off the caller's

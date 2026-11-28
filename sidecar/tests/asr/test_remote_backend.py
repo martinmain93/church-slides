@@ -209,10 +209,13 @@ class Server:
     @staticmethod
     def answer(ws, n):
         t = 0.0
+        last_alive = 0.0
         for m in ws:
             if isinstance(m, bytes):
                 d = len(m) // 2 / 16000
-                ws.send(json.dumps({"type": "alive", "t": t + d}))
+                if time.monotonic() - last_alive >= 1.0:  # as the real server: once a second
+                    last_alive = time.monotonic()
+                    ws.send(json.dumps({"type": "alive", "t": t + d}))
                 ws.send(json.dumps({"type": "words", "final": True, "segment_id": 0,
                                     "ends_segment": False, "words": [["sung", t, t + d, 0.9]]}))
                 t += d
@@ -228,7 +231,7 @@ class Server:
 @pytest.fixture
 def quick(monkeypatch):
     for k, v in {"RETRY_S": 0.3, "SILENT_S": 0.4, "SETTLE_S": 0.1, "MAX_BACKOFF_S": 1.0,
-                 "FINISH_S": 0.5, "MAX_LAG_S": 0.5}.items():
+                 "FINISH_S": 0.5, "MAX_LAG_S": 0.5, "BEHIND_FOR_S": 0.3}.items():
         monkeypatch.setattr(rb, k, v)
 
 
@@ -328,3 +331,23 @@ def test_a_stalled_send_never_holds_up_the_session(monkeypatch, quick):
     seen, _ = run(be, 40)
     assert "local" in seen
     assert time.monotonic() - t < 40 * 0.05 + 1.5
+
+
+def test_audio_held_while_connecting_isnt_mistaken_for_falling_behind(quick, monkeypatch):
+    """A slow connect (a cold GPU) sends the held audio at once; the server's
+    first "alive" reads it behind. That's not a slow link."""
+    monkeypatch.setattr(rb, "MAX_LAG_S", 3.0)
+    monkeypatch.setattr(rb, "BEHIND_FOR_S", 2.0)
+    real = RemoteStreamingBackend.connect
+
+    def slow(self, token):
+        time.sleep(3.5)
+        return real(self, token)
+
+    srv = Server()
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    monkeypatch.setattr(RemoteStreamingBackend, "connect", slow)
+    seen, _ = run(be, 140)  # 7 s
+    assert srv.connects == 1, srv.connects
+    assert seen.count("sung") >= 90
+    srv.stop()

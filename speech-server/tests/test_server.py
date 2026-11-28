@@ -354,7 +354,7 @@ def test_an_engine_that_dies_closes_the_socket():
     assert closes_with(TestClient(api), tokens.mint(SECRET, 60), send) == 1011
 
 
-@pytest.mark.parametrize("code,expect", [(400, False), (401, False), (503, None)])
+@pytest.mark.parametrize("code,expect", [(400, False), (401, False), (403, None), (429, None), (503, None)])
 def test_a_refused_report_stops_and_a_failed_one_doesnt(code, expect):
     import io
     import urllib.error

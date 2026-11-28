@@ -14,6 +14,7 @@ import {
 import {
   getAppIdentity,
   getSettings,
+  SETTINGS_CHANGED,
   hostedAiStatus,
   listSongs,
   openLink,
@@ -53,6 +54,7 @@ import { refreshInstructionModels, useInstructionModels } from "@/lib/instructio
 import { CHECK_FOR_UPDATE_EVENT } from "@/components/UpdatePrompt";
 import { isInTauri } from "@/lib/invoke";
 import { getVersion } from "@tauri-apps/api/app";
+import { useAiAvailability } from "@/lib/aiAvailability";
 import { Button } from "@/components/ui/button";
 import { ModelDownloadProgress } from "@/components/ui/ModelDownloadProgress";
 import { VuMeter } from "@/components/ui/VuMeter";
@@ -88,8 +90,12 @@ export function SettingsPage({
         if (cancelled) return;
         toast.error(`Could not load settings: ${err instanceof Error ? err.message : err}`);
       });
+    // a first-run question answered while this page is open
+    const reload = () => void getSettings().then((s) => !cancelled && setSettings(s)).catch(() => undefined);
+    window.addEventListener(SETTINGS_CHANGED, reload);
     return () => {
       cancelled = true;
+      window.removeEventListener(SETTINGS_CHANGED, reload);
     };
   }, [toast]);
 
@@ -99,7 +105,11 @@ export function SettingsPage({
     const previous = settings;
     setSettings({ ...settings, ...patch });
     try {
-      setSettings(await updateSettings({ ...settings, ...patch }));
+      // Merged into what's saved now, not this page's copy: a question
+      // answered elsewhere while it was open (Listen online, the usage
+      // question) must not be undone by the next change here.
+      const current = await getSettings();
+      setSettings(await updateSettings({ ...current, ...patch }));
     } catch (err) {
       setSettings(previous);
       toast.error(`Couldn't save: ${err instanceof Error ? err.message : err}`);
@@ -933,6 +943,9 @@ function OnlineSpeechField({
   onChange: (on: boolean) => void;
 }) {
   const [offered, setOffered] = useState(false);
+  const { availability } = useAiAvailability();
+  // where live AI can't run at all, listening online can't help either
+  const cantRun = availability.kind === "too_slow" || availability.kind === "engine_unavailable";
   useEffect(() => {
     let cancelled = false;
     void Promise.all([hostedAiStatus(), resolveLiveAsr(loadAudioInputPrefs())])
@@ -945,7 +958,7 @@ function OnlineSpeechField({
       cancelled = true;
     };
   }, []);
-  if (!offered) return null;
+  if (!offered || cantRun) return null;
   return (
     <Section>
       <div className="flex items-center justify-between gap-4">

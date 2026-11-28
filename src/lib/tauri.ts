@@ -110,6 +110,10 @@ export async function getSettings(): Promise<AppSettings> {
   return invoke<AppSettings>("get_settings");
 }
 
+/** Window event: settings were saved from outside the Settings page (a
+ * first-run question), so an open page reloads them. */
+export const SETTINGS_CHANGED = "church-slides:settings-changed";
+
 export async function updateSettings(settings: AppSettings): Promise<AppSettings> {
   return invoke<AppSettings>("update_settings", { settings });
 }

@@ -123,7 +123,7 @@ signed in `X-Speech-Signature` (HMAC-SHA256 of the body, base64url, with
 the shared secret). `gpu_seconds` is the time the stream's steps and checks
 held the GPU. The answer is `{"continue": bool}`. When the server can't be
 reached or fails (a timeout, a 5xx), the stream goes on and the next report
-carries the totals; a report it refuses (4xx) stops the stream.
+carries the totals; a report it refuses (400 or 401) stops the stream.
 
 ## What it keeps
 

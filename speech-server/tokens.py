@@ -32,10 +32,14 @@ def sign(secret: str, text: str) -> str:
     return _sign(secret, text)
 
 
-def mint(secret: str, seconds: float, org: str | None = None, *, now: float | None = None) -> str:
+def mint(
+    secret: str, seconds: float, org: str | None = None, user: str | None = None, *, now: float | None = None
+) -> str:
     claims: dict = {"exp": int((time.time() if now is None else now) + seconds)}
     if org is not None:
         claims["org"] = org
+    if user is not None:  # the Church Slides server's relay checks the person's role
+        claims["user"] = user
     payload = _b64(json.dumps(claims, separators=(",", ":")).encode())
     return f"{payload}.{_sign(secret, payload)}"
 
@@ -64,5 +68,6 @@ if __name__ == "__main__":
             os.environ["SPEECH_TOKEN_SECRET"],
             hours * 3600,
             sys.argv[2] if len(sys.argv) > 2 else None,
+            sys.argv[3] if len(sys.argv) > 3 else None,
         )
     )

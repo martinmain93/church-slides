@@ -75,8 +75,8 @@ class UsageReporter:
     `post(body) -> bool | None`: whether the stream may go on, or None when
     the server couldn't be reached or failed (a timeout, a 5xx: the stream
     goes on, since the service never stops, and the next report carries the
-    totals). A report the server refuses (4xx: a bad signature, a report it
-    can't read) is a stop, or a stream could keep itself from being counted."""
+    totals). A report the server refuses (400 or 401: a bad signature, a report
+    it can't read) is a stop, or a stream could keep itself from being counted."""
 
     def __init__(self, secret: str, url: str | None, post=None) -> None:
         self.secret = secret
@@ -108,7 +108,9 @@ class UsageReporter:
             with urllib.request.urlopen(req, timeout=10) as r:
                 return bool(json.loads(r.read()).get("continue", True))
         except urllib.error.HTTPError as exc:
-            if 400 <= exc.code < 500:
+            # only our server's own refusals (a report it can't read, a bad
+            # signature): a proxy's 403 or a 429 is "couldn't be reached"
+            if exc.code in (400, 401):
                 log.error("usage report refused (%s): stopping the stream", exc.code)
                 return False
             log.warning("usage report failed: %s", exc)
