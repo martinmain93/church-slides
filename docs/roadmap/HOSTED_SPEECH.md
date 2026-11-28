@@ -191,7 +191,19 @@ The other 5 talk recordings (120 min) made no moves before and the change
 only holds more, so they weren't rerun. The Mac run was in Low Power Mode;
 its "before" is on older code, so it shows no regression, not a gain.
 
-### Deployed (2026-11-28)
+### Released (2026-11-28, app 0.3.2)
+
+- **App 0.3.2** (Mac and Windows) has Listen online, with the review fixes.
+- **Speech server** `4d25d8f6` on production, behind Modal proxy auth;
+  **server** main `20e4fb9` (the relay) on staging and production.
+- **Checked on production:** a 90 s clip through `api.churchslides.app/speech`
+  gave 303 words, final words 1.4 s after they were sung; both usage
+  reports landed (200).
+- **Not yet:** the in-app check on a Windows or Intel computer. The site's
+  Windows download button still says 0.3.1 (Netlify refused the deploy:
+  account credits used up); Windows apps update through the feed.
+
+### Deployed (2026-11-28, before the review fixes)
 
 - **Speech server** build `c514ad77` on Modal `production` and `staging`,
   with `USAGE_URL` pointing at each environment's server.
