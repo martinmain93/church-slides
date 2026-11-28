@@ -204,6 +204,52 @@ its "before" is on older code, so it shows no regression, not a gain.
   no installed app asks for speech yet. The in-app check on a Windows or
   Intel computer is still to do.
 
+### Review fixes (2026-11-28)
+
+Five reviewers (code, security, performance, UX, server) went through PR
+#16, then again after the fixes. Most came from one choice: the app fell
+back only when the socket closed.
+
+| Probe (real sockets, fake server) | before | after |
+|---|---|---|
+| Link black-holed mid-song | no words for 85 s; Stop hung | Whisper in 3.1 s; ends on time |
+| Uplink at 200 kbit/s (needs ~260) | words 26 s late after 69 s | stream dropped, lag capped near 3 s |
+| Server accepts, then drops | 37 connects in 8 s, no Whisper | backoff; Whisper at once |
+| 4402 stop | 52 connects a minute | 1; that token isn't retried |
+| Stop with a busy side pass | 13 of 30 left a stream open | 0 of 30 |
+
+Also fixed: the speech server counts audio from samples (a client set its
+own clock before, and could switch off its metering), closes on bad or
+flooding input and when its engine dies, and only the Church Slides
+server's relay can reach the GPU (it checks the token, the person's role
+and the organization's 3 streams first). A running stream is stopped only
+when the person no longer runs services there, or well past the allowance.
+The band's 45 s reading needs 45 s heard. Usage records are pruned daily.
+The pill says "on this computer" in every state, the question waits for
+the AI to be on, and an answer can't be lost to Settings.
+
+**Mac sung gate after the band change** (9 church goldens, mains power):
+0.260 against 0.244 before. One recording made the difference (0.336 →
+0.513); rerun on the same code it scored 0.311, so that was run-to-run
+noise, not the change (0.238 with the rerun counted instead).
+
+**On staging, through the relay** (speech server and Worker from these
+branches): a 90 s public-domain clip gave 293 words, final words 1.33 s
+after they were sung, on a warm A10. The first, cold run lost one stream to
+the held-audio burst reading as "behind", fixed since (`BEHIND_FOR_S`).
+
+**Deploy order** (the new app needs the new speech server: the old one
+reads the token from the URL and sends no `alive`): speech server, then the
+Worker with `MODAL_PROXY_KEY`/`MODAL_PROXY_SECRET`, then the app release. A
+Worker deploy drops every open stream, so production deploys go outside
+service hours.
+
+**Left open:** every new organization gets the pilot (speech included), so
+the per-organization cap doesn't stop someone making many organizations;
+`DEFAULT_PLAN=free` with pilots set by hand would. Tokens and reports share
+one signing key (not exploitable). A stream asks for phones only when it
+starts. The speech token's renewal follows the gateway key's expiry.
+
 ### 5. Privacy, terms and release
 
 - **`site/privacy.html` changes meaning:** it says today that live audio

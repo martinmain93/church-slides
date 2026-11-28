@@ -104,7 +104,7 @@ export function behindMessage(health: PipelineHealth): string {
 /** Online speech isn't listening, so this computer is: worth a word to the
  * operator, never a problem. (It may be away, or today's online time used
  * up, so no promise of when it's back.) */
-const OFFLINE_NOTE = "\n\nListening on this computer for now: online speech isn't available.";
+const OFFLINE_NOTE = "\n\nListening on this computer for now: listening online isn't available.";
 
 function OfflineTag() {
   return <span className="ml-1 text-[9px] font-normal normal-case opacity-80">on this computer</span>;
