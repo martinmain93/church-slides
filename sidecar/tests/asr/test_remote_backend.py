@@ -173,6 +173,51 @@ def test_remote_phones_hand_the_newest_tick_on():
     assert 5.0 not in seen and seen == sorted(seen) and rp.ms[-1] == 5.0
 
 
+
+def test_the_check_runs_here_while_this_computer_stands_in():
+    """With the server away, the Mac's own engine listens, and the check must
+    read its audio rather than wait for phones that never come; each stand-in
+    starts a fresh window, never one spanning the gap."""
+    from auto_presenter.follower.next_line import WINDOW_S, PhoneListener, RemotePhones
+
+    seen, windows = [], []
+    standing_in = [False]
+
+    def encode(audio):
+        windows.append(audio.copy())
+        return audio
+
+    local = PhoneListener(encode, lambda f: np.zeros((2, 2), np.float32), lambda t, lg: None)
+    rp = RemotePhones(lambda t, lg: seen.append(t), local, lambda: standing_in[0])
+    step = np.ones(int(0.25 * 16000), np.float32)
+    t = 0.0
+
+    def play(seconds, value):
+        nonlocal t
+        for _ in range(int(seconds / 0.25)):
+            t += 0.25
+            rp.feed(step * value, t)
+            time.sleep(0.005)
+
+    play(WINDOW_S + 1, 1.0)  # the server is up: nothing runs here
+    time.sleep(0.1)
+    assert windows == []
+    standing_in[0] = True
+    play(WINDOW_S + 1, 2.0)  # it's away: the Mac's audio, fresh window
+    time.sleep(0.2)
+    assert windows and all(np.all(w == 2.0) for w in windows)
+    standing_in[0] = False
+    play(1.0, 3.0)
+    standing_in[0] = True
+    n = len(windows)
+    play(WINDOW_S + 0.5, 4.0)  # away again: no window spans the gap
+    time.sleep(0.2)
+    assert len(windows) > n and all(np.all(w == 4.0) for w in windows[n:])
+    rp.paused = True
+    assert local.paused
+    rp.stop()
+    assert local._stop.is_set()
+
 # --- real sockets: what a church's network and a failing server do ---------
 
 

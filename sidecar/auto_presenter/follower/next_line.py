@@ -662,6 +662,11 @@ class PhoneListener:
             self.checks += 1
             self.ms = [*self.ms[-59:], (time.perf_counter() - started) * 1000]
 
+    def reset(self) -> None:
+        """Forget the audio heard so far: the next window starts fresh (after
+        a gap, so a window never spans audio this listener didn't hear)."""
+        self._filled, self._next_tick = 0, None
+
     def stop(self) -> None:
         self._stop.set()
 
@@ -672,13 +677,18 @@ class RemotePhones:
     pushes each tick's phone logits, and this hands them to `on_logits` on
     a thread of its own. Only the newest tick waits, as in `PhoneListener`.
     Nothing arrives while the computer's own engine stands in for the
-    server, so the check simply waits."""
+    server: with `standin` (a `PhoneListener` on that engine) the check runs
+    on this computer then, `standing_in()` saying when; without it, the
+    check waits."""
 
-    def __init__(self, on_logits) -> None:
+    def __init__(self, on_logits, standin: PhoneListener | None = None, standing_in=None) -> None:
         import queue
         import threading
 
         self._on_logits = on_logits
+        self._standin = standin
+        self._standing_in = standing_in or (lambda: False)
+        self._was_standing_in = False
         self._q: queue.Queue = queue.Queue(maxsize=1)
         self._stop = threading.Event()
         self.paused = False
@@ -688,8 +698,26 @@ class RemotePhones:
         self._thread = threading.Thread(target=self._run, name="next-line-remote", daemon=True)
         self._thread.start()
 
+    @property
+    def paused(self) -> bool:
+        return self._paused
+
+    @paused.setter
+    def paused(self, value: bool) -> None:
+        self._paused = value
+        if self._standin is not None:
+            self._standin.paused = value
+
     def feed(self, samples: np.ndarray, t_end: float) -> None:
-        """The audio is the server's to read: nothing to do here."""
+        """The audio is the server's to read, unless this computer stands in."""
+        if self._standin is None:
+            return
+        now = bool(self._standing_in())
+        if now and not self._was_standing_in:
+            self._standin.reset()
+        self._was_standing_in = now
+        if now:
+            self._standin.feed(samples, t_end)
 
     def push(self, t_end: float, logits: np.ndarray, ms: float | None = None) -> None:
         import queue
@@ -728,6 +756,8 @@ class RemotePhones:
 
     def stop(self) -> None:
         self._stop.set()
+        if self._standin is not None:
+            self._standin.stop()
 
 
 def load_head(name: str = MODEL_FILE) -> PhoneHead | None:

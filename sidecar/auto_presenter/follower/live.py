@@ -390,12 +390,21 @@ class LiveFollowers:
         encoder `head` was trained on (`next_line.mlx_encoder` for Whisper's,
         `qwen_encoder` for Qwen3-ASR's), `tuning` its decision constants.
         With `remote` (a `RemoteStreamingBackend`), the speech server runs
-        encoder and head and pushes the phones (`next_line.RemotePhones`)."""
+        encoder and head and pushes the phones (`next_line.RemotePhones`);
+        `encode` and `head`, when given too, run the check on this computer
+        while its own engine stands in for the server."""
         with self._lock:
             for sf in self.songs.values():
                 sf.check = next_line.NextLineCheck(sf.ref.slide_words, tuning)
         if remote is not None:
-            listener = next_line.RemotePhones(self._on_phones)
+            standin = (
+                next_line.PhoneListener(encode, head, self._on_phones)
+                if encode is not None and head is not None
+                else None
+            )
+            listener = next_line.RemotePhones(
+                self._on_phones, standin, lambda: getattr(remote, "falling_back", False)
+            )
             remote.on_phones = listener.push
             self.listener = listener
             return
