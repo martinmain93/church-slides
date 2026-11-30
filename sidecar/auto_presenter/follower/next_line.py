@@ -692,11 +692,19 @@ class RemotePhones:
         self._q: queue.Queue = queue.Queue(maxsize=1)
         self._stop = threading.Event()
         self.paused = False
-        self.ms: list[float] = []  # the server's per-check milliseconds
+        self._ms: list[float] = []  # the server's per-check milliseconds
         self.skipped = 0
         self.checks = 0
         self._thread = threading.Thread(target=self._run, name="next-line-remote", daemon=True)
         self._thread.start()
+
+    @property
+    def ms(self) -> list[float]:
+        """Per-check milliseconds: this computer's while it stands in, else
+        the server's."""
+        if self._standin is not None and self._was_standing_in:
+            return self._standin.ms
+        return self._ms
 
     @property
     def paused(self) -> bool:
@@ -725,7 +733,7 @@ class RemotePhones:
         if self.paused or self._stop.is_set():
             return
         if ms is not None:
-            self.ms = [*self.ms[-59:], ms]
+            self._ms = [*self._ms[-59:], ms]
         try:
             self._q.put_nowait((t_end, logits))
         except queue.Full:

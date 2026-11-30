@@ -11,6 +11,7 @@ refuses to release a version that has no entry here.
 ## Unreleased
 
 - New: **listen online on Apple silicon Macs too.** Signed in to an organization whose plan includes it, Settings → AI → Listen online sends the service's audio to our speech server instead of listening on the Mac. It's off unless you turn it on; the Mac still listens on its own whenever the internet drops.
+- Fixed: **when the speech server can't be reached, the first slide no longer waits.** The computer's own listening now starts from the beginning of what the server missed, so the opening line is heard.
 
 ## 0.3.2 — 28 November 2026
 

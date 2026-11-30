@@ -49,6 +49,10 @@ CONNECT_TIMEOUT_S = 120.0
 MAX_BACKOFF_S = 30.0
 #: Seconds without the server before the computer's own engine takes over.
 RETRY_S = 3.0
+#: At most this much audio the server never answered goes to the computer's
+#: own engine when it takes over, so it hears what the server missed (the
+#: opening line, at a session start the server never joined).
+BACKFILL_S = 10.0
 #: A connected stream that hasn't heard from the server this long is dropped
 #: (the server says "alive" every second while audio arrives).
 SILENT_S = 3.0
@@ -430,6 +434,7 @@ class RemoteStreamer:
         backoff = 0.0
         settle = SETTLE_S
         side: list[AudioFrame] = []
+        recent: list[AudioFrame] = []  # the last BACKFILL_S of audio
         last_side_t = float("-inf")
         expected_t: float | None = None
         latest_t = 0.0
@@ -441,13 +446,16 @@ class RemoteStreamer:
                     if stream is not None:
                         stream.finish()
                         stream = None
-                    side = []
+                    side, recent = [], []
                     last_up = time.monotonic()
                     yield from self._drain(words, latest_t)
                 expected_t = latest_t = frame.t_end
                 side.append(frame)
                 while side and frame.t_end - side[0].t_start > SIDE_WINDOW_SECONDS:
                     side.pop(0)
+                recent.append(frame)
+                while recent and frame.t_end - recent[0].t_start > BACKFILL_S:
+                    recent.pop(0)
 
                 now = time.monotonic()
                 if stream is not None and stream.connected.is_set() and not stream.healthy(now):
@@ -460,7 +468,9 @@ class RemoteStreamer:
                     backoff = 0.0 if lived >= STABLE_S else min(MAX_BACKOFF_S, max(2.0, backoff * 2))
                     settle = SETTLE_S if lived >= STABLE_S else SETTLE_AFTER_DROP_S
                     if stream.connected.is_set():
-                        last_up = now - RETRY_S  # gone, not just quiet: the computer listens now
+                        # gone, not just quiet: the computer listens now (and hears
+                        # back to the last word the server gave)
+                        last_up = min(last_up, now - RETRY_S)
                     if stream.refused:
                         self.backend.refused_token = stream.token
                     stream = None
@@ -482,6 +492,11 @@ class RemoteStreamer:
                 elif local is None and self.backend.fallback is not None and now - last_up >= RETRY_S:
                     log.warning("speech server unavailable; the computer's own engine takes over")
                     local = _Local(self.backend.fallback, words, self.pass_timer)
+                    # from the server's last word (or the start): what it never answered
+                    since_t = frame.t_end - (now - last_up)
+                    for f in recent[:-1]:
+                        if f.t_end > since_t:
+                            local.send(f)
                 self.falling_back = local is not None
                 self.backend.falling_back = self.falling_back
                 if local is not None:

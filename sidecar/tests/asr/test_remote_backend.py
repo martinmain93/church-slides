@@ -460,3 +460,28 @@ def test_a_streaming_engine_stands_in_too(quick):
     be = RemoteStreamingBackend("ws://127.0.0.1:9", lambda: "tok", fallback=Streaming())
     seen, _ = run(be, 40)
     assert "mac" in seen
+
+
+def test_the_stand_in_hears_what_the_server_never_answered(quick):
+    """A server that never joins leaves the opening line unheard unless the
+    computer's own engine gets the audio from the start when it takes over
+    (without it, the first slide waited 22-89 s in real time)."""
+    heard = []
+
+    class Streaming:
+        def name(self):
+            return "qwen"
+
+        def streamer(self, **_):
+            class S:
+                def transcribe(self, frames):
+                    for f in frames:
+                        heard.append(f.t_start)
+                        yield from ()
+
+            return S()
+
+    be = RemoteStreamingBackend("ws://127.0.0.1:9", lambda: "tok", fallback=Streaming())
+    run(be, 30)
+    assert heard and heard[0] == 0.0 and heard == sorted(heard)
+    assert len(heard) == len(set(heard)) == 30
