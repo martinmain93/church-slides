@@ -73,6 +73,9 @@ describe("the web service page is the desktop's builder", () => {
     fireEvent.change(within(search).getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
     const results = await within(search).findByTestId("song-results");
     await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
+    // Two taps: the first picks it, the second adds it.
+    fireEvent.click(within(results).getByRole("button"));
+    expect(within(results).getByRole("button")).toHaveTextContent("Tap again to add");
     fireEvent.click(within(results).getByRole("button"));
     await waitFor(async () => expect((await lib.getSetlist(id))?.items).toHaveLength(2));
     fireEvent.click(within(search).getByRole("button", { name: "Done adding" }));
@@ -284,6 +287,47 @@ describe("the web service page is the desktop's builder", () => {
     await settle();
     expect(JSON.stringify(await lib.getSetlist(id))).toBe(before);
     expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(1);
+  });
+});
+
+describe("adding from the search", () => {
+  it("takes two clicks, so a double click adds a song once", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await open(lib, id);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
+    const results = await screen.findByTestId("song-results");
+    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
+    const row = () => within(screen.getByTestId("song-results")).getByRole("button");
+    fireEvent.click(row());
+    await settle();
+    expect((await lib.getSetlist(id))!.items).toHaveLength(0);
+    fireEvent.click(row());
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items).toHaveLength(1));
+    await settle();
+    expect((await lib.getSetlist(id))!.items).toHaveLength(1);
+  });
+
+  it("says loudly that a song is already in the service, without asking", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, holy);
+    await open(lib, id);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
+    const results = await screen.findByTestId("song-results");
+    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
+    expect(screen.queryByTestId("duplicate-song")).toBeNull();
+    fireEvent.click(within(results).getByRole("button"));
+    expect(screen.getByTestId("duplicate-song")).toHaveTextContent("Duplicate song");
+    fireEvent.click(within(results).getByRole("button"));
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items).toHaveLength(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

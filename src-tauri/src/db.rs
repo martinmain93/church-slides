@@ -169,6 +169,12 @@ impl Db {
                         s.default_tempo_wps, s.created_at, s.updated_at, s.slide_order \
                  FROM songs s ORDER BY s.updated_at DESC, s.title COLLATE NOCASE"
             }
+            SortKey::RecentlyAdded => {
+                // Newest first: what was just imported, to check it over.
+                "SELECT s.id, s.title, s.body_text, s.ccli, s.author, s.copyright, \
+                        s.default_tempo_wps, s.created_at, s.updated_at, s.slide_order \
+                 FROM songs s ORDER BY s.created_at DESC, s.title COLLATE NOCASE"
+            }
             SortKey::Popular => {
                 // Every time a song is in a service (twice in one counts
                 // twice); ties A to Z. The web app counts the same way.
@@ -351,6 +357,7 @@ pub struct SongRow {
 pub enum SortKey {
     Alphabetical,
     RecentlyEdited,
+    RecentlyAdded,
     Popular,
 }
 
@@ -875,6 +882,26 @@ mod tests {
             .collect();
         assert_eq!(order[0], id_a);
         assert_eq!(order[1], id_b);
+    }
+
+    #[test]
+    fn sort_recently_added_uses_created_at() {
+        let (_dir, db) = temp_db();
+        let id_a = db.create_song(make_song("Alpha", "a")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        let id_b = db.create_song(make_song("Beta", "b")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        // An edit doesn't make a song new.
+        db.update_song(&id_a, make_song("Alpha", "a-edited")).unwrap();
+
+        let order: Vec<String> = db
+            .list_songs_sorted(SortKey::RecentlyAdded)
+            .unwrap()
+            .into_iter()
+            .map(|s| s.id)
+            .collect();
+        // Newest first; the seeded hymns came before both.
+        assert_eq!(&order[..2], &[id_b, id_a]);
     }
 
     #[test]

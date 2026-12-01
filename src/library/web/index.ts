@@ -102,6 +102,7 @@ export function webLibrary(
         .map(([id]) => song(id)!)
         .sort(byTitle);
       if (sort === "recently_edited") return songs.sort((a, b) => b.updated_at - a.updated_at);
+      if (sort === "recently_added") return songs.sort((a, b) => b.created_at - a.created_at || byTitle(a, b));
       if (sort === "popular") {
         // As the desktop counts use: every time a song is in a service, so
         // a song sung twice in one service counts twice. Ties stay A to Z.

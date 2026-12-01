@@ -23,7 +23,7 @@ import { looksLikeProPresenterExport, parseProPresenterExport, toLibraryExport }
 import { exportLibrary, importLibrary, type ImportMode } from "@/lib/tauri";
 import { useToast } from "@/lib/toast";
 
-export function useDesktopLibraryTools({ onImported }: { onImported: () => void }): LibraryTools {
+export function useDesktopLibraryTools({ onImported }: { onImported: (songIds?: string[]) => void }): LibraryTools {
   const toast = useToast();
   const confirm = useConfirm();
   // Song files, picked or dropped: as everywhere. This computer adds the rest.
@@ -181,16 +181,16 @@ export function useDesktopLibraryTools({ onImported }: { onImported: () => void 
     extra: (
       <>
         {files.extra}
-        {addingHymns && <HymnBrowserDialog onClose={() => setAddingHymns(false)} onAdded={onImported} />}
+        {addingHymns && <HymnBrowserDialog onClose={() => setAddingHymns(false)} onAdded={() => onImported()} />}
         {bringingFrom && (
           <BringSongsDialog
             apps={otherApps}
             start={bringingFrom}
             onClose={() => setBringingFrom(null)}
-            onImported={(message) => {
+            onImported={(message, songIds) => {
               setBringingFrom(null);
               toast.success(message);
-              onImported();
+              onImported(songIds);
             }}
           />
         )}

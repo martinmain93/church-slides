@@ -5,7 +5,7 @@
  * adds its ways to bring songs in (`useLibraryTools` in the platform).
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, Trash2, Type } from "lucide-react";
 
 import type { ChartMetaRow, ReadingRow, SongRow, SongSort } from "@/core/library";
@@ -41,6 +41,7 @@ interface Props {
 
 const SORT_OPTIONS: { value: SongSort; label: string }[] = [
   { value: "alphabetical", label: "A–Z" },
+  { value: "recently_added", label: "Recently added" },
   { value: "recently_edited", label: "Recently edited" },
   { value: "popular", label: "Popular" },
 ];
@@ -75,12 +76,20 @@ export function LibraryView({
   // Changes made elsewhere (another device, an assistant) show here.
   // Songs brought in here: read again at once.
   const [imported, setImported] = useState(0);
+  // The songs the last import brought in: highlighted, and the first of them
+  // in the list's order scrolled into view, since people check them next.
+  const [justImported, setJustImported] = useState<ReadonlySet<string> | null>(null);
+  const scrolledTo = useRef(false);
   const loadKey = useLibraryVersion(reloadKey + imported);
 
   // Song files can be brought in anywhere; the slides computer adds more ways.
   const allTools = (platform.useLibraryTools ?? useFileImportTools)({
-    onImported: () => {
+    onImported: (songIds) => {
       setImported((n) => n + 1);
+      if (songIds?.length) {
+        setJustImported(new Set(songIds));
+        scrolledTo.current = false;
+      }
       onAfterImport?.();
     },
   });
@@ -149,6 +158,16 @@ export function LibraryView({
   }, [library, searching, sort, loadKey]);
   const { result: found, error: searchError } = useSmartSearch(query, loadKey);
   const shown = searching ? (found?.songs ?? null) : songs;
+
+  useEffect(() => {
+    if (!justImported || scrolledTo.current || !shown) return;
+    const first = shown.find((s) => justImported.has(s.id));
+    if (!first) return;
+    scrolledTo.current = true;
+    requestAnimationFrame(() =>
+      document.querySelector(`[data-song-id="${first.id}"]`)?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+    );
+  }, [shown, justImported]);
 
   return (
     <div className={cn("relative flex flex-col", className)} {...tools.dropProps}>
@@ -280,6 +299,7 @@ export function LibraryView({
                 chartKey={charts[song.id]?.key ?? null}
                 hasChords={charts[song.id]?.has_chords ?? false}
                 hasLeadSheet={leadSheets.has(song.id)}
+                justImported={justImported?.has(song.id) ?? false}
                 matched={searching ? found?.reasons[song.id] : undefined}
                 onOpen={() => onOpenSong(song.id)}
               />
@@ -296,6 +316,7 @@ function SongRowItem({
   chartKey,
   hasChords,
   hasLeadSheet = false,
+  justImported = false,
   matched,
   onOpen,
 }: {
@@ -304,6 +325,8 @@ function SongRowItem({
   chartKey: string | null;
   hasChords: boolean;
   hasLeadSheet?: boolean;
+  /** Brought in by the last import: shown so, to check it over. */
+  justImported?: boolean;
   /** The passage a topic search matched, shown instead of the first line. */
   matched?: string;
   onOpen: () => void;
@@ -312,11 +335,14 @@ function SongRowItem({
   const slideCount = useMemo(() => parseSong(song.body_text).slides.length, [song.body_text]);
 
   return (
-    <li>
+    <li data-song-id={song.id} data-just-imported={justImported || undefined}>
       <button
         type="button"
         onClick={onOpen}
-        className="flex min-h-14 w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none sm:gap-4 sm:px-6"
+        className={cn(
+          "flex min-h-14 w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none sm:gap-4 sm:px-6",
+          justImported && "border-l-4 border-primary bg-primary/10 pl-2 sm:pl-5",
+        )}
       >
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{song.title || "Untitled"}</div>
@@ -329,6 +355,9 @@ function SongRowItem({
             </div>
           )}
         </div>
+        {justImported && (
+          <span className="rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">Just imported</span>
+        )}
         {hasChords && (
           <span
             className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400"
