@@ -30,7 +30,29 @@ dropped.
 ## Who gets it
 
 - **Computers without Apple silicon**, signed in to an organization whose
-  plan includes hosted speech. Apple silicon always stays on the computer.
+  plan includes hosted speech: asked once (below).
+- **Apple silicon too, as a choice** (2026-11-28): Settings → AI → Listen
+  online, off by default and never asked, since the Mac follows songs as
+  well on its own. Online, the Mac's Qwen engine stands in whenever the
+  server is away, and the follower still scores with the Mac's Whisper.
+  Not yet measured with the server answering: the 2026-11-28 run (6
+  public LibriVox goldens) never reached it, since staging's relay closed
+  every connection with 1011 "speech server unavailable", most likely as
+  the Modal credits ran out. Its 0.393 wrong-slide (perceived 0.324)
+  measured the Mac standing in, against 0.318 (0.136) with Listen online
+  off, and found two faults, both fixed (2026-11-30):
+  - **The stand-in missed the opening line.** The computer's own engine
+    took over 3 s after the start, on new audio only, so the first slide
+    waited 22-89 s. It now gets the audio the server never answered (back
+    to its last word, at most 10 s; `BACKFILL_S`). This applies on Windows
+    and Intel too.
+  - **No next-line check while the Mac stood in:** the check only took the
+    server's phones. A Mac with the Qwen phone model now runs it on its
+    own audio while standing in.
+
+  Real time, server unreachable, same 6 goldens (mains power): 0.313
+  wrong-slide (perceived 0.132) against 0.317 (0.131) with Listen online
+  off. Before the fixes: 0.399 (0.322).
 - **The server decides the plan,** never the app (CONTRIBUTING.md,
   principle 5). No speech in the key answer means "not for this
   organization", and the app quietly uses the processor path, with no

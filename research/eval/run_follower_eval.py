@@ -382,6 +382,8 @@ def main() -> int:
     ap.add_argument("--no-blank", action="store_true", help="blank_when_idle off for the run")
     ap.add_argument("--capture", type=Path, help="write singing/transcript/slide broadcasts here (a .jsonl file, or a folder: one file per run)")
     ap.add_argument("--song-library", type=Path, help="a library.db whose songs every run's library holds, so off-setlist import can fire")
+    ap.add_argument("--online-speech", action="store_true",
+                    help="listen through the speech server in CHURCH_SLIDES_HOSTED_AI_FILE (Settings → AI's Listen online)")
     ap.add_argument("--trace-dir", type=Path, help="write the follower's evidence trace per run (diagnostics)")
     ap.add_argument("--tunable", action="append", default=[], metavar="KEY=VALUE",
                     help="override a ParticleFilterTunables field for every run (JSON value)")
@@ -409,7 +411,8 @@ def main() -> int:
             port = args.port + run
             run += 1
             print(f"== {g.rec_dir.name} [{config}]", flush=True)
-            r = asyncio.run(run_once(g, config, args.model, port, args.trace_dir, args.backend))
+            r = asyncio.run(run_once(g, config, args.model, port, args.trace_dir, args.backend,
+                                     {"online_speech": True} if args.online_speech else None))
             results.append(r)
             print(f"   wrong-slide {r.wrong_slide:.3f}  perceived {r.perceived:.3f} (late {r.perceived_late:.3f})"
                   f"  anticipation {r.anticipation_ms:+.0f} ms  "

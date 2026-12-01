@@ -270,13 +270,20 @@ def start_next_line_check(followers: LiveFollowers, backend: object) -> None:
 
     if isinstance(backend, RemoteStreamingBackend):
         # the speech server runs Qwen's audio tower and the Qwen phone model
-        # on its own audio and pushes the phones; while the computer's own
-        # engine stands in, none arrive and the check waits
+        # on its own audio and pushes the phones. While the computer's own
+        # engine stands in, a Mac's Qwen runs the check here; elsewhere the
+        # check waits for the server.
+        encode = head = None
+        if isinstance(backend.fallback, QwenStreamingBackend):
+            head = next_line.load_head(next_line.QWEN_MODEL_FILE)
+            if head is not None:
+                encode = next_line.qwen_encoder(backend.fallback)
         followers.band_playing = lambda: _state.band.playing
-        followers.start_next_line(None, None, next_line.qwen_tuning(), remote=backend)
+        followers.start_next_line(encode, head, next_line.qwen_tuning(), remote=backend)
         log.info(
-            "next-line check on for %d songs (Qwen phones, from the speech server)",
+            "next-line check on for %d songs (Qwen phones, from the speech server%s)",
             len(followers.songs),
+            "; this Mac's while it stands in" if encode is not None else "",
         )
         return
     if isinstance(backend, QwenStreamingBackend):

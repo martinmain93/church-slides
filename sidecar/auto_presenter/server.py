@@ -965,6 +965,22 @@ async def _start_audio_session(
         except Exception as exc:
             log.warning("mlx-whisper warm failed (first live pass will retry): %s", exc)
         backend = await _maybe_qwen_backend(backend, msg.tunables or _state.tunables)
+        if msg.online_speech and (url := hosted_speech_url()) is not None:
+            from auto_presenter.asr.remote_backend import RemoteStreamingBackend
+
+            # Chosen in Settings → AI (off by default on Apple silicon): the
+            # speech server listens, and this Mac's own engine stands in
+            # whenever it can't be reached. The follower still scores with
+            # this Mac's Whisper.
+            local = backend
+            backend = RemoteStreamingBackend(
+                url,
+                lambda: (hosted_speech() or (None, None))[1],
+                whisper=getattr(local, "whisper", None) or local,
+                fallback=local,
+            )
+            log.info("live speech online on Apple silicon, %s", url)
+            _state.remote_speech = backend
     elif msg.backend == "groq":  # deprecated (2026-11-23): the app no longer asks for it
         # A Groq key of their own, else the organization's AI allowance.
         own = get_instruction_api_key("groq")

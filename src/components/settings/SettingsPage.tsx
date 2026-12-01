@@ -943,6 +943,8 @@ function OnlineSpeechField({
   onChange: (on: boolean) => void;
 }) {
   const [offered, setOffered] = useState(false);
+  // Apple silicon listens well on its own: online is a choice there, not a recommendation
+  const [onMac, setOnMac] = useState(false);
   const { availability } = useAiAvailability();
   // where live AI can't run at all, listening online can't help either
   const cantRun = availability.kind === "too_slow" || availability.kind === "engine_unavailable";
@@ -950,8 +952,10 @@ function OnlineSpeechField({
     let cancelled = false;
     void Promise.all([hostedAiStatus(), resolveLiveAsr(loadAudioInputPrefs())])
       .then(([status, asr]) => {
-        // only where it can do something: an answer stays saved for when the plan has it again
-        if (!cancelled) setOffered(asr.backend === "whisper" && status.speech === true);
+        // only where the plan has it: an answer stays saved for when it has it again
+        if (cancelled) return;
+        setOffered(status.speech === true);
+        setOnMac(asr.backend !== "whisper");
       })
       .catch(() => undefined);
     return () => {
@@ -967,12 +971,17 @@ function OnlineSpeechField({
             Listen online
             <InfoTip>
               While the AI is on, the service&rsquo;s audio goes to our speech server to be turned
-              into words, and nothing is kept. On this computer the AI follows songs best that way.
+              into words, and the audio isn&rsquo;t kept.{" "}
+              {onMac
+                ? "This Mac follows songs as well on its own; online takes the listening off it."
+                : "On this computer the AI follows songs best that way."}{" "}
               If the internet drops, this computer listens instead until it&rsquo;s back.
             </InfoTip>
           </div>
           <p className="text-xs text-muted-foreground">
-            Sends the service&rsquo;s audio online so the AI follows songs better.
+            {onMac
+              ? "Sends the service\u2019s audio online instead of listening on this Mac."
+              : "Sends the service\u2019s audio online so the AI follows songs better."}
           </p>
         </div>
         <Toggle value={value === true} onChange={onChange} ariaLabel="Listen online" />
