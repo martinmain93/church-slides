@@ -94,7 +94,7 @@ export interface Platform {
 
   // --- The library ---
   /** Importing and exporting songs. */
-  useLibraryTools?: (o: { onImported: () => void }) => LibraryTools;
+  useLibraryTools?: (o: { onImported: (songIds?: string[]) => void }) => LibraryTools;
   /** More help with files the import couldn't read. */
   UnreadableHelp?: ComponentType<{ failed: ImportFileResult[] }>;
   /** Songs with a lead sheet (the AI can follow them by the music). */

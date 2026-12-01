@@ -21,16 +21,17 @@ export function useFileImportTools({
   onWholeLibrary,
   dropHint = "Drop song files to add them to the library",
 }: {
-  onImported: () => void;
+  /** Done: the songs the files became, new or already here, in file order. */
+  onImported: (songIds: string[]) => void;
   /** Where a whole-library file (a backup) can be taken: the slides computer. */
   onWholeLibrary?: (text: string) => void;
   dropHint?: string;
 }): LibraryTools & { importFiles: (files: File[], fromFolder?: boolean) => Promise<void>; pick: () => Promise<void> } {
   const toast = useToast();
   const { importFiles, dropProps, ui } = useSongFileImport({
-    onImported: (message) => {
+    onImported: (message, songIds) => {
       toast.success(message);
-      onImported();
+      onImported(songIds);
     },
     onWholeLibrary,
     dropHint,

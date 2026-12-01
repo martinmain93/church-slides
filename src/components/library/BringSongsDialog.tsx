@@ -32,7 +32,7 @@ export function BringSongsDialog({
   /** Read this one straight away, without the explaining screen. */
   start?: DetectedApp;
   onClose: () => void;
-  onImported: (message: string) => void;
+  onImported: (message: string, songIds: string[]) => void;
 }) {
   const [chosen, setChosen] = useState<DetectedApp | null>(start ?? apps[0] ?? null);
   const [step, setStep] = useState<Step>(start ? { kind: "reading", app: start } : { kind: "choose" });

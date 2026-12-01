@@ -171,6 +171,24 @@ export function ServiceBuilder({
   const [detail, setDetail] = useState<SetlistDetail | null>(null);
   const [name, setName] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  // Adding from the search takes two clicks: the first picks the result
+  // ("Click again to add"), the second adds it. A double click, or a stray
+  // one, never puts a song in twice.
+  const [armedAdd, setArmedAdd] = useState<string | null>(null);
+  useEffect(() => {
+    if (!armedAdd) return;
+    const t = setTimeout(() => setArmedAdd(null), ARMED_ADD_MS);
+    return () => clearTimeout(t);
+  }, [armedAdd]);
+  useEffect(() => setArmedAdd(null), [searchQuery]);
+  function tapToAdd(key: string, add: () => void) {
+    if (armedAdd !== key) {
+      setArmedAdd(key);
+      return;
+    }
+    setArmedAdd(null);
+    add();
+  }
   const [error, setError] = useState<string | null>(null);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [selectedSlide, setSelectedSlide] = useState<{
@@ -974,24 +992,39 @@ export function ServiceBuilder({
             {visibleSongs.map((song) => {
               const alreadyIn = itemSongIds.has(song.id);
               const songKey = chartKeys[song.id] ?? null;
+              const armed = armedAdd === `song:${song.id}`;
               return (
                 <li key={song.id}>
                   <button
                     type="button"
-                    onClick={() => handleAdd(song)}
-                    className="group flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12"
+                    onClick={() => tapToAdd(`song:${song.id}`, () => handleAdd(song))}
+                    aria-label={armed ? `Add ${song.title}` : undefined}
+                    data-armed={armed || undefined}
+                    className={cn(
+                      "group flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
+                      armed && "bg-accent ring-1 ring-primary hover:bg-accent",
+                    )}
                   >
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{song.title}</div>
-                      <div
-                        className={cn(
-                          "truncate text-xs text-muted-foreground",
-                          found?.reasons[song.id] && searchQuery.trim() !== "" && "italic",
-                        )}
-                      >
-                        {(searchQuery.trim() !== "" && found?.reasons[song.id]) || firstLine(song.body_text)}
-                      </div>
+                      {armed ? (
+                        <AgainToAdd />
+                      ) : (
+                        <div
+                          className={cn(
+                            "truncate text-xs text-muted-foreground",
+                            found?.reasons[song.id] && searchQuery.trim() !== "" && "italic",
+                          )}
+                        >
+                          {(searchQuery.trim() !== "" && found?.reasons[song.id]) || firstLine(song.body_text)}
+                        </div>
+                      )}
                     </div>
+                    {armed && alreadyIn && (
+                      <span className="shrink-0 rounded bg-orange-500 px-1.5 py-0.5 text-[11px] font-semibold text-white" data-testid="duplicate-song">
+                        Duplicate song
+                      </span>
+                    )}
                     {songKey && (
                       <KeyBadge songKey={songKey} className="size-5 text-[10px]" />
                     )}
@@ -1017,13 +1050,21 @@ export function ServiceBuilder({
                   <li key={r.id}>
                     <button
                       type="button"
-                      onClick={() => void handleAddReading(r)}
-                      className="group flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12"
+                      onClick={() => tapToAdd(`reading:${r.id}`, () => void handleAddReading(r))}
+                      data-armed={armedAdd === `reading:${r.id}` || undefined}
+                      className={cn(
+                        "group flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
+                        armedAdd === `reading:${r.id}` && "bg-accent ring-1 ring-primary hover:bg-accent",
+                      )}
                     >
                       <Type className="size-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium">{r.title}</div>
-                        <div className="truncate text-xs text-muted-foreground">{firstLine(r.body_text)}</div>
+                        {armedAdd === `reading:${r.id}` ? (
+                          <AgainToAdd />
+                        ) : (
+                          <div className="truncate text-xs text-muted-foreground">{firstLine(r.body_text)}</div>
+                        )}
                       </div>
                       <Plus className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
                     </button>
@@ -1402,3 +1443,15 @@ function railAnnouncements(items: SetlistItemWithSong[]): Announcements {
   };
 }
 
+/** How long a picked search result waits for its second click. */
+const ARMED_ADD_MS = 5000;
+
+/** A picked search result's line: the second click (or tap) adds it. */
+function AgainToAdd() {
+  return (
+    <div className="truncate text-xs font-medium text-primary">
+      <span className="[@media(pointer:coarse)]:hidden">Click again to add</span>
+      <span className="hidden [@media(pointer:coarse)]:inline">Tap again to add</span>
+    </div>
+  );
+}

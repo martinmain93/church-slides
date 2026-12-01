@@ -56,6 +56,38 @@ describe("importing songs on the web", () => {
     expect((await lib.listChartMeta())[song!.id]?.has_chords).toBe(true);
   });
 
+  it("scrolls to the song it brought in and marks it, to check it over", async () => {
+    const lib = await library();
+    for (const title of ["Be Thou My Vision", "Crown Him with Many Crowns", "Holy, Holy, Holy"]) {
+      await lib.createSong({ title, body_text: "[Verse 1]\nWords" });
+    }
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-song-id") ?? "");
+    };
+    render(
+      <LibraryProvider source={lib}>
+        <ToastProvider>
+          <ConfirmProvider>
+            <LibraryView onOpenSong={() => undefined} />
+          </ConfirmProvider>
+        </ToastProvider>
+      </LibraryProvider>,
+    );
+    await screen.findByText("Holy, Holy, Holy");
+    const file = new File([CHORDPRO], "amazing-grace.cho", { type: "text/plain" });
+    await act(async () => {
+      fireEvent.drop(screen.getByTestId("song-list").closest("[class*=relative]")!, {
+        dataTransfer: { files: [file], types: ["Files"] },
+      });
+    });
+    fireEvent.click(await screen.findByTestId("import-confirm"));
+    const marked = await screen.findByText("Just imported");
+    const row = marked.closest("li")!;
+    expect(row).toHaveTextContent("Amazing Grace");
+    await waitFor(() => expect(scrolled).toEqual([row.getAttribute("data-song-id")]));
+  });
+
   it("hides importing from someone who can't add songs", async () => {
     const lib = await library();
     render(
@@ -70,6 +102,16 @@ describe("importing songs on the web", () => {
     await screen.findByText(/Your library is empty/);
     expect(screen.queryByTestId("import-song-files")).toBeNull();
     expect(screen.queryByTestId("new-song")).toBeNull();
+  });
+});
+
+describe("sorting the songs", () => {
+  it("lists the newest first under Recently added", async () => {
+    const lib = await library();
+    await lib.createSong({ title: "Be Thou My Vision", body_text: "" });
+    await new Promise((r) => setTimeout(r, 5));
+    await lib.createSong({ title: "Abide with Me", body_text: "" });
+    expect((await lib.listSongs("recently_added")).map((s) => s.title)).toEqual(["Abide with Me", "Be Thou My Vision"]);
   });
 });
 

@@ -159,6 +159,9 @@ function sorted(rows: SongRow[], sort: SortKey): SongRow[] {
       return alphabetical(a, b);
     });
   }
+  if (sort === "recently_added") {
+    return [...rows].sort((a, b) => b.created_at - a.created_at || alphabetical(a, b));
+  }
   // No setlists in browser dev mode, so popular falls back to alphabetical.
   return [...rows].sort(alphabetical);
 }
