@@ -1,11 +1,12 @@
 import { invoke } from "@/lib/invoke";
 import type { ScriptureSettings } from "@/lib/scripture/settings";
 import { withServiceItems } from "@/lib/serviceItems";
-import type { NewSongInput, ReadingRow, SetlistDetail, SetlistRow, SongRow } from "@/core/library";
+import { loadDisplayLook } from "@/lib/displayLook";
+import type { ChartImportItem, ChartImportSummary, ChartMetaRow, NewSongInput, NewSongReference, ReadingRow, SetlistDetail, SetlistRow, SongRow } from "@/core/library";
 
-export type { NewSongInput, ReadingRow, SetlistDetail, SetlistItemRow, SetlistItemWithSong, SetlistRow, SongRow } from "@/core/library";
+export type { ChartImportItem, ChartImportSummary, NewSongInput, NewSongReference, ReadingRow, SetlistDetail, SetlistItemRow, SetlistItemWithSong, SetlistRow, SongRow } from "@/core/library";
 
-import type { SongSort } from "@/core/library";
+import type { SongReferenceKind, SongSort } from "@/core/library";
 export type SortKey = SongSort;
 
 export interface AppSettings {
@@ -258,7 +259,7 @@ export async function listSetlists(): Promise<SetlistRow[]> {
 
 export async function getSetlist(id: string): Promise<SetlistDetail | null> {
   const detail = await invoke<SetlistDetail | null>("get_setlist", { id });
-  return detail ? withServiceItems(detail) : null;
+  return detail ? withServiceItems(detail, loadDisplayLook().size) : null;
 }
 
 export async function createSetlist(name: string, serviceDate: string | null = null): Promise<string> {
@@ -364,12 +365,8 @@ export async function markSetlistUsed(id: string): Promise<void> {
 }
 
 /** A service: when a setlist was presented and the songs it held then. */
-export interface ServiceRow {
-  id: string;
-  setlist_id: string;
-  started_at: number;
-  song_ids: string[];
-}
+export type { ServiceRow } from "@/core/library";
+import type { ServiceRow } from "@/core/library";
 
 /** The most recent services, newest first. */
 export async function listRecentServices(limit: number): Promise<ServiceRow[]> {
@@ -387,29 +384,6 @@ export interface ChartRow {
   updated_at: number;
 }
 
-export interface ChartImportItem {
-  /** Attach the chart to this library song instead of creating one. */
-  existing_song_id: string | null;
-  song: NewSongInput | null;
-  chart_json: string;
-  original_key: string | null;
-  source_format: string | null;
-  /** With `existing_song_id`: facts to fill in where the song has none. */
-  fill_metadata?: { ccli: string | null; author: string | null; copyright: string | null } | null;
-  /**
-   * With `existing_song_id`: the song's lyrics with its sections named from
-   * the chart (`relabel.ts`). Applied only if the song's body is still
-   * `previous_body`, so an edit made meanwhile is never overwritten.
-   */
-  relabel?: { body_text: string; slide_order: string | null; previous_body: string } | null;
-}
-
-export interface ChartImportSummary {
-  songs_created: number;
-  charts_attached: number;
-  song_ids: string[];
-}
-
 export async function getSongCharts(songIds: string[]): Promise<Record<string, ChartRow>> {
   return invoke<Record<string, ChartRow>>("get_song_charts", { songIds });
 }
@@ -422,14 +396,6 @@ export async function listChartKeys(): Promise<Record<string, string | null>> {
 /** Song id -> the chart's key, tempo (bpm) and time signature, for every song
  *  with a chord chart. Library search reads it for "fast songs", "in 6/8" and
  *  "fits with …". */
-export interface ChartMetaRow {
-  key: string | null;
-  tempo: number | null;
-  time: string | null;
-  /** False for a chart that holds only a key, tempo or time signature. */
-  has_chords: boolean;
-}
-
 export async function listChartMeta(): Promise<Record<string, ChartMetaRow>> {
   return invoke("list_chart_meta");
 }
@@ -445,18 +411,6 @@ export async function importCharts(items: ChartImportItem[]): Promise<ChartImpor
 // --- Score-follower references --------------------------------------------------
 
 /** What the score follower follows a song by: a lead sheet, later a recorded service. */
-export type SongReferenceKind = "lead_sheet" | "recording";
-
-export interface NewSongReference {
-  song_id: string;
-  kind: SongReferenceKind;
-  source_name: string | null;
-  /** The reference itself (for a lead sheet, the engine's parsed score). */
-  data_json: string;
-  /** Small display facts (bars, key, sections…) as JSON. */
-  summary_json: string | null;
-}
-
 export interface SongReferenceSummary {
   id: string;
   song_id: string;

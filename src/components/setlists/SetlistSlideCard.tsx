@@ -12,7 +12,7 @@
  * selected card deletes it.
  */
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Copy, MoreHorizontal, Pencil, Plus, Scissors, Trash2 } from "lucide-react";
@@ -21,13 +21,13 @@ import { stageThumbnailStyle } from "@/components/presentation/StageSurface";
 import { Textarea, growToFit } from "@/components/ui/textarea";
 import { type DisplayLook } from "@/lib/look";
 import { sectionLabelClass, type SectionType } from "@/lib/parseSong";
-import { isTypingTarget } from "@/lib/slideKeys";
+import { isOtherControl, isTypingTarget } from "@/lib/slideKeys";
 import { cn } from "@/lib/utils";
 import { canSplit, isCrowded, offerSplit } from "@/lib/slideSplit";
 import { MiniSlide, useMiniStage } from "@/components/presentation/MiniSlide";
 
 const ACTION =
-  "flex size-6 items-center justify-center rounded-md border border-white/15 bg-zinc-900/90 text-zinc-100 shadow-sm outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-white/40";
+  "flex size-6 [@media(pointer:coarse)]:size-10 items-center justify-center rounded-md border border-white/15 bg-zinc-900/90 text-zinc-100 shadow-sm outline-none transition-colors duration-150 focus-visible:ring-1 focus-visible:ring-white/40";
 
 interface Props {
   /** The drag-and-drop id. */
@@ -67,6 +67,8 @@ interface Props {
   deleteLabel?: string;
   /** Delete or Backspace on the selected card deletes it (prep only, not live). */
   deleteOnKey?: boolean;
+  /** Only to look at: no editing, menu or dragging (a team member who can't change the service). */
+  readOnly?: boolean;
 }
 
 export function SetlistSlideCard({
@@ -93,6 +95,7 @@ export function SetlistSlideCard({
   data,
   deleteLabel = "Delete",
   deleteOnKey = false,
+  readOnly = false,
 }: Props) {
   const [menu, setMenu] = useState(false);
   // A true-scale 16:9 picture of the screen; only the box being typed in grows.
@@ -101,9 +104,10 @@ export function SetlistSlideCard({
   const [overflows, setOverflows] = useState(false);
   // The whole card is the drag handle — except while typing in it, where a
   // drag selects text.
+  const root = useRef<HTMLElement | null>(null);
   const { listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: sortableId,
-    disabled: editing,
+    disabled: editing || readOnly,
   });
   const dndTransform = CSS.Transform.toString(transform);
   const style: CSSProperties = {
@@ -122,43 +126,50 @@ export function SetlistSlideCard({
   }, [menu]);
 
   useEffect(() => {
-    if (!selected || editing) return;
+    if (!selected || editing || readOnly) return;
     function onKeyDown(ev: KeyboardEvent) {
       if (ev.key !== "Enter" || ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
-      if (isTypingTarget(ev.target)) return;
+      if (isTypingTarget(ev.target) || isOtherControl(ev.target, root.current)) return;
       ev.preventDefault();
       onStartEdit();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selected, editing, onStartEdit]);
+  }, [selected, editing, readOnly, onStartEdit]);
 
   useEffect(() => {
-    if (!deleteOnKey || !selected || editing) return;
+    if (!deleteOnKey || !selected || editing || readOnly) return;
     function onKeyDown(ev: KeyboardEvent) {
       if (ev.key !== "Delete" && ev.key !== "Backspace") return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
-      if (isTypingTarget(ev.target)) return;
+      if (isTypingTarget(ev.target) || isOtherControl(ev.target, root.current)) return;
       ev.preventDefault();
       setMenu(false);
       onDelete();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteOnKey, selected, editing, onDelete]);
+  }, [deleteOnKey, selected, editing, readOnly, onDelete]);
 
   return (
     // The outer box moves when dragged and holds the menu; the inner one is
     // the clipped 16:9 picture, so the menu can hang outside it.
     <div
-      ref={setNodeRef}
+      ref={(el) => {
+        root.current = el;
+        setNodeRef(el);
+      }}
       style={style}
       {...data}
-      {...(editing ? {} : listeners)}
-      onContextMenu={(e) => {
-        e.preventDefault();
-        setMenu(true);
-      }}
+      {...(editing || readOnly ? {} : listeners)}
+      onContextMenu={
+        readOnly
+          ? undefined
+          : (e) => {
+              e.preventDefault();
+              setMenu(true);
+            }
+      }
       className="group relative w-full scroll-mt-12 scroll-mb-4"
     >
       <div
@@ -171,7 +182,7 @@ export function SetlistSlideCard({
         {expanded && <div aria-hidden className="col-start-1 row-start-1 aspect-video w-full" />}
         {sectionLabel && (
           <span
-            className={`pointer-events-none absolute left-2.5 top-2 z-30 truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${sectionLabelClass(sectionType)}`}
+            className={`pointer-events-none absolute left-2.5 top-2 z-30 truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${sectionLabelClass(sectionType, true)}`}
           >
             {sectionLabel}
           </span>
@@ -211,7 +222,7 @@ export function SetlistSlideCard({
               e.currentTarget.blur();
               onSelect();
             }}
-            onDoubleClick={onStartEdit}
+            onDoubleClick={readOnly ? undefined : onStartEdit}
             aria-label={selectLabel}
             className="absolute inset-0 cursor-pointer overflow-hidden text-center"
           >
@@ -219,7 +230,7 @@ export function SetlistSlideCard({
           </button>
         )}
 
-        {!editing && (
+        {!editing && !readOnly && (
           <div
             // Hidden, the buttons take no taps: one stray tap mustn't open a menu or edit.
             className={`absolute right-1.5 top-1.5 z-30 flex items-center gap-1 transition-[opacity,visibility] duration-200 ease-out group-focus-within:visible group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 ${

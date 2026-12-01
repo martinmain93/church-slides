@@ -14,15 +14,20 @@ import { browserPersist, clearAllLibraries, libraryDbName, type Persist } from "
 import { RecordStore } from "@/library/web/store";
 import { LibrarySync, type SyncStatus } from "@/library/web/sync";
 import { href, useRoute, type Route } from "@/web/route";
-import { rolePermissions, startWebSignIn, WebSession } from "@/web/session";
+import { startWebSignIn, WebSession } from "@/web/session";
+import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
+import { orgApi } from "@/lib/account/orgApi";
 import { ServicePage } from "@/web/pages/ServicePage";
 import { ServicesPage } from "@/web/pages/ServicesPage";
-import { SongEditor } from "@/web/pages/SongEditor";
+import { SongEditorPage } from "@/web/pages/SongEditor";
 import { SongPage } from "@/web/pages/SongPage";
 import { SongsPage } from "@/web/pages/SongsPage";
-import { ConfirmSheet, Empty, PageBoundary, PageHeader, PrimaryButton, QuietButton, useTitle } from "@/web/ui";
+import { Button } from "@/components/ui/button";
+import { Empty, PageBoundary, PageHeader, useTitle } from "@/web/ui";
 import { cn } from "@/lib/utils";
-import { roleLabel } from "@/core/roles";
+import { ConfirmProvider, useConfirm } from "@/lib/confirm";
+import { ToastProvider } from "@/lib/toast";
+import { roleAbilities, roleLabel, rolePermissions } from "@/core/roles";
 
 const ORG_KEY = "church-slides.web.org";
 
@@ -111,9 +116,9 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
         <p className="w-full max-w-sm text-sm leading-relaxed text-muted-foreground">
           Plan services and keep your team&apos;s songs up to date from any device. They&apos;re ready on the slides computer on Sunday.
         </p>
-        <PrimaryButton className="min-w-40" onClick={() => void startWebSignIn()} data-testid="web-sign-in">
+        <Button className="h-11 px-4 min-w-40" onClick={() => void startWebSignIn()} data-testid="web-sign-in">
           Sign in
-        </PrimaryButton>
+        </Button>
         {state.error && <p className="w-full max-w-sm text-sm text-red-600 dark:text-red-400">{state.error}</p>}
       </div>
     );
@@ -146,10 +151,13 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
       account={(waiting) => (
         <AccountPage
           email={email}
+          userId={state.userId}
+          api={state.session}
           org={org}
           memberships={memberships}
           waiting={waiting}
           onSwitch={() => setState({ ...state, org: null })}
+          onLeft={() => void load(state.session)}
           onSignOut={() => void signOut(state)}
         />
       )}
@@ -184,19 +192,19 @@ function OrgPicker({
             Ask whoever runs your slides to invite you{email ? ` (${email})` : ""}, then open the link they send. Or create one in the
             Church Slides app under Settings → Account.
           </p>
-          <PrimaryButton className="min-w-40" onClick={onCheckAgain}>
+          <Button className="h-11 px-4 min-w-40" onClick={onCheckAgain}>
             Check again
-          </PrimaryButton>
+          </Button>
         </>
       ) : (
         <>
           <h1 className="text-xl font-semibold">Which organization?</h1>
           <div className="flex w-full max-w-sm flex-col gap-2">
             {memberships.map((m) => (
-              <QuietButton key={m.orgId} className="h-12 justify-between" onClick={() => onPick(m)} aria-current={m.orgId === current || undefined}>
+              <Button variant="outline" key={m.orgId} className="h-12 justify-between" onClick={() => onPick(m)} aria-current={m.orgId === current || undefined}>
                 <span className="truncate">{m.orgName}</span>
                 {m.orgId === current && <Check className="size-4 shrink-0 text-muted-foreground" aria-label="Current" />}
-              </QuietButton>
+              </Button>
             ))}
             {back && (
               <button type="button" className="h-11 text-sm text-muted-foreground hover:text-foreground" onClick={() => onPick(back)}>
@@ -259,7 +267,7 @@ function OrgLibrary({
           throw err;
         });
       sync = new LibrarySync(store, api, orgId, orgName, session.server);
-      const lib = webLibrary(store, { changedHere: () => sync!.changedHere(), onChange: (l) => sync!.onChange(l) });
+      const lib = webLibrary(store, { changedHere: () => sync!.changedHere(), onChange: (l) => sync!.onChange(l) }, org.role);
       setStatus(sync.getStatus());
       offStatus = sync.onStatus(setStatus);
       sync.start();
@@ -271,7 +279,7 @@ function OrgLibrary({
       sync?.stop();
       store?.close();
     };
-  }, [session, userId, orgId, orgName, persist]);
+  }, [session, userId, orgId, orgName, org.role, persist]);
 
   const route = useRoute();
   const perms = rolePermissions(org.role);
@@ -289,7 +297,7 @@ function OrgLibrary({
               ? "You've been signed out. Reload to sign in again."
               : (status.message ?? `Couldn't download ${org.orgName}'s library.`)}
         </p>
-        <QuietButton onClick={() => (signedOut ? window.location.reload() : void opened.sync.syncNow())}>{signedOut ? "Reload" : "Try again"}</QuietButton>
+        <Button variant="outline" className="h-11 px-4" onClick={() => (signedOut ? window.location.reload() : void opened.sync.syncNow())}>{signedOut ? "Reload" : "Try again"}</Button>
       </div>
     );
   }
@@ -297,39 +305,54 @@ function OrgLibrary({
   return (
     <LibraryProvider source={opened.lib}>
       <div className="web-app min-h-dvh lg:flex">
-        <TabBar route={route} orgName={org.orgName} />
-        <div className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:max-w-3xl lg:pb-0">
-          <SyncNotice status={status} onRetry={() => void opened.sync.syncNow()} />
-          <main className="flex-1">
-            <PageBoundary resetKey={href(route)}>{page(route, perms, account(status.waiting))}</PageBoundary>
-          </main>
-        </div>
+        <ToastProvider>
+          <ConfirmProvider>
+            <TabBar route={route} orgName={org.orgName} />
+            <div
+              className={cn(
+                "flex w-full flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0",
+                // A service and the song editor are the desktop's screens: the
+                // whole screen beside the tabs.
+                fullScreen(route) ? "h-dvh lg:min-w-0 lg:flex-1" : "mx-auto min-h-dvh max-w-2xl lg:max-w-3xl",
+              )}
+            >
+              <SyncNotice status={status} onRetry={() => void opened.sync.syncNow()} />
+              <main className={cn("flex-1", fullScreen(route) && "min-h-0")}>
+                <PageBoundary resetKey={href(route)}>{page(route, perms, account(status.waiting))}</PageBoundary>
+              </main>
+            </div>
+          </ConfirmProvider>
+        </ToastProvider>
       </div>
     </LibraryProvider>
   );
 }
 
+/** The desktop's screens fill the window; the web's own pages are a column. */
+function fullScreen(route: Route): boolean {
+  return route.page === "service" || route.page === "edit-song" || route.page === "songs";
+}
+
 function page(route: Route, perms: { editSongs: boolean; editServices: boolean }, account: ReactNode): ReactNode {
   switch (route.page) {
     case "songs":
-      return <SongsPage canEdit={perms.editSongs} />;
+      return <SongsPage />;
     case "song":
       return (
         <SongPage
           id={route.id}
           playKey={route.key}
-          canEdit={perms.editSongs}
           back={route.from ? href({ page: "service", id: route.from }) : href({ page: "songs" })}
           from={route.from ?? null}
           itemId={route.item ?? null}
         />
       );
     case "edit-song":
-      return perms.editSongs ? <SongEditor id={route.id} /> : <Empty>Your role can&apos;t edit songs.</Empty>;
+      return perms.editSongs ? <SongEditorPage id={route.id} /> : <Empty>Your role can&apos;t edit songs.</Empty>;
     case "services":
-      return <ServicesPage canEdit={perms.editServices} />;
+      return <ServicesPage />;
     case "service":
-      return <ServicePage id={route.id} canEdit={perms.editServices} created={!!route.created} copied={!!route.copied} />;
+      return <ServicePage id={route.id} created={!!route.created} />;
     case "account":
       return account;
   }
@@ -419,23 +442,44 @@ function TabBar({ route, orgName }: { route: Route; orgName: string }) {
 
 function AccountPage({
   email,
+  userId,
+  api,
   org,
   memberships,
   waiting,
   onSwitch,
+  onLeft,
   onSignOut,
 }: {
   email: string | null;
+  userId: string;
+  /** The signed-in session, for the organization's team. */
+  api: WebSession;
   org: Membership;
   memberships: Membership[];
   /** Changes made here that haven't gone up: signing out would lose them. */
   waiting: number;
   onSwitch: () => void;
+  /** Left this organization (from the team). */
+  onLeft: () => void;
   onSignOut: () => void;
 }) {
-  const perms = rolePermissions(org.role);
-  const [asking, setAsking] = useState(false);
+  const confirm = useConfirm();
+  // The same team view and server calls as the slides computer's Settings → Account.
+  const team = useMemo(() => orgApi((method, path, body) => api.api(method, path, body)), [api]);
   useTitle("Account");
+  const signOut = async () => {
+    if (waiting > 0) {
+      const ok = await confirm({
+        title: "Sign out anyway?",
+        message: `${waiting === 1 ? "1 change" : `${waiting} changes`} made here ${waiting === 1 ? "hasn't" : "haven't"} reached Church Slides yet, and would be lost. Connect first to keep ${waiting === 1 ? "it" : "them"}.`,
+        confirmLabel: "Sign out",
+        variant: "destructive",
+      });
+      if (!ok) return;
+    }
+    onSignOut();
+  };
   return (
     <>
       <PageHeader title="Account" />
@@ -449,28 +493,24 @@ function AccountPage({
           <div className="font-medium">
             {org.orgName} · {roleLabel(org.role)}
           </div>
-          <div className="mt-1 text-sm text-muted-foreground">
-            {perms.editSongs ? "You can edit songs and services." : perms.editServices ? "You can plan services. Songs are read-only." : "You can see songs and services."}
-          </div>
+          <div className="mt-1 text-sm text-muted-foreground">{roleAbilities(org.role)}</div>
           {memberships.length > 1 && (
-            <QuietButton className="mt-3" onClick={onSwitch}>
+            <Button variant="outline" className="h-11 px-4 mt-3" onClick={onSwitch}>
               Switch organization
-            </QuietButton>
+            </Button>
           )}
         </div>
+        <section aria-label="Team">
+          <div className="mb-2 text-sm text-muted-foreground">Team</div>
+          <OrganizationTeam api={team} membership={org} myUserId={userId} onLeft={onLeft} />
+        </section>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Presenting, importing and chord editing are in the Church Slides app on the slides computer. Everything you change here shows up there.
+          Presenting a service is in the Church Slides app on the slides computer. Everything you change here shows up there.
         </p>
-        <QuietButton className="w-full" onClick={() => (waiting > 0 ? setAsking(true) : onSignOut())} data-testid="web-sign-out">
+        <Button variant="outline" className="h-11 px-4 w-full" onClick={() => void signOut()} data-testid="web-sign-out">
           Sign out
-        </QuietButton>
+        </Button>
       </div>
-      {asking && (
-        <ConfirmSheet title="Sign out anyway?" action="Sign out" onClose={() => setAsking(false)} onAction={onSignOut}>
-          {waiting === 1 ? "1 change" : `${waiting} changes`} made here {waiting === 1 ? "hasn't" : "haven't"} reached Church Slides yet, and would be lost. Connect
-          first to keep {waiting === 1 ? "it" : "them"}.
-        </ConfirmSheet>
-      )}
     </>
   );
 }

@@ -255,3 +255,10 @@ body,
     minmax(min(max(15rem, calc((100% - 2.25rem) / 4)), calc((100% - 0.75rem) / 2)), 1fr)
   );
 }
+
+/* Keyboard shortcut chips mean nothing on a touch screen. */
+@media (pointer: coarse) {
+  kbd {
+    display: none;
+  }
+}

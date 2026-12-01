@@ -84,3 +84,10 @@ export interface ImportFileResult {
   /** For an unreadable file: its shape, never its contents (`fileSignature`). */
   signature?: string;
 }
+
+/** Whether a PDF is a lead sheet: yes (with what it says), no, or the
+ * engine that reads notation couldn't be asked. */
+export type LeadSheetCheck =
+  | { kind: "lead_sheet"; sheet: ImportedLeadSheet }
+  | { kind: "not_lead_sheet"; reason: string }
+  | { kind: "unavailable"; reason: string };

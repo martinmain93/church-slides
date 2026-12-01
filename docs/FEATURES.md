@@ -79,8 +79,10 @@ computers present by hand.
 - **Share a service or a whole library** with another computer on the same
   network.
 - **The web app** (preview, `app.churchslides.app`): an organization's songs
-  with chords in the order they're sung, song editing (words, order,
-  credits) and service planning (dates, drag to reorder, Bible passages
+  with chords in the order they're sung (the band screen's chart, with a
+  capo), the slides computer's song editor (words, chords, key, order,
+  credits), song file import, the team (roles, invites, band links) and
+  service planning (dates, drag to reorder, Bible passages
   checked as they're typed, text slides, a song's key and order for one
   service, undo) from any device, synced with every slides computer. Band
   members read the service, its notices and the next song. It follows the

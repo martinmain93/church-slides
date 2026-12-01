@@ -167,7 +167,7 @@ describe("band screen", () => {
     const active = document.querySelector("[data-active]")!;
     // Chords and lyrics live in separate rows of each word now; read each.
     const chordsOf = (el: Element) =>
-      [...el.querySelectorAll("[data-testid=chord-line] .text-sky-400")].map((c) => c.textContent);
+      [...el.querySelectorAll("[data-testid=chord-line] .text-sky-700")].map((c) => c.textContent);
     const lyricsOf = (el: Element) =>
       [...el.querySelectorAll("[data-testid=chord-line] > span > span > span:last-child")].map((c) => c.textContent).join("");
     expect(lyricsOf(active)).toContain("Amazing grace how");
@@ -192,7 +192,7 @@ describe("band screen", () => {
       sock.deliver({ type: "position", data: { itemIdx: 0, slideIdx: 1, itemId: "it1", blankMode: "none" } });
     });
     expect(screen.getByTestId("band-key")).toHaveTextContent("Bb");
-    expect([...document.querySelectorAll("[data-active] [data-testid=chord-line] .text-sky-400")].map((c) => c.textContent)).toEqual([
+    expect([...document.querySelectorAll("[data-active] [data-testid=chord-line] .text-sky-700")].map((c) => c.textContent)).toEqual([
       "Bb",
       "Eb",
     ]);

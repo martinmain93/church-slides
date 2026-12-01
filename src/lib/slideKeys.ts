@@ -11,6 +11,16 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   );
 }
 
+/**
+ * Whether a key went to a button or menu outside `own`: Enter there presses
+ * that button, and Delete there isn't meant for the selected slide.
+ */
+export function isOtherControl(target: EventTarget | null, own: Element | null): boolean {
+  if (!(target instanceof Element)) return false;
+  const control = target.closest("button, a[href], select, [role='menuitem'], [role='tab'], [role='option']");
+  return control !== null && !(own?.contains(control) ?? false);
+}
+
 export interface SlidePos {
   itemId: string;
   slideIdx: number;

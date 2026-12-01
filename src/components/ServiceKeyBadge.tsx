@@ -91,7 +91,8 @@ export function ServiceKeyBadge({
           <span
             className={cn(
               // Hidden until the row is hovered: most songs without a chart never need a key.
-              "inline-flex items-center justify-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-hover/song:opacity-100",
+              // On a touch screen, where nothing hovers, it always shows.
+              "inline-flex items-center justify-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-hover/song:opacity-100 [@media(hover:none)]:opacity-100",
               className,
             )}
           >

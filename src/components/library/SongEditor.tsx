@@ -14,32 +14,20 @@ import {
   X,
 } from "lucide-react";
 
-import {
-  createSong,
-  deleteSong,
-  getSetlist,
-  listSetlists,
-  deleteSongChart,
-  getSong,
-  getSongCharts,
-  importCharts,
-  listLibraries,
-  saveSongReference,
-  updateSong,
-  type NewSongInput,
-  type SongRow,
-} from "@/lib/tauri";
+import type { NewSongInput, SongRow } from "@/core/library";
+import { noVoice, useLooks, usePlatform, type VoiceTake } from "@/components/platform";
+import { useLibrary, usePermissions } from "@/library/context";
+import { useNarrow } from "@/lib/useNarrow";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Menu, MenuItem } from "@/components/ui/Menu";
-import { SongHistoryDialog } from "@/components/library/SongHistoryDialog";
 import { Textarea } from "@/components/ui/textarea";
 import { SongPreview, type ChordDisplayMode } from "@/components/library/SongPreview";
 import { parseSong, sectionLabel, sectionLabelClass, type ParsedSection } from "@/lib/parseSong";
 import { formatSlideOrder, parseSlideOrder } from "@/lib/slideSequence";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
-import { useDisplayLook } from "@/lib/displayLook";
 import { deleteSongMessage } from "@/lib/deleteSongText";
 import {
   alignSlides,
@@ -49,10 +37,6 @@ import {
   type ChordChart,
 } from "@/lib/chords/chart";
 import { keyPrefersFlats } from "@/lib/chords/chord";
-import { changedSlideIndexes } from "@/lib/chords/voiceChart";
-import { useChordAi } from "@/lib/chords/useChordAi";
-import { useVoiceChart, type VoiceTake } from "@/lib/chords/useVoiceChart";
-import { FEATURES } from "@/lib/features";
 import {
   fromChordText,
   moveChordInBody,
@@ -66,13 +50,12 @@ import {
 import {
   decodeBytes,
   importChartFile,
+  readFileBytes,
   SONG_FILE_EXTENSIONS,
   type ImportedLeadSheet,
 } from "@/lib/chords/import";
-import { readLeadSheetWithEngine } from "@/lib/chords/import/leadSheet";
 import { importPdfFile } from "@/lib/chords/import/pdf";
 import { chartToSong } from "@/lib/chords/import/toSong";
-import { fetchChordSuggestions } from "@/lib/chords/chordModel";
 import {
   applyAllSuggestions,
   applySingleSuggestion,
@@ -85,57 +68,53 @@ import {
 import { KeyBadge } from "@/components/KeyBadge";
 import { KeySignaturePicker } from "@/components/library/KeySignaturePicker";
 
+/**
+ * A song: its words as slides, its chords (tap a word to put one over it),
+ * key, tempo, order and credits. Saved as you go.
+ *
+ * One editor for the desktop and the web app. It reads and saves through
+ * `useLibrary()` and runs in a browser; what needs the slides computer
+ * (chord AI, voice charting, reading lead sheets, earlier words) comes from
+ * the platform (`components/platform.tsx`).
+ */
 interface Props {
   songId: string | null; // null = creating a new song
   onClose: (savedId: string | null) => void;
   /** Where the back button goes, for its tooltip. */
   backLabel?: string;
+  /** A new song got its id on its first save. */
+  onCreated?: (id: string) => void;
+  /** Whether there are changes not saved yet. */
+  onUnsavedChange?: (unsaved: boolean) => void;
+  /** The editor's box. */
+  className?: string;
 }
 
 const AUTOSAVE_DEBOUNCE_MS = 1_000;
 
 type SaveState = "idle" | "saving" | "saved" | "error";
 
-async function readFileBytes(file: File): Promise<Uint8Array> {
-  if (typeof file.arrayBuffer === "function") {
-    return new Uint8Array(await file.arrayBuffer());
-  }
-  return new Promise<Uint8Array>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = reader.result;
-      if (result instanceof ArrayBuffer) {
-        resolve(new Uint8Array(result));
-      } else {
-        resolve(new Uint8Array());
-      }
-    };
-    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"));
-    reader.readAsArrayBuffer(file);
-  });
-}
 
 /** The time signatures worship songs are written in; another one an import
  *  brought in still shows. */
 const TIME_SIGNATURES = ["4/4", "3/4", "6/8", "12/8", "2/4", "2/2", "5/4", "9/8"];
 
-export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
+export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, onUnsavedChange, className = "h-full" }: Props) {
+  const library = useLibrary();
+  const platform = usePlatform();
+  // A role that can't change songs (an organization's set leader) reads them here.
+  const { editSongs } = usePermissions();
+  const editSongsRef = useRef(editSongs);
+  editSongsRef.current = editSongs;
   const toast = useToast();
-  const look = useDisplayLook();
+  const look = useLooks().display;
   const confirm = useConfirm();
   // Earlier words are kept for an organization's library (its server keeps them).
-  const [inOrgLibrary, setInOrgLibrary] = useState(false);
+  const inOrgLibrary = (platform.useHasSongHistory ?? noHistory)();
   const [historyOpen, setHistoryOpen] = useState(false);
-  useEffect(() => {
-    let live = true;
-    listLibraries().then(
-      (l) => live && setInOrgLibrary(l.find((x) => x.open)?.kind === "organization"),
-      () => undefined,
-    );
-    return () => {
-      live = false;
-    };
-  }, []);
+  const SongHistory = platform.SongHistory;
+  // On a phone the toolbar is one row you swipe; its other buttons go in ⋯.
+  const phone = useNarrow();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState("");
@@ -156,21 +135,24 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
   const [fillingFromPdf, setFillingFromPdf] = useState(false);
   const [aiPulse, setAiPulse] = useState<{ token: number; slides: number[] } | null>(null);
   // Hidden with no Groq key or with the AI switched off.
-  const chordAi = useChordAi();
+  const chordAi = (platform.useChordAi ?? noChordAi)();
   const bodyRef = useRef(body);
   const chordTextRef = useRef(chordText);
   const slideOrderRef = useRef(slideOrder);
   const preferFlatsRef = useRef(preferFlats);
   bodyRef.current = body;
+  // The fields as they are now, for a save that runs after this render
+  // (on the way out, or after another save finished).
+  const fieldsRef = useRef({ title, author, ccli, copyright });
+  fieldsRef.current = { title, author, ccli, copyright };
   chordTextRef.current = chordText;
   slideOrderRef.current = slideOrder;
   preferFlatsRef.current = preferFlats;
   // Set only after a voice take writes chords, so Undo drops that take from
   // the revision history and a suggestion undo does not.
   const undoDropsVoiceTurn = useRef(false);
-  const voice = useVoiceChart({
+  const voice = (platform.useVoice ?? noVoice)({
     enabled: chordAi,
-    slideEdits: FEATURES.voiceSlideEdits,
     read: () => ({ body: bodyRef.current, chart: chartRef.current }),
     apply: applyVoiceTake,
     onError: (message) => toast.error(message),
@@ -192,11 +174,21 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
 
   // Track current id (becomes non-null after first autosave on a new song)
   const idRef = useRef<string | null>(songId);
+  /** The song as last read or saved: a save sends only what changed since. */
+  const openedRef = useRef<SongRow | undefined>(undefined);
+  /** A new song's id from its first save: opening it then is opening this. */
+  const createdRef = useRef<string | null>(null);
   const dirtyRef = useRef(false);
+  /** Bumped by every edit: a save clears "unsaved" only if none came in while it ran. */
+  const editSeqRef = useRef(0);
+  /** The save running now; another waits for it rather than racing it. */
+  const savingRef = useRef<Promise<void> | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const cancelledRef = useRef(false);
 
   useEffect(() => {
+    // The new song this editor just saved: it's already open.
+    if (songId !== null && songId === createdRef.current) return;
     cancelledRef.current = false;
     resetVoice();
     setAiPulse(null);
@@ -207,8 +199,9 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
     }
     (async () => {
       try {
-        const song = await getSong(songId);
+        const song = await library.getSong(songId);
         if (cancelledRef.current) return;
+        openedRef.current = song ?? undefined;
         const loadedBody = song?.body_text ?? "";
         if (song) {
           setTitle(song.title);
@@ -218,9 +211,9 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
           setCopyright(song.copyright ?? null);
           setSlideOrder(song.slide_order ?? "");
         }
-        const charts = await getSongCharts([songId]).catch(() => ({}));
+        const storedChart = await library.getChart(songId).catch(() => null);
         if (cancelledRef.current) return;
-        const stored = parseStoredChart((charts as Record<string, { chart_json: string }>)[songId]?.chart_json);
+        const stored = parseStoredChart(storedChart?.chart_json);
         setChart(stored);
         setChordText(toChordText(loadedBody, stored));
         if (stored?.key) setPreferFlats(keyPrefersFlats(stored.key));
@@ -236,7 +229,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
     return () => {
       cancelledRef.current = true;
     };
-  }, [songId, resetVoice]);
+  }, [songId, resetVoice, library]);
 
   // Debounced autosave
   useEffect(() => {
@@ -252,25 +245,52 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [title, body, author, ccli, copyright, slideOrder, chart, loading]);
 
-  // Flush pending save on unmount
+  // Leaving with an edit not saved yet: save it now. The latest `persist`,
+  // which reads the fields as they are, not as they were when this mounted.
+  const persistRef = useRef(persist);
+  persistRef.current = persist;
+  // Once closed, a save still finishes but says nothing to the page: it has
+  // moved on, and must not be sent back here (a new song's first save).
+  const closedRef = useRef(false);
   useEffect(() => {
+    closedRef.current = false;
     return () => {
-      if (dirtyRef.current) void persist();
+      closedRef.current = true;
+      if (dirtyRef.current) void persistRef.current();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function markDirty() {
     dirtyRef.current = true;
+    editSeqRef.current += 1;
     setSaveState("idle");
+    onUnsavedChange?.(true);
   }
 
-  async function persist() {
+  /** Save what's changed, one save at a time. */
+  async function persist(): Promise<void> {
+    while (savingRef.current) await savingRef.current;
     if (!dirtyRef.current) return;
+    const run = saveNow();
+    savingRef.current = run;
+    try {
+      await run;
+    } finally {
+      savingRef.current = null;
+    }
+  }
+
+  async function saveNow() {
+    // Nothing a role may not change is sent: the server would refuse it.
+    if (!editSongsRef.current) return;
+    const { title, author, ccli, copyright } = fieldsRef.current;
+    const body = bodyRef.current;
+    const slideOrder = slideOrderRef.current;
     if (title.trim() === "" && body.trim() === "") {
       // Don't autosave totally empty drafts
       return;
     }
+    const seq = editSeqRef.current;
     setSaveState("saving");
     const input: NewSongInput = {
       title: title.trim() || "Untitled",
@@ -279,53 +299,68 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
       ccli: ccli.trim() || null,
       copyright: copyright?.trim() || null,
       slide_order: slideOrder.trim() || null,
+      // Not edited here: kept as the song has it.
+      default_tempo_wps: openedRef.current?.default_tempo_wps ?? null,
     };
     try {
       if (idRef.current === null) {
-        const newId = await createSong(input);
+        const newId = await library.createSong(input);
         idRef.current = newId;
+        createdRef.current = newId;
+        if (!closedRef.current) onCreated?.(newId);
       } else {
-        await updateSong(idRef.current, input);
+        await library.updateSong(idRef.current, input, openedRef.current);
+      }
+      // The song as saved, with what other devices changed meanwhile: take
+      // their changes into any field not edited here since, so the next
+      // save doesn't put the old value back.
+      const saved = await library.getSong(idRef.current).catch(() => null);
+      if (saved) {
+        openedRef.current = saved;
+        await adoptOthersChanges(input, saved);
       }
       if (chartDirtyRef.current && idRef.current !== null) {
         const current = chartRef.current;
-        // A chart with only a key, tempo or time signature is kept too:
-        // library search reads them ("fast songs", "in 6/8").
-        if (current && (chartHasChords(current) || current.key || current.tempo || current.time)) {
-          await importCharts([
-            {
-              existing_song_id: idRef.current,
-              song: null,
-              chart_json: JSON.stringify(current),
-              original_key: current.key,
-              source_format: "editor",
-            },
-          ]);
-          hadChartRef.current = true;
-        } else if (hadChartRef.current) {
-          // Every chord and fact was removed: the song has no chart any more.
-          await deleteSongChart(idRef.current);
-          hadChartRef.current = false;
-        }
+        // Cleared first, so a chord changed while this saves is saved next
+        // time; put back if this save fails.
         chartDirtyRef.current = false;
+        try {
+          // A chart with only a key, tempo or time signature is kept too:
+          // library search reads them ("fast songs", "in 6/8").
+          if (current && (chartHasChords(current) || current.key || current.tempo || current.time)) {
+            await library.saveChart(idRef.current, { chart_json: JSON.stringify(current), original_key: current.key });
+            hadChartRef.current = true;
+          } else if (hadChartRef.current) {
+            // Every chord and fact was removed: the song has no chart any more.
+            await library.saveChart(idRef.current, null);
+            hadChartRef.current = false;
+          }
+        } catch (err) {
+          chartDirtyRef.current = true;
+          throw err;
+        }
       }
       if (pendingLeadSheetRef.current && idRef.current !== null) {
         const ls = pendingLeadSheetRef.current;
         pendingLeadSheetRef.current = null;
-        await saveSongReference({
-          song_id: idRef.current,
-          kind: "lead_sheet",
-          source_name: ls.title ?? null,
-          data_json: ls.scoreJson,
-          summary_json: JSON.stringify({
-            key: ls.key,
-            barCount: ls.barCount,
-            readerVersion: ls.readerVersion,
-          }),
-        }).catch(() => {});
+        await platform
+          .saveSongReference?.({
+            song_id: idRef.current,
+            kind: "lead_sheet",
+            source_name: ls.title ?? null,
+            data_json: ls.scoreJson,
+            summary_json: JSON.stringify({ key: ls.key, barCount: ls.barCount, readerVersion: ls.readerVersion }),
+          })
+          .catch(() => {});
       }
-      dirtyRef.current = false;
-      setSaveState("saved");
+      if (editSeqRef.current === seq) {
+        dirtyRef.current = false;
+        if (!closedRef.current) onUnsavedChange?.(false);
+        setSaveState("saved");
+      } else {
+        // Typed while it saved: that's saved when its own timer runs.
+        setSaveState("idle");
+      }
       setErrorMsg(null);
     } catch (err) {
       setSaveState("error");
@@ -333,15 +368,49 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
     }
   }
 
+  /** Fields another device changed while this was open, and that haven't
+   * been edited here since `sent`: show theirs. */
+  async function adoptOthersChanges(sent: NewSongInput, saved: SongRow) {
+    const now = fieldsRef.current;
+    if (saved.title !== sent.title && now.title.trim() === sent.title) setTitle(saved.title);
+    if ((saved.author ?? null) !== sent.author && (now.author.trim() || null) === sent.author) setAuthor(saved.author ?? "");
+    if ((saved.ccli ?? null) !== sent.ccli && (now.ccli.trim() || null) === sent.ccli) setCcli(saved.ccli ?? "");
+    if ((saved.copyright ?? null) !== sent.copyright && (now.copyright?.trim() || null) === sent.copyright) {
+      setCopyright(saved.copyright ?? null);
+    }
+    if ((saved.slide_order ?? null) !== sent.slide_order && (slideOrderRef.current.trim() || null) === sent.slide_order) {
+      setSlideOrder(saved.slide_order ?? "");
+    }
+    if (saved.body_text !== sent.body_text && bodyRef.current === sent.body_text) {
+      // Their words come with their chords, unless chords were changed here
+      // (those are saved next, onto whichever words are here then).
+      let chart = chartRef.current;
+      if (!chartDirtyRef.current) {
+        const theirs = await library.getChart(saved.id).catch(() => null);
+        // Typed meanwhile: what's here now wins.
+        if (bodyRef.current !== sent.body_text || chartDirtyRef.current) return;
+        chart = parseStoredChart(theirs?.chart_json);
+        hadChartRef.current = chart !== null;
+        chartRef.current = chart;
+        setChart(chart);
+      }
+      bodyRef.current = saved.body_text;
+      setBody(saved.body_text);
+      setChordText(toChordText(saved.body_text, chart));
+    }
+  }
+
   async function handleDelete() {
+    // A save still running would write to the song once it's gone.
+    while (savingRef.current) await savingRef.current;
     if (idRef.current === null) {
       onClose(null);
       return;
     }
     const songId = idRef.current;
     const usedBy: string[] = [];
-    for (const sl of await listSetlists().catch(() => [])) {
-      const detail = await getSetlist(sl.id).catch(() => null);
+    for (const sl of await library.listSetlists().catch(() => [])) {
+      const detail = await library.getSetlist(sl.id).catch(() => null);
       if (detail?.items.some((i) => i.song_id === songId)) usedBy.push(sl.name);
     }
     const ok = await confirm({
@@ -357,7 +426,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
       saveTimerRef.current = null;
     }
     try {
-      await deleteSong(idRef.current);
+      await library.deleteSong(idRef.current);
       toast.success(`Deleted "${title || "song"}".`);
       onClose(null);
     } catch (err) {
@@ -576,22 +645,22 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
         ? await importPdfFile(file.name, bytes)
         : importChartFile(file.name, decodeBytes(bytes));
 
-      if (isPdf) {
-        void readLeadSheetWithEngine(file.name, bytes).then((leadCheck) => {
-          if (leadCheck?.kind === "lead_sheet") {
-            pendingLeadSheetRef.current = leadCheck.sheet;
+      if (isPdf && platform.readLeadSheet) {
+        void platform.readLeadSheet(file.name, bytes).then((check) => {
+          if (check.kind === "lead_sheet") {
+            pendingLeadSheetRef.current = check.sheet;
             markDirty();
           }
-        });
+        }, () => undefined);
       }
 
       const importedSong = res.songs[0];
       if (!importedSong) {
-        if (isPdf) {
-          const leadCheck = await readLeadSheetWithEngine(file.name, bytes);
-          if (leadCheck?.kind === "lead_sheet") {
-            pendingLeadSheetRef.current = leadCheck.sheet;
-            const ls = leadCheck.sheet;
+        if (isPdf && platform.readLeadSheet) {
+          const check = await platform.readLeadSheet(file.name, bytes).catch(() => null);
+          if (check?.kind === "lead_sheet") {
+            pendingLeadSheetRef.current = check.sheet;
+            const ls = check.sheet;
             if (ls.title && (!title.trim() || title.trim() === "Untitled")) setTitle(ls.title);
             if (ls.ccli) setCcli(ls.ccli);
             if (ls.copyright) setCopyright(ls.copyright);
@@ -767,12 +836,13 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
     // Any edit moves the words the last reply pointed at, so drop it now
     // rather than leave a ghost on the wrong syllable until the next reply.
     setModelSuggestions([]);
-    if (!chordAi || !FEATURES.chordModelSuggestions || suggestMode !== "reactive" || rawTextMode || !showChords || lastEdit?.kind !== "chord") {
+    const suggestChords = platform.suggestChords;
+    if (!chordAi || !suggestChords || suggestMode !== "reactive" || rawTextMode || !showChords || lastEdit?.kind !== "chord") {
       return;
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      fetchChordSuggestions(body, chart, chart?.key, lastEdit.slideIdx)
+      suggestChords(body, chart, chart?.key ?? null, lastEdit.slideIdx)
         .then((next) => {
           if (!cancelled) setModelSuggestions(next);
         })
@@ -784,7 +854,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [chordAi, suggestMode, rawTextMode, showChords, lastEdit, body, chart]);
+  }, [chordAi, suggestMode, rawTextMode, showChords, lastEdit, body, chart, platform]);
 
   const arrangementGhostSections = useMemo(
     () =>
@@ -933,8 +1003,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
     handleAcceptSuggestionList(activeSuggestions, false);
   }
 
-  function applyVoiceTake(take: VoiceTake) {
-    const touched = changedSlideIndexes(bodyRef.current, take.body, chartRef.current, take.chart);
+  function applyVoiceTake(take: VoiceTake, touched: number[]) {
     setAiPulse({
       token: Date.now(),
       slides: touched.length > 0 ? touched : parseSong(take.body).slides.map((_, index) => index),
@@ -1031,7 +1100,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
 
   if (loading) {
     return (
-      <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+      <div className={`flex items-center justify-center text-sm text-muted-foreground ${className}`}>
         Loading song…
       </div>
     );
@@ -1040,8 +1109,10 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
   const showHarmonyControls = showChords || rawTextMode;
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between gap-3 border-b border-border bg-background px-6 py-3">
+    // On a phone the whole editor scrolls as one, footer included, so the
+    // song gets the screen.
+    <div className={`relative flex flex-col max-sm:overflow-y-auto max-sm:overflow-x-hidden ${className}`} data-testid="song-editor">
+      <header className="flex items-center justify-between gap-3 border-b border-border bg-background px-3 py-3 sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Button
             variant="ghost"
@@ -1069,23 +1140,38 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <SaveIndicator state={saveState} />
-          {idRef.current !== null && (
+          {(idRef.current !== null || phone) && (
             <Menu label="More options">
-              {inOrgLibrary && (
+              {phone && (
+                <>
+                  <MenuItem icon={<Sparkles />} onSelect={handleToggleSuggest} disabled={!body.trim()}>
+                    Suggest
+                  </MenuItem>
+                  <MenuItem icon={<FileUp />} onSelect={() => fileInputRef.current?.click()} disabled={fillingFromPdf}>
+                    {fillingFromPdf ? "Filling…" : "Fill from PDF or chord sheet…"}
+                  </MenuItem>
+                  <MenuItem icon={<Code2 />} onSelect={toggleRawTextMode}>
+                    {rawTextMode ? "Edit as slides" : "Edit as text"}
+                  </MenuItem>
+                </>
+              )}
+              {inOrgLibrary && SongHistory && (
                 <MenuItem icon={<History />} onSelect={() => setHistoryOpen(true)}>
                   Earlier words…
                 </MenuItem>
               )}
-              <MenuItem icon={<Trash2 />} onSelect={() => void handleDelete()} destructive>
-                Delete song…
-              </MenuItem>
+              {idRef.current !== null && editSongs && (
+                <MenuItem icon={<Trash2 />} onSelect={() => void handleDelete()} destructive>
+                  Delete song…
+                </MenuItem>
+              )}
             </Menu>
           )}
         </div>
       </header>
 
-      {historyOpen && idRef.current && (
-        <SongHistoryDialog
+      {historyOpen && idRef.current && SongHistory && (
+        <SongHistory
           songId={idRef.current}
           onClose={() => setHistoryOpen(false)}
           onRestore={(words) => {
@@ -1096,22 +1182,37 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
         />
       )}
 
+      {!editSongs && (
+        <div className="border-b border-border bg-muted/60 px-3 py-2 text-xs text-muted-foreground sm:px-6" role="status">
+          Your role can read songs here but not change them. Changes aren&apos;t saved.
+        </div>
+      )}
+
       {errorMsg && (
-        <div className="border-b border-destructive/40 bg-destructive/10 px-6 py-2 text-xs text-destructive">
+        <div className="border-b border-destructive/40 bg-destructive/10 px-3 py-2 sm:px-6 text-xs text-destructive">
           {errorMsg}
         </div>
       )}
 
       {/* Harmony & Editor Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-muted/30 px-6 py-2 text-xs">
-        <div className="flex flex-wrap items-center gap-2.5">
+      <div
+        className={cn(
+          // Positioned, so the hidden file input stays inside the row.
+          "relative flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-2 text-xs sm:px-6",
+          // Touch: buttons big enough to tap.
+          "[@media(pointer:coarse)]:[&_button]:min-h-10",
+          // A phone swipes the row sideways; its right edge fades to say there's more.
+          phone ? "overflow-x-auto [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none]" : "flex-wrap",
+        )}
+      >
+        <div className={cn("flex items-center gap-2.5", phone ? "shrink-0" : "flex-wrap")}>
           <Button
             variant={showChords && !rawTextMode ? "default" : "outline"}
             size="sm"
             className="h-8 gap-1.5"
             onClick={toggleChords}
             data-testid="toggle-chords"
-            title="Switch between 16:9 Projector Slides and Leader Chord Sheet."
+            title="Show the chords over the words"
           >
             <Music className="size-3.5" />
             {showChords ? "Hide chords" : "Show chords"}
@@ -1266,7 +1367,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
         </div>
 
         {/* Suggest (AI / Next-Edit) + Fill from PDF / Chord Sheet + Independent Raw Text Mode Toggle */}
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {undoSnapshot && (
             <Button
               type="button"
@@ -1281,19 +1382,21 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
               Undo
             </Button>
           )}
-          <Button
-            type="button"
-            variant={suggestMode === "explicit" && activeSuggestions.length > 0 ? "default" : "outline"}
-            size="sm"
-            data-testid="suggest-btn"
-            disabled={!body.trim()}
-            onClick={handleToggleSuggest}
-            title="Scan song for smart chord completions, cross-verse chord mirroring, slide breath splits, and arrangement order"
-            className="h-8 gap-1.5 text-xs"
-          >
-            <Sparkles className="size-3.5 text-amber-400" />
-            Suggest
-          </Button>
+          {!phone && (
+            <Button
+              type="button"
+              variant={suggestMode === "explicit" && activeSuggestions.length > 0 ? "default" : "outline"}
+              size="sm"
+              data-testid="suggest-btn"
+              disabled={!body.trim()}
+              onClick={handleToggleSuggest}
+              title="Suggest chords, slide splits and an order"
+              className="h-8 gap-1.5 text-xs"
+            >
+              <Sparkles className="size-3.5 text-amber-700 dark:text-amber-400" />
+              Suggest
+            </Button>
+          )}
           {chordAi && (
             <Button
               type="button"
@@ -1304,7 +1407,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
               onPointerDown={voice.warm}
               onClick={() => void voice.toggle()}
               title={
-                FEATURES.voiceSlideEdits
+                voice.slideEdits
                   ? "Record. A finished sentence applies after a two-second pause. Stop ends the session. Try “verse 3 is actually a chorus” or “the verses are 1 4 5 1”."
                   : "Record. A finished sentence applies after a two-second pause. Stop ends the session. Try “the verses are 1 4 5 1” or “hold the 5 for two bars at the end of the chorus”."
               }
@@ -1328,31 +1431,35 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
               }
             }}
           />
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            data-testid="fill-from-pdf"
-            disabled={fillingFromPdf}
-            onClick={() => fileInputRef.current?.click()}
-            title="Fill chords, lyrics, key, and song metadata from a PDF or chord/lead sheet file"
-            className="h-8 gap-1.5 text-xs"
-          >
-            <FileUp className="size-3.5" />
-            {fillingFromPdf ? "Filling…" : "Fill from PDF"}
-          </Button>
-          <Button
-            type="button"
-            variant={rawTextMode ? "default" : "outline"}
-            size="sm"
-            data-testid="toggle-raw-text"
-            onClick={toggleRawTextMode}
-            title="Edit the song and its chords as text (chords above the words, or [G] inline)"
-            className="h-8 gap-1.5 text-xs"
-          >
-            <Code2 className="size-3.5" />
-            {rawTextMode ? "Edit as slides" : "Edit as text"}
-          </Button>
+          {!phone && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              data-testid="fill-from-pdf"
+              disabled={fillingFromPdf}
+              onClick={() => fileInputRef.current?.click()}
+              title="Fill chords, lyrics, key, and song metadata from a PDF or chord/lead sheet file"
+              className="h-8 gap-1.5 text-xs"
+            >
+              <FileUp className="size-3.5" />
+              {fillingFromPdf ? "Filling…" : "Fill from PDF"}
+            </Button>
+          )}
+          {!phone && (
+            <Button
+              type="button"
+              variant={rawTextMode ? "default" : "outline"}
+              size="sm"
+              data-testid="toggle-raw-text"
+              onClick={toggleRawTextMode}
+              title="Edit the song and its chords as text (chords above the words, or [G] inline)"
+              className="h-8 gap-1.5 text-xs"
+            >
+              <Code2 className="size-3.5" />
+              {rawTextMode ? "Edit as slides" : "Edit as text"}
+            </Button>
+          )}
         </div>
       </div>
 
@@ -1360,10 +1467,10 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
       {suggestMode === "explicit" && activeSuggestions.length > 0 && !rawTextMode && activeSuggestion && (
         <div
           data-testid="suggestion-review-bar"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-6 py-2 text-xs text-amber-200"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 [@media(pointer:coarse)]:[&_button]:min-h-10 bg-amber-500/10 px-3 py-2 sm:px-6 text-xs text-amber-800 dark:text-amber-200"
         >
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-300">
               <Sparkles className="size-3" />
               {activeSuggestions.length}{" "}
               {activeSuggestions.length === 1 ? "suggestion" : "suggestions"}
@@ -1371,7 +1478,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
             <span className="truncate font-medium text-foreground">
               Next: {activeSuggestion.label}
             </span>
-            <span className="hidden text-amber-200/75 sm:inline">
+            <span className="hidden text-amber-800 dark:text-amber-200/75 sm:inline">
               &middot; {activeSuggestion.reason}
             </span>
           </div>
@@ -1380,10 +1487,10 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
               type="button"
               data-testid="accept-next-suggestion-btn"
               onClick={() => handleAcceptSuggestion(activeSuggestion)}
-              className="inline-flex h-7 items-center gap-1.5 rounded border border-amber-400/50 bg-amber-500/20 px-2.5 text-xs font-semibold text-amber-100 transition-colors hover:bg-amber-500/30"
+              className="inline-flex h-7 items-center gap-1.5 rounded border border-amber-400/50 bg-amber-500/20 px-2.5 text-xs font-semibold text-amber-800 dark:text-amber-100 transition-colors hover:bg-amber-500/30"
             >
               <span>Accept next</span>
-              <kbd className="rounded border border-amber-400/40 bg-amber-950/70 px-1 font-mono text-[10px] text-amber-200">
+              <kbd className="rounded border border-amber-400/40 bg-amber-100 dark:bg-amber-950/70 px-1 font-mono text-[10px] text-amber-800 dark:text-amber-200">
                 Tab
               </kbd>
             </button>
@@ -1403,7 +1510,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
               data-testid="dismiss-suggestions-btn"
               onClick={() => setSuggestMode("off")}
               title="Dismiss suggestions (Esc)"
-              className="inline-flex h-7 items-center gap-1 rounded px-2 text-xs text-amber-200/75 transition-colors hover:bg-amber-500/15 hover:text-amber-100"
+              className="inline-flex h-7 items-center gap-1 rounded px-2 text-xs text-amber-800 dark:text-amber-200/75 transition-colors hover:bg-amber-500/15 hover:text-amber-800 dark:hover:text-amber-100"
             >
               Dismiss
               <kbd className="rounded border border-amber-400/30 px-1 font-mono text-[10px]">
@@ -1415,7 +1522,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
       )}
 
       {/* Main Editor Canvas: Either Raw Text Mode or Visual Slide / Leader Sheet Editor */}
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div className="flex flex-1 flex-col overflow-hidden max-sm:flex-none max-sm:overflow-visible">
         {rawTextMode ? (
           <Textarea
             value={chordText}
@@ -1425,10 +1532,10 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
             }
             spellCheck={false}
             data-testid="song-body"
-            className="flex-1 resize-none rounded-none border-none px-6 py-4 font-mono text-sm leading-relaxed focus-visible:ring-0"
+            className="flex-1 resize-none rounded-none border-none px-3 py-4 font-mono text-sm leading-relaxed focus-visible:ring-0 max-sm:min-h-[60dvh] sm:px-6"
           />
         ) : (
-          <div className="flex-1 overflow-y-auto px-6 py-4">
+          <div className="flex-1 overflow-y-auto px-3 py-4 max-sm:overflow-visible sm:px-6">
             {/* Hidden sync textarea so programmatic/test raw-text input works seamlessly even when Visual mode is active */}
             <Textarea
               value={chordText || body}
@@ -1467,7 +1574,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
       </div>
 
       {/* Footer: Visual Arrangement Order Bar + Metadata */}
-      <div className="flex flex-col gap-2 border-t border-border bg-muted/30 px-6 py-2.5 text-xs">
+      <div className="flex flex-col gap-2 border-t border-border bg-muted/30 px-3 py-2.5 text-xs sm:px-6 [@media(pointer:coarse)]:[&_button]:min-h-10">
         {parsedSong.section_order.length > 0 && (
           <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 pb-2">
             <span className="mr-1 uppercase tracking-wider text-muted-foreground">
@@ -1543,14 +1650,14 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
                         if (arrSug) handleAcceptSuggestion(arrSug);
                       }}
                       title="Click or press Tab to accept suggested arrangement repeats"
-                      className="inline-flex items-center gap-1 rounded border border-dashed border-amber-400/60 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300 transition-colors hover:border-amber-400 hover:bg-amber-500/25"
+                      className="inline-flex items-center gap-1 rounded border border-dashed border-amber-400/60 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300 transition-colors hover:border-amber-400 hover:bg-amber-500/25"
                     >
-                      <Sparkles className="size-3 text-amber-400" />
+                      <Sparkles className="size-3 text-amber-700 dark:text-amber-400" />
                       <span>
                         + {arrangementGhostSections.map((s) => sectionLabel(s)).join(" → ")}
                       </span>
                       {activeSuggestion?.category === "arrangement" && (
-                        <kbd className="rounded bg-amber-950/80 px-1 font-mono text-[9px] text-amber-200">
+                        <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-[9px] text-amber-800 dark:text-amber-200">
                           Tab
                         </kbd>
                       )}
@@ -1627,11 +1734,24 @@ export function SongEditor({ songId, onClose, backLabel = "Library" }: Props) {
             <Input
               data-testid="song-ccli"
               value={ccli}
+              inputMode="numeric"
               onChange={(e) => {
-                setCcli(e.target.value);
+                setCcli(e.target.value.replace(/\D/g, ""));
                 markDirty();
               }}
               className="h-7 w-32 text-xs"
+            />
+          </label>
+          <label className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="uppercase tracking-wider text-muted-foreground">Copyright</span>
+            <Input
+              data-testid="song-copyright"
+              value={copyright ?? ""}
+              onChange={(e) => {
+                setCopyright(e.target.value);
+                markDirty();
+              }}
+              className="h-7 min-w-0 max-w-md flex-1 text-xs"
             />
           </label>
         </div>
@@ -1649,3 +1769,6 @@ function SaveIndicator({ state }: { state: SaveState }) {
 
 // Re-export type for testability
 export type { SongRow };
+
+const noHistory = () => false;
+const noChordAi = () => false;

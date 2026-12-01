@@ -207,6 +207,26 @@ export class RecordStore {
     await this.persist.put([[`p:${k}`, next]]);
   }
 
+  /** Save several records at once: all of them or, if storing fails, none
+   * (an import). Each is as it should now be, as with `write`. */
+  async writeMany(writes: { type: RecordType; id: string; fields: Fields }[]): Promise<void> {
+    const staged: [string, Pending][] = [];
+    for (const w of writes) {
+      const k = key(w.type, w.id);
+      const before = this.get(w.type, w.id);
+      const existing = this.pending.get(k);
+      const base = existing?.base ?? this.shadows.get(k)?.seq ?? 0;
+      const diff = changedFields(w.type, w.fields, before ?? {});
+      if (Object.keys(diff).length === 0 && before) continue;
+      const set = { ...(existing?.delete ? {} : (existing?.set ?? {})), ...diff };
+      staged.push([k, { op: newId("op"), base, set, order: existing?.order ?? this.nextOrder++ }]);
+    }
+    if (staged.length === 0) return;
+    // Stored first: only once that worked does this page see the changes.
+    await this.persist.put(staged.map(([k, next]) => [`p:${k}`, next]));
+    for (const [k, next] of staged) this.pending.set(k, next);
+  }
+
   // --- Pushing --------------------------------------------------------------------
 
   /** The oldest changes waiting: up to `limit` of them, and about

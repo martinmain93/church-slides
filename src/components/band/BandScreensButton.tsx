@@ -13,6 +13,7 @@ import { OnlineRoomPanel } from "@/components/band/OnlineRoomPanel";
 import type { OnlineRoomApi } from "@/lib/band/useOnlineRoom";
 import { QrCode } from "@/components/band/QrCode";
 import { BandLinkMaker } from "@/components/band/BandLinkMaker";
+import { desktopOrgApi } from "@/lib/account";
 import { cn } from "@/lib/utils";
 
 /** Under the "⋯" menu's "Band screens…" item: how many devices are on band
@@ -40,7 +41,7 @@ function HostedRoomNote({ hosted }: { hosted: NonNullable<BandHostApi["hosted"]>
       </p>
       {hosted.org && (
         <div className="mt-2">
-          <BandLinkMaker orgId={hosted.org.orgId} />
+          <BandLinkMaker orgId={hosted.org.orgId} api={desktopOrgApi} />
         </div>
       )}
     </div>

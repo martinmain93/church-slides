@@ -74,7 +74,7 @@ export function Menu({
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
+          className="h-8 w-8 [@media(pointer:coarse)]:size-11"
           onClick={toggle}
           aria-label={label}
           aria-haspopup="menu"
@@ -136,7 +136,7 @@ export function MenuItem({
       }}
       className={cn(
         "flex w-full items-start gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50",
-        destructive && "text-red-400 hover:bg-red-500/10",
+        destructive && "text-destructive hover:bg-red-500/10 dark:text-red-400",
         checked && "bg-accent/60",
       )}
     >

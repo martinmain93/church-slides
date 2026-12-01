@@ -26,71 +26,24 @@ import {
   type BandConnection,
   type ConnectionStatus,
 } from "@/lib/band/useBandConnection";
-import { clampTranspose, type BandSong } from "@/lib/band/protocol";
-import {
-  alignSlides,
-  displayKey,
-  transposeLines,
-  type AlignedSlide,
-  type ChartLine,
-} from "@/lib/chords/chart";
-import { parseChord, transposeKey } from "@/lib/chords/chord";
-import { isBlankSlide } from "@/lib/slideSequence";
-import type { ParsedSection } from "@/lib/parseSong";
+import type { BandSong } from "@/lib/band/protocol";
+import { displayKey } from "@/lib/chords/chart";
 import { LibrarySheet, openAndFocus, SetSheet, useConfirmTap } from "@/components/band/LeaderSheets";
-import { ChordLyrics } from "@/components/band/ChordLyrics";
-import { QrCode } from "@/components/band/QrCode";
-import { localBandWindowLabel, toggleOwnFullscreen } from "@/lib/band/localWindow";
-import { glideScrollLeft } from "@/lib/band/glide";
+import { SongChart } from "@/components/band/SongChart";
+import { KeyMenu, ReadingControls, useDevicePrefs, type DevicePrefs } from "@/components/band/ChartControls";
 
-function sectionLabel(s: ParsedSection): string {
-  const base = s.type.replace("-", " ");
-  if (s.type === "verse" || s.number > 1) return `${base} ${s.number}`;
-  return base;
-}
-
-// --- per-device preferences ---------------------------------------------------
-
-interface DevicePrefs {
-  /** Text scale, 0.7–2. */
-  scale: number;
-  showChords: boolean;
-  /** Guitarist's capo: chords are shown as the shapes to play. */
-  capo: number;
-}
+export { keyChoices } from "@/components/band/ChartControls";
 
 // Windows on the operator's computer share one browser storage, so each keeps
 // its own prefs under its label — two team members on two monitors can have
 // different capos.
 const PREFS_KEY = localBandWindowLabel() ? `band_screen_prefs:${localBandWindowLabel()}` : "band_screen_prefs";
-const DEFAULT_PREFS: DevicePrefs = { scale: 1, showChords: true, capo: 0 };
+import { QrCode } from "@/components/band/QrCode";
+import { localBandWindowLabel, toggleOwnFullscreen } from "@/lib/band/localWindow";
+import { glideScrollLeft } from "@/lib/band/glide";
 
-function loadPrefs(): DevicePrefs {
-  try {
-    return { ...DEFAULT_PREFS, ...(JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") as Partial<DevicePrefs>) };
-  } catch {
-    return DEFAULT_PREFS;
-  }
-}
 
-function savePrefs(p: DevicePrefs) {
-  try {
-    localStorage.setItem(PREFS_KEY, JSON.stringify(p));
-  } catch {
-    // private browsing — prefs just won't survive a reload
-  }
-}
-
-function usePrefs(): [DevicePrefs, (patch: Partial<DevicePrefs>) => void] {
-  const [prefs, setPrefs] = useState(loadPrefs);
-  const update = (patch: Partial<DevicePrefs>) =>
-    setPrefs((p) => {
-      const next = { ...p, ...patch };
-      savePrefs(next);
-      return next;
-    });
-  return [prefs, update];
-}
+// --- per-device preferences ---------------------------------------------------
 
 // --- screen wake lock ---------------------------------------------------------
 
@@ -225,7 +178,7 @@ export function BandView({ member }: { member?: MemberView } = {}) {
   const [pin, setPin] = useState<string | null>(() => (!hosted && requestedRole === "leader" ? initialPin() : null));
   const conn = useBandConnection(hosted ? "leader" : requestedRole, pin, member?.source);
   const role: "band" | "leader" = hosted ? (conn.isLeader ? "leader" : "band") : requestedRole;
-  const [prefs, setPrefs] = usePrefs();
+  const [prefs, setPrefs] = useDevicePrefs(PREFS_KEY);
   const [showSettings, setShowSettings] = useState(false);
   const [sheet, setSheet] = useState<"set" | "library" | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
@@ -393,9 +346,12 @@ export function BandView({ member }: { member?: MemberView } = {}) {
         ) : song && position ? (
           <SongChart
             key={song.itemId}
-            song={song}
+            slides={song.slides}
+            chart={song.chart}
+            // What the player sees: the band's key, then back down by the capo.
+            shift={song.transpose - prefs.capo}
+            showChords={prefs.showChords}
             currentSlide={position.slideIdx}
-            prefs={prefs}
             onPick={
               leaderReady
                 ? (slideIdx) => conn.send({ kind: "go_to_slide", itemId: song.itemId, slideIdx })
@@ -456,7 +412,6 @@ function Header({
   onBlank?: (on: boolean) => void;
 }) {
   const key = song ? displayKey(song.chart, song.transpose) : null;
-  const shapes = key && capo ? transposeKey(key, -capo) : null;
   return (
     // `relative`: the key menu hangs from the header's right edge, not the
     // key's — on a phone the key sits mid-header and a menu aligned to it
@@ -470,7 +425,15 @@ function Header({
         </div>
       </div>
       {song?.chart && (
-        <KeyMenu song={song} capo={capo} shapes={shapes} onCapo={onCapo} onTranspose={onTranspose} />
+        <KeyMenu
+          title={song.title}
+          writtenKey={song.chart?.key ?? null}
+          playedKey={key}
+          capo={capo}
+          onCapo={onCapo}
+          onTranspose={onTranspose}
+          keyNote="set by the worship leader"
+        />
       )}
       {statusDot(status)}
       {onBlank && (
@@ -500,136 +463,6 @@ function Header({
   );
 }
 
-/** The 12 keys a song can move to, each spelled as a band would write it, with the transpose to get there. Exported for tests. */
-export function keyChoices(writtenKey: string): { key: string; semitones: number }[] {
-  const out: { key: string; semitones: number; pc: number }[] = [];
-  for (let t = -5; t <= 6; t++) {
-    const k = transposeKey(writtenKey, t);
-    out.push({ key: k, semitones: t, pc: parseChord(k)?.root ?? 0 });
-  }
-  return out.sort((a, b) => a.pc - b.pc).map(({ key, semitones }) => ({ key, semitones }));
-}
-
-/**
- * The key in the header, as a button: drops down the band's key (the leader
- * changes it for everyone) and this device's capo.
- */
-function KeyMenu({
-  song,
-  capo,
-  shapes,
-  onCapo,
-  onTranspose,
-}: {
-  song: BandSong;
-  capo: number;
-  shapes: string | null;
-  onCapo: (capo: number) => void;
-  onTranspose?: (semitones: number) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
-
-  const written = song.chart?.key ?? null;
-  const key = displayKey(song.chart, song.transpose);
-  const pill = "rounded-md border px-2 py-1.5 text-center text-sm";
-  return (
-    <div ref={ref}>
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex items-center gap-1 rounded-md px-1.5 py-1 text-right leading-tight hover:bg-muted"
-        aria-expanded={open}
-        aria-label={key ? `Key ${key} — change key or capo` : "Capo"}
-        data-testid="key-button"
-      >
-        <span>
-          <span className="block text-[1.25em] font-bold" data-testid="band-key">
-            {key ?? "Key"}
-          </span>
-          {shapes && (
-            <span className="block text-[0.7em] text-muted-foreground">
-              capo {capo}: {shapes} shapes
-            </span>
-          )}
-        </span>
-        <ChevronDown className="size-4 text-muted-foreground" />
-      </button>
-      {open && (
-        <div
-          className="absolute right-2 top-full z-30 mt-1 w-72 max-w-[calc(100%-1rem)] rounded-lg border border-border bg-background p-3 text-sm shadow-xl"
-          data-testid="key-menu"
-        >
-          {written && (
-            <>
-              <div className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">
-                <span>Key for {song.title}</span>
-                {!onTranspose && <span>set by the worship leader</span>}
-              </div>
-              <div className="grid grid-cols-4 gap-1.5">
-                {keyChoices(written).map((c) => {
-                  const current = c.key === key;
-                  return (
-                    <button
-                      key={c.key}
-                      type="button"
-                      disabled={!onTranspose}
-                      onClick={() => {
-                        onTranspose?.(clampTranspose(c.semitones));
-                        setOpen(false);
-                      }}
-                      className={`${pill} flex h-11 flex-col items-center justify-center leading-none ${
-                        current ? "border-emerald-500 bg-emerald-500/15 font-semibold" : "border-border"
-                      } ${onTranspose ? "" : "opacity-60"}`}
-                      aria-pressed={current}
-                      data-testid="key-choice"
-                    >
-                      {c.key}
-                      {c.semitones === 0 && <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">written</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-          <div className="mb-1.5 mt-3 flex items-baseline justify-between text-xs text-muted-foreground">
-            <span>Capo (this device only)</span>
-            {shapes && <span>play {shapes} shapes</span>}
-          </div>
-          <div className="grid grid-cols-8 gap-1">
-            {Array.from({ length: 8 }, (_, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => onCapo(i)}
-                className={`${pill} px-0 ${i === capo ? "border-emerald-500 bg-emerald-500/15 font-semibold" : "border-border"}`}
-                aria-pressed={i === capo}
-                aria-label={i === 0 ? "No capo" : `Capo ${i}`}
-                data-testid="capo-choice"
-              >
-                {i === 0 ? "–" : i}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Settings({
   prefs,
   onChange,
@@ -652,19 +485,7 @@ function Settings({
   const [inviting, setInviting] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-3 text-sm">
-      <span className="flex items-center gap-1.5">
-        Text
-        <button type="button" className={btn} onClick={() => onChange({ scale: Math.max(0.7, +(prefs.scale - 0.1).toFixed(1)) })}>
-          A−
-        </button>
-        <button type="button" className={btn} onClick={() => onChange({ scale: Math.min(2, +(prefs.scale + 0.1).toFixed(1)) })}>
-          A+
-        </button>
-      </span>
-      <label className="flex items-center gap-1.5">
-        <input type="checkbox" checked={prefs.showChords} onChange={(e) => onChange({ showChords: e.target.checked })} />
-        Chords
-      </label>
+      <ReadingControls prefs={prefs} onChange={onChange} />
       {local && (
         <button type="button" className={btn} onClick={() => void toggleOwnFullscreen()} data-testid="band-fullscreen">
           Full screen
@@ -861,117 +682,6 @@ function Waiting({ status, idle, hosted }: { status: ConnectionStatus; idle: boo
             : "Make sure this device is on the same Wi-Fi as the slides computer. This page reconnects by itself."}
         </div>
       )}
-    </div>
-  );
-}
-
-// --- the chart ------------------------------------------------------------------
-
-function ChordBlock({ lines, show }: { lines: (ChartLine | AlignedSlide["lines"][number])[]; show: boolean }) {
-  return (
-    <div className="leading-snug">
-      {lines.map((line, i) => (
-        <ChordLyrics key={i} text={line.text} chords={line.chords} showChords={show} />
-      ))}
-    </div>
-  );
-}
-
-function SongChart({
-  song,
-  currentSlide,
-  prefs,
-  onPick,
-}: {
-  song: BandSong;
-  currentSlide: number;
-  prefs: DevicePrefs;
-  /** Leader only: put this slide on the projector. */
-  onPick?: (slideIdx: number) => void;
-}) {
-  const aligned = useMemo<AlignedSlide[]>(
-    () =>
-      song.chart
-        ? alignSlides(song.chart, song.slides)
-        : song.slides.map((s) => ({ lines: s.lyrics.split("\n").map((text) => ({ text, chords: [] })), after: [], matched: false })),
-    [song],
-  );
-  // What the player sees: the band's key, then back down by the capo.
-  const shift = song.transpose - prefs.capo;
-  const shownKey = song.chart?.key ? transposeKey(song.chart.key, shift) : null;
-
-  const refs = useRef<(HTMLElement | null)[]>([]);
-  useEffect(() => {
-    const el = refs.current[currentSlide];
-    // Keep the current slide near the top, with the one before it just
-    // visible, so the eye has context and the next lines are on screen.
-    el?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [currentSlide, song.itemId]);
-
-  return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-3">
-      {song.slides.map((slide, i) => {
-        const a = aligned[i]!;
-        const active = i === currentSlide;
-        // A plain click, not a pointer-down: a click doesn't fire when the
-        // finger was scrolling, so reading down the chart can't move slides.
-        const pick =
-          onPick && !active
-            ? {
-                role: "button",
-                tabIndex: 0,
-                "aria-label": `Show ${isBlankSlide(slide) ? "song start" : sectionLabel(slide.section)}`,
-                onClick: () => onPick(i),
-                onKeyDown: (e: React.KeyboardEvent) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onPick(i);
-                  }
-                },
-              }
-            : {};
-        const pickable = onPick && !active ? "cursor-pointer hover:border-border active:bg-muted/50" : "";
-        const lines = transposeLines(a.lines, shift, shownKey);
-        const blank = isBlankSlide(slide);
-        if (blank && a.after.length === 0) {
-          return (
-            <section
-              key={i}
-              ref={(el) => { refs.current[i] = el; }}
-              data-active={active || undefined}
-              {...pick}
-              className={`scroll-mt-2 rounded-lg border px-3 py-2 text-sm ${active ? "border-emerald-500 bg-emerald-500/10" : "border-dashed border-border text-muted-foreground"} ${pickable}`}
-            >
-              Song start
-            </section>
-          );
-        }
-        return (
-          <section
-            key={i}
-            ref={(el) => { refs.current[i] = el; }}
-            data-active={active || undefined}
-            {...pick}
-            className={`scroll-mt-2 rounded-lg border px-3 py-2 transition-colors ${
-              active ? "border-emerald-500 bg-emerald-500/10" : "border-transparent opacity-80"
-            } ${pickable}`}
-          >
-            {!blank && (
-              <div className="mb-1 text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">
-                {sectionLabel(slide.section)}
-              </div>
-            )}
-            {!blank && <ChordBlock lines={lines} show={prefs.showChords} />}
-            {prefs.showChords &&
-              a.after.map((run, j) => (
-                <div key={j} className="mt-2">
-                  <div className="text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">{run.label}</div>
-                  <ChordBlock lines={transposeLines(run.lines, shift, shownKey)} show />
-                </div>
-              ))}
-          </section>
-        );
-      })}
     </div>
   );
 }

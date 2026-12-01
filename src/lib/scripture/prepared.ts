@@ -17,7 +17,13 @@ import {
   type ScriptureContent,
 } from "@/lib/serviceItems";
 import { withScriptureDefaults } from "@/lib/scripture/settings";
-import { addServiceItem, getSettings, setSetlistItemContent, type SetlistDetail } from "@/lib/tauri";
+import {
+  addServiceItem,
+  getSettings,
+  setSetlistItemContent,
+  setSetlistItemSlides,
+  type SetlistDetail,
+} from "@/lib/tauri";
 import type { ScripturePassage } from "@/types/generated";
 
 /**
@@ -40,6 +46,9 @@ export async function fillMissingVerses(detail: SetlistDetail): Promise<boolean>
     const passage = resolved.byReference.get(content.reference);
     if (!passage) continue;
     await setSetlistItemContent(detail.id, item.id, scriptureFromPassage(passage));
+    // Slides edited before there were verses hold only the placeholder:
+    // the verses replace them, or the room would see the placeholder.
+    if (item.slides_override !== null) await setSetlistItemSlides(detail.id, item.id, null);
     filled = true;
   }
   return filled;

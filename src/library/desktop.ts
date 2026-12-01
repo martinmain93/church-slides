@@ -5,19 +5,28 @@
  * so a test that replaces a command (`vi.spyOn(tauri, …)`) reaches it here.
  */
 
+import { ALL_PERMISSIONS, rolePermissions } from "@/core/roles";
+import { accountStatus } from "@/lib/account";
 import { LIBRARY_CHANGED_EVENT } from "@/lib/assistantConnect";
 import { isInTauri } from "@/lib/invoke";
 import * as tauri from "@/lib/tauri";
 import { DEFAULT_LOOK, parseLook } from "@/lib/look";
+import { requestSidecar } from "@/lib/sidecarClient";
 import type { LibrarySource } from "@/library/source";
 
+/** An engine that hasn't answered by now is starting or missing: search
+ * shows the keyword half rather than wait. */
+const ENGINE_TIMEOUT_MS = 4000;
+
 export const desktopLibrary: LibrarySource = {
-  capabilities: {
-    canPresent: true,
-    canImportFiles: true,
-    canEditCharts: true,
-    hasBibles: true,
-    canSearchByMeaning: true,
+  // An organization's library is opened under the organization's id; this
+  // computer's own library allows everything.
+  getPermissions: async () => {
+    const open = (await tauri.listLibraries().catch(() => [])).find((l) => l.open);
+    if (!open || open.kind !== "organization") return ALL_PERMISSIONS;
+    const status = await accountStatus().catch(() => null);
+    const membership = status?.memberships.find((m) => m.orgId === open.id);
+    return membership ? rolePermissions(membership.role) : ALL_PERMISSIONS;
   },
 
   listSongs: (sort) => (sort ? tauri.listSongsSorted(sort) : tauri.listSongs()),
@@ -26,7 +35,25 @@ export const desktopLibrary: LibrarySource = {
   updateSong: (id, input) => tauri.updateSong(id, input),
   deleteSong: (...a) => tauri.deleteSong(...a),
   getChart: async (songId) => (await tauri.getSongCharts([songId]))[songId] ?? null,
+  importCharts: (items) => tauri.importCharts(items),
+  saveChart: async (songId, chart) => {
+    if (!chart) return tauri.deleteSongChart(songId);
+    await tauri.importCharts([
+      { existing_song_id: songId, song: null, chart_json: chart.chart_json, original_key: chart.original_key, source_format: "editor" },
+    ]);
+  },
   listChartKeys: (...a) => tauri.listChartKeys(...a),
+  listChartMeta: (...a) => tauri.listChartMeta(...a),
+
+  searchSongs: (...a) => tauri.searchSongs(...a),
+  listRecentServices: (...a) => tauri.listRecentServices(...a),
+  searchByMeaning: async (texts, limit) => {
+    const reply = await Promise.race([
+      requestSidecar({ kind: "semantic_search", texts, limit }, { timeoutMs: ENGINE_TIMEOUT_MS }),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("engine not ready")), ENGINE_TIMEOUT_MS)),
+    ]);
+    return { status: reply.status, hits: reply.hits ?? [] };
+  },
 
   listSetlists: (...a) => tauri.listSetlists(...a),
   getSetlist: (...a) => tauri.getSetlist(...a),
@@ -42,12 +69,14 @@ export const desktopLibrary: LibrarySource = {
   reorderItems: (...a) => tauri.reorderSetlist(...a),
   setItemKey: (...a) => tauri.setSetlistItemKey(...a),
   setItemSlides: (...a) => tauri.setSetlistItemSlides(...a),
+  setItemLook: (...a) => tauri.setSetlistItemLook(...a),
   setItemContent: async (setlistId, itemId, content, slidesOverride) => {
     await tauri.setSetlistItemContent(setlistId, itemId, content);
     if (slidesOverride !== undefined) await tauri.setSetlistItemSlides(setlistId, itemId, slidesOverride);
   },
 
   getLook: async () => parseLook((await tauri.getLibraryLook())?.display) ?? DEFAULT_LOOK,
+  getScriptureLook: async () => parseLook((await tauri.getLibraryLook())?.scripture),
 
   listReadings: (...a) => tauri.listReadings(...a),
   saveReading: (...a) => tauri.saveReading(...a),

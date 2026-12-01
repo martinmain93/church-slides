@@ -887,35 +887,35 @@ export function SongPreview({
       {interactive && (
         <div
           data-testid="chord-shortcut-legend"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/25 bg-sky-500/10 px-3.5 py-2 text-xs text-sky-200"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/25 bg-sky-500/10 px-3.5 py-2 text-xs text-sky-800 dark:text-sky-200"
         >
-          <span className="font-medium text-sky-300">
-            Click any word or syllable to place a chord &middot; Drag any chord to move it
+          <span className="font-medium text-sky-800 dark:text-sky-300">
+            Click or tap a word to put a chord over it &middot; Drag a chord to move it
           </span>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-sky-200/80">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-sky-800 dark:text-sky-200/80 [@media(pointer:coarse)]:hidden">
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-200">
+              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
                 1–7
               </kbd>
               Number chord
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-200">
+              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
                 Tab
               </kbd>
-              <kbd className="rounded border border-sky-400/30 bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-200">
+              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
                 ←/→/↑/↓
               </kbd>
               Move
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-200">
+              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
                 Enter
               </kbd>
-              Custom / <code className="text-sky-300">6m</code> <code className="text-sky-300">1/3</code>
+              Custom / <code className="text-sky-800 dark:text-sky-300">6m</code> <code className="text-sky-800 dark:text-sky-300">1/3</code>
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-200">
+              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
                 ⌫
               </kbd>
               Remove
@@ -938,7 +938,7 @@ export function SongPreview({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                     {run.label || "Intro"}
                   </span>
                   {isEditingThis ? (
@@ -995,7 +995,7 @@ export function SongPreview({
                         <span
                           key={ci}
                           data-testid="instrumental-chord-chip"
-                          className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-bold text-amber-300"
+                          className="rounded bg-amber-500/15 px-2 py-0.5 font-mono text-xs font-bold text-amber-800 dark:text-amber-300"
                         >
                           {formatChordForDisplay(ch)}
                         </span>
@@ -1043,7 +1043,7 @@ export function SongPreview({
                 }}
                 className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2"
               >
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                   Add
                 </span>
                 <select
@@ -1099,7 +1099,7 @@ export function SongPreview({
                       text: "",
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300"
                 >
                   <Plus className="size-3" />
                   Add Intro chords
@@ -1157,7 +1157,7 @@ export function SongPreview({
                       }}
                       className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-xs transition-colors ${
                         isEditingThisSlideLyrics
-                          ? "bg-sky-500/20 text-sky-300"
+                          ? "bg-sky-500/20 text-sky-800 dark:text-sky-300"
                           : "text-muted-foreground hover:bg-accent hover:text-foreground"
                       }`}
                       title="Edit this section's lyrics inline (chords stay attached to words)"
@@ -1187,7 +1187,7 @@ export function SongPreview({
                           text: "",
                         })
                       }
-                      className="inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-amber-500/10 hover:text-amber-300"
+                      className="inline-flex items-center gap-0.5 rounded px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300"
                       title="Add instrumental turnaround, interlude, or outro chords after this section"
                     >
                       <Plus className="size-3" />
@@ -1216,7 +1216,7 @@ export function SongPreview({
                     className="min-h-[96px] resize-y font-sans text-base leading-relaxed"
                   />
                   <div className="text-[11px] text-muted-foreground">
-                    Press <kbd className="rounded border px-1 font-mono text-[10px]">Esc</kbd> or click Done when finished. Chords stay attached to matching words.
+                    Done when finished<kbd className="ml-1 rounded border px-1 font-mono text-[10px]">Esc</kbd>. Chords stay attached to matching words.
                   </div>
                 </div>
               ) : interactive ? (
@@ -1317,8 +1317,8 @@ export function SongPreview({
                                   }
                                   className={`absolute -top-0.5 left-0.5 z-20 inline-flex items-center gap-1 rounded border border-dashed px-1.5 py-0.5 font-mono text-xs font-bold leading-none transition-all ${
                                     isActiveGhost
-                                      ? "border-amber-400 bg-amber-500/30 text-amber-200 ring-1 ring-amber-400/70 shadow-sm"
-                                      : "border-amber-200/25 bg-amber-400/5 text-amber-100/40 shadow-none hover:border-amber-300/45 hover:bg-amber-400/10 hover:text-amber-100/75"
+                                      ? "border-amber-400 bg-amber-500/30 text-amber-800 dark:text-amber-200 ring-1 ring-amber-400/70 shadow-sm"
+                                      : "border-amber-200/25 bg-amber-400/5 text-amber-800 dark:text-amber-100/40 shadow-none hover:border-amber-300/45 hover:bg-amber-400/10 hover:text-amber-800 dark:hover:text-amber-100/75"
                                   }`}
                                 >
                                   <span>
@@ -1327,7 +1327,7 @@ export function SongPreview({
                                       : formatChordForDisplay(ghostSuggestion.chord)}
                                   </span>
                                   {isActiveGhost && (
-                                    <kbd className="rounded bg-amber-950/80 px-1 font-sans text-[9px] font-semibold text-amber-200">
+                                    <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-sans text-[9px] font-semibold text-amber-800 dark:text-amber-200">
                                       Tab
                                     </kbd>
                                   )}
@@ -1426,9 +1426,9 @@ export function SongPreview({
                                           seg.chord
                                             ? isDraggedTarget
                                               ? "cursor-grabbing rounded bg-sky-500 px-1.5 font-bold text-white shadow-sm"
-                                              : "cursor-grab rounded bg-sky-500/15 px-1.5 font-bold text-sky-400 group-hover/word:bg-sky-500/25 active:cursor-grabbing"
+                                              : "cursor-grab rounded bg-sky-500/15 px-1.5 font-bold text-sky-700 dark:text-sky-400 group-hover/word:bg-sky-500/25 active:cursor-grabbing"
                                             : si === 0 && !tok.primaryChord
-                                              ? "px-0.5 text-xs text-muted-foreground/0 group-hover/word:text-sky-400/80"
+                                              ? "px-0.5 text-xs text-muted-foreground/0 group-hover/word:text-sky-700 dark:group-hover/word:text-sky-400/80"
                                               : ""
                                         }`}
                                       >
@@ -1454,7 +1454,7 @@ export function SongPreview({
                                               data-syllable-pos={matchingSyl?.start}
                                               className={
                                                 isCharTarget
-                                                  ? "rounded-sm bg-sky-500/30 text-sky-200 underline decoration-sky-400 decoration-2"
+                                                  ? "rounded-sm bg-sky-500/30 text-sky-800 dark:text-sky-200 underline decoration-sky-400 decoration-2"
                                                   : undefined
                                               }
                                             >
@@ -1557,7 +1557,7 @@ export function SongPreview({
                                     });
                                   }}
                                   data-testid="trailing-chord-badge"
-                                  className="min-h-[1.3em] cursor-grab rounded bg-amber-500/20 px-1.5 font-mono text-sm font-bold leading-tight text-amber-300 select-none active:cursor-grabbing"
+                                  className="min-h-[1.3em] cursor-grab rounded bg-amber-500/20 px-1.5 font-mono text-sm font-bold leading-tight text-amber-800 dark:text-amber-300 select-none active:cursor-grabbing"
                                 >
                                   {formatChordForDisplay(tc.chord)}
                                 </span>
@@ -1606,7 +1606,7 @@ export function SongPreview({
                                   : "opacity-0 group-hover/line:opacity-100 focus:opacity-100"
                             }`}
                           >
-                            <span className="min-h-[1.3em] rounded border border-dashed border-sky-400/40 px-1.5 font-mono text-xs font-normal leading-tight text-sky-400/80 hover:bg-sky-500/15">
+                            <span className="min-h-[1.3em] rounded border border-dashed border-sky-400/40 px-1.5 font-mono text-xs font-normal leading-tight text-sky-700 dark:text-sky-400/80 hover:bg-sky-500/15">
                               {trailingChords.length > 0 ? "+" : "+ tail"}
                             </span>
                             <span className="leading-snug text-muted-foreground/40">{"\u00a0"}</span>
@@ -1636,13 +1636,13 @@ export function SongPreview({
                   {slideLyricSuggestion && (
                     <div
                       data-testid="ghost-lyric-fix-pill"
-                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-dashed border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200"
+                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-dashed border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-200"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Sparkles className="size-3.5 text-amber-400" />
+                        <Sparkles className="size-3.5 text-amber-700 dark:text-amber-400" />
                         <span className="font-medium">{slideLyricSuggestion.label}:</span>
                         {slideLyricSuggestion.lyricDiffPreview && (
-                          <span className="font-mono text-[11px] text-amber-300/90">
+                          <span className="font-mono text-[11px] text-amber-800 dark:text-amber-300/90">
                             &ldquo;{slideLyricSuggestion.lyricDiffPreview.from}&rdquo; &rarr; &ldquo;
                             {slideLyricSuggestion.lyricDiffPreview.to}&rdquo;
                           </span>
@@ -1651,11 +1651,11 @@ export function SongPreview({
                       <button
                         type="button"
                         onClick={() => onAcceptSuggestion?.(slideLyricSuggestion)}
-                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/35"
+                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/35"
                       >
                         Accept
                         {slideLyricSuggestion.id === activeSuggestionId && (
-                          <kbd className="rounded bg-amber-950/80 px-1 font-mono text-[9px]">Tab</kbd>
+                          <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-[9px]">Tab</kbd>
                         )}
                       </button>
                     </div>
@@ -1664,20 +1664,20 @@ export function SongPreview({
                   {slideSplitSuggestion && (
                     <div
                       data-testid="ghost-slide-split-pill"
-                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-dashed border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-200"
+                      className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-dashed border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-xs text-amber-800 dark:text-amber-200"
                     >
                       <div className="flex items-center gap-1.5">
-                        <Scissors className="size-3.5 text-amber-400" />
+                        <Scissors className="size-3.5 text-amber-700 dark:text-amber-400" />
                         <span>{slideSplitSuggestion.label}</span>
                       </div>
                       <button
                         type="button"
                         onClick={() => onAcceptSuggestion?.(slideSplitSuggestion)}
-                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-200 hover:bg-amber-500/35"
+                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/35"
                       >
                         Split slide
                         {slideSplitSuggestion.id === activeSuggestionId && (
-                          <kbd className="rounded bg-amber-950/80 px-1 font-mono text-[9px]">Tab</kbd>
+                          <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-[9px]">Tab</kbd>
                         )}
                       </button>
                     </div>
@@ -1695,7 +1695,7 @@ export function SongPreview({
                         className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
                             {run.label || "Instrumental"}
                           </span>
                           {isEditingThis ? (
@@ -1745,7 +1745,7 @@ export function SongPreview({
                                 <span
                                   key={ci}
                                   data-testid="instrumental-chord-chip"
-                                  className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-300"
+                                  className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-800 dark:text-amber-300"
                                 >
                                   {formatChordForDisplay(ch)}
                                 </span>

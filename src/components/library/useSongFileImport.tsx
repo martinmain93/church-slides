@@ -11,11 +11,12 @@
 import { useState, type DragEvent, type ReactNode } from "react";
 
 import { ChartImportDialog } from "@/components/library/ChartImportDialog";
+import type { SongRow } from "@/core/library";
+import { usePlatform } from "@/components/platform";
 import { isWholeLibraryFile, readImportFiles, type ImportFileResult, type ReadProgress } from "@/lib/chords/import";
-import { readLeadSheetWithEngine } from "@/lib/chords/import/leadSheet";
-import type { ImportedSetlist } from "@/lib/otherApps";
-import { listSongs, type SongRow } from "@/lib/tauri";
+import type { ImportedSetlist } from "@/lib/otherApps/types";
 import { useToast } from "@/lib/toast";
+import { useLibrary } from "@/library/context";
 
 interface Options {
   /** After saving: the toast message and the songs this import resolved to,
@@ -23,6 +24,8 @@ interface Options {
   onImported: (message: string, songIds: string[]) => void;
   /** Only the Library passes this; elsewhere a whole-library file is refused. */
   onWholeLibrary?: (text: string) => void;
+  /** Said for a whole-library file where it can't be taken. */
+  wholeLibraryRefused?: string;
   /** The service the songs join (the setlist editor): said in the preview,
    * and a playlist file's own running order isn't made into new services. */
   serviceName?: string;
@@ -30,8 +33,16 @@ interface Options {
   dropHint: string;
 }
 
-export function useSongFileImport({ onImported, onWholeLibrary, serviceName, dropHint }: Options) {
+export function useSongFileImport({
+  onImported,
+  onWholeLibrary,
+  wholeLibraryRefused = "That's a whole-library file — import it from the Library.",
+  serviceName,
+  dropHint,
+}: Options) {
   const toast = useToast();
+  const library = useLibrary();
+  const platform = usePlatform();
   const [pending, setPending] = useState<{
     results: ImportFileResult[];
     library: SongRow[];
@@ -48,22 +59,24 @@ export function useSongFileImport({ onImported, onWholeLibrary, serviceName, dro
         isWholeLibrary: isWholeLibraryFile,
         onProgress: setProgress,
         songFilesOnly: fromFolder,
-        readLeadSheet: readLeadSheetWithEngine,
+        // Lead sheets are read by the AI engine on the slides computer;
+        // without it a PDF is read as a chord chart.
+        readLeadSheet: platform.readLeadSheet,
       });
       setProgress(null);
       if (read.wholeLibraryText !== null) {
         if (onWholeLibrary) onWholeLibrary(read.wholeLibraryText);
-        else toast.error("That's a whole-library file — import it from the Library.");
+        else toast.error(wholeLibraryRefused);
         return;
       }
       if (read.results.length === 0) {
         toast.error("No song files found there.");
         return;
       }
-      const library = await listSongs();
+      const songs = await library.listSongs();
       setPending({
         results: read.results,
-        library,
+        library: songs,
         duplicateFiles: read.duplicateFiles,
         setlists: serviceName === undefined ? read.setlists : [],
       });

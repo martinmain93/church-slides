@@ -7,6 +7,7 @@
  * whose Wi-Fi keeps devices apart.
  */
 
+import { errorText } from "@/lib/errorText";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -24,10 +25,6 @@ import {
 
 const SIGN_UP = "https://dash.cloudflare.com/sign-up";
 const API_TOKENS = "https://dash.cloudflare.com/profile/api-tokens";
-
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
-}
 
 export function OnlineRoomPanel({
   online,

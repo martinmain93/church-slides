@@ -3,8 +3,8 @@
  * it shows the song's slides as a responsive 2–4 column grid that the operator
  * can edit, duplicate, reorder, and append to — **scoped to this setlist only**.
  *
- * Edits are persisted as a `slides_override` JSON blob on the setlist item via
- * `setSetlistItemSlides`; the library song is never touched unless the operator
+ * Edits are persisted as a `slides_override` JSON blob on the setlist item
+ * (`setItemSlides`); the library song is never touched unless the operator
  * explicitly clicks "Save to library". "Reset" clears the override and reverts
  * to the library song's body + default slide order.
  */
@@ -23,16 +23,16 @@ import {
   arrayMove,
   rectSortingStrategy,
 } from "@dnd-kit/sortable";
-import { BookOpen, Palette, Pencil, Plus, RotateCcw, Save, Trash2, Type, Undo2 } from "lucide-react";
+import { BookOpen, ListOrdered, Music, Palette, Pencil, Plus, RotateCcw, Save, Trash2, Type, Undo2 } from "lucide-react";
 
 import { sectionLabel, type ParsedSection } from "@/lib/parseSong";
-import { DisplayLookDialog } from "@/components/presentation/DisplayLookDialog";
-import { lookForItem, parseLook, useDisplayLook, useScriptureLook, type DisplayLook } from "@/lib/displayLook";
+import { lookForItem, parseLook, type DisplayLook } from "@/lib/look";
 import {
-  parseSlidesOverride,
   resolveSlideSequence,
   serializeSlidesOverride,
   slidesToBody,
+  sungSlides,
+  unknownOrderTags,
   type OverrideSlide,
 } from "@/lib/slideSequence";
 import {
@@ -41,15 +41,13 @@ import {
   scriptureContent,
   textContent,
   type ScriptureContent,
-} from "@/lib/serviceItems";
-import {
-  saveReading,
-  setSetlistItemContent,
-  setSetlistItemLook,
-  setSetlistItemSlides,
-  updateSong,
-  type SetlistItemWithSong,
-} from "@/lib/tauri";
+} from "@/lib/serviceItemContent";
+import type { SetlistItemWithSong } from "@/core/library";
+import { checkReference } from "@/core/bibleBooks";
+import { needsVerses } from "@/lib/serviceItems";
+import { useLibrary } from "@/library/context";
+import { useLooks, usePlatform } from "@/components/platform";
+import { ItemLookDialog } from "@/components/presentation/LookEditor";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { KeyBadge } from "@/components/KeyBadge";
@@ -61,6 +59,15 @@ import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
 import { splitAt } from "@/lib/slideSplit";
 
 const PERSIST_DEBOUNCE_MS = 600;
+
+/** A song's small header buttons: shown on hover where there's a mouse, always on a touch screen. */
+const HEADER_ACTION =
+  "rounded p-1 transition-opacity focus-visible:opacity-100 group-hover/song:opacity-100 [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:p-2.5";
+
+const TOUCH = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
+
+/** A song's header buttons: bigger to tap on a touch screen. */
+const HEADER_BUTTON = "h-7 gap-1 px-2 text-xs [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:px-3";
 
 interface EditableSlide extends OverrideSlide {
   /** Stable local id for React keys + drag identity. */
@@ -78,10 +85,19 @@ interface Props {
   selectedSlideIdx?: number | null;
   onSelectSlide?: (slideIdx: number) => void;
   /** Refresh the parent setlist (after save-to-library / reset / inline edit). */
-  onChanged: () => void;
+  /** Saved: read the service again. `refill`: a passage's reference changed. */
+  onChanged: (how?: { refill?: boolean }) => void;
   onRemoveSong?: () => void;
+  /** Where the builder can take a slide edit still waiting to save (for Undo). */
+  pendingEdits?: Map<string, () => string | undefined>;
   /** Open the song in the full editor. */
   onEditSong?: (songId: string) => void;
+  /** What the button for that says. */
+  openSongLabel?: string;
+  /** Only to look at: someone who can't change the service. */
+  readOnly?: boolean;
+  /** "Save to library" changes the library, which some roles can't. */
+  canEditSongs?: boolean;
 }
 
 let uidCounter = 0;
@@ -92,20 +108,11 @@ function nextUid(): string {
 
 /** The library song's slides, as the editable starting point. */
 function songSlides(item: SetlistItemWithSong): EditableSlide[] {
-  if (!item.song) return [];
-  return resolveSlideSequence(item.song.body_text, item.song.slide_order).map((s) => ({
-    uid: nextUid(),
-    section: s.section,
-    lyrics: s.lyrics,
-  }));
+  return sungSlides(item.song, null).map((s) => ({ ...s, uid: nextUid() }));
 }
 
 function initialSlides(item: SetlistItemWithSong): EditableSlide[] {
-  const override = parseSlidesOverride(item.slides_override);
-  if (override) {
-    return override.map((s) => ({ uid: nextUid(), section: s.section, lyrics: s.lyrics }));
-  }
-  return songSlides(item);
+  return sungSlides(item.song, item.slides_override).map((s) => ({ ...s, uid: nextUid() }));
 }
 
 export function SetlistSongSlides({
@@ -118,8 +125,13 @@ export function SetlistSongSlides({
   onSelectSlide,
   onChanged,
   onRemoveSong,
+  pendingEdits,
   onEditSong,
+  openSongLabel = "Edit song",
+  readOnly = false,
+  canEditSongs = true,
 }: Props) {
+  const library = useLibrary();
   const toast = useToast();
   const confirm = useConfirm();
   const [slides, setSlides] = useState<EditableSlide[]>(() => initialSlides(item));
@@ -142,7 +154,14 @@ export function SetlistSongSlides({
   const scripture = scriptureContent(item);
   // A text item's slides *are* its edits; there is no library copy to differ from.
   const editsShowAsOverride = kind !== "text" && hasOverride;
+  // An item's own look: on the presenting computer, for now.
+  const { itemLooks } = usePlatform();
+  // A passage still waiting for its verses shows a placeholder: editing it
+  // would put the placeholder on the screen instead of the verses.
+  const waiting = needsVerses(item);
+  const cardsLocked = readOnly || waiting;
   const [ownTextOpen, setOwnTextOpen] = useState(false);
+  const [orderOpen, setOrderOpen] = useState(false);
 
   // The source changed underneath (a passage's text filled in or replaced,
   // a library song edited elsewhere): show it, unless this service has its
@@ -168,13 +187,15 @@ export function SetlistSongSlides({
   latestRef.current = slides;
 
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    // On a touch screen a swipe across the slides scrolls them: a slide is
+    // dragged after a press and hold.
+    useSensor(PointerSensor, { activationConstraint: TOUCH ? { delay: 250, tolerance: 8 } : { distance: 4 } }),
   );
 
   function flush() {
     if (persistTimer.current) clearTimeout(persistTimer.current);
     pendingRef.current = false;
-    void setSetlistItemSlides(
+    void library.setItemSlides(
       item.setlist_id,
       item.id,
       serializeSlidesOverride(latestRef.current),
@@ -198,6 +219,19 @@ export function SetlistSongSlides({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slides]);
+
+  // Removing the item takes an unsaved edit with it, so it isn't saved to an
+  // item that's gone and Undo puts it back.
+  useEffect(() => {
+    if (!pendingEdits) return;
+    pendingEdits.set(item.id, () => {
+      if (!pendingRef.current) return undefined;
+      if (persistTimer.current) clearTimeout(persistTimer.current);
+      pendingRef.current = false;
+      return serializeSlidesOverride(latestRef.current);
+    });
+    return () => void pendingEdits.delete(item.id);
+  }, [pendingEdits, item.id]);
 
   // Flush a pending save when the editor unmounts (collapse / navigate away).
   useEffect(() => {
@@ -294,15 +328,14 @@ export function SetlistSongSlides({
   // slides, saved without waiting for the setlist to reload).
   const [ownLook, setOwnLook] = useState<string | null>(item.look ?? null);
   const [styling, setStyling] = useState(false);
-  const defaultLook = useDisplayLook();
-  const scriptureLook = useScriptureLook();
-  const look = lookForItem(defaultLook, scriptureLook, { kind, look: ownLook });
+  const looks = useLooks();
+  const look = lookForItem(looks.display, looks.scripture, { kind, look: ownLook });
 
   async function saveOwnLook(next: DisplayLook | null) {
     const json = next ? JSON.stringify(next) : null;
     setOwnLook(json);
     try {
-      await setSetlistItemLook(item.setlist_id, item.id, json);
+      await library.setItemLook(item.setlist_id, item.id, json);
       onChanged?.();
     } catch (err) {
       toast.error(`Couldn't save the style: ${err instanceof Error ? err.message : err}`);
@@ -329,7 +362,7 @@ export function SetlistSongSlides({
     if (!item.song) return;
     const ok = await confirm({
       title: "Save to library?",
-      message: `This overwrites "${item.song.title}" in your library with these ${slides.length} slide${slides.length === 1 ? "" : "s"}, affecting every setlist that uses it. The setlist override is then cleared.`,
+      message: `This overwrites "${item.song.title}" in your library with these ${slides.length} slide${slides.length === 1 ? "" : "s"}, for every service that uses it.`,
       confirmLabel: "Save to library",
     });
     if (!ok) return;
@@ -341,7 +374,7 @@ export function SetlistSongSlides({
       lyrics: s.lyrics,
     }));
     try {
-      await updateSong(item.song.id, {
+      await library.updateSong(item.song.id, {
         title: item.song.title,
         body_text: slidesToBody(overrideSlides),
         ccli: item.song.ccli,
@@ -350,9 +383,11 @@ export function SetlistSongSlides({
         default_tempo_wps: item.song.default_tempo_wps,
         // Written literally in order, so no section-order indirection.
         slide_order: null,
-      });
+        // As the service read it: only the words and order go up, and a
+        // change another device made meanwhile to the rest stays theirs.
+      }, item.song);
       // The library now matches; clear the per-setlist override.
-      await setSetlistItemSlides(item.setlist_id, item.id, null);
+      await library.setItemSlides(item.setlist_id, item.id, null);
       dirtyRef.current = false;
       setHasOverride(false);
       toast.success(`Saved "${item.song.title}" to the library.`);
@@ -376,7 +411,7 @@ export function SetlistSongSlides({
     if (persistTimer.current) clearTimeout(persistTimer.current);
     pendingRef.current = false;
     try {
-      await setSetlistItemSlides(item.setlist_id, item.id, null);
+      await library.setItemSlides(item.setlist_id, item.id, null);
       dirtyRef.current = false;
       setHasOverride(false);
       setEditingUid(null);
@@ -388,9 +423,9 @@ export function SetlistSongSlides({
   }
 
   async function handleSaveReading() {
-    const title = textContent(item)?.title ?? "Reading";
+    const title = textContent(item)?.title ?? "Text slide";
     try {
-      await saveReading(title, readingBody(slides.map((s) => s.lyrics)));
+      await library.saveReading(title, readingBody(slides.map((s) => s.lyrics)));
       toast.success(`Saved "${title}" to the library.`);
     } catch (err) {
       toast.error(`Save to library failed: ${err instanceof Error ? err.message : err}`);
@@ -401,20 +436,42 @@ export function SetlistSongSlides({
     const next = title.trim();
     if (!next || next === textContent(item)?.title) return;
     try {
-      await setSetlistItemContent(item.setlist_id, item.id, { title: next });
+      await library.setItemContent(item.setlist_id, item.id, { title: next });
       onChanged();
     } catch (err) {
       toast.error(`Rename failed: ${err instanceof Error ? err.message : err}`);
     }
   }
 
+  /** A corrected reference: the passage starts again from its new verses. */
+  async function handleReference(reference: string): Promise<string | null> {
+    if (!scripture) return null;
+    const checked = checkReference(reference);
+    if ("problem" in checked) return checked.problem;
+    if (checked.reference === scripture.reference) return null;
+    if (persistTimer.current) clearTimeout(persistTimer.current);
+    pendingRef.current = false;
+    try {
+      const next: ScriptureContent = { reference: checked.reference };
+      if (scripture.translation) next.translation = scripture.translation;
+      await library.setItemContent(item.setlist_id, item.id, next);
+      await library.setItemSlides(item.setlist_id, item.id, null);
+      dirtyRef.current = false;
+      setHasOverride(false);
+      onChanged({ refill: true });
+    } catch (err) {
+      toast.error(`Couldn't change the passage: ${err instanceof Error ? err.message : err}`);
+    }
+    return null;
+  }
+
   async function handleOwnText(next: ScriptureContent) {
     if (persistTimer.current) clearTimeout(persistTimer.current);
     pendingRef.current = false;
     try {
-      await setSetlistItemContent(item.setlist_id, item.id, next);
+      await library.setItemContent(item.setlist_id, item.id, next);
       // New text replaces any edits made to the old text.
-      await setSetlistItemSlides(item.setlist_id, item.id, null);
+      await library.setItemSlides(item.setlist_id, item.id, null);
       dirtyRef.current = false;
       setHasOverride(false);
       setOwnTextOpen(false);
@@ -450,8 +507,12 @@ export function SetlistSongSlides({
         )}
         {kind === "scripture" && (
           <>
-            <BookOpen className="size-4 self-center text-sky-400" aria-hidden />
-            <h3 className="text-xl font-bold tracking-tight">{scripture?.reference ?? "Bible passage"}</h3>
+            <BookOpen className="size-4 self-center text-sky-600 dark:text-sky-400" aria-hidden />
+            {readOnly || !scripture || scripture.own_text ? (
+              <h3 className="text-xl font-bold tracking-tight">{scripture?.reference ?? "Bible passage"}</h3>
+            ) : (
+              <ReferenceInput key={scripture.reference} value={scripture.reference} onCommit={handleReference} />
+            )}
             {scripture?.abbreviation && !scripture.own_text && (
               <span className="text-sm text-muted-foreground">{scripture.abbreviation}</span>
             )}
@@ -462,22 +523,28 @@ export function SetlistSongSlides({
         )}
         {kind === "text" && (
           <>
-            <Type className="size-4 self-center text-violet-400" aria-hidden />
-            <TitleInput
-              key={textContent(item)?.title}
-              value={textContent(item)?.title ?? ""}
-              onCommit={(t) => void handleRename(t)}
-            />
+            <Type className="size-4 self-center text-violet-600 dark:text-violet-400" aria-hidden />
+            {readOnly ? (
+              <h3 className="text-xl font-bold tracking-tight">{textContent(item)?.title ?? "Text"}</h3>
+            ) : (
+              <TitleInput
+                key={textContent(item)?.title}
+                value={textContent(item)?.title ?? ""}
+                onCommit={(t) => void handleRename(t)}
+              />
+            )}
           </>
         )}
-        {kind === "song" && onKeyChange ? (
+        {kind === "song" && onKeyChange && !readOnly ? (
           <ServiceKeyBadge originalKey={chartKey ?? null} serviceKey={item.song_key ?? null} onChange={onKeyChange} />
         ) : (
-          chartKey && <KeyBadge songKey={chartKey} className="size-5 self-center text-[10px]" />
+          (item.song_key ?? chartKey) && (
+            <KeyBadge songKey={(item.song_key ?? chartKey)!} className="size-5 self-center text-[10px]" />
+          )
         )}
 
-        <div className="ml-auto flex items-center gap-1.5 self-center">
-          {beforeSplit && (
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1.5 self-center">
+          {!readOnly && beforeSplit && (
             <Button
               variant="ghost"
               size="sm"
@@ -486,15 +553,15 @@ export function SetlistSongSlides({
                 setBeforeSplit(null);
               }}
               title="Put the slide back as it was before the split"
-              className="h-7 gap-1 px-2 text-xs"
+              className={HEADER_BUTTON}
             >
               <Undo2 className="size-3.5" />
               Undo split
             </Button>
           )}
-          {editsShowAsOverride && (
+          {!readOnly && editsShowAsOverride && (
             <>
-              <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-400">
+              <span className="whitespace-nowrap rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
                 Edited for this service
               </span>
               <Button
@@ -506,18 +573,18 @@ export function SetlistSongSlides({
                     ? "Discard these edits and go back to the passage's text"
                     : "Discard this service's edits and use the library song"
                 }
-                className="h-7 gap-1 px-2 text-xs"
+                className={HEADER_BUTTON}
               >
                 <RotateCcw className="size-3.5" />
                 {kind === "scripture" ? "Use passage text" : "Use library version"}
               </Button>
-              {kind === "song" && (
+              {kind === "song" && canEditSongs && (
                 <Button
                   variant="ghost"
                   size="sm"
                   onClick={handleSaveToLibrary}
                   title="Overwrite the library song with these slides"
-                  className="h-7 gap-1 px-2 text-xs"
+                  className={HEADER_BUTTON}
                 >
                   <Save className="size-3.5" />
                   Save to library
@@ -525,63 +592,85 @@ export function SetlistSongSlides({
               )}
             </>
           )}
-          {kind === "scripture" && scripture && (
+          {!readOnly && kind === "song" && item.song && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setOrderOpen((o) => !o)}
+              title="Type the order to sing it in this service, like V1, C, V2, C"
+              aria-expanded={orderOpen}
+              className={HEADER_BUTTON}
+            >
+              <ListOrdered className="size-3.5" />
+              Order
+            </Button>
+          )}
+          {!readOnly && kind === "scripture" && scripture && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setOwnTextOpen((o) => !o)}
               title="Paste the passage from the translation your church reads, with its copyright line"
-              className="h-7 gap-1 px-2 text-xs"
+              className={HEADER_BUTTON}
             >
               <Pencil className="size-3.5" />
               {scripture.own_text ? "Change text" : "Use my own text"}
             </Button>
           )}
-          {kind === "text" && (
+          {!readOnly && canEditSongs && kind === "text" && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => void handleSaveReading()}
               title="Keep these slides in the library to add to another service"
-              className="h-7 gap-1 px-2 text-xs"
+              className={HEADER_BUTTON}
             >
               <Save className="size-3.5" />
               Save to library
             </Button>
           )}
-          <span className="text-xs text-muted-foreground">
-            {slides.length} slide{slides.length === 1 ? "" : "s"}
-          </span>
-          {kind === "song" && item.song_id && onEditSong && (
+          {!waiting && (
+            <span className="text-xs text-muted-foreground">
+              {slides.length} slide{slides.length === 1 ? "" : "s"}
+            </span>
+          )}
+          {kind === "song" && item.song_id && onEditSong &&
+            (openSongLabel === "Edit song" ? (
+              <button
+                type="button"
+                onClick={() => onEditSong(item.song_id!)}
+                title={openSongLabel}
+                aria-label={openSongLabel}
+                className={`${HEADER_ACTION} text-muted-foreground hover:text-foreground`}
+              >
+                <Pencil className="size-3.5" />
+              </button>
+            ) : (
+              // To read the song (its chords): always in view, labelled.
+              <Button variant="ghost" size="sm" onClick={() => onEditSong(item.song_id!)} className={HEADER_BUTTON}>
+                <Music className="size-3.5" />
+                {openSongLabel}
+              </Button>
+            ))}
+          {!readOnly && itemLooks && (
             <button
               type="button"
-              onClick={() => onEditSong(item.song_id!)}
-              title="Edit song"
-              aria-label="Edit song"
-              className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/song:opacity-100"
+              onClick={() => setStyling(true)}
+              title={ownLook ? "Its own look in this service" : "Give this a look of its own in this service"}
+              aria-label="Style"
+              data-own-style={ownLook ? "true" : undefined}
+              className={`${HEADER_ACTION} hover:text-foreground ${ownLook ? "text-primary !opacity-100" : "text-muted-foreground"}`}
             >
-              <Pencil className="size-3.5" />
+              <Palette className="size-3.5" />
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => setStyling(true)}
-            title={ownLook ? "Its own look in this service" : "Give this a look of its own in this service"}
-            aria-label="Style"
-            data-own-style={ownLook ? "true" : undefined}
-            className={`rounded p-1 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover/song:opacity-100 ${
-              ownLook ? "text-primary opacity-100" : "text-muted-foreground opacity-0"
-            }`}
-          >
-            <Palette className="size-3.5" />
-          </button>
-          {onRemoveSong && (
+          {onRemoveSong && !readOnly && (
             <button
               type="button"
               onClick={onRemoveSong}
               title="Remove from service"
               aria-label="Remove from service"
-              className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover/song:opacity-100"
+              className={`${HEADER_ACTION} text-muted-foreground hover:text-destructive`}
             >
               <Trash2 className="size-3.5" />
             </button>
@@ -590,9 +679,9 @@ export function SetlistSongSlides({
       </div>
 
       {styling && (
-        <DisplayLookDialog
+        <ItemLookDialog
           onClose={() => setStyling(false)}
-          override={{
+          edit={{
             title: `Look for “${item.song?.title ?? "this item"}”`,
             description: "Only in this service. Everything else keeps its look.",
             value: look,
@@ -604,6 +693,24 @@ export function SetlistSongSlides({
                 }
               : undefined,
           }}
+        />
+      )}
+
+      {orderOpen && item.song && (
+        <OrderEditor
+          body={item.song.body_text}
+          songOrder={item.song.slide_order ?? null}
+          onSave={(order) => {
+            mutate(
+              resolveSlideSequence(item.song!.body_text, order).map((s) => ({
+                uid: nextUid(),
+                section: s.section,
+                lyrics: s.lyrics,
+              })),
+            );
+            setOrderOpen(false);
+          }}
+          onCancel={() => setOrderOpen(false)}
         />
       )}
 
@@ -627,7 +734,7 @@ export function SetlistSongSlides({
                 sectionLabel={kind === "song" ? sectionLabel(slide.section) : ""}
                 sectionType={slide.section.type}
                 lyrics={slide.lyrics}
-                emptyText="Empty slide — click to edit"
+                emptyText="Empty slide"
                 selected={activeSelectedIdx === slideIdx}
                 editing={editingUid === slide.uid}
                 selectLabel="Select slide"
@@ -645,6 +752,7 @@ export function SetlistSongSlides({
                 onDelete={() => handleDelete(slide.uid)}
                 deleteOnKey
                 growWhenSelected
+                readOnly={cardsLocked}
                 data={{
                   "data-testid": "setlist-slide-card",
                   "data-slide-uid": slide.uid,
@@ -653,16 +761,18 @@ export function SetlistSongSlides({
                 }}
               />
             ))}
-            <button
-              type="button"
-              onClick={handleAdd}
-              className="relative aspect-video w-full overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
-            >
-              <span className="absolute inset-0 flex items-center justify-center gap-1.5">
-                <Plus className="size-4" />
-                Add slide
-              </span>
-            </button>
+            {!cardsLocked && (
+              <button
+                type="button"
+                onClick={handleAdd}
+                className="relative aspect-video w-full overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+              >
+                <span className="absolute inset-0 flex items-center justify-center gap-1.5">
+                  <Plus className="size-4" />
+                  Add slide
+                </span>
+              </button>
+            )}
           </div>
         </SortableContext>
       </DndContext>
@@ -748,5 +858,99 @@ function OwnTextEditor({
         )}
       </div>
     </div>
+  );
+}
+
+/**
+ * A passage's reference, corrected in place: checked on Enter or leaving
+ * the field, and put back if it isn't a reference.
+ */
+function ReferenceInput({ value, onCommit }: { value: string; onCommit: (reference: string) => Promise<string | null> }) {
+  const [draft, setDraft] = useState(value);
+  const [problem, setProblem] = useState<string | null>(null);
+  async function commit() {
+    if (!draft.trim() || draft.trim() === value) {
+      setDraft(value);
+      return;
+    }
+    const why = await onCommit(draft);
+    setProblem(why);
+  }
+  return (
+    <span className="flex min-w-0 flex-col">
+      <Input
+        value={draft}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          setProblem(null);
+        }}
+        onBlur={() => void commit()}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") e.currentTarget.blur();
+          if (e.key === "Escape") {
+            setDraft(value);
+            setProblem(null);
+            e.currentTarget.blur();
+          }
+        }}
+        aria-label="Bible reference"
+        aria-invalid={problem ? true : undefined}
+        style={{ width: `${Math.max(draft.length, 6) + 3}ch` }}
+        className="h-8 min-w-0 max-w-md border-transparent bg-transparent px-1 text-xl font-bold tracking-tight shadow-none hover:border-border focus-visible:border-border"
+      />
+      {problem && (
+        <span role="alert" className="px-1 text-xs text-destructive">
+          {problem}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** "This week we sing V1, C, C, B, C": the song's order for this service only. */
+function OrderEditor({
+  body,
+  songOrder,
+  onSave,
+  onCancel,
+}: {
+  body: string;
+  songOrder: string | null;
+  onSave: (order: string) => void;
+  onCancel: () => void;
+}) {
+  const [order, setOrder] = useState(songOrder ?? "");
+  const unknown = order.trim() ? unknownOrderTags(order, body) : [];
+  return (
+    <form
+      className="mb-3 flex max-w-xl flex-col gap-1.5 rounded-md border border-border p-3"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (order.trim() && unknown.length === 0) onSave(order.trim());
+      }}
+    >
+      <label className="text-xs font-medium" htmlFor="service-order">
+        Order for this service
+      </label>
+      <div className="flex gap-2">
+        <Input
+          id="service-order"
+          autoFocus
+          value={order}
+          onChange={(e) => setOrder(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && onCancel()}
+          placeholder={songOrder ?? "V1, C, V2, C"}
+          autoCapitalize="characters"
+          aria-invalid={unknown.length > 0 || undefined}
+          className="h-9 [@media(pointer:coarse)]:h-11"
+        />
+        <Button type="submit" size="sm" disabled={!order.trim() || unknown.length > 0} className="h-9 [@media(pointer:coarse)]:h-11">
+          Use
+        </Button>
+      </div>
+      <span className={unknown.length ? "text-xs text-destructive" : "text-xs text-muted-foreground"} role={unknown.length ? "alert" : undefined}>
+        {unknown.length ? `Not in the words: ${unknown.join(", ")}` : "Like V1, C, V2, C. The song keeps its own order."}
+      </span>
+    </form>
   );
 }

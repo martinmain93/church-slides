@@ -3,6 +3,8 @@
  * The Rust side does the OAuth flow, keeps the refresh token in the system
  * keychain, and talks to the server; this is the interface's view of it.
  */
+import { canRunLive } from "@/core/roles";
+import { orgApi, type OrgApi } from "@/lib/account/orgApi";
 import { invoke } from "@/lib/invoke";
 
 export interface Membership {
@@ -34,55 +36,25 @@ export const signOutEverywhere = () => invoke<AccountStatus>("account_sign_out_e
 
 export { roleLabel } from "@/core/roles";
 
-// --- Organizations (signed in) -------------------------------------------------
+// --- Organizations (signed in): the calls every client makes ---------------------
 
-export type Role = "owner" | "admin" | "set_leader" | "operator" | "member";
-/** Roles an invite or a role change can give; ownership only moves by transfer. */
-export const ASSIGNABLE_ROLES: Role[] = ["member", "operator", "set_leader", "admin"];
 
-export interface Member {
-  userId: string;
-  displayName: string | null;
-  /** Shown to owners and admins, and to each person for themselves. */
-  email?: string;
-  role: Role;
-  joinedAt: number;
-}
-
-const api = <T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown) =>
-  invoke<T>("account_api", { method, path, body: body ?? null });
-const org = (orgId: string) => `/orgs/${encodeURIComponent(orgId)}`;
-
-export const canManageTeam = (role: string) => role === "owner" || role === "admin";
-
-export const createOrganization = (name: string) =>
-  api<{ org: { id: string; name: string } }>("POST", "/orgs", {
-    name,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  });
-
-export const listMembers = (orgId: string) => api<{ members: Member[] }>("GET", `${org(orgId)}/members`);
-
-export const setMemberRole = (orgId: string, userId: string, role: Role) =>
-  api<null>("PATCH", `${org(orgId)}/members/${encodeURIComponent(userId)}`, { role });
-
-/** Remove someone, or leave (your own user id). */
-export const removeMember = (orgId: string, userId: string) =>
-  api<null>("DELETE", `${org(orgId)}/members/${encodeURIComponent(userId)}`);
-
-/** A link anyone can use to join with `role`, for 14 days. */
-export const createInvite = (orgId: string, role: Role) =>
-  api<{ url: string }>("POST", `${org(orgId)}/invites`, { role });
-
-export const acceptInvite = (invite: string) =>
-  api<{ membership: { orgName: string; role: Role }; joined: boolean }>("POST", "/invites/accept", { invite: invite.trim() });
+/** The organization calls, through this computer's sign-in (held in Rust). */
+export const desktopOrgApi: OrgApi = orgApi((method, path, body) =>
+  invoke("account_api", { method, path, body: body ?? null }),
+);
+export const {
+  createOrganization,
+  listMembers,
+  setMemberRole,
+  removeMember,
+  createInvite,
+  acceptInvite,
+  createLiveTicket,
+  createBandLink,
+} = desktopOrgApi;
 
 // --- The live set -------------------------------------------------------------------
-
-/** Roles that run the live set (publish a service to the organization's room). */
-export const canRunLive = (role: string) => role === "owner" || role === "admin" || role === "operator";
-/** Roles that make band links. */
-export const canManageBandLinks = canRunLive;
 
 /**
  * Which organization this computer's services go to: the one whose library
@@ -98,15 +70,3 @@ export function liveOrganization(status: AccountStatus | null, openLibraryId?: s
   return eligible[0] ?? null;
 }
 
-/** A one-use address for this computer to connect to the live room as the operator. */
-export const createLiveTicket = (orgId: string) => api<{ url: string }>("POST", `${org(orgId)}/live/ticket`);
-
-export interface BandLink {
-  device: { id: string; name: string; canLead: boolean };
-  /** Open on a phone or tablet; shown once. */
-  url: string;
-}
-
-/** A link for a band device (or, with `canLead`, the worship leader's). */
-export const createBandLink = (orgId: string, name: string, canLead: boolean) =>
-  api<BandLink>("POST", `${org(orgId)}/band-devices`, { name, canLead });

@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { QrCode } from "@/components/band/QrCode";
 import { Button } from "@/components/ui/button";
-import { createBandLink } from "@/lib/account";
+import type { OrgApi } from "@/lib/account/orgApi";
 import { useToast } from "@/lib/toast";
 
 /**
@@ -10,7 +10,7 @@ import { useToast } from "@/lib/toast";
  * scan and an address to copy. In the band screens panel (during a service)
  * and in Settings → Account → Team (ahead of one).
  */
-export function BandLinkMaker({ orgId }: { orgId: string }) {
+export function BandLinkMaker({ orgId, api }: { orgId: string; api: OrgApi }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<{ url: string; leader: boolean } | null>(null);
@@ -18,7 +18,7 @@ export function BandLinkMaker({ orgId }: { orgId: string }) {
   async function make(leader: boolean) {
     setBusy(true);
     try {
-      const made = await createBandLink(orgId, leader ? "Worship leader" : "Band", leader);
+      const made = await api.createBandLink(orgId, leader ? "Worship leader" : "Band", leader);
       setLink({ url: made.url, leader });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));

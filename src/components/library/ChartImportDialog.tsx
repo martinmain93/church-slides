@@ -35,16 +35,14 @@ import {
   type LeadSheetAction,
   type LeadSheetRow,
 } from "@/lib/chords/import/plan";
-import { splitRecentServices, type ImportedSetlist } from "@/lib/otherApps";
-import {
-  addSetlistItem,
-  createSetlist,
-  importCharts,
-  listSetlists,
-  saveSongReference,
-  type ChartImportItem,
-  type SongRow,
-} from "@/lib/tauri";
+import { splitRecentServices, type ImportedSetlist } from "@/lib/otherApps/types";
+import type { ChartImportItem, SongRow } from "@/core/library";
+import { usePlatform } from "@/components/platform";
+import { useLibrary } from "@/library/context";
+import type { LibrarySource } from "@/library/source";
+
+/** A table row that's a card on a phone. */
+const CARD_ROW = "max-sm:grid max-sm:grid-cols-3 max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-1 max-sm:px-4 max-sm:py-3";
 
 export function ChartImportDialog({
   results,
@@ -72,6 +70,8 @@ export function ChartImportDialog({
    * already in the library — in file order, without repeats. */
   onImported: (message: string, songIds: string[]) => void;
 }) {
+  const lib = useLibrary();
+  const platform = usePlatform();
   const rows = useMemo<Row[]>(() => planImport(results, library), [results, library]);
   const sheets = useMemo<LeadSheetRow[]>(() => planLeadSheets(results, library, rows), [results, library, rows]);
   const failed = results.filter((r) => r.error);
@@ -114,17 +114,18 @@ export function ChartImportDialog({
     setError(null);
     try {
       const items: ChartImportItem[] = chosen.map((r) => toImportItem(r, actions[r.key]!, library));
-      const summary = items.length ? await importCharts(items) : { songs_created: 0, charts_attached: 0, song_ids: [] };
+      const summary = items.length ? await lib.importCharts(items) : { songs_created: 0, charts_attached: 0, song_ids: [] };
       const savedIds = new Map(chosen.map((r, i) => [r.key, summary.song_ids[i]!]));
       let sheetsAttached = 0;
       for (const r of chosenSheets) {
         const songId = resolveLeadSheetSong(sheetAction(r), savedIds);
         if (!songId) continue;
-        await saveSongReference(toReferenceInput(r, songId));
+        if (!platform.saveSongReference) continue;
+        await platform.saveSongReference(toReferenceInput(r, songId));
         sheetsAttached += 1;
       }
       const byFile = resolveSongIds(rows, (r) => actions[r.key]!, savedIds);
-      const added = servicesToAdd.length ? await addServices(servicesToAdd, byFile) : 0;
+      const added = servicesToAdd.length ? await addServices(lib, servicesToAdd, byFile) : 0;
       const sheetSongs = chosenSheets.map((r) => resolveLeadSheetSong(sheetAction(r), savedIds));
       const songIds = [...new Set([...byFile.values(), ...sheetSongs.filter((id): id is string => !!id)])];
       const parts = [];
@@ -140,8 +141,9 @@ export function ChartImportDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6" role="dialog" aria-modal="true" aria-label="Import songs">
-      <div className="flex max-h-full w-full max-w-4xl flex-col rounded-lg border border-border bg-background shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 max-sm:p-0" role="dialog" aria-modal="true" aria-label="Import songs">
+      {/* The whole screen on a phone: the per-song table needs the width. */}
+      <div className="flex max-h-full w-full max-w-4xl flex-col rounded-lg border border-border bg-background shadow-2xl max-sm:h-full max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)]">
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <div>
             <div className="font-semibold">Import songs</div>
@@ -182,8 +184,9 @@ export function ChartImportDialog({
               {sheets.length > 0 && ` and ${sheets.length} lead sheet${sheets.length === 1 ? "" : "s"}`}
             </summary>
           {showRows && rows.length > 0 && (
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 bg-background text-left text-xs text-muted-foreground">
+          // On a phone each row is a card: the song, its facts, then the choice.
+          <table className="w-full text-sm max-sm:block">
+            <thead className="sticky top-0 bg-background text-left text-xs text-muted-foreground max-sm:hidden">
               <tr>
                 <th className="px-5 py-2 font-medium">Song</th>
                 <th className="px-2 py-2 font-medium">Read as</th>
@@ -193,13 +196,13 @@ export function ChartImportDialog({
                 <th className="px-5 py-2 font-medium">Do</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-border max-sm:block">
               {rows.map((r) => {
                 const action = actions[r.key]!;
                 const value = action.kind === "attach" ? `attach:${action.songId}` : action.kind;
                 return (
-                  <tr key={r.key} data-testid="import-row">
-                    <td className="px-5 py-2 align-top">
+                  <tr key={r.key} data-testid="import-row" className={CARD_ROW}>
+                    <td className="px-5 py-2 align-top max-sm:col-span-3 max-sm:p-0">
                       <div className="font-medium">{r.song.title}</div>
                       <div className="text-xs text-muted-foreground">
                         {[r.song.artist, r.fileName].filter(Boolean).join(" · ")}
@@ -215,18 +218,24 @@ export function ChartImportDialog({
                         </div>
                       ))}
                     </td>
-                    <td className="px-2 py-2 align-top text-xs">
+                    <td className="px-2 py-2 align-top text-xs max-sm:p-0">
                       {FORMAT_LABELS[r.song.format]}
                       <div className={r.hasChords ? "text-emerald-500" : "text-muted-foreground"}>
                         {r.hasChords ? "with chords" : "lyrics only"}
                       </div>
                     </td>
-                    <td className="px-2 py-2 align-top">{r.song.chart.key ?? "—"}</td>
-                    <td className="px-2 py-2 align-top text-xs">{r.song.ccli ?? "—"}</td>
-                    <td className="px-2 py-2 align-top">{r.slideCount}</td>
-                    <td className="px-5 py-2 align-top">
+                    <td className="px-2 py-2 align-top max-sm:p-0 max-sm:text-xs">
+                      <span className="text-muted-foreground sm:hidden">Key </span>
+                      {r.song.chart.key ?? "—"}
+                    </td>
+                    <td className="px-2 py-2 align-top text-xs max-sm:hidden">{r.song.ccli ?? "—"}</td>
+                    <td className="px-2 py-2 align-top max-sm:p-0 max-sm:text-xs">
+                      {r.slideCount}
+                      <span className="text-muted-foreground sm:hidden"> slide{r.slideCount === 1 ? "" : "s"}</span>
+                    </td>
+                    <td className="px-5 py-2 align-top max-sm:col-span-3 max-sm:p-0 max-sm:pt-1">
                       <select
-                        className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
+                        className="w-full min-w-32 rounded-md border border-input bg-background px-2 py-1 text-sm max-sm:h-11"
                         value={value}
                         onChange={(e) => {
                           const v = e.target.value;
@@ -354,7 +363,7 @@ function LeadSheetTable({
                 </td>
                 <td className="px-5 py-2 align-top">
                   <select
-                    className="w-full rounded-md border border-input bg-background px-2 py-1 text-sm"
+                    className="w-full min-w-32 rounded-md border border-input bg-background px-2 py-1 text-sm"
                     value={value}
                     onChange={(e) => {
                       const v = e.target.value;
@@ -454,14 +463,14 @@ function ImportSummary({
  * already here by name (an import run twice) is left alone. Returns how many
  * were added.
  */
-async function addServices(setlists: ImportedSetlist[], songIds: Map<string, string>): Promise<number> {
-  const existing = new Set((await listSetlists()).map((s) => s.name.trim().toLowerCase()));
+async function addServices(lib: LibrarySource, setlists: ImportedSetlist[], songIds: Map<string, string>): Promise<number> {
+  const existing = new Set((await lib.listSetlists()).map((s) => s.name.trim().toLowerCase()));
   let added = 0;
   for (const s of setlists) {
     const ids = s.songs.map((f) => songIds.get(f)).filter((id): id is string => id !== undefined);
     if (ids.length === 0 || existing.has(s.name.trim().toLowerCase())) continue;
-    const id = await createSetlist(s.name);
-    for (const songId of ids) await addSetlistItem(id, songId);
+    const id = await lib.createSetlist(s.name);
+    for (const songId of ids) await lib.addSong(id, songId);
     existing.add(s.name.trim().toLowerCase());
     added += 1;
   }

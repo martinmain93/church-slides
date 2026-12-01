@@ -15,9 +15,8 @@
 
 import type { ParsedSection } from "@/lib/parseSong";
 import {
-  parseSlidesOverride,
-  resolveSlideSequence,
   serializeSlidesOverride,
+  sungSlides,
   type OverrideSlide,
 } from "@/lib/slideSequence";
 import { setSetlistItemSlides, type SetlistItemWithSong } from "@/lib/tauri";
@@ -25,12 +24,7 @@ import { setSetlistItemSlides, type SetlistItemWithSong } from "@/lib/tauri";
 /** The current editable slide list for an item: its override, or the library
  *  song's resolved slides (without the leading blank). */
 export function editableSlides(item: SetlistItemWithSong): OverrideSlide[] {
-  const override = parseSlidesOverride(item.slides_override);
-  if (override) return override;
-  if (!item.song) return [];
-  return resolveSlideSequence(item.song.body_text, item.song.slide_order).map(
-    (s) => ({ section: s.section, lyrics: s.lyrics }),
-  );
+  return sungSlides(item.song, item.slides_override);
 }
 
 export function editLyrics(

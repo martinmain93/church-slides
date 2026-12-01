@@ -31,7 +31,7 @@ import {
   type ParsedQuery,
   type PartKind,
 } from "@/lib/smartSearch/parseQuery";
-import type { ServiceRow, SongRow } from "@/lib/tauri";
+import type { ServiceRow, SongRow } from "@/core/library";
 import { parseChord } from "@/lib/chords/chord";
 
 export type { ChartMeta };

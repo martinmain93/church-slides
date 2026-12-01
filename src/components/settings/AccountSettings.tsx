@@ -6,6 +6,7 @@ import {
   acceptInvite,
   accountStatus,
   createOrganization,
+  desktopOrgApi,
   refreshAccount,
   roleLabel,
   signIn,
@@ -286,6 +287,7 @@ export function AccountSettings() {
               </div>
               {openOrg === m.orgId && (
                 <OrganizationTeam
+                  api={desktopOrgApi}
                   membership={m}
                   myUserId={status.userId}
                   onLeft={() => {

@@ -13,6 +13,13 @@ refuses to release a version that has no entry here.
 - New: **the web song editor shows the slides** as the room will see them, the same cards as on the slides computer. Tap one to pick it and again to change it; split a long one with the scissors. Undo puts back a split or a deleted slide. "Edit as text" still edits the whole song at once.
 - Changed: **a slide's buttons only work once you can see them.** Tap a slide to pick it; Duplicate and Delete are under "⋯". The song editor's "Raw text" button is now "Edit as text".
 - Fixed: the section menu on a slide is no longer cut off, and long lines wrap while you type instead of running off the slide.
+- Changed: **the web app has the slides computer's screens**: a service (the running order, every slide, and the same search with topics and filters), the song editor (tap a word to put a chord over it; set the key, tempo and order; it saves as you go), and the Songs and Services lists with their search and sorting. On a phone they show one thing at a time. Anyone whose role can't change something sees it to read.
+- New: **import song files on the web**: PDF chord sheets, ChordPro, OnSong, OpenLyrics, OpenSong, SongSelect and text, with Import or by dropping them on Songs. You see what will happen before anything is saved.
+- New: **a song's page on the web reads like the band screen**: intros and turnarounds, a capo, and text size, kept on each phone.
+- New: **the team on the web**: on Account, owners and admins see the members, change roles, invite people and make band links.
+- New: **Undo after removing something from a service**, with its key and slide edits. **A song's order for one service**: "Order" on a song in a service, like V1, C, V2, C. A Bible passage's reference can be corrected where it's shown. "Copy for the next service" is in a service's ⋯ menu on the slides computer too.
+- Changed: with an organization's library open, the slides computer follows your role too: a set leader plans services but doesn't change songs.
+- Fixed: a passage added on the web can't be edited before the slides computer fills in its verses, so its placeholder never reaches the screen. The song editor no longer loses an edit made just before leaving or while it was saving, or undoes a change another device made.
 - New (preview): **Settings → Account says how to join** while accounts are being tried with a few churches.
 
 ## 0.3.1 — 26 November 2026

@@ -9,7 +9,7 @@
 
 import { StageSurface, inkStyle } from "@/components/presentation/StageSurface";
 import { useContainerUnits } from "@/lib/containerUnits";
-import { scaledClamp, useStageLook } from "@/lib/displayLook";
+import { scaledClamp, useStageLook } from "@/lib/look";
 import type { ParsedSlide } from "@/lib/parseSong";
 import type { BlankMode } from "@/lib/presentation/state";
 

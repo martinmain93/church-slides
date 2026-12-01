@@ -2,19 +2,8 @@ import { useEffect, useState } from "react";
 
 import { BandLinkMaker } from "@/components/band/BandLinkMaker";
 import { Button } from "@/components/ui/button";
-import {
-  ASSIGNABLE_ROLES,
-  canManageBandLinks,
-  canManageTeam,
-  createInvite,
-  listMembers,
-  removeMember,
-  roleLabel,
-  setMemberRole,
-  type Member,
-  type Membership,
-  type Role,
-} from "@/lib/account";
+import { ASSIGNABLE_ROLES, canManageBandLinks, canManageTeam, roleLabel, type Role } from "@/core/roles";
+import type { Member, OrgApi } from "@/lib/account/orgApi";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 
@@ -29,10 +18,13 @@ export function OrganizationTeam({
   membership,
   myUserId,
   onLeft,
+  api,
 }: {
-  membership: Membership;
+  membership: { orgId: string; orgName: string; role: string };
   myUserId: string | null;
   onLeft: () => void;
+  /** The organization calls, through this client's sign-in. */
+  api: OrgApi;
 }) {
   const toast = useToast();
   const confirm = useConfirm();
@@ -46,7 +38,7 @@ export function OrganizationTeam({
 
   useEffect(() => {
     let live = true;
-    listMembers(membership.orgId).then((r) => live && setMembers(r.members), fail);
+    api.listMembers(membership.orgId).then((r) => live && setMembers(r.members), fail);
     return () => {
       live = false;
     };
@@ -57,7 +49,7 @@ export function OrganizationTeam({
     setBusy(true);
     try {
       await action();
-      setMembers((await listMembers(membership.orgId)).members);
+      setMembers((await api.listMembers(membership.orgId)).members);
     } catch (err) {
       fail(err);
     } finally {
@@ -68,7 +60,7 @@ export function OrganizationTeam({
   async function invite() {
     setBusy(true);
     try {
-      setInviteUrl((await createInvite(membership.orgId, inviteRole)).url);
+      setInviteUrl((await api.createInvite(membership.orgId, inviteRole)).url);
     } catch (err) {
       fail(err);
     } finally {
@@ -92,7 +84,7 @@ export function OrganizationTeam({
       confirmLabel: "Remove",
       variant: "destructive",
     });
-    if (ok) await step(() => removeMember(membership.orgId, m.userId));
+    if (ok) await step(() => api.removeMember(membership.orgId, m.userId));
   }
 
   async function leave() {
@@ -106,7 +98,7 @@ export function OrganizationTeam({
     if (!ok) return;
     setBusy(true);
     try {
-      await removeMember(membership.orgId, myUserId);
+      await api.removeMember(membership.orgId, myUserId);
       onLeft();
     } catch (err) {
       fail(err);
@@ -137,7 +129,7 @@ export function OrganizationTeam({
                       aria-label={`Role for ${m.displayName ?? m.email}`}
                       value={m.role}
                       disabled={busy}
-                      onChange={(e) => void step(() => setMemberRole(membership.orgId, m.userId, e.target.value as Role))}
+                      onChange={(e) => void step(() => api.setMemberRole(membership.orgId, m.userId, e.target.value as Role))}
                       className={selectClass}
                     >
                       {ASSIGNABLE_ROLES.map((r) => (
@@ -209,7 +201,7 @@ export function OrganizationTeam({
           <p className="text-xs text-muted-foreground">
             Band devices open a link once and follow every service from then on, from anywhere.
           </p>
-          <BandLinkMaker orgId={membership.orgId} />
+          <BandLinkMaker orgId={membership.orgId} api={api} />
         </div>
       )}
 

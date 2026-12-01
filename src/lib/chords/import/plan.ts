@@ -14,7 +14,7 @@ import type { ImportFileResult, ImportedChartSong, ImportedLeadSheet } from "@/l
 import { relabelFromChart } from "@/lib/chords/import/relabel";
 import { chartToSong } from "@/lib/chords/import/toSong";
 import { parseSong } from "@/lib/parseSong";
-import type { ChartImportItem, NewSongReference, SongRow } from "@/lib/tauri";
+import type { ChartImportItem, NewSongReference, SongRow } from "@/core/library";
 
 export type ImportAction = { kind: "new" } | { kind: "attach"; songId: string } | { kind: "skip" };
 

@@ -1,4 +1,6 @@
 import { AppShell } from "@/components/AppShell";
+import { desktopPlatform } from "@/components/desktopPlatform";
+import { PlatformProvider } from "@/components/platform";
 import { LibraryProvider } from "@/library/context";
 import { desktopLibrary } from "@/library/desktop";
 import { DebugWindow } from "@/components/debug/DebugWindow";
@@ -47,7 +49,9 @@ export default function App() {
   if (kind === "identify") return <IdentifyScreen />;
   return (
     <LibraryProvider source={desktopLibrary}>
-      <AppShell />
+      <PlatformProvider platform={desktopPlatform}>
+        <AppShell />
+      </PlatformProvider>
     </LibraryProvider>
   );
 }

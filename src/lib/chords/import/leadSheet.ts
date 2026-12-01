@@ -7,12 +7,9 @@
  */
 
 import { requestSidecar } from "@/lib/sidecarClient";
-import type { ImportedLeadSheet } from "@/lib/chords/import/types";
+import type { LeadSheetCheck } from "@/lib/chords/import/types";
 
-export type LeadSheetCheck =
-  | { kind: "lead_sheet"; sheet: ImportedLeadSheet }
-  | { kind: "not_lead_sheet"; reason: string }
-  | { kind: "unavailable"; reason: string };
+export type { LeadSheetCheck } from "@/lib/chords/import/types";
 
 export type ReadLeadSheet = (fileName: string, bytes: Uint8Array) => Promise<LeadSheetCheck>;
 

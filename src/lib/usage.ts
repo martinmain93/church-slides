@@ -32,11 +32,7 @@ export function officialBuild(): boolean {
   return statsUrl() !== "";
 }
 
-export const PRIVACY_URL = "https://church-slides.netlify.app/privacy.html";
-
-export const TERMS_URL = "https://church-slides.netlify.app/terms.html";
-/** Every file format the song import reads, and how to export from other apps. */
-export const FORMATS_URL = "https://church-slides.netlify.app/formats.html";
+export { FORMATS_URL, PRIVACY_URL, TERMS_URL } from "@/lib/siteLinks";
 
 /** Where to ask for data to be seen or deleted (`open_link` allows only this
  * address). */

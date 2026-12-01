@@ -326,3 +326,10 @@ export function renderChordRows(line: AlignedLine | ChartLine): { chords: string
   }
   return { chords: chordRow, lyrics: lyricRow };
 }
+
+/** The key a stored chart is written in: the key kept with it, else the
+ * chart's own. */
+export function writtenKeyOf(stored: { chart_json: string; original_key: string | null } | null | undefined): string | null {
+  if (!stored) return null;
+  return stored.original_key ?? parseStoredChart(stored.chart_json)?.key ?? null;
+}

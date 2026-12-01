@@ -17,7 +17,7 @@ Android apps come later. This is how the code is shared between them.
 
 | | Desktop | Web (`app.churchslides.app`) | Mobile (later) |
 | --- | --- | --- | --- |
-| Library: browse, search, edit songs | Yes | Yes (words, order, credits; chords shown, transposed to the service's key; editing them stays on the computer for now) | Yes |
+| Library: browse, search, edit songs | Yes | Yes (the same editor: words, chords, key, order, credits; song file import) | Yes |
 | Setlists: build, order, keys, readings, text slides, delete | Yes | Yes | Yes |
 | Team and account | Yes | Yes | Yes |
 | Present, AI following, audio, band screens on the network | Yes | No | iPad later |
@@ -98,9 +98,13 @@ How a view becomes shared:
 
 1. **It gets its data from `useLibrary()`**, never `@/lib/tauri`. What the
    interface lacks it gains, implemented for both. Desktop-only actions in
-   the view (importing files, presenting, band screens) are asked of
-   `capabilities`, or stay in a desktop-only part the shared view is given.
-2. **It imports nothing desktop-only**, so the web's lint rule allows it.
+   the view (presenting, band screens, the AI engine) come from the
+   platform (`components/platform.tsx`), each with a browser fallback or
+   simply left out. What a person may change comes from the library too
+   (`getPermissions()`, read with `usePermissions()`), on both clients.
+2. **It imports nothing desktop-only.** `pnpm web:build` refuses any import
+   of Tauri, the engine or the desktop's library, however deep
+   (`scripts/vite-plugin-browser-only.mjs`); the lint list is quick feedback.
 3. **The web page uses it** in place of its own copy, phone-first where the
    desktop's layout is wide.
 
@@ -109,14 +113,30 @@ Order, smallest risk first:
 | Piece | Data through `useLibrary()` | Browser-safe | Used by the web |
 | --- | --- | --- | --- |
 | Slide cards (`MiniSlide`, `ProjectorSlideCard`, `SetlistSlideCard`, `StageSurface`) | the look: `getLook()` | **done**: the look's style is `src/lib/look.ts` | **done**, through `SongPreview` |
-| Home's service list | **done** | band and peer-sync parts are desktop-only | later |
-| Service builder (`SetlistBuilder`) | **done** | Bibles, band, AI-ready and start-service parts are desktop-only | after the slide cards |
-| Song slides in a service (`SetlistSongSlides`) | to do: item looks, saving a song | | |
-| Song editor (`SongEditor`, `SongPreview`) | to do: chart import and removal, lead sheets, libraries | `SongPreview` **done** (takes its look as a prop) | `SongPreview` **done**: the web editor's Words, with "Edit as text" |
-| Library list (`LibraryView`) | to do: sorted lists, chart metadata for search | export and import stay desktop-only | |
+| Home's service list (`ServiceList`) | **done** | **done**: Start and getting a service from another computer are the desktop Home's | **done**: the web's Services page, with search and "Copy last service" |
+| Service builder (`ServiceBuilder`; the desktop's `SetlistBuilder` adds its parts) | **done** | **done**: Bibles, band, AI-ready, start, file drops and the look editor come from `components/platform.tsx` | **done**: the web's service page, read-only for roles that can't edit, one column at a time on a phone |
+| Song slides in a service (`SetlistSongSlides`) | **done**: `setItemLook`, `getScriptureLook` | **done** | **done**, inside the builder |
+| Song editor (`SongEditor`, `SongPreview`) | **done**: `saveChart()` | **done**: chord AI, voice, lead sheets and earlier words come from the platform | **done**: the web edits chords, key, tempo and order; it saves as you go |
+| Library list (`LibraryView`) | **done**: `listChartMeta()` says which songs have chords | **done**: another app's songs, folders, the Open Hymnal, backups and lead sheets come from the platform | **done**: the web's Songs page, with the same search, sorting and readings |
+| Song file import (`useSongFileImport`, `ChartImportDialog`) | **done**: `importCharts()` | **done**: reading lead sheets and reporting unreadable files come from the platform | **done**: Import and dropped files on Songs and on a service |
+| Song chart and reading settings (`SongChart`, `ChartControls`) | the band protocol or the library | **done** | **done**: the web's song page is the band screen's chart, key menu and capo |
+| Team (`OrganizationTeam`, `BandLinkMaker`; calls in `lib/account/orgApi.ts`) | each client's own server call | **done** | **done**: the web's Account page |
+| Item look (`LookEditor`; the desktop's own look adds slides or scrolling) | `setItemLook()` | **done** | shared, but Style is the presenting computer's for now (`itemLooks` in the platform) |
+| Services list, making and copying a service (`ServiceList`, `useServiceActions`) | **done** | **done**: Start and getting a service from another computer are Home's | **done** |
 
-Done so far: the interface gained `getLook()`, `listSongs(sort)`, `listChartKeys()` and
-`addServiceItem(…, { afterItemId, slidesOverride })`; `desktopLibrary` looks
+What's left in `src/web/` is each client's own frame: signing in (the
+browser's sign-in against the desktop's keychain), choosing an
+organization, the tab bar, the sync notice, and the pages that hold the
+shared views. The desktop's platform (`components/desktopPlatform.tsx`)
+gives every shared screen what only the slides computer has; the service
+builder adds its header tools to it (`SetlistBuilder.tsx`).
+
+Done so far: the interface gained `getLook()`, `getScriptureLook()`,
+`listSongs(sort)`, `listChartKeys()`, `listChartMeta()`, `saveChart()`, `importCharts()`, `setItemLook()`,
+`addServiceItem(…, { afterItemId, slidesOverride })` and what the search box
+reads (`searchSongs`, `listRecentServices`, `searchByMeaning`, which the web
+answers "unavailable"). The web library shows passages and text items as the
+desktop does (`withServiceItems`). `desktopLibrary` looks
 each command up when it's called, so tests that replace a command
 (`vi.spyOn(tauri, …)`) reach it through the interface too.
 
@@ -163,9 +183,9 @@ once a church relies on it, formats only change with a migration.
   change, pull on the change-notice socket, when the page comes back into
   view or online, and every minute. A notice shows only when offline, signed
   out, or a change was refused.
-- **Chords** are shown read-only above the words (the band page's
-  `ChordLyrics` and `alignSlides`), transposed when opened from a service
-  with its own key. Editing words keeps the song's `chart`, scripture links
+- **Chords** were shown read-only above the words at first; since step 3
+  the web edits them in the shared song editor, and a song's page is the
+  band screen's chart. Editing words keeps the song's `chart`, scripture links
   and lead-sheet data untouched: only changed fields go up.
 - **Roles:** owners, admins and operators edit songs and services; set
   leaders plan services and read songs; members read.

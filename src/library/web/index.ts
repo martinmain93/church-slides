@@ -6,7 +6,8 @@
  */
 
 import { newId } from "@/core/ids";
-import type { NewSongInput, ReadingRow, SetlistDetail, SetlistItemRow, SetlistRow, SongChart, SongRow } from "@/core/library";
+import { rolePermissions } from "@/core/roles";
+import type { ChartImportItem, ChartImportSummary, ChartMetaRow, NewSongInput, ReadingRow, ServiceRow, SetlistDetail, SetlistItemRow, SetlistRow, SongChart, SongRow } from "@/core/library";
 import {
   changedFields,
   readingFromRecord,
@@ -17,8 +18,11 @@ import {
   songToFields,
   type Fields,
 } from "@/core/records";
+import { chartHasChords, type ChordChart } from "@/lib/chords/chart";
 import { itemTitle, readingSlides, textSlides } from "@/lib/serviceItemContent";
-import { DEFAULT_LOOK, parseLook } from "@/lib/look";
+import { withServiceItems } from "@/lib/serviceItems";
+import { DEFAULT_LOOK, parseLook, type DisplayLook } from "@/lib/look";
+import { titleTier } from "@/lib/smartSearch/search";
 import { isoDate } from "@/lib/setlistName";
 import type { LibrarySource, ServiceItemKind } from "@/library/source";
 import type { RecordStore } from "@/library/web/store";
@@ -35,6 +39,8 @@ const byTitle = (a: { title: string }, b: { title: string }) =>
 export function webLibrary(
   store: RecordStore,
   hooks: { changedHere: () => void; onChange: (listener: () => void) => () => void },
+  /** The signed-in person's role in this organization. */
+  role = "owner",
 ): WebLibrary {
   const here = new Set<() => void>();
   const notify = () => {
@@ -79,15 +85,14 @@ export function webLibrary(
     await saveSetlist(s.setlist, edit([...s.items]));
   };
 
+  const look = (field: "display" | "scripture"): DisplayLook | null => {
+    const v = store.get("look", "default")?.[field];
+    return parseLook(typeof v === "string" ? v : null);
+  };
+
   return {
     store,
-    capabilities: {
-      canPresent: false,
-      canImportFiles: false,
-      canEditCharts: false,
-      hasBibles: false,
-      canSearchByMeaning: false,
-    },
+    getPermissions: async () => rolePermissions(role),
 
     // --- Songs ------------------------------------------------------------------
 
@@ -158,6 +163,59 @@ export function webLibrary(
       return { chart_json: chart.chart_json, original_key: typeof chart.original_key === "string" ? chart.original_key : null };
     },
 
+    async saveChart(songId, chart) {
+      const before = store.get("song", songId);
+      if (!before) throw new Error("That song is gone.");
+      const { chart: _old, ...rest } = before;
+      await store.write("song", songId, chart ? { ...rest, chart: chartRecord(chart.chart_json, chart.original_key, "editor") } : rest);
+      notify();
+    },
+
+    async importCharts(items: ChartImportItem[]): Promise<ChartImportSummary> {
+      const summary: ChartImportSummary = { songs_created: 0, charts_attached: 0, song_ids: [] };
+      // Every item checked before anything is written, as the desktop does
+      // it all in one transaction.
+      for (const item of items) {
+        if (item.existing_song_id ? !store.get("song", item.existing_song_id) : !item.song) {
+          throw new Error(item.existing_song_id ? `No song with id ${item.existing_song_id}` : "An import item has neither a song nor a song to add it to.");
+        }
+      }
+      // Worked out first, then stored in one go: all of the import or none.
+      // Two files for one song: the later builds on the earlier.
+      const out = new Map<string, Fields>();
+      for (const item of items) {
+        const chart = chartRecord(item.chart_json, item.original_key, item.source_format);
+        const now = Date.now();
+        if (item.existing_song_id) {
+          const id = item.existing_song_id;
+          const f: Fields = { ...(out.get(id) ?? store.get("song", id)!), chart };
+          // Credits only where the song has none.
+          for (const k of ["ccli", "author", "copyright"] as const) {
+            const have = typeof f[k] === "string" ? (f[k] as string).trim() : "";
+            const fill = item.fill_metadata?.[k];
+            if (!have && fill) f[k] = fill;
+          }
+          // Sections named from the chart, unless the words changed meanwhile.
+          if (item.relabel && f.body_text === item.relabel.previous_body) {
+            f.body_text = item.relabel.body_text;
+            f.slide_order = item.relabel.slide_order;
+            f.updated_at = now;
+          }
+          out.set(id, f);
+          summary.charts_attached += 1;
+          summary.song_ids.push(id);
+        } else {
+          const id = newId("song");
+          out.set(id, { ...songToFields(songInput(item.song!, now, now)), chart });
+          summary.songs_created += 1;
+          summary.song_ids.push(id);
+        }
+      }
+      await store.writeMany([...out].map(([id, fields]) => ({ type: "song" as const, id, fields })));
+      notify();
+      return summary;
+    },
+
     async listChartKeys() {
       const keys: Record<string, string | null> = {};
       for (const [id, f] of store.all("song")) {
@@ -167,6 +225,93 @@ export function webLibrary(
         }
       }
       return keys;
+    },
+
+    async listChartMeta() {
+      const meta: Record<string, ChartMetaRow> = {};
+      for (const [id, f] of store.all("song")) {
+        const chart = f.chart as Fields | undefined;
+        if (!chart || typeof chart.chart_json !== "string") continue;
+        let parsed: { tempo?: unknown; time?: unknown; sections?: unknown } = {};
+        try {
+          const read: unknown = JSON.parse(chart.chart_json);
+          if (read && typeof read === "object") parsed = read as typeof parsed;
+        } catch {
+          // A chart that doesn't read still has its key.
+        }
+        const tempo = Number(parsed.tempo);
+        meta[id] = {
+          key: typeof chart.original_key === "string" ? chart.original_key : null,
+          tempo: parsed.tempo != null && Number.isFinite(tempo) ? tempo : null,
+          time: typeof parsed.time === "string" ? parsed.time : null,
+          has_chords: Array.isArray(parsed.sections) && chartHasChords(parsed as unknown as ChordChart),
+        };
+      }
+      return meta;
+    },
+
+    // --- Search -------------------------------------------------------------------
+
+    async searchSongs(query) {
+      const terms = searchWords(query).map(stem);
+      if (query.trim() === "") return store.all("song").map(([id]) => song(id)!).sort(byTitle);
+      if (terms.length === 0) return [];
+      // As the desktop ranks (its full-text index): every word must start a
+      // word somewhere; the title counts most, then the credits, then the
+      // words. Accents don't count, "praising" finds "praise" and "harbour"
+      // finds "Harbor". Only when nothing matches as typed may a longer word
+      // have one letter wrong ("amazng"): "light" finds the light songs, not
+      // might, night and right.
+      const songs = store.all("song").map(([id]) => {
+        const s = song(id)!;
+        const fields = [
+          [searchWords(s.title), 10],
+          [searchWords(`${s.author ?? ""} ${s.copyright ?? ""} ${s.ccli ?? ""}`), 5],
+          [searchWords(s.body_text), 1],
+        ] as const;
+        return { s, fields };
+      });
+      const rank = (typos: boolean) => {
+        const scored: [SongRow, number][] = [];
+        for (const { s, fields } of songs) {
+          let score = 0;
+          let all = true;
+          for (const t of terms) {
+            const hit = fields.reduce((n, [words, weight]) => n + (words.some((w) => wordMatches(w, t, typos)) ? weight : 0), 0);
+            if (hit === 0) all = false;
+            score += hit;
+          }
+          if (all) scored.push([s, score]);
+        }
+        return scored;
+      };
+      const exact = rank(false);
+      const scored = exact.length > 0 ? exact : rank(true);
+      return scored
+        .sort(([a, x], [b, y]) => titleTier(a.title, query) - titleTier(b.title, query) || y - x || byTitle(a, b))
+        .map(([s]) => s);
+    },
+
+    async listRecentServices(limit): Promise<ServiceRow[]> {
+      return store
+        .all("service")
+        .map(([id, f]) => ({
+          id,
+          setlist_id: String(f.setlist_id ?? ""),
+          started_at: Number(f.started_at ?? 0),
+          song_ids: Array.isArray(f.songs)
+            ? (f.songs as unknown[])
+                .map((x) => (typeof x === "string" ? x : (x as { song_id?: unknown } | null)?.song_id))
+                .filter((x): x is string => typeof x === "string")
+            : [],
+        }))
+        .sort((a, b) => b.started_at - a.started_at)
+        .slice(0, limit);
+    },
+
+    async searchByMeaning() {
+      // Needs the engine's index of the library, which lives on the slides computer.
+      return { status: "unavailable" as const, hits: [] };
     },
 
     // --- Setlists -----------------------------------------------------------------
@@ -190,7 +335,9 @@ export function webLibrary(
     async getSetlist(id): Promise<SetlistDetail | null> {
       const s = setlist(id);
       if (!s) return null;
-      return { ...s.setlist, items: s.items.map((i) => ({ ...i, song: i.song_id ? song(i.song_id) : null })) };
+      const detail = { ...s.setlist, items: s.items.map((i) => ({ ...i, song: i.song_id ? song(i.song_id) : null })) };
+      // Passages and text as song-shaped slides, cut to the library's text size, as on the desktop.
+      return withServiceItems(detail, (look("display") ?? DEFAULT_LOOK).size, "The slides computer fills in the verses.");
     },
 
     async createSetlist(name, serviceDate = null) {
@@ -275,6 +422,10 @@ export function webLibrary(
       await editItems(setlistId, (items) => items.map((i) => (i.id === itemId ? { ...i, slides_override: slidesOverride } : i)));
     },
 
+    async setItemLook(setlistId, itemId, itemLook) {
+      await editItems(setlistId, (items) => items.map((i) => (i.id === itemId ? { ...i, look: itemLook } : i)));
+    },
+
     async setItemContent(setlistId, itemId, content, slidesOverride) {
       await editItems(setlistId, (items) =>
         items.map((i) =>
@@ -288,8 +439,11 @@ export function webLibrary(
     // --- Look ---------------------------------------------------------------------
 
     async getLook() {
-      const display = store.get("look", "default")?.display;
-      return parseLook(typeof display === "string" ? display : null) ?? DEFAULT_LOOK;
+      return look("display") ?? DEFAULT_LOOK;
+    },
+
+    async getScriptureLook() {
+      return look("scripture");
     },
 
     // --- Readings -----------------------------------------------------------------
@@ -329,6 +483,72 @@ export function webLibrary(
   };
 }
 
+/** Lower-case words, as the desktop's search index splits them. */
+function searchWords(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/['’`]/g, "")
+    // British spellings as American ones: "harbour" finds "Harbor".
+    .replace(/our\b/g, "or")
+    .replace(/our(?=s\b|ed\b|ing\b)/g, "or")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+}
+
+/** A song's chart as its record holds it: the desktop's song_charts row,
+ * which the slides computer applies when it syncs. */
+function chartRecord(chartJson: string, originalKey: string | null, sourceFormat: string | null): Fields {
+  return { chart_json: chartJson, original_key: originalKey, source_format: sourceFormat, updated_at: Date.now() };
+}
+
+/** Whether a word of a song matches a searched one: by how it starts, or,
+ * for a word of five letters or more, with one letter wrong, missing or
+ * extra ("amazng" finds "amazing"). */
+function wordMatches(word: string, term: string, typos: boolean): boolean {
+  if (word.startsWith(term)) return true;
+  return typos && term.length >= 5 && word[0] === term[0] && nearlySame(word, term);
+}
+
+function nearlySame(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else {
+      i++;
+      j++;
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+/** A searched word's stem, so it finds its other endings: "praising",
+ * "praised" and "praises" all find "praise". Words are matched by how they
+ * start, so this only needs to cut the ending off. */
+export function stem(word: string): string {
+  // "-ing" and "-ed" only off a word that's still four letters without
+  // them ("praising", not "bring" or "breed").
+  for (const end of ["ing", "ed"]) {
+    if (word.endsWith(end) && word.length - end.length >= 4) return word.slice(0, -end.length);
+  }
+  // "-es" only where English adds it: "crosses", "boxes", "churches".
+  if (/(s|x|z|ch|sh)es$/.test(word) && word.length >= 5) return word.slice(0, -2);
+  // A plain "-s": "fires", "songs" — not "glass" or "his".
+  if (word.endsWith("s") && !word.endsWith("ss") && word.length >= 4) return word.slice(0, -1);
+  return word;
+}
+
 function songInput(input: NewSongInput, created: number, updated: number): Omit<SongRow, "id"> {
   return {
     title: input.title.trim(),
@@ -358,7 +578,7 @@ function newestFirst(a: SetlistRow, b: SetlistRow): number {
  * become its slides, one per blank-line-separated block, as a saved reading
  * does on the desktop; with no words, its title is the slide, as a text item
  * made there starts. */
-export function itemContent(kind: ServiceItemKind, content: object): Pick<SetlistItemRow, "content" | "slides_override"> {
+function itemContent(kind: ServiceItemKind, content: object): Pick<SetlistItemRow, "content" | "slides_override"> {
   if (kind === "scripture") return { content: JSON.stringify(content), slides_override: null };
   const { title, body } = content as { title?: string; body?: string };
   const t = title?.trim() || "Text";

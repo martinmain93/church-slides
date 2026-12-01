@@ -69,7 +69,9 @@ export default tseslint.config(
     },
   },
   // The web app and its library run in a browser: nothing from Tauri, and
-  // nothing from the desktop's library either. That holds for the desktop
+  // nothing from the desktop's library either. This is quick feedback in the
+  // editor; `pnpm web:build` checks every import the app really makes, however
+  // deep (scripts/vite-plugin-browser-only.mjs). That holds for the desktop
   // views and helpers it shares too (the slide cards and what they use):
   // add a file here when the web app starts importing it.
   {
@@ -78,17 +80,23 @@ export default tseslint.config(
       "src/library/web/**/*.{ts,tsx}",
       "src/lib/account/**/*.ts",
       "web/**/*.{ts,tsx}",
-      "src/components/KeyBadge.tsx",
-      "src/components/band/ChordLyrics.tsx",
-      "src/components/library/ChordPickerPopover.tsx",
-      "src/components/library/ProjectorSlideCard.tsx",
-      "src/components/library/SongPreview.tsx",
-      "src/components/presentation/MiniSlide.tsx",
-      "src/components/presentation/StageSurface.tsx",
-      "src/components/ui/textarea.tsx",
-      "src/lib/chords/{chart,chord,editorText,keyColor}.ts",
-      "src/lib/chords/import/text.ts",
-      "src/lib/{containerUnits,deleteSongText,look,parseSong,serviceItemContent,setlistName,slideSequence,slideSplit,useServiceDateField,utils}.ts",
+      "src/components/{KeyBadge,ServiceKeyBadge}.tsx",
+      "src/components/band/{BandLinkMaker,ChartControls,ChordLyrics,QrCode,SongChart}.tsx",
+      "src/components/settings/OrganizationTeam.tsx",
+      "src/components/home/ServiceList.tsx",
+      "src/components/library/{ChartImportDialog,ChordPickerPopover,fileImportTools,KeySignaturePicker,LibraryView,ProjectorSlideCard,SearchUnderstood,SongEditor,SongPreview,UnreadableFiles,useSongFileImport}.tsx",
+      "src/components/presentation/{LookEditor,MiniSlide,SlideStage,StageSurface}.tsx",
+      "src/components/setlists/{ServiceBuilder,SetlistSlideCard,SetlistSongSlides}.tsx",
+      "src/components/platform.tsx",
+      "src/components/ui/{button,input,Menu,ResizablePanels,textarea}.tsx",
+      "src/library/context.tsx",
+      "src/lib/chords/{chart,chord,editorText,keyColor,lineWords,suggestions}.ts",
+      "src/lib/chords/import/{fileName,index,inferKey,pdf,pdfLayout,plan,relabel,text,toSong,types,xml}.ts",
+      "src/lib/otherApps/{freeshow,openlp,opensong,osz,proFile,propresenter,protobuf,rtf,types,zip}.ts",
+      "src/lib/files.ts",
+      "src/lib/smartSearch/{hymns,musicalFit,occasions,parseQuery,search,useSmartSearch}.ts",
+      "src/lib/{confirm,toast}.tsx",
+      "src/lib/{useNarrow,containerUnits,deleteSongText,look,parseSong,serviceItemContent,serviceItems,setlistName,slideKeys,slideSequence,slideSplit,useServiceDateField,utils}.ts",
     ],
     rules: {
       "no-restricted-imports": [
@@ -96,8 +104,17 @@ export default tseslint.config(
         {
           patterns: [
             {
-              group: ["@tauri-apps/*", "@/lib/tauri", "@/lib/invoke", "@/library/desktop", "@/lib/displayLook", "@/lib/serviceItems"],
-              message: "The web app runs in a browser: no Tauri, directly or through desktop modules.",
+              group: [
+                "@tauri-apps/*",
+                "@/lib/tauri",
+                "@/lib/invoke",
+                "@/library/desktop",
+                "@/lib/displayLook",
+                "@/lib/sidecarClient",
+                "@/lib/sidecarConnection",
+                "@/lib/usage",
+              ],
+              message: "The web app runs in a browser: no Tauri or AI engine, directly or through desktop modules (hand it in through components/platform.tsx).",
             },
           ],
         },

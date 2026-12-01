@@ -87,8 +87,63 @@ export interface NewSongInput {
 
 /** A song's chord chart as stored beside it (`song_charts`; a song record's
  * `chart` field). `chart_json` is a `ChordChart` (src/lib/chords/chart.ts). */
+/** What a song's chart says about it, for lists and search. */
+export interface ChartMetaRow {
+  key: string | null;
+  tempo: number | null;
+  time: string | null;
+  /** False for a chart that holds only a key, tempo or time signature. */
+  has_chords: boolean;
+}
+
 export interface SongChart {
   chart_json: string;
   /** The key the chart is written in ("G"), if known. */
   original_key: string | null;
+}
+
+/** A service that was run: when, and the songs it had (the service log). */
+export interface ServiceRow {
+  id: string;
+  setlist_id: string;
+  started_at: number;
+  song_ids: string[];
+}
+
+/** A chart to bring in: onto a song already in the library, or as a new song. */
+export interface ChartImportItem {
+  /** Attach the chart to this library song instead of creating one. */
+  existing_song_id: string | null;
+  song: NewSongInput | null;
+  chart_json: string;
+  original_key: string | null;
+  source_format: string | null;
+  /** With `existing_song_id`: facts to fill in where the song has none. */
+  fill_metadata?: { ccli: string | null; author: string | null; copyright: string | null } | null;
+  /**
+   * With `existing_song_id`: the song's lyrics with its sections named from
+   * the chart (`relabel.ts`). Applied only if the song's body is still
+   * `previous_body`, so an edit made meanwhile is never overwritten.
+   */
+  relabel?: { body_text: string; slide_order: string | null; previous_body: string } | null;
+}
+
+export interface ChartImportSummary {
+  songs_created: number;
+  charts_attached: number;
+  song_ids: string[];
+}
+
+/** What a song can be followed by besides its words. */
+export type SongReferenceKind = "lead_sheet" | "recording";
+
+/** A lead sheet (or recording) to keep with a song. */
+export interface NewSongReference {
+  song_id: string;
+  kind: SongReferenceKind;
+  source_name: string | null;
+  /** The reference itself (for a lead sheet, the engine's parsed score). */
+  data_json: string;
+  /** Small display facts (bars, key, sections…) as JSON. */
+  summary_json: string | null;
 }

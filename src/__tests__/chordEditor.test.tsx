@@ -2,7 +2,11 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ChordLyrics, chordWords } from "@/components/band/ChordLyrics";
-import { SongEditor } from "@/components/library/SongEditor";
+import { desktopPlatform } from "@/components/desktopPlatform";
+import { SongEditor as SharedSongEditor } from "@/components/library/SongEditor";
+import { PlatformProvider } from "@/components/platform";
+import { LibraryProvider } from "@/library/context";
+import { desktopLibrary } from "@/library/desktop";
 import { SongPreview } from "@/components/library/SongPreview";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider } from "@/lib/toast";
@@ -640,3 +644,14 @@ describe("SongEditor tempo and time signature", () => {
     );
   });
 });
+
+/** The editor as the desktop app mounts it: its library and platform. */
+function SongEditor(props: Parameters<typeof SharedSongEditor>[0]) {
+  return (
+    <LibraryProvider source={desktopLibrary}>
+      <PlatformProvider platform={desktopPlatform}>
+        <SharedSongEditor {...props} />
+      </PlatformProvider>
+    </LibraryProvider>
+  );
+}

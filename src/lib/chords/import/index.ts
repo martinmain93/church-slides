@@ -212,7 +212,7 @@ export async function readImportFiles(
   for (let i = 0; i < unique.length; i++) {
     const f = unique[i]!;
     opts.onProgress?.({ done: i, total: unique.length });
-    const bytes = new Uint8Array(await f.arrayBuffer());
+    const bytes = await readFileBytes(f);
     const before = results.length;
     try {
       const isPdf = f.name.toLowerCase().endsWith(".pdf") || (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46);
@@ -272,4 +272,24 @@ export async function readImportFiles(
   }
   opts.onProgress?.({ done: unique.length, total: unique.length });
   return { results, wholeLibraryText, duplicateFiles, setlists };
+}
+
+/** A file's bytes, also where `File.arrayBuffer` is missing (older browsers). */
+export async function readFileBytes(file: File): Promise<Uint8Array> {
+  if (typeof file.arrayBuffer === "function") {
+    return new Uint8Array(await file.arrayBuffer());
+  }
+  return new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = reader.result;
+      if (result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(result));
+      } else {
+        resolve(new Uint8Array());
+      }
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("Failed to read file"));
+    reader.readAsArrayBuffer(file);
+  });
 }
