@@ -1,0 +1,339 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { LibraryProvider } from "@/library/context";
+import { webLibrary, type WebLibrary } from "@/library/web";
+import { memoryPersist } from "@/library/web/persist";
+import { RecordStore } from "@/library/web/store";
+import { ConfirmProvider } from "@/lib/confirm";
+import { textSlides } from "@/lib/serviceItemContent";
+import { ToastProvider } from "@/lib/toast";
+import { putBack } from "@/components/setlists/ServiceBuilder";
+import { ServicePage } from "@/web/pages/ServicePage";
+
+// Public-domain hymns only (AGENTS.md).
+const GRACE = "[Verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me";
+const HOLY = "[Verse 1]\nHoly holy holy Lord God Almighty\nEarly in the morning our song shall rise to thee";
+
+const realWidth = window.innerWidth;
+function screenWidth(px: number) {
+  Object.defineProperty(window, "innerWidth", { configurable: true, value: px });
+}
+
+beforeEach(() => screenWidth(375));
+afterEach(() => {
+  cleanup();
+  screenWidth(realWidth);
+});
+
+/** An organization's library, as someone with `role` sees it. */
+async function library(role = "owner"): Promise<WebLibrary> {
+  const store = await RecordStore.open(memoryPersist());
+  return webLibrary(store, { changedHere: () => undefined, onChange: () => () => undefined }, role);
+}
+
+async function open(lib: WebLibrary, id: string) {
+  render(
+    <LibraryProvider source={lib}>
+      <ToastProvider>
+        <ConfirmProvider>
+          <ServicePage id={id} />
+        </ConfirmProvider>
+      </ToastProvider>
+    </LibraryProvider>,
+  );
+  await screen.findByTestId("setlist-workspace");
+  await settle();
+}
+
+/** Let what loads after the first render (the looks, the keys) arrive. */
+async function settle() {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+}
+
+const order = () => {
+  const list = screen.queryByTestId("service-items");
+  return list ? within(list).queryAllByRole("listitem").map((li) => li.textContent) : [];
+};
+
+describe("the web service page is the desktop's builder", () => {
+  it("adds a song from the search on a phone", async () => {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await open(lib, id);
+
+    expect(order()).toEqual([expect.stringContaining("Amazing Grace")]);
+    fireEvent.click(screen.getByTestId("add-to-service"));
+    const search = screen.getByRole("dialog", { name: "Add to service" });
+    fireEvent.change(within(search).getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
+    const results = await within(search).findByTestId("song-results");
+    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
+    fireEvent.click(within(results).getByRole("button"));
+    await waitFor(async () => expect((await lib.getSetlist(id))?.items).toHaveLength(2));
+    fireEvent.click(within(search).getByRole("button", { name: "Done adding" }));
+    expect(order()).toEqual([expect.stringContaining("Amazing Grace"), expect.stringContaining("Holy, Holy, Holy")]);
+  });
+
+  it("puts a removed song back with Undo, in its place and key", async () => {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    const first = await lib.addSong(id, grace);
+    await lib.addSong(id, holy);
+    await lib.setItemKey(id, first, "G");
+    await open(lib, id);
+
+    const row = screen.getAllByRole("listitem")[0]!;
+    fireEvent.click(within(row).getByRole("button", { name: "Remove from service" }));
+    await waitFor(() => expect(order()).toHaveLength(1));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(order()).toHaveLength(2));
+    const items = (await lib.getSetlist(id))!.items;
+    expect(items.map((i) => [i.song_id, i.song_key ?? null])).toEqual([
+      [grace, "G"],
+      [holy, null],
+    ]);
+  });
+
+  it("shows the slides of every song", async () => {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await lib.addServiceItem(id, "text", { title: "Welcome", body: "Welcome\n\nNotices" });
+    await open(lib, id);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Slides" }));
+    await settle();
+    const cards = screen.getAllByTestId("setlist-slide-card");
+    expect(cards.map((c) => c.textContent)).toEqual([
+      expect.stringContaining("Amazing grace"),
+      expect.stringContaining("Welcome"),
+      expect.stringContaining("Notices"),
+    ]);
+  });
+
+  it("is only to read for someone who can't change services", async () => {
+    const lib = await library("member");
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    const item = await lib.addSong(id, grace);
+    await lib.setItemKey(id, item, "G");
+    await open(lib, id);
+
+    expect(screen.queryByTestId("service-name")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Sunday" })).toBeInTheDocument();
+    expect(screen.queryByTestId("add-to-service")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove from service" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Move / })).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Slides" }));
+    await settle();
+    expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Edit slide text", hidden: true })).toBeNull();
+    expect(screen.getByRole("button", { name: "Open song" })).toBeInTheDocument();
+  });
+
+  it("has three panels on a big screen", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await open(lib, id);
+
+    expect(screen.getByTestId("service-items")).toBeInTheDocument();
+    expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(1);
+    expect(screen.getByRole("searchbox", { name: "Search songs" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Slides" })).toBeNull();
+  });
+
+  it("puts a removed item back between the neighbours still there", async () => {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await lib.addSong(id, holy);
+    await lib.addServiceItem(id, "text", { title: "Welcome", body: "Welcome" });
+    await open(lib, id);
+
+    // Remove the first, then the second, then undo the first.
+    fireEvent.click(within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: "Remove from service" }));
+    await waitFor(() => expect(order()).toHaveLength(2));
+    const firstUndo = (await screen.findAllByRole("button", { name: "Undo" }))[0]!;
+    fireEvent.click(within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: "Remove from service" }));
+    await waitFor(() => expect(order()).toHaveLength(1));
+    fireEvent.click(firstUndo);
+    await waitFor(() => expect(order()).toHaveLength(2));
+    expect(order()).toEqual([expect.stringContaining("Amazing Grace"), expect.stringContaining("Welcome")]);
+  });
+
+  it("puts a removed text slide back with its words", async () => {
+    const lib = await library();
+    const id = await lib.createSetlist("Sunday");
+    const text = await lib.addServiceItem(id, "text", { title: "Welcome", body: "" });
+    await lib.setItemSlides(id, text, textSlides(["Coffee after the service"]));
+    await open(lib, id);
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove from service" }));
+    await waitFor(() => expect(order()).toHaveLength(0));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(() => expect(order()).toHaveLength(1));
+    const [item] = (await lib.getSetlist(id))!.items;
+    expect(item!.content).toContain("Welcome");
+    expect(item!.slides_override).toContain("Coffee after the service");
+  });
+
+  it("puts back a slide edit made just before removing the song", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await open(lib, id);
+
+    fireEvent.click(screen.getByRole("button", { name: "Add slide" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove from service" })[0]!);
+    await waitFor(() => expect(order()).toHaveLength(0));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items[0]?.slides_override).toBeTruthy());
+    expect(JSON.parse((await lib.getSetlist(id))!.items[0]!.slides_override!)).toHaveLength(2);
+  });
+
+  it("doesn't let a passage's placeholder be edited before its verses come", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const id = await lib.createSetlist("Sunday");
+    await lib.addServiceItem(id, "scripture", { reference: "Psalm 23" });
+    await open(lib, id);
+
+    expect(screen.getByTestId("setlist-slide-card")).toHaveTextContent("The slides computer fills in the verses.");
+    expect(screen.queryByRole("button", { name: "Add slide" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit slide text", hidden: true })).toBeNull();
+  });
+
+  it("corrects a passage's reference in place", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const id = await lib.createSetlist("Sunday");
+    await lib.addServiceItem(id, "scripture", { reference: "Psalm 23" });
+    await open(lib, id);
+
+    const box = screen.getByRole("textbox", { name: "Bible reference" });
+    fireEvent.change(box, { target: { value: "Psalm 2x" } });
+    fireEvent.blur(box);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect((await lib.getSetlist(id))!.items[0]!.content).toContain("Psalm 23");
+    fireEvent.change(box, { target: { value: "ps 121" } });
+    fireEvent.blur(box);
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items[0]!.content).toContain("Psalm 121"));
+  });
+
+  it("sings a song in a typed order for this service only", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await open(lib, id);
+
+    fireEvent.click(screen.getByRole("button", { name: "Order" }));
+    const box = screen.getByLabelText("Order for this service");
+    fireEvent.change(box, { target: { value: "V1, C" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Not in the words: C");
+    fireEvent.change(box, { target: { value: "V1, V1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(2));
+    await waitFor(async () => expect(JSON.parse((await lib.getSetlist(id))!.items[0]!.slides_override ?? "[]")).toHaveLength(2));
+    expect((await lib.getSong(grace))!.slide_order ?? null).toBeNull();
+  });
+
+  it("doesn't offer to change the library to someone who can't edit songs", async () => {
+    screenWidth(1400);
+    const lib = await library("set_leader");
+    const id = await lib.createSetlist("Sunday");
+    await lib.addServiceItem(id, "text", { title: "Welcome", body: "Welcome" });
+    await open(lib, id);
+
+    expect(screen.getByTestId("setlist-slide-card")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Save to library/ })).toBeNull();
+  });
+
+  it("changes nothing for a reader on a big screen, even from the keyboard", async () => {
+    screenWidth(1400);
+    const lib = await library("member");
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    const before = JSON.stringify(await lib.getSetlist(id));
+    await open(lib, id);
+
+    expect(screen.queryByRole("searchbox", { name: "Search songs" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Remove from service" })).toBeNull();
+    const card = screen.getByTestId("setlist-slide-card");
+    fireEvent.click(card);
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Delete" });
+    fireEvent.keyDown(window, { key: "Backspace" });
+    await settle();
+    expect(JSON.stringify(await lib.getSetlist(id))).toBe(before);
+    expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(1);
+  });
+});
+
+describe("a band member in a service", () => {
+  it("taps a song to read its chords, in the service's key", async () => {
+    const lib = await library("member");
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    const item = await lib.addSong(id, grace);
+    await lib.setItemKey(id, item, "A");
+    await open(lib, id);
+
+    fireEvent.click(within(screen.getByTestId("service-items")).getByRole("button", { name: /Amazing Grace/ }));
+    await waitFor(() => expect(window.location.hash).toContain(`#/songs/${grace}`));
+    expect(window.location.hash).toContain("key=A");
+  });
+});
+
+describe("keys on the running order", () => {
+  it("leaves Enter and Delete on a button there to the button, not the selected slide", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await open(lib, id);
+
+    fireEvent.click(screen.getByTestId("setlist-slide-card"));
+    const remove = within(screen.getByTestId("service-items")).getByRole("button", { name: "Remove from service" });
+    remove.focus();
+    fireEvent.keyDown(remove, { key: "Enter", code: "Enter" });
+    fireEvent.keyDown(remove, { key: "Delete", code: "Delete" });
+    await settle();
+    expect(document.querySelector("textarea")).toBeNull();
+    expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(1);
+  });
+});
+
+describe("where Undo puts an item back", () => {
+  it("goes after the nearest earlier neighbour still there", () => {
+    expect(putBack(["a", "b", "c"], "b", ["a", "c", "B"], "B")).toEqual(["a", "B", "c"]);
+    expect(putBack(["a", "b", "c", "d"], "c", ["a", "d", "C"], "C")).toEqual(["a", "C", "d"]);
+  });
+  it("goes before the nearest later one when nothing before it is left", () => {
+    expect(putBack(["a", "b", "c"], "a", ["c", "A"], "A")).toEqual(["A", "c"]);
+  });
+  it("keeps what was added since", () => {
+    expect(putBack(["a", "b"], "b", ["a", "x", "B"], "B")).toEqual(["a", "B", "x"]);
+  });
+  it("goes where it was when nothing around it is left", () => {
+    expect(putBack(["a", "b", "c"], "b", ["x", "B"], "B")).toEqual(["x", "B"]);
+  });
+});

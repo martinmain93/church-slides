@@ -178,13 +178,13 @@ export function ProjectorSlideCard({
             title="Change section"
             aria-label={`Section: ${sectionLabel(slide.section)}. Change section`}
             aria-expanded={menu === "section"}
-            className={`truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider transition-colors hover:bg-black/85 [@media(pointer:coarse)]:px-2.5 [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:text-[11px] ${sectionLabelClass(slide.section.type)}`}
+            className={`truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider transition-colors hover:bg-black/85 [@media(pointer:coarse)]:px-2.5 [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:text-[11px] ${sectionLabelClass(slide.section.type, true)}`}
           >
             {sectionLabel(slide.section)}
           </button>
         ) : (
           <span
-            className={`pointer-events-none truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${sectionLabelClass(slide.section.type)}`}
+            className={`pointer-events-none truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${sectionLabelClass(slide.section.type, true)}`}
           >
             {sectionLabel(slide.section)}
           </span>

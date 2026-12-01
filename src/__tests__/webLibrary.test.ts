@@ -10,8 +10,7 @@ import { parseStoredChart } from "@/lib/chords/chart";
 import { textSlides } from "@/lib/serviceItemContent";
 import { deleteSongMessage } from "@/lib/deleteSongText";
 import { copiedService, groupServices, lastService, nameForDate, newService, nextServiceDate, rowDate } from "@/lib/setlistName";
-import { unknownOrderTags } from "@/web/pages/SongEditor";
-import { matchingLine } from "@/web/pages/SongsPage";
+import { unknownOrderTags } from "@/lib/slideSequence";
 import { href, parseRoute } from "@/web/route";
 
 // Public-domain words only (AGENTS.md).
@@ -253,7 +252,12 @@ describe("the web app's library", () => {
     const laptop = await device(server);
     await laptop.sync.syncNow();
     const detail = await laptop.lib.getSetlist(setId);
-    expect(detail?.items.map((i) => i.song?.title ?? i.kind)).toEqual(["Amazing Grace", "scripture", "text"]);
+    expect(detail?.items.map((i) => [i.kind, i.song?.title])).toEqual([
+      ["song", "Amazing Grace"],
+      // Shown as the desktop shows them: each its own song-shaped slides.
+      ["scripture", "John 3:16"],
+      ["text", "Welcome"],
+    ]);
   });
 
   it("reordering and removing keep positions 0, 1, 2…", async () => {
@@ -563,7 +567,7 @@ describe("the web app's pieces", () => {
     const link = href({ page: "song", id: "song_1", key: "A", from: "setlist_9", item: "item_3" });
     expect(parseRoute(link)).toEqual({ page: "song", id: "song_1", key: "A", from: "setlist_9", item: "item_3" });
     expect(parseRoute("#/songs/%E0")).toMatchObject({ page: "song", id: "%E0" });
-    expect(parseRoute(href({ page: "service", id: "s", created: true }))).toEqual({ page: "service", id: "s", created: true, copied: false });
+    expect(parseRoute(href({ page: "service", id: "s", created: true }))).toEqual({ page: "service", id: "s", created: true });
   });
 
   it("the live socket must be on the account server", () => {
@@ -587,22 +591,21 @@ describe("the web app's pieces", () => {
     expect(parseStoredChart('{"sections":"no"}')).toBeNull();
   });
 
-  it("search shows the line it found when it wasn't the title", () => {
-    const song = { title: "Amazing Grace", body_text: AMAZING };
-    expect(matchingLine(song, "wretch")).toBe("That saved a wretch like me");
-    expect(matchingLine(song, "amazing")).toBeNull();
-  });
 });
 
 describe("searching songs on the web", () => {
-  const song = (title: string, body_text = "") => ({ title, body_text, author: null, ccli: null });
   it("forgives accents, British spellings and a one-letter slip", async () => {
-    const { matchesSearch } = await import("@/web/pages/SongsPage");
-    expect(matchesSearch(song("Safe Harbor"), "harbour")).toBe(true);
-    expect(matchesSearch(song("My Saviour"), "savior")).toBe(true);
-    expect(matchesSearch(song("Amazing Grace"), "amazng")).toBe(true);
-    expect(matchesSearch(song("Noël"), "noel")).toBe(true);
-    expect(matchesSearch(song("Holy, Holy, Holy"), "hymn")).toBe(false);
+    const store = await RecordStore.open(memoryPersist());
+    const l = webLibrary(store, { changedHere: () => undefined, onChange: () => () => undefined });
+    for (const title of ["Safe Harbor", "My Saviour", "Amazing Grace", "Noël", "Holy, Holy, Holy"]) {
+      await l.createSong({ title, body_text: "" });
+    }
+    const titles = async (q: string) => (await l.searchSongs(q)).map((s) => s.title);
+    expect(await titles("harbour")).toEqual(["Safe Harbor"]);
+    expect(await titles("savior")).toEqual(["My Saviour"]);
+    expect(await titles("amazng")).toEqual(["Amazing Grace"]);
+    expect(await titles("noel")).toEqual(["Noël"]);
+    expect(await titles("hymn")).toEqual([]);
   });
 });
 
@@ -618,5 +621,71 @@ describe("an organization whose library is still empty", () => {
     expect(store.empty).toBe(true);
     // And still after a reload.
     expect((await RecordStore.open(persist, "u1")).downloaded).toBe(true);
+  });
+});
+
+describe("the web library's search and looks", () => {
+  async function lib() {
+    const store = await RecordStore.open(memoryPersist());
+    return webLibrary(store, { changedHere: () => undefined, onChange: () => () => undefined });
+  }
+
+  it("finds songs as the desktop's search does: every word, by its start, the title first", async () => {
+    const l = await lib();
+    await l.createSong({ title: "Holy, Holy, Holy", body_text: "[Verse 1]\nEarly in the morning our song shall rise" });
+    await l.createSong({ title: "Morning Has Broken", body_text: "[Verse 1]\nLike the first morning" });
+    await l.createSong({ title: "Amazing Grace", body_text: AMAZING, author: "John Newton" });
+    expect((await l.searchSongs("morn")).map((s) => s.title)).toEqual(["Morning Has Broken", "Holy, Holy, Holy"]);
+    expect((await l.searchSongs("grace taught")).map((s) => s.title)).toEqual(["Amazing Grace"]);
+    expect((await l.searchSongs("newton")).map((s) => s.title)).toEqual(["Amazing Grace"]);
+    expect(await l.searchSongs("grace wolf")).toEqual([]);
+    expect(await l.searchSongs("!!")).toEqual([]);
+    expect((await l.searchSongs("")).map((s) => s.title)).toEqual(["Amazing Grace", "Holy, Holy, Holy", "Morning Has Broken"]);
+    expect(await l.searchByMeaning(["praise"], 5)).toEqual({ status: "unavailable", hits: [] });
+  });
+
+  it("reads a chart's key, tempo and time signature", async () => {
+    const l = await lib();
+    const id = await l.createSong({ title: "Amazing Grace", body_text: AMAZING });
+    await l.store.write("song", id, {
+      ...l.store.get("song", id)!,
+      chart: { chart_json: JSON.stringify({ key: "G", tempo: 72, time: "3/4", lines: [] }), original_key: "G" },
+    });
+    expect(await l.listChartMeta()).toEqual({ [id]: { key: "G", tempo: 72, time: "3/4", has_chords: false } });
+  });
+
+  it("searches the copyright line, without accents, and other endings of a word", async () => {
+    const l = await lib();
+    await l.createSong({ title: "Amazing Grace", body_text: AMAZING, copyright: "Public domain, Olney Hymns" });
+    await l.createSong({ title: "Holy, Holy, Holy", body_text: "[Verse 1]\nAll thy works shall praise thy name" });
+    await l.createSong({ title: "Noël Nouvelet", body_text: "[Verse 1]\nSing we now of Christmas" });
+    expect((await l.searchSongs("olney")).map((s) => s.title)).toEqual(["Amazing Grace"]);
+    expect((await l.searchSongs("noel")).map((s) => s.title)).toEqual(["Noël Nouvelet"]);
+    expect((await l.searchSongs("praising")).map((s) => s.title)).toEqual(["Holy, Holy, Holy"]);
+    expect((await l.searchSongs("works")).map((s) => s.title)).toEqual(["Holy, Holy, Holy"]);
+  });
+
+  it("still searches by key and tempo when one chart doesn't read", async () => {
+    const l = await lib();
+    const good = await l.createSong({ title: "Amazing Grace", body_text: AMAZING });
+    const odd = await l.createSong({ title: "Holy, Holy, Holy", body_text: AMAZING });
+    await l.store.write("song", good, { ...l.store.get("song", good)!, chart: { chart_json: '{"tempo":72}', original_key: "G" } });
+    await l.store.write("song", odd, { ...l.store.get("song", odd)!, chart: { chart_json: "null", original_key: "D" } });
+    expect(await l.listChartMeta()).toEqual({
+      [good]: { key: "G", tempo: 72, time: null, has_chords: false },
+      [odd]: { key: "D", tempo: null, time: null, has_chords: false },
+    });
+  });
+
+  it("keeps an item's own look for the service", async () => {
+    const l = await lib();
+    const song = await l.createSong({ title: "Amazing Grace", body_text: AMAZING });
+    const set = await l.createSetlist("Sunday");
+    const item = await l.addSong(set, song);
+    await l.setItemLook(set, item, '{"theme":"light"}');
+    expect((await l.getSetlist(set))!.items[0]!.look).toBe('{"theme":"light"}');
+    await l.setItemLook(set, item, null);
+    expect((await l.getSetlist(set))!.items[0]!.look).toBeNull();
+    expect(await l.getScriptureLook()).toBeNull();
   });
 });

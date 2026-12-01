@@ -8,29 +8,18 @@
 
 import { useEffect, useState } from "react";
 
-import { requestSidecar } from "@/lib/sidecarClient";
 import { smartSearch, type SearchDeps, type SmartResult } from "@/lib/smartSearch/search";
-import { listChartMeta, listRecentServices, listSongs, searchSongs } from "@/lib/tauri";
 import type { ChartMeta } from "@/lib/smartSearch/musicalFit";
+import { useLibrary } from "@/library/context";
 
 const DEBOUNCE_MS = 150;
 const INDEXING_RETRY_MS = 2000;
-/** An engine that hasn't answered by now is starting or missing: show the
- *  keyword half rather than wait. */
-const ENGINE_TIMEOUT_MS = 4000;
-
-const semanticSearch: SearchDeps["semanticSearch"] = async (texts, limit) => {
-  const reply = await Promise.race([
-    requestSidecar({ kind: "semantic_search", texts, limit }, { timeoutMs: ENGINE_TIMEOUT_MS }),
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error("engine not ready")), ENGINE_TIMEOUT_MS)),
-  ]);
-  return { status: reply.status, hits: reply.hits ?? [] };
-};
 
 export function useSmartSearch(
   query: string,
   reloadKey: number,
 ): { result: SmartResult | null; error: string | null } {
+  const library = useLibrary();
   const [result, setResult] = useState<SmartResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Key, tempo and time signature per song: read once, and again when the
@@ -38,13 +27,14 @@ export function useSmartSearch(
   const [chartMeta, setChartMeta] = useState<Record<string, ChartMeta> | null>(null);
   useEffect(() => {
     let cancelled = false;
-    listChartMeta()
+    library
+      .listChartMeta()
       .then((m) => !cancelled && setChartMeta(m))
       .catch(() => !cancelled && setChartMeta({}));
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [library, reloadKey]);
 
   useEffect(() => {
     if (query.trim() === "") {
@@ -55,7 +45,13 @@ export function useSmartSearch(
     if (chartMeta === null) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
-    const deps: SearchDeps = { searchSongs, listSongs, chartMeta, listRecentServices, semanticSearch };
+    const deps: SearchDeps = {
+      searchSongs: (q) => library.searchSongs(q),
+      listSongs: () => library.listSongs(),
+      chartMeta,
+      listRecentServices: (n) => library.listRecentServices(n),
+      semanticSearch: (texts, n) => library.searchByMeaning(texts, n),
+    };
     const run = () => {
       smartSearch(query, deps)
         .then((r) => {
@@ -75,7 +71,7 @@ export function useSmartSearch(
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, chartMeta, reloadKey]);
+  }, [library, query, chartMeta, reloadKey]);
 
   return { result, error };
 }

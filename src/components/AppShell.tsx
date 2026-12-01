@@ -22,6 +22,7 @@ import {
   settingsPages,
   type SettingsPageId,
 } from "@/components/settings/settingsPages";
+import { useServiceActions } from "@/components/home/useServiceActions";
 import { SetlistBuilder } from "@/components/setlists/SetlistBuilder";
 import { OPEN_SETTINGS_EVENT } from "@/components/setlists/AiReadyPill";
 import { SidecarStatusBadge } from "@/components/SidecarStatusBadge";
@@ -37,17 +38,9 @@ import { loadAudioInputPrefs } from "@/lib/audioInputPrefs";
 import { getAiEngineStatus, listSongs, type LibrarySyncStatus } from "@/lib/tauri";
 import { fillMissingVerses } from "@/lib/scripture/prepared";
 import { monitorCount } from "@/lib/presentation/projection";
-import { copiedService, newService, shortServiceDate } from "@/lib/setlistName";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider, useToast } from "@/lib/toast";
-import {
-  createSetlist,
-  duplicateSetlist,
-  getSetlist,
-  getSettings,
-  listSetlists,
-  type SetlistDetail,
-} from "@/lib/tauri";
+import { getSetlist, getSettings, type SetlistDetail } from "@/lib/tauri";
 import { cn } from "@/lib/utils";
 import brandMark from "../../brand/church-slides-mark.svg";
 
@@ -214,28 +207,10 @@ function Inner() {
     return "library";
   }
 
-  async function onCopySetlist(sourceId: string) {
-    try {
-      const all = await listSetlists();
-      const source = all.find((s) => s.id === sourceId);
-      const { name, date } = source ? copiedService(source, all) : newService(all);
-      const id = await duplicateSetlist(sourceId, name, date);
-      setView({ kind: "setlist", id });
-      toast.success(`Copied. This is the new service for ${shortServiceDate(date)}.`);
-    } catch (err) {
-      toast.error(`Copy failed: ${err instanceof Error ? err.message : err}`);
-    }
-  }
-
-  async function onCreateSetlist() {
-    try {
-      const { name, date } = newService(await listSetlists());
-      const id = await createSetlist(name, date);
-      setView({ kind: "setlist", id, justCreated: true });
-    } catch (err) {
-      toast.error(`Create failed: ${err instanceof Error ? err.message : err}`);
-    }
-  }
+  const services = useServiceActions({
+    toNew: (id) => setView({ kind: "setlist", id, justCreated: true }),
+    toCopy: (id) => setView({ kind: "setlist", id }),
+  });
 
   async function startService(
     setlistId: string,
@@ -320,6 +295,7 @@ function Inner() {
           }}
           onStartService={(id, how) => void startService(id, how)}
           onEditSong={(songId) => setView({ kind: "editor", songId, fromSetlist: view.id })}
+          onOpenSetlist={(id) => setView({ kind: "setlist", id })}
         />
       ) : (
         <div className="flex h-full">
@@ -341,8 +317,8 @@ function Inner() {
             {view.kind === "home" && (
               <HomeScreen
                 reloadKey={reloadKey}
-                onCreateSetlist={onCreateSetlist}
-                onCopySetlist={(id) => void onCopySetlist(id)}
+                onCreateSetlist={() => void services.create()}
+                onCopySetlist={(id) => void services.copy(id)}
                 onOpenSetlist={(id) => setView({ kind: "setlist", id })}
                 onContinueService={(setlistId, jumpTo) =>
                   void startService(setlistId, "auto", jumpTo)

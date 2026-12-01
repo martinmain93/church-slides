@@ -17,7 +17,7 @@
  *   just the title the running order shows.
  */
 
-import { loadDisplayLook, SIZE_SCALE, type DisplaySize } from "@/lib/displayLook";
+import { SIZE_SCALE, type DisplaySize } from "@/lib/look";
 import { tokenize } from "@/lib/parseSong";
 import { parseSlidesOverride } from "@/lib/slideSequence";
 import {
@@ -30,7 +30,7 @@ import {
   type ItemKind,
   type ScriptureContent,
 } from "@/lib/serviceItemContent";
-import type { SetlistDetail, SetlistItemWithSong, SongRow } from "@/lib/tauri";
+import type { SetlistDetail, SetlistItemWithSong, SongRow } from "@/core/library";
 import type { ScripturePassage, ScriptureVerse } from "@/types/generated";
 
 export {
@@ -146,18 +146,19 @@ function footer(reference: string, abbreviation: string | undefined): string {
   return abbreviation ? `${reference} · ${abbreviation}` : reference;
 }
 
+/** A passage without its verses, on the slides computer. */
+const NO_VERSES_HERE = "The verse text isn't available — check the Bible is installed in Settings → Scripture.";
+
 /**
  * A passage as slides: verses kept whole where they fit, each slide ending
  * with the reference it shows (so the room always knows where it is), the
  * verse numbers small. A verse too long for one slide is split at its
  * sentences.
  */
-export function scriptureSlides(content: ScriptureContent, budget: number): string[] {
+export function scriptureSlides(content: ScriptureContent, budget: number, noVerses = NO_VERSES_HERE): string[] {
   if (content.own_text?.trim()) return ownTextSlides(content, budget);
   const verses = content.verses ?? [];
-  if (verses.length === 0) {
-    return [`${content.reference}\n(The verse text isn't available — check the Bible is installed in Settings → Scripture.)`];
-  }
+  if (verses.length === 0) return [`${content.reference}\n(${noVerses})`];
   const slides: string[] = [];
   let group: { verse: ScriptureVerse; text: string }[] = [];
   let size = 0;
@@ -283,9 +284,9 @@ export function aiMayLeave(kinds: readonly ItemKind[], showing: number, target: 
 // --- Presenting items as songs -----------------------------------------------
 
 /** The song-shaped stand-in a scripture or text item is presented as. */
-export function itemSong(item: SetlistItemWithSong, budget: number): SongRow {
+export function itemSong(item: SetlistItemWithSong, budget: number, noVerses?: string): SongRow {
   const scripture = scriptureContent(item);
-  const body = scripture ? bodyFromSlides(scriptureSlides(scripture, budget)) : "";
+  const body = scripture ? bodyFromSlides(scriptureSlides(scripture, budget, noVerses)) : "";
   return {
     id: item.id,
     title: itemLabel(item),
@@ -305,13 +306,18 @@ export function itemSong(item: SetlistItemWithSong, budget: number): SongRow {
  * stand-in. Applied once, where a setlist is read (`getSetlist`), so no
  * screen downstream needs to know items aren't all songs to show them.
  */
-export function withServiceItems(detail: SetlistDetail, size: DisplaySize = loadDisplayLook().size): SetlistDetail {
+export function withServiceItems(
+  detail: SetlistDetail,
+  size: DisplaySize,
+  /** What a passage without its verses says (somewhere without Bibles). */
+  noVerses?: string,
+): SetlistDetail {
   const budget = charsPerSlide(size);
   let changed = false;
   const items = detail.items.map((item) => {
     if (isSongItem(item)) return item;
     changed = true;
-    const song = itemSong(item, budget);
+    const song = itemSong(item, budget, noVerses);
     // A text item with no slides yet still shows one empty slide to edit.
     const override =
       itemKind(item) === "text" && !parseSlidesOverride(item.slides_override)?.length

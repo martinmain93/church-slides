@@ -3,14 +3,14 @@
  * is a static site with one page and the back button works.
  */
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 export type Route =
   | { page: "songs" }
   | { page: "song"; id: string; key: string | null; from?: string | null; item?: string | null }
   | { page: "edit-song"; id: string | null }
   | { page: "services" }
-  | { page: "service"; id: string; created?: boolean; copied?: boolean }
+  | { page: "service"; id: string; created?: boolean }
   | { page: "account" };
 
 export function parseRoute(hash: string): Route {
@@ -25,7 +25,7 @@ export function parseRoute(hash: string): Route {
       return { page: "songs" };
     case "services":
       return parts[1]
-        ? { page: "service", id: parts[1], created: q.get("new") === "1" || q.get("new") === "copy", copied: q.get("new") === "copy" }
+        ? { page: "service", id: parts[1], created: q.get("new") === "1" }
         : { page: "services" };
     case "account":
       return { page: "account" };
@@ -51,7 +51,7 @@ export function href(route: Route): string {
     case "services":
       return "#/services";
     case "service":
-      return `#/services/${encodeURIComponent(route.id)}${route.copied ? "?new=copy" : route.created ? "?new=1" : ""}`;
+      return `#/services/${encodeURIComponent(route.id)}${route.created ? "?new=1" : ""}`;
     case "account":
       return "#/account";
   }
@@ -71,59 +71,15 @@ export function go(route: Route, replace = false): void {
   else window.location.hash = href(route);
 }
 
-/** Asked before leaving the page (unsaved changes). Returns false to stay;
- * it may then ask, and call `go` itself once the person chooses to leave. */
-type LeaveGuard = (to: Route) => boolean;
-let guard: LeaveGuard | null = null;
-
-/** Hold the page while `when` (unsaved changes): leaving calls `ask` with
- * where the person was going. Closing the tab asks the browser's question. */
-export function useLeaveGuard(when: boolean, ask: (to: Route) => void): void {
-  const askRef = useRef(ask);
-  askRef.current = ask;
-  useEffect(() => {
-    if (!when) return;
-    const mine: LeaveGuard = (to) => {
-      askRef.current(to);
-      return false;
-    };
-    guard = mine;
-    const unload = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      // Older Safari and Chrome ask only when this is set.
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", unload);
-    return () => {
-      if (guard === mine) guard = null;
-      window.removeEventListener("beforeunload", unload);
-    };
-  }, [when]);
-}
-
 export function useRoute(): Route {
   const [route, setRoute] = useState(() => parseRoute(window.location.hash));
   useEffect(() => {
-    let shown = window.location.hash;
     const on = () => {
-      const next = parseRoute(window.location.hash);
-      if (guard && !guard(next)) {
-        // Stay: put the address back without another hashchange.
-        window.history.replaceState(null, "", shown || "#");
-        return;
-      }
-      shown = window.location.hash;
-      setRoute(next);
+      setRoute(parseRoute(window.location.hash));
       window.scrollTo(0, 0);
     };
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
   }, []);
   return route;
-}
-
-/** Leave without asking (after the person chose to discard). */
-export function goUnguarded(route: Route): void {
-  guard = null;
-  go(route);
 }

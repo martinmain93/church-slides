@@ -37,11 +37,6 @@ export class WebSession extends BrowserSession {
   }
 }
 
-export const webServer = (loc: Pick<Location, "search"> = window.location) => serverFor(WEB_APP, loc);
+const webServer = (loc: Pick<Location, "search"> = window.location) => serverFor(WEB_APP, loc);
 export const startWebSignIn = (server = webServer()) => startSignIn(WEB_APP, server);
 
-/** What a role may change (docs/server-protocol, "Sync": who may change what). */
-export function rolePermissions(role: string): { editSongs: boolean; editServices: boolean } {
-  const editSongs = role === "owner" || role === "admin" || role === "operator";
-  return { editSongs, editServices: editSongs || role === "set_leader" };
-}

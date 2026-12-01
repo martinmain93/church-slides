@@ -301,3 +301,28 @@ export function slidesToBody(slides: OverrideSlide[]): string {
   flush();
   return blocks.join("\n\n") + "\n";
 }
+
+/** Tags in an Order that name no section of the words, as typed. */
+export function unknownOrderTags(order: string, body: string): string[] {
+  const have = new Set(parseSong(body).slides.map((s) => `${s.section.type}${s.section.number}`));
+  const tokens = order.split(/[,\s]+/).filter(Boolean);
+  const parsed = parseSlideOrder(order);
+  return tokens.filter((_, i) => {
+    const s = parsed[i];
+    return !s || !have.has(`${s.type}${s.number}`);
+  });
+}
+
+/**
+ * A song's slides as they're sung in one service: the service's own edits
+ * when it has them, else the song's Order, else each section once.
+ */
+export function sungSlides(
+  song: { body_text: string; slide_order: string | null } | null | undefined,
+  slidesOverride: string | null | undefined,
+): OverrideSlide[] {
+  const own = parseSlidesOverride(slidesOverride);
+  if (own) return own;
+  if (!song) return [];
+  return resolveSlideSequence(song.body_text, song.slide_order).map((s) => ({ section: s.section, lyrics: s.lyrics }));
+}

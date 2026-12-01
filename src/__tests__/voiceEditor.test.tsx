@@ -20,7 +20,11 @@ vi.mock("@/lib/instructionModels", () => ({
   refreshInstructionModels: vi.fn(async () => undefined),
 }));
 
-import { SongEditor } from "@/components/library/SongEditor";
+import { desktopPlatform } from "@/components/desktopPlatform";
+import { SongEditor as SharedSongEditor } from "@/components/library/SongEditor";
+import { PlatformProvider } from "@/components/platform";
+import { LibraryProvider } from "@/library/context";
+import { desktopLibrary } from "@/library/desktop";
 import { ConfirmProvider } from "@/lib/confirm";
 import { CHANGED_WHILE_CHARTING, useVoiceChart } from "@/lib/chords/useVoiceChart";
 import { ToastProvider } from "@/lib/toast";
@@ -118,3 +122,14 @@ describe("the song editor's Voice button", () => {
     expect(voice.warmVoiceInput).not.toHaveBeenCalled();
   });
 });
+
+/** The editor as the desktop app mounts it: its library and platform. */
+function SongEditor(props: Parameters<typeof SharedSongEditor>[0]) {
+  return (
+    <LibraryProvider source={desktopLibrary}>
+      <PlatformProvider platform={desktopPlatform}>
+        <SharedSongEditor {...props} />
+      </PlatformProvider>
+    </LibraryProvider>
+  );
+}

@@ -3,10 +3,15 @@
  * table folded away for big imports, and only recent services by default.
  */
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render as rtlRender, screen, waitFor } from "@testing-library/react";
+import type { ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { desktopPlatform } from "@/components/desktopPlatform";
 import { ChartImportDialog } from "@/components/library/ChartImportDialog";
+import { PlatformProvider } from "@/components/platform";
+import { LibraryProvider } from "@/library/context";
+import { desktopLibrary } from "@/library/desktop";
 import { emptyChart } from "@/lib/chords/chart";
 import type { ImportFileResult, ImportedChartSong } from "@/lib/chords/import/types";
 import { RECENT_SERVICES, splitRecentServices, type ImportedSetlist } from "@/lib/otherApps/types";
@@ -20,6 +25,15 @@ vi.mock("@/lib/tauri", async (orig) => ({
     song_ids: items.map((_, i) => `s-new-${i}`),
   })),
 }));
+
+/** As the desktop app mounts it: its library and platform around it. */
+function render(ui: ReactElement) {
+  return rtlRender(
+    <LibraryProvider source={desktopLibrary}>
+      <PlatformProvider platform={desktopPlatform}>{ui}</PlatformProvider>
+    </LibraryProvider>,
+  );
+}
 
 function song(title: string): ImportedChartSong {
   return {

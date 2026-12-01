@@ -28,10 +28,17 @@ interface Toast {
   variant: ToastVariant;
   /** ms; 0 = sticky until dismissed */
   duration: number;
+  /** A button on the toast, like "Undo"; using it dismisses the toast. */
+  action?: ToastAction;
+}
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
 }
 
 interface ToastApi {
-  show(message: string, opts?: { variant?: ToastVariant; duration?: number }): number;
+  show(message: string, opts?: { variant?: ToastVariant; duration?: number; action?: ToastAction }): number;
   success(message: string, duration?: number): number;
   error(message: string, duration?: number): number;
   dismiss(id: number): void;
@@ -59,6 +66,7 @@ export function ToastProvider({ children }: ProviderProps) {
         message,
         variant: opts?.variant ?? "info",
         duration: opts?.duration ?? 4000,
+        action: opts?.action,
       };
       setToasts((prev) => [...prev, toast]);
       if (toast.duration > 0) {
@@ -108,7 +116,8 @@ function ToastViewport({ toasts, onDismiss }: ViewportProps) {
     <div
       role="region"
       aria-label="Notifications"
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2"
+      // Full width on a phone; above the web app's bottom tab bar there.
+      className="pointer-events-none fixed inset-x-4 bottom-4 z-50 flex flex-col gap-2 sm:left-auto sm:w-80 [.web-app_&]:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] lg:[.web-app_&]:bottom-4"
     >
       {toasts.map((t) => (
         <ToastItem key={t.id} toast={t} onDismiss={() => onDismiss(t.id)} />
@@ -127,8 +136,8 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
 
   const variantClasses: Record<ToastVariant, string> = {
     info: "border-border bg-card text-card-foreground",
-    success: "border-emerald-500/40 bg-emerald-500/15 text-emerald-100",
-    error: "border-rose-500/40 bg-rose-500/15 text-rose-100",
+    success: "border-emerald-500/40 bg-emerald-50 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-100",
+    error: "border-rose-500/40 bg-rose-50 text-rose-900 dark:bg-rose-500/15 dark:text-rose-100",
   };
 
   return (
@@ -144,6 +153,18 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
     >
       <div className="flex items-start justify-between gap-3">
         <span className="leading-snug">{toast.message}</span>
+        {toast.action && (
+          <button
+            type="button"
+            onClick={() => {
+              onDismiss();
+              toast.action!.onClick();
+            }}
+            className="-my-1 shrink-0 rounded px-1.5 py-1 text-sm font-medium underline"
+          >
+            {toast.action.label}
+          </button>
+        )}
         <button
           type="button"
           onClick={onDismiss}

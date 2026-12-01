@@ -14,7 +14,9 @@ const tauri = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/tauri", async (orig) => ({ ...(await orig<object>()), ...tauri }));
 
+import { desktopPlatform } from "@/components/desktopPlatform";
 import { UnreadableFiles } from "@/components/library/UnreadableFiles";
+import { PlatformProvider } from "@/components/platform";
 import { OPEN_FEEDBACK_EVENT } from "@/components/FeedbackDialog";
 import { readImportFiles } from "@/lib/chords/import";
 
@@ -42,7 +44,11 @@ describe("unreadable files", () => {
 
   it("reports automatically when error reports are on", async () => {
     tauri.getSettings.mockResolvedValue({ send_error_reports: true });
-    render(<UnreadableFiles failed={failed} />);
+    render(
+      <PlatformProvider platform={desktopPlatform}>
+        <UnreadableFiles failed={failed} />
+      </PlatformProvider>,
+    );
     expect(screen.getByText(/don.t recognise that file.s format/)).toBeTruthy();
     await waitFor(() => expect(tauri.reportUnreadableImport).toHaveBeenCalledWith("ewsx", failed[0]!.error, failed[0]!.signature));
     expect(await screen.findByText(/let the developers know/)).toBeTruthy();
@@ -53,7 +59,11 @@ describe("unreadable files", () => {
     tauri.getSettings.mockResolvedValue({ send_error_reports: false });
     const opened = vi.fn();
     window.addEventListener(OPEN_FEEDBACK_EVENT, (e) => opened((e as CustomEvent).detail));
-    render(<UnreadableFiles failed={failed} />);
+    render(
+      <PlatformProvider platform={desktopPlatform}>
+        <UnreadableFiles failed={failed} />
+      </PlatformProvider>,
+    );
     fireEvent.click(await screen.findByText("Send note to developers"));
     expect(opened.mock.calls[0]![0].message).toContain(".ewsx · 40 bytes");
     expect(tauri.reportUnreadableImport).not.toHaveBeenCalled();

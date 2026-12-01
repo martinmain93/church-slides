@@ -102,8 +102,8 @@ export function ChordPickerPopover({
               title="Add a second / passing chord on this same syllable or word"
               className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
                 appendPassingMode
-                  ? "bg-amber-500/25 text-amber-300 ring-1 ring-amber-400/60"
-                  : "text-sky-400 hover:bg-sky-500/15"
+                  ? "bg-amber-500/25 text-amber-800 dark:text-amber-300 ring-1 ring-amber-400/60"
+                  : "text-sky-700 dark:text-sky-400 hover:bg-sky-500/15"
               }`}
             >
               <Plus className="size-3" />
@@ -155,7 +155,7 @@ export function ChordPickerPopover({
                   {sylChordStr && (
                     <span
                       className={`text-[10px] ${
-                        isSelected ? "text-sky-100" : "text-sky-400"
+                        isSelected ? "text-sky-100" : "text-sky-700 dark:text-sky-400"
                       }`}
                     >
                       [{sylChordStr}]
@@ -182,8 +182,8 @@ export function ChordPickerPopover({
               data-testid={`chord-quick-${item.chord}`}
               className={`flex items-center justify-between rounded border px-2 py-1 font-mono text-xs transition-colors ${
                 isCurrent
-                  ? "border-sky-400 bg-sky-500/25 font-bold text-sky-300"
-                  : "border-border bg-muted/40 text-foreground hover:border-sky-500/40 hover:bg-sky-500/15 hover:text-sky-300"
+                  ? "border-sky-400 bg-sky-500/25 font-bold text-sky-800 dark:text-sky-300"
+                  : "border-border bg-muted/40 text-foreground hover:border-sky-500/40 hover:bg-sky-500/15 hover:text-sky-800 dark:hover:text-sky-300"
               }`}
               title={`Press ${item.shortcutDigit ?? ""} or click to set ${item.chord} (${item.number})`}
             >
@@ -225,7 +225,7 @@ export function ChordPickerPopover({
           resolvedCustomPreview.resolved.toLowerCase() !== customChord.trim().toLowerCase() && (
             <div
               data-testid="nashville-preview"
-              className="flex items-center justify-between px-1 text-[10px] text-sky-400"
+              className="flex items-center justify-between px-1 text-[10px] text-sky-700 dark:text-sky-400"
             >
               <span>
                 Number <strong className="font-mono">{customChord.trim()}</strong> &rarr;{" "}

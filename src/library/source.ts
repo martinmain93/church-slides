@@ -6,30 +6,22 @@
  *   `desktop.ts`. Sync runs underneath in Rust.
  * - web: the organization's records from the server, kept in the browser.
  *
- * Shared views take their data from here, never from `invoke()`, and ask
- * `capabilities` what this platform can do rather than which platform it is.
+ * Shared views take their data from here, never from `invoke()`. What a
+ * platform adds beyond the library comes from `components/platform.tsx`.
  */
 
+import type { Permissions } from "@/core/roles";
 import type { DisplayLook } from "@/lib/look";
-import type { NewSongInput, ReadingRow, SetlistDetail, SetlistRow, SongChart, SongRow, SongSort } from "@/core/library";
-
-export interface Capabilities {
-  /** Run a service: projector, AI following, band screens. */
-  canPresent: boolean;
-  /** Import song files and other presentation apps from disk. */
-  canImportFiles: boolean;
-  /** Edit chords and lead sheets. */
-  canEditCharts: boolean;
-  /** Fill in Bible text from Bibles on this device. */
-  hasBibles: boolean;
-  /** Search the library by meaning (needs the local search index). */
-  canSearchByMeaning: boolean;
-}
+import type { MeaningStatus, SemanticHit } from "@/lib/smartSearch/search";
+import type { ChartImportItem, ChartImportSummary, ChartMetaRow, NewSongInput, ReadingRow, ServiceRow, SetlistDetail, SetlistRow, SongChart, SongRow, SongSort } from "@/core/library";
 
 export type ServiceItemKind = "scripture" | "text";
 
 export interface LibrarySource {
-  readonly capabilities: Capabilities;
+  /** What the signed-in person may change here (their role; everything in
+   * this computer's own library). The server enforces it; the screens
+   * follow it so nothing is offered that would be refused. */
+  getPermissions(): Promise<Permissions>;
 
   /** Every song, by title unless another order is asked for. */
   listSongs(sort?: SongSort): Promise<SongRow[]>;
@@ -42,8 +34,25 @@ export interface LibrarySource {
   deleteSong(id: string): Promise<void>;
   /** The song's chord chart, or null when it has none. */
   getChart(songId: string): Promise<SongChart | null>;
+  /** Keep the song's chord chart; `null` when it has none any more. */
+  saveChart(songId: string, chart: SongChart | null): Promise<void>;
+  /** Bring charts in from files: each onto a song already here (filling in
+   * only credits it lacks, renaming sections only while its words are as
+   * they were), or as a new song. */
+  importCharts(items: ChartImportItem[]): Promise<ChartImportSummary>;
   /** Song id → its chart's written key, for every song with a chart. */
   listChartKeys(): Promise<Record<string, string | null>>;
+  /** Song id → the key, tempo and time signature its chart gives. */
+  listChartMeta(): Promise<Record<string, ChartMetaRow>>;
+
+  // What the search box (`smartSearch`) reads.
+  /** Songs whose title, words or credits have every word typed (each as
+   * the start of a word), best first: a title that is the query leads. */
+  searchSongs(query: string): Promise<SongRow[]>;
+  /** The services run most recently, newest first (the service log). */
+  listRecentServices(limit: number): Promise<ServiceRow[]>;
+  /** Songs by what they're about; "unavailable" where it can't. */
+  searchByMeaning(texts: string[], limit: number): Promise<{ status: Exclude<MeaningStatus, "unused">; hits: SemanticHit[] }>;
 
   listSetlists(): Promise<SetlistRow[]>;
   getSetlist(id: string): Promise<SetlistDetail | null>;
@@ -69,10 +78,14 @@ export interface LibrarySource {
   setItemSlides(setlistId: string, itemId: string, slidesOverride: string | null): Promise<void>;
   /** Change a scripture or text item: its content and, for text, its slides. */
   setItemContent(setlistId: string, itemId: string, content: object, slidesOverride?: string | null): Promise<void>;
+  /** An item's own look in this service (a `DisplayLook` as JSON), or null for the usual one. */
+  setItemLook(setlistId: string, itemId: string, look: string | null): Promise<void>;
 
   /** How the library's slides look on the screen (its display look), so a
    * slide card is drawn as the room will see it. */
   getLook(): Promise<DisplayLook>;
+  /** Scripture's own look, or null when it wears the usual one. */
+  getScriptureLook(): Promise<DisplayLook | null>;
 
   listReadings(): Promise<ReadingRow[]>;
   saveReading(title: string, bodyText: string): Promise<string>;

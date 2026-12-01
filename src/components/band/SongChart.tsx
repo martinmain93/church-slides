@@ -1,0 +1,147 @@
+/**
+ * A song as the band reads it: each slide's section and words in the order
+ * they're sung, with the chords over them, and the instrumental runs (an
+ * intro, a turnaround) between. One view for the band screens that follow
+ * the service live and for the web app's song page.
+ *
+ * Live, the slide on screen is highlighted and kept in view, and the leader
+ * can tap another to put it up.
+ */
+
+import { useEffect, useMemo, useRef } from "react";
+
+import { ChordLyrics } from "@/components/band/ChordLyrics";
+import { alignSlides, transposeLines, type AlignedSlide, type ChartLine, type ChordChart } from "@/lib/chords/chart";
+import { transposeKey } from "@/lib/chords/chord";
+import { sectionLabel, type ParsedSection } from "@/lib/parseSong";
+import { isBlankSlide } from "@/lib/slideSequence";
+
+function ChordBlock({ lines, show }: { lines: (ChartLine | AlignedSlide["lines"][number])[]; show: boolean }) {
+  return (
+    <div className="leading-snug">
+      {lines.map((line, i) => (
+        <ChordLyrics
+          key={i}
+          text={line.text}
+          chords={line.chords}
+          showChords={show}
+          chordClassName="font-bold text-sky-700 dark:text-sky-400"
+        />
+      ))}
+    </div>
+  );
+}
+
+export function SongChart({
+  slides,
+  chart,
+  shift = 0,
+  showChords,
+  currentSlide,
+  onPick,
+}: {
+  /** The slides in the order they're sung. */
+  slides: { section: ParsedSection; lyrics: string }[];
+  chart: ChordChart | null;
+  /** Semitones from the written key to the chords shown (a service's key, a capo). */
+  shift?: number;
+  showChords: boolean;
+  /** Live: the slide on screen, highlighted and kept in view. */
+  currentSlide?: number;
+  /** Leader only: put this slide on the projector. */
+  onPick?: (slideIdx: number) => void;
+}) {
+  const aligned = useMemo<AlignedSlide[]>(
+    () =>
+      chart
+        ? alignSlides(chart, slides)
+        : slides.map((s) => ({ lines: s.lyrics.split("\n").map((text) => ({ text, chords: [] })), after: [], matched: false })),
+    [chart, slides],
+  );
+  const shownKey = chart?.key ? transposeKey(chart.key, shift) : null;
+  const live = currentSlide !== undefined;
+
+  const refs = useRef<(HTMLElement | null)[]>([]);
+  useEffect(() => {
+    if (currentSlide === undefined) return;
+    // Keep the current slide near the top, with the one before it just
+    // visible, so the eye has context and the next lines are on screen.
+    refs.current[currentSlide]?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [currentSlide]);
+
+  if (slides.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">This song has no words yet.</p>;
+
+  return (
+    <div className="mx-auto flex max-w-3xl flex-col gap-3" data-testid="song-words">
+      {slides.map((slide, i) => {
+        const a = aligned[i]!;
+        const active = i === currentSlide;
+        // A plain click, not a pointer-down: a click doesn't fire when the
+        // finger was scrolling, so reading down the chart can't move slides.
+        const pick =
+          onPick && !active
+            ? {
+                role: "button",
+                tabIndex: 0,
+                "aria-label": `Show ${isBlankSlide(slide) ? "song start" : sectionLabel(slide.section)}`,
+                onClick: () => onPick(i),
+                onKeyDown: (e: React.KeyboardEvent) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onPick(i);
+                  }
+                },
+              }
+            : {};
+        const pickable = onPick && !active ? "cursor-pointer hover:border-border active:bg-muted/50" : "";
+        const lines = transposeLines(a.lines, shift, shownKey);
+        const blank = isBlankSlide(slide);
+        if (blank && a.after.length === 0) {
+          // Only live: read at leisure, the song simply starts.
+          if (!live) return null;
+          return (
+            <section
+              key={i}
+              ref={(el) => {
+                refs.current[i] = el;
+              }}
+              data-active={active || undefined}
+              {...pick}
+              className={`scroll-mt-2 rounded-lg border px-3 py-2 text-sm ${active ? "border-emerald-500 bg-emerald-500/10" : "border-dashed border-border text-muted-foreground"} ${pickable}`}
+            >
+              Song start
+            </section>
+          );
+        }
+        return (
+          <section
+            key={i}
+            ref={(el) => {
+              refs.current[i] = el;
+            }}
+            data-active={active || undefined}
+            aria-label={blank ? undefined : sectionLabel(slide.section)}
+            {...pick}
+            className={`scroll-mt-2 rounded-lg border px-3 py-2 transition-colors ${
+              active ? "border-emerald-500 bg-emerald-500/10" : live ? "border-transparent opacity-80" : "border-transparent"
+            } ${pickable}`}
+          >
+            {!blank && (
+              <div className="mb-1 text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">
+                {sectionLabel(slide.section)}
+              </div>
+            )}
+            {!blank && <ChordBlock lines={lines} show={showChords} />}
+            {showChords &&
+              a.after.map((run, j) => (
+                <div key={j} className="mt-2">
+                  <div className="text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">{run.label}</div>
+                  <ChordBlock lines={transposeLines(run.lines, shift, shownKey)} show />
+                </div>
+              ))}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
