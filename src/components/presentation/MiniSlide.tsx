@@ -32,7 +32,10 @@ export function useMiniStage(look: DisplayLook) {
   const container: CSSProperties = { containerType: "inline-size" };
   const pad: CSSProperties = { padding: `${cqw(PAD_Y_CQW)} ${cqw(PAD_X_CQW)}` };
   const text: CSSProperties = { ...inkStyle(look), fontSize: cqw(+(FONT_CQW * k).toFixed(3)), maxWidth: cqw(WRAP_CQW) };
-  return { ref, container, pad, text };
+  // Typing: the same size and spacing, but the real letters — with ALL CAPS
+  // on, the operator still has to see what case they're typing.
+  const edit: CSSProperties = { ...text, maxWidth: undefined, textTransform: "none", letterSpacing: undefined };
+  return { ref, container, pad, text, edit };
 }
 
 /** Whether the words run past the bottom, rechecked as the card resizes. */
@@ -67,7 +70,15 @@ export function MiniSlide({
 }) {
   const mini = useMiniStage(look);
   const box = useRef<HTMLDivElement | null>(null);
-  const over = useOverflows(box, [lyrics, look.size, look.font]);
+  const over = useOverflows(box, [
+    lyrics,
+    look.size,
+    look.font,
+    look.weight,
+    look.caps,
+    look.lineSpacing,
+    look.wordSpacing,
+  ]);
   const told = useRef<boolean | null>(null);
   useLayoutEffect(() => {
     if (told.current === over) return;

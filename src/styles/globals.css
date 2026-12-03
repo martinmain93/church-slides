@@ -211,3 +211,35 @@ body,
     display: none;
   }
 }
+
+/* The "Moving colour" display theme (StageSurface). An oversized layer of
+   soft colour that drifts and turns a few degrees over minutes — a transform,
+   so the compositor moves it without repainting the lyrics. */
+.stage-drift {
+  position: absolute;
+  /* 1.5x the screen: just enough that the drift below never shows an edge. */
+  inset: -25%;
+  background:
+    radial-gradient(circle at 32% 36%, rgba(64, 86, 190, 0.55), transparent 30%),
+    radial-gradient(circle at 68% 64%, rgba(118, 58, 160, 0.45), transparent 32%),
+    radial-gradient(circle at 62% 28%, rgba(28, 118, 138, 0.35), transparent 28%),
+    radial-gradient(circle at 36% 72%, rgba(40, 60, 150, 0.35), transparent 30%),
+    #070a18;
+  animation: stage-drift 75s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes stage-drift {
+  from {
+    transform: translate(-4%, -3%) rotate(-4deg) scale(1);
+  }
+  to {
+    transform: translate(4%, 3%) rotate(6deg) scale(1.08);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stage-drift {
+    animation: none;
+  }
+}

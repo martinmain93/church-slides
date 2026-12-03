@@ -17,7 +17,7 @@
  *   just the title the running order shows.
  */
 
-import { SIZE_SCALE, type DisplaySize } from "@/lib/look";
+import { SIZE_SCALE, type DisplayLook, type DisplaySize } from "@/lib/look";
 import { tokenize } from "@/lib/parseSong";
 import { parseSlidesOverride } from "@/lib/slideSequence";
 import {
@@ -88,9 +88,17 @@ export function scriptureFromPassage(p: ScripturePassage): ScriptureContent {
  * fits less, in proportion to its area. */
 const CHARS_PER_SLIDE_AT_M = 160;
 
-export function charsPerSlide(size: DisplaySize): number {
-  const k = SIZE_SCALE[size];
-  return Math.round(CHARS_PER_SLIDE_AT_M / (k * k));
+/** Text that takes more room than the default for the same characters:
+ * capitals are wider and tracked, wide spacing spends width or height.
+ * Tight spacing gets no credit — better a slide too few than one cut off. */
+type Fit = Pick<DisplayLook, "size"> & Partial<Pick<DisplayLook, "caps" | "lineSpacing" | "wordSpacing">>;
+
+export function charsPerSlide(look: DisplaySize | Fit): number {
+  const fit: Fit = typeof look === "string" ? { size: look } : look;
+  const k = SIZE_SCALE[fit.size];
+  const room =
+    (fit.caps ? 0.82 : 1) * (fit.wordSpacing === "wide" ? 0.93 : 1) * (fit.lineSpacing === "wide" ? 0.83 : 1);
+  return Math.round((CHARS_PER_SLIDE_AT_M * room) / (k * k));
 }
 
 const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
@@ -308,11 +316,11 @@ export function itemSong(item: SetlistItemWithSong, budget: number, noVerses?: s
  */
 export function withServiceItems(
   detail: SetlistDetail,
-  size: DisplaySize,
+  look: DisplaySize | Fit,
   /** What a passage without its verses says (somewhere without Bibles). */
   noVerses?: string,
 ): SetlistDetail {
-  const budget = charsPerSlide(size);
+  const budget = charsPerSlide(look);
   let changed = false;
   const items = detail.items.map((item) => {
     if (isSongItem(item)) return item;

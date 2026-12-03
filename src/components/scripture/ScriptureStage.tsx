@@ -88,7 +88,12 @@ export function ScriptureStage({
       <div className="min-h-0 min-w-0">
         {lyrics ?? <SlideStage slide={slide} blankMode={blankMode} />}
       </div>
-      <div className="min-h-0 min-w-0 border-t border-white/10" style={stageThumbnailStyle(look)}>
+      {/* On moving colour, a still copy of the gradient under a drifting one
+          shows a seam: the passage gets a plain deep band instead. */}
+      <div
+        className="min-h-0 min-w-0 border-t border-white/10"
+        style={look.theme === "gradient" ? { backgroundColor: "#070a18" } : stageThumbnailStyle(look)}
+      >
         <ScripturePane
           passage={passage}
           showReference={settings.show_reference}

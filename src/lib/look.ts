@@ -20,7 +20,7 @@ import "@fontsource/libre-caslon-text/700.css";
 import "@fontsource/radley/400.css";
 import "@fontsource/young-serif/400.css";
 
-export type DisplayTheme = "dark" | "light" | "overhead";
+export type DisplayTheme = "dark" | "light" | "overhead" | "gradient";
 /** `auto` = the theme's own typeface (sans, or EB Garamond for the overhead). */
 export type DisplayFont =
   | "auto"
@@ -36,12 +36,18 @@ export type DisplayFont =
 export type DisplaySize = "s" | "m" | "l" | "xl";
 /** Relative to each face — `bold` is the weight the lyrics always had. */
 export type DisplayWeight = "regular" | "semibold" | "bold";
+/** Room between lines, and between words; `normal` is what the stages had. */
+export type DisplaySpacing = "tight" | "normal" | "wide";
 
 export interface DisplayLook {
   theme: DisplayTheme;
   font: DisplayFont;
   size: DisplaySize;
   weight: DisplayWeight;
+  /** Every letter a capital. */
+  caps: boolean;
+  lineSpacing: DisplaySpacing;
+  wordSpacing: DisplaySpacing;
 }
 
 export const DEFAULT_LOOK: DisplayLook = {
@@ -49,12 +55,16 @@ export const DEFAULT_LOOK: DisplayLook = {
   font: "auto",
   size: "m",
   weight: "bold",
+  caps: false,
+  lineSpacing: "normal",
+  wordSpacing: "normal",
 };
 
 export const THEME_OPTIONS: { value: DisplayTheme; label: string; hint: string }[] = [
   { value: "dark", label: "White on black", hint: "The default. Best in a dark room." },
   { value: "light", label: "Black on white", hint: "For bright rooms and weak projectors." },
   { value: "overhead", label: "Overhead projector", hint: "Warm lit glass, like a transparency." },
+  { value: "gradient", label: "Moving colour", hint: "White on deep colours that drift slowly." },
 ];
 
 /** Vetted for legibility at a distance. Sans, rounded, Times and Georgia
@@ -83,6 +93,23 @@ export const WEIGHT_OPTIONS: { value: DisplayWeight; label: string }[] = [
   { value: "regular", label: "Regular" },
   { value: "semibold", label: "Semibold" },
   { value: "bold", label: "Bold" },
+];
+
+export const CAPS_OPTIONS: { value: "off" | "on"; label: string }[] = [
+  { value: "off", label: "As written" },
+  { value: "on", label: "ALL CAPS" },
+];
+
+export const LINE_SPACING_OPTIONS: { value: DisplaySpacing; label: string }[] = [
+  { value: "tight", label: "Tight" },
+  { value: "normal", label: "Standard" },
+  { value: "wide", label: "Wide" },
+];
+
+export const WORD_SPACING_OPTIONS: { value: DisplaySpacing; label: string }[] = [
+  { value: "tight", label: "Tight" },
+  { value: "normal", label: "Standard" },
+  { value: "wide", label: "Wide" },
 ];
 
 /** Multiplier on each stage's own fitted size; `m` is exactly the old size. */
@@ -149,6 +176,23 @@ export function faceStyle(look: DisplayLook): CSSProperties {
   };
 }
 
+/** Line height for each step. `normal` sets none, so each stage keeps its
+ * own (lyrics 1.25, scripture 1.35). */
+const LINE_HEIGHT: Record<DisplaySpacing, number | undefined> = { tight: 1.08, normal: undefined, wide: 1.5 };
+const WORD_SPACING: Record<DisplaySpacing, string | undefined> = { tight: "-0.04em", normal: undefined, wide: "0.25em" };
+
+/** Capitals and spacing, as inline style. Capitals get a little tracking:
+ * set solid they crowd at a distance. */
+export function textStyle(look: DisplayLook): CSSProperties {
+  const line = LINE_HEIGHT[look.lineSpacing];
+  const word = WORD_SPACING[look.wordSpacing];
+  return {
+    ...(look.caps ? { textTransform: "uppercase", letterSpacing: "0.03em" } : {}),
+    ...(line ? { lineHeight: line } : {}),
+    ...(word ? { wordSpacing: word } : {}),
+  };
+}
+
 /** `clamp(min, n cqw, max)` scaled by the look's size, `cqw` supplied by
  * the caller (it may be a px fallback — see `useContainerUnits`). */
 export function scaledClamp(
@@ -175,6 +219,9 @@ export function normalizeLook(raw: unknown): DisplayLook {
     font: pick(o.font, FONT_OPTIONS, DEFAULT_LOOK.font),
     size: pick(o.size, SIZE_OPTIONS, DEFAULT_LOOK.size),
     weight: pick(o.weight, WEIGHT_OPTIONS, DEFAULT_LOOK.weight),
+    caps: o.caps === true,
+    lineSpacing: pick(o.lineSpacing, LINE_SPACING_OPTIONS, DEFAULT_LOOK.lineSpacing),
+    wordSpacing: pick(o.wordSpacing, WORD_SPACING_OPTIONS, DEFAULT_LOOK.wordSpacing),
   };
 }
 

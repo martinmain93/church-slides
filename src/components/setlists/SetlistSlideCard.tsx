@@ -211,7 +211,7 @@ export function SetlistSlideCard({
               }}
               className={`${expanded ? "min-h-0" : "h-full"} w-full resize-none rounded-sm border-none bg-transparent p-0 text-center font-bold leading-tight focus-visible:ring-0`}
               // The same size as the card shows it: editing doesn't jump.
-              style={{ ...mini.text, maxWidth: undefined }}
+              style={mini.edit}
             />
             </div>
           </div>
