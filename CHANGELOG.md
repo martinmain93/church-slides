@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+## 0.4.0 — 3 December 2026
+
 - Fixed: **importing chord sheets**: a two-column sheet whose title spans both columns, or whose last part runs across the whole page, reads in the right order; a note to the band ("After Chorus 2nd Time:") isn't taken for words to sing; a medley sheet (two songs, each under its own name) is named after both, gets a section each and the key it starts in; a sheet whose words and chords are pictures, not text, now says so and what to download instead, rather than making an empty song.
 - New: **Ask, the assistant**, in the app and on the web. Type or say what you want ("make next Sunday's service from last week's, with Amazing Grace in G"), take a photo of a handwritten song list, or drop in song files, and it does it, with a link to what it changed. It suggests keys from the ones you've played before, can merge duplicate songs, shows what it's doing as it goes, and asks before deleting or merging anything. For organizations whose plan includes it; choose Careful or Quick in Account.
 - Removed: **charting chords by voice** in the song editor. It rarely placed chords well.
