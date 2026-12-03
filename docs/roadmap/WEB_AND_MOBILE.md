@@ -61,7 +61,8 @@ server      closed source: accounts, record storage, live room, AI
    live in `docs/server-protocol/records.md`, with sample records in
    `docs/server-protocol/records/` that the Rust and TypeScript conversions
    are both tested against.
-3. **Mobile with Tauri mobile, not React Native.** Tauri 2 builds for iOS
+3. **Superseded 2026-12-03 by [NATIVE_MOBILE](NATIVE_MOBILE.md):** native
+   apps (SwiftUI, Compose) over a shared Rust core. Was: **Mobile with Tauri mobile, not React Native.** Tauri 2 builds for iOS
    and Android, so mobile reuses the views *and* the Rust local database,
    sync, change triggers and offline use. Only the web needs a TypeScript
    sync client, and it only has to keep a browser cache.

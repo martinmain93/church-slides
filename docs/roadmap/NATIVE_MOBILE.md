@@ -1,0 +1,214 @@
+# Native mobile apps (iPhone and iPad first, Android after)
+
+Status: **proposal, for approval** (2026-12-03). Replaces decision 3 of
+[WEB_AND_MOBILE](WEB_AND_MOBILE.md) ("Mobile with Tauri mobile").
+
+## Why native
+
+Decided 2026-12-03: fully native apps (SwiftUI on iOS and iPad, Jetpack
+Compose on Android), fully offline. Most of what they do is closer to the web
+app than the desktop (plan services, edit songs, follow the band, Ask), but
+the things that make a phone worth having over the web app are native ones:
+
+- **Feel:** reordering a service by dragging, a 600-song library that scrolls
+  smoothly, swipe-back, sheets, Dynamic Type and VoiceOver as people expect.
+- **Through the day:** share a PDF chord sheet into the library from Mail or
+  Files; a notification when Sunday's set changes; a home-screen widget for
+  this Sunday; "Hey Siri, what's in Sunday's set?".
+- **During a service:** the live slide and what's next on the lock screen
+  and Dynamic Island (Live Activity); haptics on a cue.
+- **Two features to come, which only native does well:**
+  1. **The stage microphone.** A phone or iPad near the band streams its
+     audio to the slides computer as its music input, and keeps going with
+     the screen locked ([INPUTS](INPUTS.md) §3).
+  2. **Presenting or showing slides from a phone or iPad**, with the online
+     AI following the band. An iPad on a projector shows the slides on the
+     external screen and the presenter view on itself, which needs native
+     window handling.
+
+## Architecture review (the code today)
+
+What a native app would reuse, and what stands in the way. Sizes are lines of
+code without tests.
+
+| Layer | Where | Size | Today |
+| --- | --- | --- | --- |
+| Interface | `src/components`, `src/web`, `src/assistant` | 35,000 TS | React, shared by desktop and web. Not reusable natively. |
+| Pure logic in TypeScript | `src/core` (600), plus most of `src/lib`: song format and slides (`parseSong`, `slideSequence`, `slideSplit`), chords and transposing (`chords/`), service items, search, importers | ~11,000 TS | The rules of the product. Mixed into `src/lib` (24,000 lines, 70 files) with React hooks, sidecar clients and Tauri calls. |
+| Library and sync, web | `src/library/web` | 1,300 TS | A browser cache synced by the same protocol as the desktop: a second implementation of sync. |
+| Desktop shell | `src-tauri/src` | 17,900 Rust | One crate: database (`db.rs`, 1,000), sync (`library_sync`, 1,800), account and sign-in, MCP tools (3,000), the band screens' network server, the AI engine's process, keychain, updater, telemetry. |
+| AI engine | `sidecar/` | 46,700 Python | Follows the band. Desktop only. |
+| Server | `church-slides-server` | 5,700 TS | Accounts, sync, live set, AI gateway, MCP tools for the web. |
+
+**What's in good shape for native:**
+
+- **The server protocol is client-neutral and written down**
+  ([server-protocol](../server-protocol/README.md)): standard OAuth sign-in,
+  records synced field by field with a change number, change notices on a
+  socket, the live set on a socket, the AI gateway. A native client needs no
+  server redesign.
+- **Record formats are specified with sample records**
+  (`docs/server-protocol/records/`) that the Rust and TypeScript conversions
+  are both tested against. The same samples can test Swift and Kotlin.
+- **The desktop's data layer is nearly free of Tauri.** `db.rs`,
+  `library_sync/local.rs`, `account.rs`, `setlists.rs` and `services.rs` don't
+  touch Tauri; only `library_sync/mod.rs` does (15 places, its event loop).
+
+**What stands in the way:**
+
+1. **The product's rules live in TypeScript, with partial copies.** How a
+   song's words become slides, section labels, slide order, chords and
+   transposing are TypeScript (`src/lib`). Rust has its own partial copies
+   (the MCP tools' song checks, setlist handling), and the server a third
+   (its MCP tools, 800 lines, mirror the desktop's 2,000). A native app in
+   Swift, then Kotlin, would make four and five copies. Copies drift; this
+   is the main risk to plan around.
+2. **Sync exists twice already** (Rust desktop, TypeScript web). Writing it
+   again in Swift and Kotlin is the costliest kind of copy: offline
+   conflicts are where bugs hide.
+3. **`src/lib` mixes pure logic with platform code.** The lint rule keeps
+   `src/core` free of React and Tauri, but `src/core` holds only 600 lines;
+   most pure logic sits in `src/lib` next to hooks and sidecar clients.
+4. **`src-tauri` is one crate.** Reusing its database and sync on a phone
+   means taking them out of the app crate first.
+5. **Ask's loop runs on each client** (`src/assistant/conversation.ts`): the
+   model calls, tool calls, confirmations. Native apps would each need their
+   own copy.
+6. **Sign-in redirects only to a loopback address** (the desktop's). Phones
+   need a claimed `https` redirect (Universal Links, App Links), so the
+   server needs client documents for iOS and Android.
+7. **The importers are big TypeScript** (PDF layout 950 lines, text 1,000,
+   on pdf.js). Porting them is a lot of work for something done rarely on a
+   phone.
+
+## Proposal
+
+### One Rust core, used by every app
+
+A new crate, `core/` (`church-slides-core`), with no Tauri in it, used by:
+
+- **the desktop** directly (the Tauri app depends on it),
+- **iOS and Android** through [UniFFI](https://mozilla.github.io/uniffi-rs/)
+  (Mozilla), which generates Swift and Kotlin bindings from the same Rust
+  (see the licence question under Risks),
+- **later the web**, compiled to WebAssembly, replacing the TypeScript copies
+  one at a time.
+
+What goes in it, in order:
+
+1. **Storage and sync**, moved from `src-tauri`: the SQLite schema and
+   migrations, records and their conversion, push and pull, change notices,
+   refusals. The desktop keeps working through it unchanged; phones get the
+   same offline library, conflict rules and word revisions for free.
+2. **The product's rules**, ported from TypeScript with the TypeScript tests
+   turned into shared fixtures (input → expected output as JSON) that both
+   run until the web uses the core: song words to sections and slides, slide
+   order, chords, transposing, keys, service items.
+3. **Sign-in's token handling** (refresh, rotation, signed-out), with each
+   platform doing the browser step and secure storage (Keychain, Keystore).
+
+Not in the core: the interface, audio, the AI engine, the MCP server, the
+band screens' network server.
+
+### Native interfaces
+
+- **iOS and iPad:** SwiftUI, iOS 17+. One app; iPad gets split views and,
+  later, the external display.
+- **Android:** Jetpack Compose, after iOS, over the same core.
+- **Shared design tokens** (colours, the song-key palette, type sizes) in one
+  JSON file, generated into Swift, Kotlin and CSS, so the apps look like one
+  product.
+- **Same words everywhere:** the interface's copy follows the same rules
+  (short, plain), checked against the web app's screens.
+
+### Things the server takes on
+
+- **Ask's loop moves to the server** for organization libraries: a client
+  sends the request (and photos), the server runs the model and the tools,
+  asks the client to confirm deletes and merges, and returns the reply and
+  what changed. The web, iOS and Android then share one loop. The desktop
+  keeps its own for a library on the computer.
+- **Sign-in for phones:** client documents with `https` redirects, plus
+  Sign in with Apple (App Store rule 4.8 when Google sign-in is offered).
+- **Push notifications** (APNs, FCM) for "the set changed" and "the service
+  is live", later.
+- **Importing a file on a phone:** the phone sends the PDF or file to the
+  server's import (the TypeScript importer, run there), and gets songs back
+  as records. One importer, no port.
+
+### The two future features
+
+- **Stage microphone:** the phone captures with AVAudioEngine (Android:
+  AudioRecord), keeps going locked (background audio), and streams to the
+  slides computer over the local network (found by the same discovery the
+  band screens use), falling back to our relay. The desktop's engine gains a
+  network audio input with a jitter buffer. Measure first whether a phone
+  near the stage beats the computer's own microphone ([INPUTS](INPUTS.md) §3).
+- **Presenter or display on a phone or iPad:** *display* is close: the live
+  set already reaches signed-in members, so a full-screen slide view (and the
+  iPad's external screen) is a native screen over it. *Presenting* with the
+  AI needs the engine's decisions made on the server, next to online speech
+  (the roadmap's "score follower online"), so the phone sends audio and
+  receives slide moves. That's the same work that gives Windows and Intel
+  the whole engine; it needs Modal GPU time to build and measure.
+
+## Plan
+
+Each step is its own user story, approved before it's built.
+
+| # | Step | What it delivers | Rough size |
+| --- | --- | --- | --- |
+| 0 | **Core crate** | `core/` with storage, records and sync moved out of `src-tauri`; the desktop works as before (its tests, the sync e2e, a real service on the slides computer). UniFFI builds for iOS in CI. | 1–2 weeks |
+| 1 | **iPhone and iPad: read and follow** | Sign in, organizations, Services and Songs (search, a song's slides and chords in any key), offline after the first sync, Follow a live service. In the simulator. | 2–3 weeks |
+| 2 | **Planning** | Build and reorder services, keys per service, readings and text slides, the song editor (words, order, credits; chords by tapping a word). The product's rules ported into the core with shared fixtures. | 3–4 weeks |
+| 3 | **Ask on the phone** | Ask's loop on the server; camera, microphone, photos; share sheet in (a chord sheet into the library, via the server's importer). | 2 weeks |
+| 4 | **On a real iPhone** | Apple Developer account, signing, TestFlight for the pilot churches; Sign in with Apple; privacy labels. | 1 week |
+| 5 | **Stage microphone** | After measuring that it helps: phone capture, network audio input on the desktop, privacy page. | 2–3 weeks |
+| 6 | **Display screen** | Full-screen slides from the live set, the iPad on a projector. | 1–2 weeks |
+| 7 | **Android** | Compose over the same core; the same steps 1–3. | 4–6 weeks |
+| 8 | **Presenting with the online AI** | After "score follower online": the engine's decisions on the server; a phone or iPad presents. | Large |
+
+Sizes are guesses for one person with AI coding agents, to compare steps,
+not promises.
+
+### Milestone 1, user story (for approval)
+
+> As a worship leader with my church's organization, I open Church Slides on
+> my iPhone, sign in once, and see this Sunday's service and our songs, with
+> chords in the key we're playing, even with no signal in the building. When
+> the service is live, I can follow along on my phone.
+
+**Done when**, in the iOS simulator: sign-in (system browser), choosing an
+organization, Services and a service's items, Songs with search, a song's
+slides and its chart transposed to the service's key, everything still there
+in airplane mode after the first sync, Follow showing the live slide. Built
+on step 0's core; nothing in the desktop or web app changes for people.
+
+## Risks and open questions
+
+- **The core is a migration of working code.** Moving storage and sync out of
+  `src-tauri` touches the desktop's most important path. Mitigation: move,
+  don't rewrite; the sync e2e test and a real service before merging.
+- **Two copies of the rules until the web uses the core.** The fixtures keep
+  them equal; WebAssembly for the web removes the TypeScript copy later
+  (its own decision: bundle size, startup).
+- **UniFFI and async**: sync is network-bound; UniFFI supports async on both
+  platforms, but the background rules differ (iOS background fetch, Android
+  WorkManager). The core exposes "sync now"; each platform decides when.
+- **Accounts:** an Apple Developer account ($99 a year) from step 4; Google
+  Play ($25 once) for Android. App Store review needs Sign in with Apple, a
+  privacy label, and a reviewer account.
+- **Licensed Bible text** stays desktop-only (licensed per computer);
+  phones show references and public-domain text, as the web does.
+- **Who signs in:** the phone app is for organizations. A church without one
+  keeps using the desktop app alone; nothing on a phone works with a
+  library that lives only on a slides computer.
+- **UniFFI's licence is MPL-2.0**, which isn't on our list (MIT, BSD,
+  Apache, ISC). MPL is file-level: using its runtime unmodified doesn't
+  touch our code's licence, and it isn't GPL-like for the app as a whole.
+  If that's not acceptable, the fallback is a hand-written C interface with
+  `swift-bridge` (MIT/Apache) for Swift and the `jni` crate (MIT/Apache) for
+  Kotlin: more code, same design. Decide before step 0.
+- **Skills:** SwiftUI and Compose are new to this codebase. Agents write
+  both well; reviews need someone who can run the simulator (the iOS
+  simulator tool is available here).
