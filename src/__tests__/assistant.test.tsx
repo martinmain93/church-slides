@@ -288,6 +288,18 @@ describe("the Ask panel", () => {
     expect(open).toHaveBeenCalledWith({ kind: "service", id: "setlist_new1" });
   });
 
+  it("shows a list in its reply as bullets", async () => {
+    ui(backend());
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    replies = [said("Sunday has:\n- **Be Thou My Vision** in D\n- Amazing Grace in G")];
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "What's in Sunday?" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    const item = await screen.findByText("Be Thou My Vision in D");
+    expect(item.tagName).toBe("LI");
+    expect(screen.getByText("Amazing Grace in G").tagName).toBe("LI");
+    expect(screen.getByText("Sunday has:")).toBeInTheDocument();
+  });
+
   it("asks before deleting, in the panel", async () => {
     const b = backend();
     ui(b);
