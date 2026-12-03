@@ -41,9 +41,9 @@ In this order:
    DeepInfra, speech to words, the website's host) that warns before a
    Sunday, rather than finding out in one. Missing keys and spent credits
    have each silently switched a feature off.
-3. **Mobile.** The shared screens in a phone and iPad app (Tauri mobile)
-   over the same library interface. Worth more once the online features
-   stay up on their own.
+3. **Mobile, native.** iPhone and iPad first (SwiftUI), Android after
+   (Compose), fully offline, over a shared Rust core taken out of the desktop
+   app. Plan and architecture review: [NATIVE_MOBILE](NATIVE_MOBILE.md).
 
 Done from the last list (2026-12-01): the band chart for practice and live
 ([BAND_CHART](BAND_CHART.md)), and Ask, one assistant in both apps
