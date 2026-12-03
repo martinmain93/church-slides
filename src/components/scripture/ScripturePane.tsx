@@ -16,7 +16,7 @@
 
 import { inkStyle } from "@/components/presentation/StageSurface";
 import { useContainerUnits } from "@/lib/containerUnits";
-import { SIZE_SCALE, useStageLook } from "@/lib/displayLook";
+import { sizeScale, useStageLook } from "@/lib/displayLook";
 import { cn } from "@/lib/utils";
 import type { ScripturePassage } from "@/types/generated";
 
@@ -24,6 +24,8 @@ import type { ScripturePassage } from "@/types/generated";
  * third) and full screen, where it is the only thing on the stage. */
 const LOWER_THIRD_CQW = 1.9;
 const FULLSCREEN_CQW = 4.2;
+/** Verses' own line height; line spacing scales it. */
+const VERSE_LEADING = 1.35;
 
 export interface ScripturePaneProps {
   passage: ScripturePassage | null;
@@ -44,8 +46,8 @@ export function ScripturePane({
   const { ref, cqw } = useContainerUnits<HTMLDivElement>();
   if (!passage) return null;
 
-  const verseCqw = (fullscreen ? FULLSCREEN_CQW : LOWER_THIRD_CQW) * SIZE_SCALE[look.size];
-  const ink = inkStyle(look);
+  const verseCqw = (fullscreen ? FULLSCREEN_CQW : LOWER_THIRD_CQW) * sizeScale(look);
+  const ink = inkStyle(look, VERSE_LEADING);
 
   return (
     <div
@@ -75,7 +77,16 @@ export function ScripturePane({
           )}
         </p>
       )}
-      <p className="m-0" style={{ fontSize: cqw(verseCqw), lineHeight: ink.lineHeight ?? 1.35 }}>
+      <p
+        className="m-0"
+        style={{
+          fontSize: cqw(verseCqw),
+          lineHeight: ink.lineHeight ?? VERSE_LEADING,
+          // "Even out lines": a passage is prose, so both edges straight,
+          // its last line where the rest of the pane sits.
+          ...(look.fit ? { textAlign: "justify", textAlignLast: fullscreen ? "center" : "left" } : {}),
+        }}
+      >
         {passage.text}
       </p>
     </div>

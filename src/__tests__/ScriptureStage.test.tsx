@@ -159,12 +159,12 @@ describe("with a passage", () => {
 
   it("wears the display look, not scripture-only size and font settings", () => {
     render(
-      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, theme: "light", font: "georgia" }}>
+      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, theme: "light", font: "caslon" }}>
         <ScriptureStage slide={SLIDE} blankMode="none" passage={PASSAGE} settings={on({ font: "sans" })} fullscreen />
       </DisplayLookContext.Provider>,
     );
     const pane = screen.getByTestId("scripture-pane");
-    expect(pane.style.fontFamily).toContain("Georgia");
+    expect(pane.style.fontFamily).toContain("Libre Caslon Text");
     expect(pane.style.color).toBe("rgb(13, 13, 13)");
   });
 
@@ -176,11 +176,27 @@ describe("with a passage", () => {
     );
     expect(screen.getByText(PASSAGE.text).style.lineHeight).toBe("1.35");
     rerender(
-      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, lineSpacing: "wide", caps: true }}>
+      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, lineSpacing: -1, caps: true }}>
         <ScriptureStage slide={SLIDE} blankMode="none" passage={PASSAGE} settings={on()} />
       </DisplayLookContext.Provider>,
     );
-    expect(screen.getByText(PASSAGE.text).style.lineHeight).toBe("1.5");
+    expect(screen.getByText(PASSAGE.text).style.lineHeight).toBe("0.75");
     expect(screen.getByTestId("scripture-pane").style.textTransform).toBe("uppercase");
+  });
+
+  it("justifies a passage when lines are evened out", () => {
+    const { rerender } = render(
+      <DisplayLookContext.Provider value={DEFAULT_LOOK}>
+        <ScriptureStage slide={SLIDE} blankMode="none" passage={PASSAGE} settings={on()} fullscreen />
+      </DisplayLookContext.Provider>,
+    );
+    expect(screen.getByText(PASSAGE.text).style.textAlign).toBe("");
+    rerender(
+      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, fit: true }}>
+        <ScriptureStage slide={SLIDE} blankMode="none" passage={PASSAGE} settings={on()} fullscreen />
+      </DisplayLookContext.Provider>,
+    );
+    expect(screen.getByText(PASSAGE.text).style.textAlign).toBe("justify");
+    expect(screen.getByText(PASSAGE.text).style.textAlignLast).toBe("center");
   });
 });

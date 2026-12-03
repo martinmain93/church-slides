@@ -51,6 +51,9 @@ export interface SlidePayload {
   /** Colour scheme, typeface and size. Absent = the default look (white on
    * black), which is what an older build sends. */
   look?: DisplayLook | null;
+  /** The lyrics of every slide of the item on screen, for "Even out lines"
+   * (sent only while it's on). Absent = the slide is evened out alone. */
+  song?: string[] | null;
 }
 
 /** Everything `FlowStage` needs, in a form that crosses to another window. */

@@ -9,7 +9,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { DisplayLookContext, normalizeLook } from "@/lib/displayLook";
+import { SongContext } from "@/components/presentation/useSlideFit";
+import { DisplayLookContext, normalizeLook, type DisplayLook } from "@/lib/displayLook";
 import { isInTauri } from "@/lib/invoke";
 import {
   REQUEST_STATE_EVENT,
@@ -53,27 +54,29 @@ export function AudienceView() {
 
   // Keyed on the fields, not the object: every payload is a new object, and
   // a new look would make the flow column re-measure on every slide.
-  const { theme, font, size, weight, caps, lineSpacing, wordSpacing } = normalizeLook(payload.look);
-  const look = useMemo(
-    () => ({ theme, font, size, weight, caps, lineSpacing, wordSpacing }),
-    [theme, font, size, weight, caps, lineSpacing, wordSpacing],
-  );
+  const key = JSON.stringify(normalizeLook(payload.look));
+  const look = useMemo(() => JSON.parse(key) as DisplayLook, [key]);
+  // The same song arrives with every slide: keep one array while it lasts.
+  const songKey = payload.song ? JSON.stringify(payload.song) : "";
+  const song = useMemo(() => (songKey ? (JSON.parse(songKey) as string[]) : null), [songKey]);
 
   return (
-    <DisplayLookContext.Provider value={look}>
-      <div className="h-screen w-screen bg-black">
-        {/* `ScriptureStage` with no passage renders exactly the `SlideStage`
-            this used to render directly, so a payload from a build without the
-            feature — or with it switched off — looks identical. */}
-        <ScriptureStage
-          slide={payload.slide ?? undefined}
-          blankMode={payload.blankMode}
-          passage={payload.scripture ?? null}
-          settings={withScriptureDefaults(payload.scriptureSettings)}
-          fullscreen={payload.scriptureFullscreen ?? false}
-          lyrics={flowLyrics(payload.flow, payload.blankMode)}
-        />
-      </div>
-    </DisplayLookContext.Provider>
+    <SongContext.Provider value={song}>
+      <DisplayLookContext.Provider value={look}>
+        <div className="h-screen w-screen bg-black">
+          {/* `ScriptureStage` with no passage renders exactly the `SlideStage`
+              this used to render directly, so a payload from a build without the
+              feature — or with it switched off — looks identical. */}
+          <ScriptureStage
+            slide={payload.slide ?? undefined}
+            blankMode={payload.blankMode}
+            passage={payload.scripture ?? null}
+            settings={withScriptureDefaults(payload.scriptureSettings)}
+            fullscreen={payload.scriptureFullscreen ?? false}
+            lyrics={flowLyrics(payload.flow, payload.blankMode)}
+          />
+        </div>
+      </DisplayLookContext.Provider>
+    </SongContext.Provider>
   );
 }

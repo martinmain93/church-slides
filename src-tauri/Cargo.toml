@@ -61,6 +61,10 @@ sentry = { version = "0.49", default-features = false, features = ["backtrace", 
 # code doesn't compile against the webview2-com that tauri 2.12 brings, and
 # the agent driver is only used on the dev Macs anyway
 # (capabilities/mcp-bridge.json is scoped to match).
+# The display look's "Show all system fonts" (system_fonts.rs).
+[target.'cfg(target_os = "macos")'.dependencies]
+core-text = "21"
+
 [target.'cfg(not(windows))'.dependencies]
 tauri-plugin-mcp-bridge = "0.13"
 

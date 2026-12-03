@@ -1,5 +1,6 @@
 /**
- * How lyrics look on the screen — colours, typeface, size and weight — with
+ * How lyrics look on the screen — colours, typeface, size, weight, spacing
+ * and capitals — with
  * a live preview: the real `SlideStage` at projector size, scaled down, so
  * what's picked here is what the room gets. One editor for every client:
  * the slides computer's own look (`DisplayLookDialog.tsx`, which adds slides
@@ -7,22 +8,18 @@
  * on the desktop and the web alike (`ItemLookDialog`).
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
+import { FONT_PICKER_OPEN, FontPicker } from "@/components/presentation/FontPicker";
 import { SlideStage } from "@/components/presentation/SlideStage";
 import {
-  CAPS_OPTIONS,
   DisplayLookContext,
-  FONT_OPTIONS,
-  LINE_SPACING_OPTIONS,
-  WORD_SPACING_OPTIONS,
-  SIZE_OPTIONS,
   THEME_OPTIONS,
-  WEIGHT_OPTIONS,
-  faceStyle,
   type DisplayLook,
 } from "@/lib/look";
+import { TONE_SNAP, toneName, toneTrack } from "@/lib/tones";
 import type { ParsedSlide } from "@/lib/parseSong";
 import { cn } from "@/lib/utils";
 
@@ -73,6 +70,8 @@ export function LookDialog({
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       if (ev.key !== "Escape") return;
+      // An open typeface list closes first, by itself.
+      if (document.querySelector(`[${FONT_PICKER_OPEN}]`)) return;
       // Don't let the presentation keymap also see it (it would exit).
       ev.preventDefault();
       ev.stopPropagation();
@@ -126,9 +125,70 @@ export function ItemLookDialog({ edit, onClose }: { edit: LookOverride; onClose:
   );
 }
 
+/** Persist at most this often while a slider moves: the preview follows
+ * every step, the projector and the library a few times a second. */
+const COMMIT_EVERY_MS = 150;
+
+/**
+ * The look being edited, ahead of the saved one: a slider updates it on
+ * every step and saves it throttled; a click saves at once. A change from
+ * elsewhere (another window, a sync) replaces it.
+ */
+function useDraft(look: DisplayLook, onChange: (look: DisplayLook) => void) {
+  const [draft, setDraft] = useState(look);
+  const saved = useRef(JSON.stringify(look));
+  const pending = useRef<DisplayLook | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastAt = useRef(0);
+  const save = useRef(onChange);
+  save.current = onChange;
+
+  useEffect(() => {
+    const key = JSON.stringify(look);
+    if (key === saved.current) return;
+    saved.current = key;
+    setDraft(look);
+  }, [look]);
+
+  const flush = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    const next = pending.current;
+    pending.current = null;
+    if (!next) return;
+    saved.current = JSON.stringify(next);
+    lastAt.current = Date.now();
+    save.current(next);
+  };
+  // Leaving mid-drag still saves where the slider ended.
+  useEffect(() => flush, []);
+
+  const update = (next: DisplayLook, now: boolean) => {
+    setDraft(next);
+    pending.current = next;
+    const wait = COMMIT_EVERY_MS - (Date.now() - lastAt.current);
+    if (now || wait <= 0) flush();
+    else if (!timer.current) timer.current = setTimeout(flush, wait);
+  };
+  return [draft, update] as const;
+}
+
+/** Text options away from their defaults, for the collapsed summary. */
+function changedText(look: DisplayLook): string | null {
+  const parts = [
+    look.size !== 0 && "size",
+    look.weight !== 0 && "weight",
+    look.lineSpacing !== 0 && "line spacing",
+    look.wordSpacing !== 0 && "word spacing",
+    look.caps && "all caps",
+    look.fit && "even lines",
+  ].filter(Boolean);
+  return parts.length ? parts.join(", ") : null;
+}
+
 /** The choices, with a live preview. */
 export function LookControls({
-  look,
+  look: saved,
   onChange,
   reset,
   lead,
@@ -142,7 +202,11 @@ export function LookControls({
   lead?: ReactNode;
   footer?: ReactNode;
 }) {
-  const set = (patch: Partial<DisplayLook>) => onChange({ ...look, ...patch });
+  const [look, update] = useDraft(saved, onChange);
+  const [textOpen, setTextOpen] = useState(false);
+  const set = (patch: Partial<DisplayLook>) => update({ ...look, ...patch }, true);
+  const slide = (patch: Partial<DisplayLook>) => update({ ...look, ...patch }, false);
+  const changed = changedText(look);
   return (
     <>
       {lead}
@@ -167,67 +231,80 @@ export function LookControls({
                   : "border-border hover:border-foreground/40",
               )}
             >
-              <ScaledPreview look={{ ...look, theme: o.value }} slide={SWATCH} />
+              <ScaledPreview look={{ ...look, theme: o.value }} slide={SWATCH} still />
               <div className="mt-1.5 px-0.5 font-medium">{o.label}</div>
             </button>
           ))}
         </div>
+        {look.theme === "gradient" && (
+          <div className="mt-3">
+            <LookSlider
+              label="Tone"
+              value={look.tone}
+              onChange={(tone) => slide({ tone })}
+              ends={["Dark skies", "Light skies"]}
+              readout={toneName(look.tone)}
+              snap={TONE_SNAP}
+              trackStyle={{ background: toneTrack(), height: "0.75rem" }}
+            />
+          </div>
+        )}
       </Section>
 
       <Section label="Typeface">
-        <div role="radiogroup" aria-label="Typeface" className="grid grid-cols-1 gap-1 sm:grid-cols-2">
-          {FONT_OPTIONS.map((o) => (
-            <Choice key={o.value} checked={look.font === o.value} onSelect={() => set({ font: o.value })}>
-              <span className="text-sm" style={faceStyle({ ...look, font: o.value })}>
-                {o.label}
-              </span>
-              <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
-            </Choice>
-          ))}
-        </div>
+        <FontPicker look={look} onPick={(font) => set({ font })} />
       </Section>
 
-      <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-[3fr_2fr]">
-        <Section label="Size">
-          <Segmented label="Size" options={SIZE_OPTIONS} value={look.size} onChange={(size) => set({ size })} />
-        </Section>
-        <Section label="Weight">
-          <Segmented
-            label="Weight"
-            options={WEIGHT_OPTIONS}
-            value={look.weight}
-            onChange={(weight) => set({ weight })}
-          />
-        </Section>
-      </div>
-
-      <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
-        <Section label="Line spacing">
-          <Segmented
-            label="Line spacing"
-            options={LINE_SPACING_OPTIONS}
-            value={look.lineSpacing}
-            onChange={(lineSpacing) => set({ lineSpacing })}
-          />
-        </Section>
-        <Section label="Word spacing">
-          <Segmented
-            label="Word spacing"
-            options={WORD_SPACING_OPTIONS}
-            value={look.wordSpacing}
-            onChange={(wordSpacing) => set({ wordSpacing })}
-          />
-        </Section>
-      </div>
-
-      <Section label="Capitals">
-        <Segmented
-          label="Capitals"
-          options={CAPS_OPTIONS}
-          value={look.caps ? "on" : "off"}
-          onChange={(v) => set({ caps: v === "on" })}
-        />
-      </Section>
+      <section className="mb-4">
+        <button
+          type="button"
+          aria-expanded={textOpen}
+          onClick={() => setTextOpen((open) => !open)}
+          className="flex w-full items-center gap-1.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
+        >
+          <ChevronRight className={cn("size-3.5 transition-transform", textOpen && "rotate-90")} />
+          Size and spacing
+          {!textOpen && changed && (
+            <span className="ml-1 truncate normal-case tracking-normal text-primary">· {changed}</span>
+          )}
+        </button>
+        {textOpen && (
+          <div className="mt-3 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
+            <LookSlider label="Size" value={look.size} onChange={(size) => slide({ size })} ends={["Smaller", "Larger"]} />
+            <LookSlider
+              label="Weight"
+              value={look.weight}
+              onChange={(weight) => slide({ weight })}
+              ends={["Lighter", "Heavier"]}
+            />
+            <LookSlider
+              label="Line spacing"
+              value={look.lineSpacing}
+              onChange={(lineSpacing) => slide({ lineSpacing })}
+              ends={["Tighter", "Looser"]}
+            />
+            <LookSlider
+              label="Word spacing"
+              value={look.wordSpacing}
+              onChange={(wordSpacing) => slide({ wordSpacing })}
+              ends={["Tighter", "Wider"]}
+            />
+            <div className="flex flex-wrap gap-2 sm:col-span-2">
+              <Toggle on={look.caps} onToggle={() => set({ caps: !look.caps })} mark="AA">
+                All caps
+              </Toggle>
+              <Toggle
+                on={look.fit}
+                onToggle={() => set({ fit: !look.fit })}
+                mark="≡"
+                title="Splits long lines evenly, and nudges size and spacing so a song's slides look alike"
+              >
+                Even out lines
+              </Toggle>
+            </div>
+          </div>
+        )}
+      </section>
 
       <div className="mt-2 flex items-center justify-between">
         <Button type="button" variant="ghost" size="sm" onClick={reset.onClick} disabled={!reset.onClick}>
@@ -239,6 +316,107 @@ export function LookControls({
   );
 }
 
+/** An on/off choice, as one button that stays pressed while on. */
+function Toggle({
+  on,
+  onToggle,
+  mark,
+  title,
+  children,
+}: {
+  on: boolean;
+  onToggle: () => void;
+  mark: string;
+  title?: string;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      title={title}
+      onClick={onToggle}
+      className={cn(
+        "flex h-8 items-center gap-2 rounded-md border px-3 text-xs transition-colors",
+        on
+          ? "border-primary bg-accent font-medium text-accent-foreground ring-1 ring-primary"
+          : "border-border text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <span aria-hidden className="font-semibold tracking-wide">
+        {mark}
+      </span>
+      {children}
+    </button>
+  );
+}
+
+/**
+ * A setting from -1 to 1 with its default, 0, in the middle — marked by a
+ * dot that puts it back when clicked. Within `snap` of the middle it sits on
+ * the default, so finding it again by hand is easy.
+ */
+function LookSlider({
+  label,
+  value,
+  onChange,
+  ends,
+  readout,
+  snap = 0.04,
+  trackStyle,
+}: {
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+  ends: [string, string];
+  readout?: string;
+  snap?: number;
+  trackStyle?: CSSProperties;
+}) {
+  const atDefault = value === 0;
+  return (
+    <div>
+      <div className="mb-1 flex items-baseline justify-between text-xs">
+        <span className="font-medium">{label}</span>
+        <span className="text-muted-foreground">{readout ?? (atDefault ? "Default" : "")}</span>
+      </div>
+      <div className="relative h-6">
+        <div
+          aria-hidden
+          className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full border border-border bg-muted"
+          style={trackStyle}
+        />
+        <button
+          type="button"
+          tabIndex={-1}
+          title="Back to the default"
+          aria-label={`${label}: back to the default`}
+          onClick={() => onChange(0)}
+          className="absolute left-1/2 top-1/2 z-10 size-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-foreground/70 ring-2 ring-background"
+        />
+        <input
+          type="range"
+          aria-label={label}
+          min={-1}
+          max={1}
+          step={0.01}
+          value={value}
+          onChange={(ev) => {
+            const v = Number(ev.target.value);
+            onChange(Math.abs(v) <= snap ? 0 : v);
+          }}
+          onDoubleClick={() => onChange(0)}
+          className="look-slider absolute inset-0 z-20 h-6 w-full"
+        />
+      </div>
+      <div className="mt-0.5 flex justify-between text-[10px] text-muted-foreground">
+        <span>{ends[0]}</span>
+        <span>{ends[1]}</span>
+      </div>
+    </div>
+  );
+}
+
 export function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="mb-4">
@@ -247,40 +425,6 @@ export function Section({ label, children }: { label: string; children: ReactNod
       </h3>
       {children}
     </section>
-  );
-}
-
-function Segmented<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-md border border-border p-0.5 text-xs">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          onClick={() => onChange(o.value)}
-          className={cn(
-            "h-8 flex-1 whitespace-nowrap rounded px-1 transition-colors",
-            value === o.value
-              ? "bg-accent font-medium text-accent-foreground"
-              : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -321,10 +465,13 @@ function ScaledPreview({
   look,
   slide,
   className,
+  still,
 }: {
   look: DisplayLook;
   slide: ParsedSlide;
   className?: string;
+  /** Hold moving colour still: a swatch, not a second moving screen. */
+  still?: boolean;
 }) {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [scale, setScale] = useState(0);
@@ -345,7 +492,11 @@ function ScaledPreview({
       ref={boxRef}
       // `shrink-0`: in the dialog's scrolling flex column an overflow-hidden
       // 16:9 box may otherwise shrink to nothing when the window is short.
-      className={cn("relative aspect-video w-full shrink-0 overflow-hidden rounded bg-black", className)}
+      className={cn(
+        "relative aspect-video w-full shrink-0 overflow-hidden rounded bg-black",
+        still && "look-still",
+        className,
+      )}
     >
       <div
         className="absolute left-0 top-0 origin-top-left"

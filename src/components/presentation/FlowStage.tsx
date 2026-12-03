@@ -174,6 +174,7 @@ export function FlowStage({ slides, anchor, blankMode, anchorFraction = 0.4 }: P
                 {slide.lines.map((line, i) => (
                   <div
                     key={i}
+                    style={look.fit ? { textWrap: "balance" } : undefined}
                     data-flow-line=""
                     data-start={line.start}
                     data-end={line.end}

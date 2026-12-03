@@ -26,6 +26,7 @@ mod seed_hymns;
 mod services;
 mod setlists;
 mod settings;
+mod system_fonts;
 mod sidecar;
 mod telemetry;
 
@@ -479,6 +480,7 @@ pub fn run() {
             libraries::open_library,
             libraries::create_library,
             library_look::get_library_look,
+            system_fonts::list_system_fonts,
             library_look::set_library_look,
             libraries::can_move_library,
             libraries::move_library_into,
