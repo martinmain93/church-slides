@@ -300,6 +300,37 @@ describe("the Ask panel", () => {
     expect(screen.getByText("Sunday has:")).toBeInTheDocument();
   });
 
+  it("puts what's said into the box as it's heard, with the browser's own recognition", async () => {
+    class Recognition {
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      constructor() {
+        rec = this;
+      }
+      start() {}
+      stop() {
+        this.onend?.();
+      }
+      abort() {}
+    }
+    let rec = null as Recognition | null;
+    (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition = Recognition;
+    try {
+      ui(backend());
+      fireEvent.click(await screen.findByTestId("ask-button"));
+      fireEvent.click(screen.getByTestId("assistant-mic"));
+      await vi.waitFor(() => expect(rec).not.toBeNull());
+      act(() => rec!.onresult?.({ results: [Object.assign([{ transcript: "make Sunday" }], { isFinal: false })] }));
+      expect(screen.getByTestId("assistant-input")).toHaveValue("make Sunday");
+      act(() => rec!.onresult?.({ results: [Object.assign([{ transcript: "make Sunday's service" }], { isFinal: true })] }));
+      await act(async () => rec!.onend?.());
+      expect(screen.getByTestId("assistant-input")).toHaveValue("make Sunday's service");
+    } finally {
+      delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
+    }
+  });
+
   it("asks before deleting, in the panel", async () => {
     const b = backend();
     ui(b);

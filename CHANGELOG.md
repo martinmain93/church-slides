@@ -10,6 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Changed: **Ask's microphone on the web** uses your browser's own speech recognition where it has one (Chrome, Edge, Safari), so the words appear as you speak.
 - Changed: **spoken requests, finding Bible verses and chord suggestions use your organization's AI**, which now runs on DeepInfra, and Ask's microphone uses Cloudflare. Groq is no longer used, and the setting for a Groq key of your own is gone. Without an organization, spoken requests use a model on this computer if one is installed.
 
 ## 0.4.1 — 3 December 2026

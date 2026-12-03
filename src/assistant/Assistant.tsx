@@ -11,7 +11,7 @@ import { ArrowUp, Camera, FileText, Image as ImageIcon, Loader2, Mic, Paperclip,
 import { ATTACH_ACCEPT, importForAsk, isImage, photoForAsk } from "@/assistant/attachments";
 import type { AssistantBackend } from "@/assistant/backend";
 import { AssistantError, Conversation, type Step, type Whereabouts } from "@/assistant/conversation";
-import { canRecord, startRecording, transcribe, type Recording } from "@/assistant/mic";
+import { canListen, startListening, transcribe, type Listening } from "@/assistant/mic";
 import { ASSISTANT_MODELS, assistantModel, setAssistantModel, useAssistantModel, type AssistantModel } from "@/assistant/models";
 import { usePlatform } from "@/components/platform";
 import { Button } from "@/components/ui/button";
@@ -181,7 +181,7 @@ function Panel({
   const [pending, setPending] = useState<Pending | null>(null);
   const [mic, setMic] = useState<"off" | "starting" | "listening" | "hearing">("off");
   const [micError, setMicError] = useState<string | null>(null);
-  const recording = useRef<Recording | null>(null);
+  const recording = useRef<Listening | null>(null);
   const abort = useRef<AbortController | null>(null);
   /** Set the moment a request starts, before React re-renders. */
   const busy = useRef(false);
@@ -214,7 +214,7 @@ function Panel({
   /** Stop listening and throw the recording away. */
   const dropMic = useCallback(() => {
     micTurn.current++;
-    void recording.current?.stop();
+    recording.current?.stop();
     recording.current = null;
     setMic("off");
   }, []);
@@ -304,30 +304,41 @@ function Panel({
   async function toggleMic() {
     setMicError(null);
     if (recording.current) {
-      void recording.current.stop();
+      recording.current.stop();
       return;
     }
     if (mic !== "off") return;
     const turn = ++micTurn.current;
     const dropped = () => micTurn.current !== turn;
     setMic("starting");
+    // What was in the box before: the words heard are added after it.
+    const before = draft.trim();
+    const withWords = (words: string) => (before && words ? `${before} ${words}` : before || words);
     try {
-      const r = await startRecording();
+      // The browser's own recognition shows the words as they're said.
+      const r = await startListening((words) => !dropped() && setDraft(withWords(words)));
       if (dropped()) {
-        void r.stop();
+        r.stop();
         return;
       }
       recording.current = r;
       setMic("listening");
-      const audio = await r.done;
+      const heard = await r.done;
       recording.current = null;
-      if (!audio || dropped()) return;
-      setMic("hearing");
-      const key = await backend.key();
-      if (!key) throw new Error("Ask isn't available right now.");
-      const words = await transcribe(key, audio);
+      if (!heard || dropped()) {
+        if (!dropped()) setDraft(before);
+        return;
+      }
+      let words: string;
+      if ("text" in heard) words = heard.text;
+      else {
+        setMic("hearing");
+        const key = await backend.key();
+        if (!key) throw new Error("Ask isn't available right now.");
+        words = await transcribe(key, heard.audio);
+      }
       if (dropped()) return;
-      setDraft((d) => (d.trim() ? `${d.trim()} ${words}` : words));
+      setDraft(withWords(words));
       input.current?.focus();
     } catch (err) {
       recording.current = null;
@@ -509,7 +520,7 @@ function Panel({
           <Button type="button" variant="outline" className="size-11 shrink-0 p-0 lg:size-9" onClick={() => picker.current?.click()} disabled={working} aria-label="Add photos or song files" title="Add photos or song files">
             <Paperclip className="size-4" />
           </Button>
-          {canRecord() && (
+          {canListen() && (
             <Button
               type="button"
               variant={mic === "listening" ? "default" : "outline"}
