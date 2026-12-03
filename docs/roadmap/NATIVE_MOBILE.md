@@ -1,6 +1,6 @@
 # Native mobile apps (iPhone and iPad first, Android after)
 
-Status: **proposal, for approval** (2026-12-03). Replaces decision 3 of
+Status: **approved** (2026-12-03): UniFFI, the Apple and Google accounts, and the plan below. Step 0 started. Replaces decision 3 of
 [WEB_AND_MOBILE](WEB_AND_MOBILE.md) ("Mobile with Tauri mobile").
 
 ## Why native
@@ -25,6 +25,28 @@ the things that make a phone worth having over the web app are native ones:
      AI following the band. An iPad on a projector shows the slides on the
      external screen and the presenter view on itself, which needs native
      window handling.
+
+## Without an organization (decided 2026-12-03)
+
+The phone app is useful on its own, with no account and no paid plan:
+
+- **Its own practice library**, on the phone, like the desktop's own library:
+  songs, services, keys, chords. Not tied to an organization; works offline.
+- **A band screen.** It follows a service run by a slides computer, through
+  the computer's local band server or the church's own relay (the
+  self-hosted Cloudflare Worker). The band link's QR code opens the app when
+  it's installed (a Universal Link / App Link), else the web page as today.
+  The app also notices a service running on its network (Bonjour,
+  `_churchslides._tcp`, as the desktop's peer sync already announces) and
+  offers to join with a notification.
+- **Sharing a library over the network**, with a desktop or another phone:
+  the desktop's peer sync (a setlist or the whole library, the receiver
+  choosing song by song how each lands), speaking the same protocol.
+
+So the core holds both kinds of library from the start, as the desktop does
+(`libraries.rs`: the device's own, and one per organization), and the band
+and peer-sync protocols are written down and implemented once (in the core
+where they're data, natively where they're networking).
 
 ## Architecture review (the code today)
 
@@ -159,7 +181,8 @@ Each step is its own user story, approved before it's built.
 | # | Step | What it delivers | Rough size |
 | --- | --- | --- | --- |
 | 0 | **Core crate** | `core/` with storage, records and sync moved out of `src-tauri`; the desktop works as before (its tests, the sync e2e, a real service on the slides computer). UniFFI builds for iOS in CI. | 1–2 weeks |
-| 1 | **iPhone and iPad: read and follow** | Sign in, organizations, Services and Songs (search, a song's slides and chords in any key), offline after the first sync, Follow a live service. In the simulator. | 2–3 weeks |
+| 1 | **iPhone and iPad: read and follow** | The phone's own library and, signed in, organizations; Services and Songs (search, a song's slides and chords in any key), offline after the first sync, Follow a live service. In the simulator. | 2–3 weeks |
+| 1b | **Band screen and sharing on the network** | Join a slides computer's band screen (QR opens the app; services found on the network, with a notification); share a setlist or library with a desktop or phone. No account needed. | 2–3 weeks |
 | 2 | **Planning** | Build and reorder services, keys per service, readings and text slides, the song editor (words, order, credits; chords by tapping a word). The product's rules ported into the core with shared fixtures. | 3–4 weeks |
 | 3 | **Ask on the phone** | Ask's loop on the server; camera, microphone, photos; share sheet in (a chord sheet into the library, via the server's importer). | 2 weeks |
 | 4 | **On a real iPhone** | Apple Developer account, signing, TestFlight for the pilot churches; Sign in with Apple; privacy labels. | 1 week |
@@ -171,7 +194,7 @@ Each step is its own user story, approved before it's built.
 Sizes are guesses for one person with AI coding agents, to compare steps,
 not promises.
 
-### Milestone 1, user story (for approval)
+### Milestone 1, user story
 
 > As a worship leader with my church's organization, I open Church Slides on
 > my iPhone, sign in once, and see this Sunday's service and our songs, with
@@ -200,9 +223,9 @@ on step 0's core; nothing in the desktop or web app changes for people.
   privacy label, and a reviewer account.
 - **Licensed Bible text** stays desktop-only (licensed per computer);
   phones show references and public-domain text, as the web does.
-- **Who signs in:** the phone app is for organizations. A church without one
-  keeps using the desktop app alone; nothing on a phone works with a
-  library that lives only on a slides computer.
+- **Without an account** the phone has its own library, the band screen and
+  network sharing (above). What needs an organization: shared libraries
+  synced through the server, Ask, and later presenting with the online AI.
 - **UniFFI's licence is MPL-2.0**, which isn't on our list (MIT, BSD,
   Apache, ISC). MPL is file-level: using its runtime unmodified doesn't
   touch our code's licence, and it isn't GPL-like for the app as a whole.
