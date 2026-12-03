@@ -75,7 +75,7 @@ export function ScripturePane({
           )}
         </p>
       )}
-      <p className="m-0 leading-[1.35]" style={{ fontSize: cqw(verseCqw) }}>
+      <p className="m-0" style={{ fontSize: cqw(verseCqw), lineHeight: ink.lineHeight ?? 1.35 }}>
         {passage.text}
       </p>
     </div>

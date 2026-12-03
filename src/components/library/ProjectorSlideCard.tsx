@@ -261,7 +261,7 @@ export function ProjectorSlideCard({
               }
             }}
             className="min-h-0 w-full resize-none overflow-y-auto rounded-sm font-bold leading-tight border-none bg-transparent p-0 text-center leading-snug shadow-none outline-none ring-offset-0 focus-visible:ring-0 focus-visible:ring-offset-0"
-            style={{ ...mini.text, maxWidth: undefined }}
+            style={mini.edit}
           />
           </div>
         </div>

@@ -167,4 +167,20 @@ describe("with a passage", () => {
     expect(pane.style.fontFamily).toContain("Georgia");
     expect(pane.style.color).toBe("rgb(13, 13, 13)");
   });
+
+  it("follows the look's line spacing, and keeps its own by default", () => {
+    const { rerender } = render(
+      <DisplayLookContext.Provider value={DEFAULT_LOOK}>
+        <ScriptureStage slide={SLIDE} blankMode="none" passage={PASSAGE} settings={on()} />
+      </DisplayLookContext.Provider>,
+    );
+    expect(screen.getByText(PASSAGE.text).style.lineHeight).toBe("1.35");
+    rerender(
+      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, lineSpacing: "wide", caps: true }}>
+        <ScriptureStage slide={SLIDE} blankMode="none" passage={PASSAGE} settings={on()} />
+      </DisplayLookContext.Provider>,
+    );
+    expect(screen.getByText(PASSAGE.text).style.lineHeight).toBe("1.5");
+    expect(screen.getByTestId("scripture-pane").style.textTransform).toBe("uppercase");
+  });
 });

@@ -85,6 +85,39 @@ describe("a setlist slide's picture", () => {
   });
 });
 
+describe("a slide card with ALL CAPS on", () => {
+  it("shows capitals, but types in the real letters", () => {
+    const props = {
+      sortableId: "s1",
+      look: { ...DEFAULT_LOOK, caps: true },
+      sectionLabel: "verse 1",
+      sectionType: "verse" as const,
+      lyrics: "Amazing grace",
+      emptyText: "(blank)",
+      selected: true,
+      selectLabel: "Select slide",
+      onSelect: vi.fn(),
+      onStartEdit: vi.fn(),
+      onStopEdit: vi.fn(),
+      onInsertAfter: vi.fn(),
+      onDuplicate: vi.fn(),
+      onDelete: vi.fn(),
+      data: {},
+    };
+    const card = (editing: boolean) => (
+      <DndContext>
+        <SortableContext items={["s1"]}>
+          <SetlistSlideCard {...props} editing={editing} />
+        </SortableContext>
+      </DndContext>
+    );
+    const { rerender } = render(card(false));
+    expect(screen.getByTestId("mini-slide-words").style.textTransform).toBe("uppercase");
+    rerender(card(true));
+    expect(screen.getByRole("textbox").style.textTransform).toBe("none");
+  });
+});
+
 describe("insertAfter", () => {
   it("adds an empty slide in the same section straight after the given one", () => {
     const slides = [

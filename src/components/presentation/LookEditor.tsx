@@ -12,8 +12,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { SlideStage } from "@/components/presentation/SlideStage";
 import {
+  CAPS_OPTIONS,
   DisplayLookContext,
   FONT_OPTIONS,
+  LINE_SPACING_OPTIONS,
+  WORD_SPACING_OPTIONS,
   SIZE_OPTIONS,
   THEME_OPTIONS,
   WEIGHT_OPTIONS,
@@ -148,7 +151,7 @@ export function LookControls({
       <ScaledPreview look={look} slide={SAMPLE} className="mx-auto mb-5 max-w-md" />
 
       <Section label="Colours">
-        <div role="radiogroup" aria-label="Colours" className="grid grid-cols-3 gap-2">
+        <div role="radiogroup" aria-label="Colours" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {THEME_OPTIONS.map((o) => (
             <button
               key={o.value}
@@ -197,6 +200,34 @@ export function LookControls({
           />
         </Section>
       </div>
+
+      <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+        <Section label="Line spacing">
+          <Segmented
+            label="Line spacing"
+            options={LINE_SPACING_OPTIONS}
+            value={look.lineSpacing}
+            onChange={(lineSpacing) => set({ lineSpacing })}
+          />
+        </Section>
+        <Section label="Word spacing">
+          <Segmented
+            label="Word spacing"
+            options={WORD_SPACING_OPTIONS}
+            value={look.wordSpacing}
+            onChange={(wordSpacing) => set({ wordSpacing })}
+          />
+        </Section>
+      </div>
+
+      <Section label="Capitals">
+        <Segmented
+          label="Capitals"
+          options={CAPS_OPTIONS}
+          value={look.caps ? "on" : "off"}
+          onChange={(v) => set({ caps: v === "on" })}
+        />
+      </Section>
 
       <div className="mt-2 flex items-center justify-between">
         <Button type="button" variant="ghost" size="sm" onClick={reset.onClick} disabled={!reset.onClick}>

@@ -10,6 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **more ways to style the lyrics** in Display look: ALL CAPS, line spacing, word spacing, and a **Moving colour** background of deep colours that drift very slowly.
 - Changed: **adding a song to a service from the search takes two clicks**: the first shows "Click again to add", the second adds it, so a double click no longer adds it twice. A song already in the service says **Duplicate song**.
 - New: after an import, the Library **scrolls to the songs it brought in and marks them**, ready to check over. A new **Recently added** order lists the newest songs first.
 - New: **listen online on Apple silicon Macs too.** Signed in to an organization whose plan includes it, Settings → AI → Listen online sends the service's audio to our speech server instead of listening on the Mac. It's off unless you turn it on; the Mac still listens on its own whenever the internet drops.

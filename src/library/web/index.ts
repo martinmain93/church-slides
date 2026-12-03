@@ -338,7 +338,7 @@ export function webLibrary(
       if (!s) return null;
       const detail = { ...s.setlist, items: s.items.map((i) => ({ ...i, song: i.song_id ? song(i.song_id) : null })) };
       // Passages and text as song-shaped slides, cut to the library's text size, as on the desktop.
-      return withServiceItems(detail, (look("display") ?? DEFAULT_LOOK).size, "The slides computer fills in the verses.");
+      return withServiceItems(detail, look("display") ?? DEFAULT_LOOK, "The slides computer fills in the verses.");
     },
 
     async createSetlist(name, serviceDate = null) {

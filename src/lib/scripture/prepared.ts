@@ -121,7 +121,7 @@ export function preparedSlideFor(
 
 /** More text than one screen holds at the display's text size. */
 export function longerThanOneScreen(passage: ScripturePassage): boolean {
-  const budget = charsPerSlide(loadDisplayLook().size);
+  const budget = charsPerSlide(loadDisplayLook());
   return scriptureSlides(scriptureFromPassage(passage), budget).length > 1;
 }
 

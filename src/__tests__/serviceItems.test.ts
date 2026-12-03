@@ -128,6 +128,16 @@ describe("cutting a passage into slides", () => {
     expect(charsPerSlide("xl")).toBeLessThan(charsPerSlide("m"));
     expect(charsPerSlide("s")).toBeGreaterThan(charsPerSlide("m"));
   });
+
+  it("fits less when capitals or wide spacing take more room", () => {
+    const m = charsPerSlide("m");
+    expect(charsPerSlide({ size: "m" })).toBe(m);
+    expect(charsPerSlide({ size: "m", caps: true })).toBeLessThan(m);
+    expect(charsPerSlide({ size: "m", lineSpacing: "wide" })).toBeLessThan(m);
+    expect(charsPerSlide({ size: "m", wordSpacing: "wide" })).toBeLessThan(m);
+    // Tight spacing gets no credit.
+    expect(charsPerSlide({ size: "m", lineSpacing: "tight", wordSpacing: "tight" })).toBe(m);
+  });
 });
 
 describe("presenting items as songs", () => {
