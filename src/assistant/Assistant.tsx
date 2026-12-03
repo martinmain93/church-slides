@@ -16,6 +16,7 @@ import { ASSISTANT_MODELS, assistantModel, setAssistantModel, useAssistantModel,
 import { usePlatform } from "@/components/platform";
 import { Button } from "@/components/ui/button";
 import { useLibrary } from "@/library/context";
+import type { LibrarySource } from "@/library/source";
 import { cn } from "@/lib/utils";
 
 interface AssistantState {
@@ -258,10 +259,11 @@ function Panel({
           imported = (await importForAsk(library, songFiles, platform.readLeadSheet)).report;
         }
         const images = await Promise.all(files.filter(isImage).map((f) => photoForAsk(f)));
+        const upcoming = await comingUp(library);
         setStatus(null);
         const reply = await conversation.send(
           asked,
-          whereRef.current,
+          { ...whereRef.current, upcoming },
           {
             signal: abort.current.signal,
             onStep: (s) => {
@@ -570,6 +572,20 @@ function Steps({ steps, onOpen }: { steps: Step[]; onOpen: (link: NonNullable<St
       ))}
     </ul>
   );
+}
+
+/** The next few services with a date from today on, soonest first. Nothing
+ * if the library can't say: Ask then lists them itself. */
+async function comingUp(library: LibrarySource): Promise<{ id: string; name: string; date: string }[]> {
+  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local
+  const rows = await Promise.resolve()
+    .then(() => library.listSetlists())
+    .catch(() => []);
+  return rows
+    .filter((r) => r.service_date && r.service_date >= today)
+    .sort((a, b) => a.service_date!.localeCompare(b.service_date!))
+    .slice(0, 4)
+    .map((r) => ({ id: r.id, name: r.name, date: r.service_date! }));
 }
 
 /** A reply's text, with its "• " lines shown as a list. */

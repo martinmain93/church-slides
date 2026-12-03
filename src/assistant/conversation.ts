@@ -9,7 +9,7 @@
  */
 
 import type { AssistantBackend, ToolSpec } from "@/assistant/backend";
-import type { AssistantModel } from "@/assistant/models";
+import { effortOf, type AssistantModel } from "@/assistant/models";
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 interface ToolCall {
@@ -30,6 +30,9 @@ interface Reply {
 export interface Whereabouts {
   serviceId?: string;
   songId?: string;
+  /** The services coming up, soonest first: told to the model with each
+   * request, so "this week's" needs no trip to list them first. */
+  upcoming?: { id: string; name: string; date: string }[];
 }
 
 /** What came with a request: photos (a song list), and what the app made
@@ -227,7 +230,7 @@ export class Conversation {
         res = await fetch(`${key.baseUrl.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
           headers: { Authorization: `Bearer ${key.key}`, "Content-Type": "application/json", "X-Church-Slides-Feature": "agent" },
-          body: JSON.stringify({ model, max_tokens: MAX_TOKENS, temperature: 0.3, messages: [{ role: "system", content: system }, ...messages], tools }),
+          body: JSON.stringify({ model, reasoning_effort: effortOf(model), max_tokens: MAX_TOKENS, temperature: 0.3, messages: [{ role: "system", content: system }, ...messages], tools }),
           signal,
         });
       } catch (err) {
@@ -360,6 +363,10 @@ function context(where: Whereabouts): string {
   const lines = [`Today is ${today}.`];
   if (where.serviceId) lines.push(`The person has the service ${where.serviceId} open ("this service").`);
   if (where.songId) lines.push(`The person has the song ${where.songId} open ("this song").`);
+  if (where.upcoming?.length) {
+    lines.push("Services coming up (id, date, name):");
+    for (const s of where.upcoming) lines.push(`- ${s.id}, ${s.date}, ${s.name}`);
+  }
   return `<context>\n${lines.join("\n")}\n</context>`;
 }
 

@@ -98,6 +98,17 @@ describe("a conversation", () => {
     expect(JSON.stringify(requests[1]!.body.messages)).toContain('"role":"tool"');
   });
 
+  it("knows the services coming up, and thinks briefly", async () => {
+    const c = new Conversation(backend(), () => "moonshotai/Kimi-K3.1-Pro");
+    replies = [said("Sunday 6 Dec has six songs.")];
+    await c.send("Tell me about this week's setlist", { upcoming: [{ id: "setlist_6dec", name: "Sunday 6 Dec", date: "2026-12-06" }] }, hooks());
+    expect(JSON.stringify(requests[0]!.body.messages)).toContain("setlist_6dec, 2026-12-06, Sunday 6 Dec");
+    // thinking was most of the wait: Kimi thinks a little, Qwen not at all
+    expect(requests[0]!.body.reasoning_effort).toBe("low");
+    await new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B").send("Hi", {}, hooks());
+    expect(requests[1]!.body.reasoning_effort).toBe("none");
+  });
+
   it("asks before deleting, by name, and does nothing on no", async () => {
     const b = backend();
     const c = new Conversation(b, () => "moonshotai/Kimi-K3.1-Pro");
