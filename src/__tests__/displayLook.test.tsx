@@ -34,13 +34,26 @@ describe("displayLook", () => {
   });
 
   it("persists across loads and survives junk", () => {
-    const look = { theme: "overhead", font: "georgia", size: "l", weight: "regular" } as const;
+    const look = {
+      theme: "gradient",
+      font: "georgia",
+      size: "l",
+      weight: "regular",
+      caps: true,
+      lineSpacing: "wide",
+      wordSpacing: "tight",
+    } as const;
     saveDisplayLook(look);
     expect(loadDisplayLook()).toEqual(look);
     localStorage.setItem("auto-presenter.display-look", "{not json");
     expect(loadDisplayLook()).toEqual(DEFAULT_LOOK);
     expect(normalizeLook({ theme: "neon", size: "xl" })).toEqual({ ...DEFAULT_LOOK, size: "xl" });
     expect(normalizeLook(undefined)).toEqual(DEFAULT_LOOK);
+    // A look saved before caps and spacing existed reads as the old look.
+    expect(normalizeLook({ theme: "light", caps: "yes", lineSpacing: "huge" })).toEqual({
+      ...DEFAULT_LOOK,
+      theme: "light",
+    });
   });
 
   it("gives the overhead EB Garamond unless overridden", () => {
@@ -108,6 +121,28 @@ describe("SlideStage themes", () => {
     expect(screen.getByTestId("stage-surface").dataset.theme).toBe("overhead");
     expect(screen.getByText("Line one").parentElement!.style.fontFamily).toContain("EB Garamond");
   });
+
+  it("sets capitals and spacing on the lyrics, and leaves them alone by default", () => {
+    const { rerender } = render(
+      <DisplayLookContext.Provider value={DEFAULT_LOOK}>
+        <SlideStage slide={slide} blankMode="none" />
+      </DisplayLookContext.Provider>,
+    );
+    const words = () => screen.getByText("Line one").parentElement!.style;
+    expect(words().textTransform).toBe("");
+    expect(words().lineHeight).toBe("");
+    rerender(
+      <DisplayLookContext.Provider
+        value={{ ...DEFAULT_LOOK, theme: "gradient", caps: true, lineSpacing: "wide", wordSpacing: "wide" }}
+      >
+        <SlideStage slide={slide} blankMode="none" />
+      </DisplayLookContext.Provider>,
+    );
+    expect(screen.getByTestId("stage-surface").dataset.theme).toBe("gradient");
+    expect(words().textTransform).toBe("uppercase");
+    expect(words().lineHeight).toBe("1.5");
+    expect(words().wordSpacing).toBe("0.25em");
+  });
 });
 
 describe("DisplayLookDialog", () => {
@@ -118,7 +153,19 @@ describe("DisplayLookDialog", () => {
     act(() => screen.getByRole("radio", { name: /Overhead projector/ }).click());
     act(() => screen.getByRole("radio", { name: "Large" }).click());
     act(() => screen.getByRole("radio", { name: "Semibold" }).click());
-    expect(loadDisplayLook()).toEqual({ theme: "overhead", font: "auto", size: "l", weight: "semibold" });
+    const [lineWide, wordWide] = screen.getAllByRole("radio", { name: "Wide" });
+    act(() => lineWide!.click());
+    act(() => wordWide!.click());
+    act(() => screen.getByRole("radio", { name: "ALL CAPS" }).click());
+    expect(loadDisplayLook()).toEqual({
+      theme: "overhead",
+      font: "auto",
+      size: "l",
+      weight: "semibold",
+      caps: true,
+      lineSpacing: "wide",
+      wordSpacing: "wide",
+    });
     expect(screen.getByRole("radio", { name: /Overhead projector/ }).getAttribute("aria-checked")).toBe("true");
   });
 });

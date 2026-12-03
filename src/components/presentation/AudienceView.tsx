@@ -53,8 +53,11 @@ export function AudienceView() {
 
   // Keyed on the fields, not the object: every payload is a new object, and
   // a new look would make the flow column re-measure on every slide.
-  const { theme, font, size, weight } = normalizeLook(payload.look);
-  const look = useMemo(() => ({ theme, font, size, weight }), [theme, font, size, weight]);
+  const { theme, font, size, weight, caps, lineSpacing, wordSpacing } = normalizeLook(payload.look);
+  const look = useMemo(
+    () => ({ theme, font, size, weight, caps, lineSpacing, wordSpacing }),
+    [theme, font, size, weight, caps, lineSpacing, wordSpacing],
+  );
 
   return (
     <DisplayLookContext.Provider value={look}>

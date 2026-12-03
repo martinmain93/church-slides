@@ -271,7 +271,7 @@ export async function listSetlists(): Promise<SetlistRow[]> {
 
 export async function getSetlist(id: string): Promise<SetlistDetail | null> {
   const detail = await invoke<SetlistDetail | null>("get_setlist", { id });
-  return detail ? withServiceItems(detail, loadDisplayLook().size) : null;
+  return detail ? withServiceItems(detail, loadDisplayLook()) : null;
 }
 
 export async function createSetlist(name: string, serviceDate: string | null = null): Promise<string> {

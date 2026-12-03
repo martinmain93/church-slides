@@ -8,7 +8,11 @@
  *     with softly cut corners on a black wall, brightest in the middle where
  *     the lamp sits, a gentle glow and a pixel or two of blue/amber colour
  *     fringing at the edge of the light, and faded-toner text with the same
- *     faint fringe.
+ *     faint fringe;
+ *   - gradient: white text on deep blue/violet/teal light that drifts very
+ *     slowly (`.stage-drift` in globals.css — a transform, so it costs the
+ *     compositor, not a repaint per frame; held still under reduced motion,
+ *     and paused while blanked).
  *
  * Blanking: "black" puts the whole screen out (on the overhead, the lamp
  * off); "white" is an empty lit screen — pure white, or on the overhead the
@@ -19,7 +23,7 @@
 import type { CSSProperties, ReactNode } from "react";
 
 import { useContainerUnits } from "@/lib/containerUnits";
-import { faceStyle, useStageLook, type DisplayLook } from "@/lib/look";
+import { faceStyle, textStyle, useStageLook, type DisplayLook } from "@/lib/look";
 import type { BlankMode } from "@/lib/presentation/state";
 
 interface Props {
@@ -32,17 +36,22 @@ const FADE = "opacity 250ms ease, background-color 250ms ease";
 /** The overhead's warm film: brightest in the middle, browning at the edges. */
 const OVERHEAD_FILM = "radial-gradient(ellipse 75% 75% at 50% 50%, #f6f1e2 0%, #eee6d1 60%, #ddd2b6 100%)";
 
+/** The moving-colour theme, held still — for thumbnails. */
+const DRIFT_STILL =
+  "radial-gradient(circle at 25% 30%, rgba(64, 86, 190, 0.55), transparent 55%), radial-gradient(circle at 78% 72%, rgba(118, 58, 160, 0.45), transparent 55%), #070a18";
+
 /** A slide thumbnail's background in the same theme as the real screen —
  * the flat version, without the lamp, glow and fringing. */
 export function stageThumbnailStyle(look: DisplayLook): CSSProperties {
   if (look.theme === "light") return { backgroundColor: "#ffffff" };
   if (look.theme === "overhead") return { background: OVERHEAD_FILM };
+  if (look.theme === "gradient") return { background: DRIFT_STILL };
   return { backgroundColor: "#09090b" };
 }
 
 /** Text colour, face and fringe for a look — spread onto the lyric element. */
 export function inkStyle(look: DisplayLook): CSSProperties {
-  const face = faceStyle(look);
+  const face = { ...faceStyle(look), ...textStyle(look) };
   switch (look.theme) {
     case "light":
       return { ...face, color: "#0d0d0d" };
@@ -59,6 +68,9 @@ export function inkStyle(look: DisplayLook): CSSProperties {
         textShadow:
           "0.6px 0 0 rgba(255, 96, 40, 0.2), -0.6px 0 0 rgba(40, 110, 255, 0.2), 0 0 1.5px rgba(40, 32, 20, 0.4)",
       };
+    case "gradient":
+      // A soft shadow keeps white legible where the colour runs brightest.
+      return { ...face, color: "#ffffff", textShadow: "0 0.04em 0.25em rgba(0, 0, 10, 0.45)" };
     default:
       return { ...face, color: "#ffffff" };
   }
@@ -67,6 +79,28 @@ export function inkStyle(look: DisplayLook): CSSProperties {
 export function StageSurface({ blankMode, children }: Props) {
   const look = useStageLook();
   const { ref, cqw } = useContainerUnits<HTMLDivElement>();
+
+  if (look.theme === "gradient") {
+    return (
+      <div
+        data-testid="stage-surface"
+        data-theme="gradient"
+        className="relative h-full w-full overflow-hidden"
+        style={{ backgroundColor: blankMode === "white" ? "#ffffff" : "#000000", transition: FADE }}
+      >
+        <div
+          aria-hidden
+          className="stage-drift"
+          style={{
+            opacity: blankMode === "none" ? 1 : 0,
+            animationPlayState: blankMode === "none" ? "running" : "paused",
+            transition: FADE,
+          }}
+        />
+        <div className="relative h-full w-full">{children}</div>
+      </div>
+    );
+  }
 
   if (look.theme !== "overhead") {
     const bg =
