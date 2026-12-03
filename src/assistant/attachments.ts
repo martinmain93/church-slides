@@ -18,16 +18,31 @@ export const ATTACH_ACCEPT = ["image/*", ...SONG_FILE_EXTENSIONS].join(",");
 export const isImage = (f: File) => f.type.startsWith("image/");
 
 /** A photo, made small enough to send (a phone's photo is several MB):
- * the long side at most `max` pixels, as JPEG. */
+ * the long side at most `max` pixels, as JPEG. Decoded through an <img>
+ * rather than createImageBitmap, which the Safari 14 web view (macOS
+ * 10.15/11) lacks; both apply the photo's EXIF rotation. */
 export async function photoForAsk(file: File, max = 1600): Promise<string> {
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close?.();
-  return canvas.toDataURL("image/jpeg", 0.85);
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await loadImage(url);
+    const scale = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("The photo couldn't be read."));
+    img.src = src;
+  });
 }
 
 /** Import song files into the open library and say what happened, for the
