@@ -23,6 +23,7 @@ import {
 } from "@/lib/presentation/usePresentationSession";
 import { buildSetlistContent } from "@/lib/setlistContent";
 import { useDisplayPref } from "@/lib/displayPrefs";
+import { SongContext } from "@/components/presentation/useSlideFit";
 import { DisplayLookContext, useScreenLook } from "@/lib/displayLook";
 import { anchorForItem } from "@/lib/presentation/flow";
 import { useBandHost } from "@/lib/band/useBandHost";
@@ -197,6 +198,9 @@ export function PresentationView({
   });
   useReadingOnScreen(ctx.items, state.itemIdx, state.slideIdx, onScreen.passage !== null);
   usePresentationKeymap(operatorActions, onExit);
+  // "Even out lines" sizes each slide towards its song's usual width.
+  const currentSlides = ctx.items[state.itemIdx]?.slides;
+  const songLyrics = useMemo(() => currentSlides?.map((s) => s.lyrics) ?? null, [currentSlides]);
 
   return (
     <div
@@ -206,23 +210,25 @@ export function PresentationView({
       {/* The AI starts on here, so off counts as a problem worth an X. */}
       <AiHealthProvider aiOffIsProblem>
         <DisplayLookContext.Provider value={look}>
-          <ScriptureStage
-            slide={derived.currentSlide}
-            blankMode={screen.blankMode}
-            passage={onScreen.passage}
-            settings={onScreen.settings}
-            fullscreen={onScreen.fullscreen}
-            lyrics={flowLyrics(
-              displayMode === "continuous"
-                ? {
-                    itemIdx: state.itemIdx,
-                    slides: flowSlides(ctx.items[state.itemIdx]?.kind, ctx.items[state.itemIdx]?.slides ?? []),
-                    anchor: anchorForItem(flowAnchor, state.itemIdx, state.slideIdx),
-                  }
-                : null,
-              screen.blankMode,
-            )}
-          />
+          <SongContext.Provider value={songLyrics}>
+            <ScriptureStage
+              slide={derived.currentSlide}
+              blankMode={screen.blankMode}
+              passage={onScreen.passage}
+              settings={onScreen.settings}
+              fullscreen={onScreen.fullscreen}
+              lyrics={flowLyrics(
+                displayMode === "continuous"
+                  ? {
+                      itemIdx: state.itemIdx,
+                      slides: flowSlides(ctx.items[state.itemIdx]?.kind, ctx.items[state.itemIdx]?.slides ?? []),
+                      anchor: anchorForItem(flowAnchor, state.itemIdx, state.slideIdx),
+                    }
+                  : null,
+                screen.blankMode,
+              )}
+            />
+          </SongContext.Provider>
         </DisplayLookContext.Provider>
         <BottomBar
           items={ctx.items}

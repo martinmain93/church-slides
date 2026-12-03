@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { SlideStage } from "@/components/presentation/SlideStage";
@@ -11,6 +11,10 @@ import {
   resolveFont,
   saveDisplayLook,
   scaledClamp,
+  sizeScale,
+  letterGap,
+  lineHeight,
+  wordGap,
 } from "@/lib/displayLook";
 import type { ParsedSlide } from "@/lib/parseSong";
 import { DisplayLookDialog } from "@/components/presentation/DisplayLookDialog";
@@ -36,24 +40,52 @@ describe("displayLook", () => {
   it("persists across loads and survives junk", () => {
     const look = {
       theme: "gradient",
-      font: "georgia",
-      size: "l",
-      weight: "regular",
+      font: "oswald",
+      size: 0.4,
+      weight: -1,
       caps: true,
-      lineSpacing: "wide",
-      wordSpacing: "tight",
+      fit: true,
+      lineSpacing: 0.5,
+      wordSpacing: -0.2,
+      tone: 0.6,
     } as const;
     saveDisplayLook(look);
     expect(loadDisplayLook()).toEqual(look);
     localStorage.setItem("auto-presenter.display-look", "{not json");
     expect(loadDisplayLook()).toEqual(DEFAULT_LOOK);
-    expect(normalizeLook({ theme: "neon", size: "xl" })).toEqual({ ...DEFAULT_LOOK, size: "xl" });
+    expect(normalizeLook({ theme: "neon", size: 5 })).toEqual({ ...DEFAULT_LOOK, size: 1 });
     expect(normalizeLook(undefined)).toEqual(DEFAULT_LOOK);
     // A look saved before caps and spacing existed reads as the old look.
     expect(normalizeLook({ theme: "light", caps: "yes", lineSpacing: "huge" })).toEqual({
       ...DEFAULT_LOOK,
       theme: "light",
     });
+  });
+
+  it("spaces from just touching to a line and a half apart", () => {
+    // Tight: mixed-case lines meet at ~0.95, capitals (no ascenders or
+    // descenders) at about cap height; words lose their whole space.
+    expect(lineHeight({ lineSpacing: -1, caps: false })).toBe(0.95);
+    expect(lineHeight({ lineSpacing: -1, caps: true })).toBe(0.75);
+    expect(lineHeight({ lineSpacing: 0, caps: false })).toBe(1.25);
+    expect(lineHeight({ lineSpacing: 0, caps: false }, 1.35)).toBe(1.35);
+    // Loose: a line and a half of space between lines of 1em.
+    expect(lineHeight({ lineSpacing: 1, caps: true })).toBe(2.5);
+    expect(wordGap({ wordSpacing: -1 })).toBe(-0.15);
+    expect(wordGap({ wordSpacing: 1 })).toBe(0.6);
+    expect(letterGap({ wordSpacing: -1 })).toBeCloseTo(-0.024);
+    expect(letterGap({ wordSpacing: 0 })).toBe(0);
+  });
+
+  it("reads an older build's named steps and retired faces", () => {
+    const old = normalizeLook({ font: "georgia", size: "xl", weight: "semibold", lineSpacing: "wide", wordSpacing: "tight" });
+    expect(old.font).toBe("caslon");
+    expect(sizeScale(old)).toBeCloseTo(1.3);
+    expect(old.weight).toBe(-0.5);
+    expect(lineHeight(old)).toBeCloseTo(1.5);
+    expect(wordGap(old)).toBeCloseTo(-0.04);
+    expect(normalizeLook({ font: "cormorant" }).font).toBe("eb-garamond");
+    expect(normalizeLook({ size: "m", weight: "bold" })).toEqual(DEFAULT_LOOK);
   });
 
   it("gives the overhead EB Garamond unless overridden", () => {
@@ -63,21 +95,32 @@ describe("displayLook", () => {
 
   it("keeps the old bold by default", () => {
     expect(faceStyle(DEFAULT_LOOK).fontWeight).toBe(700);
-    expect(faceStyle({ ...DEFAULT_LOOK, weight: "regular" }).fontWeight).toBe(400);
+    expect(faceStyle({ ...DEFAULT_LOOK, weight: -1 }).fontWeight).toBe(400);
+    expect(faceStyle({ ...DEFAULT_LOOK, weight: -0.5 }).fontWeight).toBe(550);
+    expect(faceStyle({ ...DEFAULT_LOOK, weight: 1 }).fontWeight).toBe(900);
   });
 
   it("thickens single-weight faces with an outline, never a faux bold", () => {
-    const bold = faceStyle({ ...DEFAULT_LOOK, font: "radley" });
+    const bold = faceStyle({ ...DEFAULT_LOOK, font: "young-serif" });
     expect(bold.fontWeight).toBe(400);
-    expect(bold.WebkitTextStrokeWidth).toBe("0.03em");
-    expect(faceStyle({ ...DEFAULT_LOOK, font: "radley", weight: "regular" }).WebkitTextStrokeWidth)
+    expect(bold.WebkitTextStrokeWidth).toBe("0.0249em");
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "young-serif", weight: -1 }).WebkitTextStrokeWidth)
       .toBeUndefined();
+    // Caslon has a real bold: the default is it, unoutlined; past it, an outline.
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "caslon" })).toMatchObject({ fontWeight: 700 });
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "caslon" }).WebkitTextStrokeWidth).toBeUndefined();
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "caslon", weight: 1 }).WebkitTextStrokeWidth).toBe("0.015em");
+    // Bebas Neue has one weight: as it comes by default, outlined heavier.
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "bebas" })).toEqual({ fontFamily: expect.stringContaining("Bebas Neue"), fontWeight: 400 });
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "bebas", weight: -1 }).WebkitTextStrokeWidth).toBeUndefined();
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "bebas", weight: 1 }).WebkitTextStrokeWidth).toBe("0.02em");
+    expect(faceStyle({ ...DEFAULT_LOOK, font: "rubik", weight: 0.5 }).fontWeight).toBe(800);
   });
 
   it("standard size is exactly the old clamp", () => {
     const cqw = (n: number) => `${n}cqw`;
     expect(scaledClamp(DEFAULT_LOOK, 2, cqw, 5, 5)).toBe("clamp(2rem, 5cqw, 5rem)");
-    expect(scaledClamp({ ...DEFAULT_LOOK, size: "xl" }, 2, cqw, 5, 5)).toBe(
+    expect(scaledClamp({ ...DEFAULT_LOOK, size: 0.75 }, 2, cqw, 5, 5)).toBe(
       "clamp(2.6rem, 6.5cqw, 6.5rem)",
     );
   });
@@ -133,15 +176,41 @@ describe("SlideStage themes", () => {
     expect(words().lineHeight).toBe("");
     rerender(
       <DisplayLookContext.Provider
-        value={{ ...DEFAULT_LOOK, theme: "gradient", caps: true, lineSpacing: "wide", wordSpacing: "wide" }}
+        value={{ ...DEFAULT_LOOK, theme: "gradient", caps: true, lineSpacing: 1, wordSpacing: 1 }}
       >
         <SlideStage slide={slide} blankMode="none" />
       </DisplayLookContext.Provider>,
     );
     expect(screen.getByTestId("stage-surface").dataset.theme).toBe("gradient");
     expect(words().textTransform).toBe("uppercase");
-    expect(words().lineHeight).toBe("1.5");
-    expect(words().wordSpacing).toBe("0.25em");
+    expect(words().lineHeight).toBe("2.5");
+    expect(words().wordSpacing).toBe("0.6em");
+    // Letters open a sixth as much, on top of the capitals' own tracking.
+    expect(words().letterSpacing).toBe("0.126em");
+  });
+
+  it("balances wrapped lines when lines are evened out", () => {
+    render(
+      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, fit: true }}>
+        <SlideStage slide={slide} blankMode="none" />
+      </DisplayLookContext.Provider>,
+    );
+    expect(screen.getByText("Line one").getAttribute("style")).toContain("text-wrap: balance");
+  });
+
+  it("flips moving colour's words to dark right of the middle tone", () => {
+    const at = (tone: number) => (
+      <DisplayLookContext.Provider value={{ ...DEFAULT_LOOK, theme: "gradient", tone }}>
+        <SlideStage slide={slide} blankMode="none" />
+      </DisplayLookContext.Provider>
+    );
+    const { rerender } = render(at(0));
+    const ink = () => screen.getByText("Line one").parentElement!.style.color;
+    expect(ink()).toBe("rgb(255, 255, 255)");
+    rerender(at(-0.9));
+    expect(ink()).toBe("rgb(255, 255, 255)");
+    rerender(at(0.2));
+    expect(ink()).toBe("rgb(22, 22, 30)");
   });
 });
 
@@ -151,21 +220,33 @@ describe("DisplayLookDialog", () => {
   it("saves a choice as soon as it's made", () => {
     render(<DisplayLookDialog onClose={() => {}} />);
     act(() => screen.getByRole("radio", { name: /Overhead projector/ }).click());
-    act(() => screen.getByRole("radio", { name: "Large" }).click());
-    act(() => screen.getByRole("radio", { name: "Semibold" }).click());
-    const [lineWide, wordWide] = screen.getAllByRole("radio", { name: "Wide" });
-    act(() => lineWide!.click());
-    act(() => wordWide!.click());
-    act(() => screen.getByRole("radio", { name: "ALL CAPS" }).click());
+    // Size and spacing start folded away.
+    expect(screen.queryByRole("slider", { name: "Size" })).toBeNull();
+    act(() => screen.getByRole("button", { name: /Size and spacing/ }).click());
+    fireEvent.change(screen.getByRole("slider", { name: "Size" }), { target: { value: "0.5" } });
+    fireEvent.change(screen.getByRole("slider", { name: "Weight" }), { target: { value: "-0.5" } });
+    // Near the middle snaps to the default.
+    fireEvent.change(screen.getByRole("slider", { name: "Line spacing" }), { target: { value: "0.02" } });
+    act(() => screen.getByRole("button", { name: /All caps/ }).click());
     expect(loadDisplayLook()).toEqual({
+      ...DEFAULT_LOOK,
       theme: "overhead",
-      font: "auto",
-      size: "l",
-      weight: "semibold",
+      size: 0.5,
+      weight: -0.5,
       caps: true,
-      lineSpacing: "wide",
-      wordSpacing: "wide",
     });
     expect(screen.getByRole("radio", { name: /Overhead projector/ }).getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("offers a tone only for moving colour", () => {
+    render(<DisplayLookDialog onClose={() => {}} />);
+    expect(screen.queryByRole("slider", { name: "Tone" })).toBeNull();
+    act(() => screen.getByRole("radio", { name: /Moving colour/ }).click());
+    const tone = screen.getByRole("slider", { name: "Tone" });
+    expect(screen.getByText("Northern lights")).toBeInTheDocument();
+    fireEvent.change(tone, { target: { value: "0.34" } });
+    expect(screen.getByText("Blue sky")).toBeInTheDocument();
+    act(() => screen.getByRole("button", { name: "Tone: back to the default" }).click());
+    expect(screen.getByText("Northern lights")).toBeInTheDocument();
   });
 });

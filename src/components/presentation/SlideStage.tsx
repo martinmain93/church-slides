@@ -7,7 +7,10 @@
  * logic; the parent (PresentationView) owns state.
  */
 
+import { useRef } from "react";
+
 import { StageSurface, inkStyle } from "@/components/presentation/StageSurface";
+import { lineFitStyle, useSlideFit } from "@/components/presentation/useSlideFit";
 import { useContainerUnits } from "@/lib/containerUnits";
 import { scaledClamp, useStageLook } from "@/lib/look";
 import type { ParsedSlide } from "@/lib/parseSong";
@@ -23,6 +26,10 @@ export function SlideStage({ slide, blankMode }: Props) {
   const look = useStageLook();
   // Either blank hides the lyrics; the surface paints the blank itself.
   const showLyrics = blankMode === "none" && slide;
+  // "Even out lines": balanced wrapping, and size and spacing nudged towards
+  // the song's usual width (`useSlideFit`).
+  const textRef = useRef<HTMLDivElement | null>(null);
+  const fit = useSlideFit(look.fit && showLyrics ? slide.lyrics : undefined, look, textRef);
   return (
     <StageSurface blankMode={blankMode}>
       {/* `container-type: inline-size` + `cqw` rather than `vw`: the lyrics
@@ -42,15 +49,21 @@ export function SlideStage({ slide, blankMode }: Props) {
       >
         {showLyrics && (
           <div
+            ref={textRef}
             className="text-center font-bold leading-tight"
             style={{
               ...inkStyle(look),
               maxWidth: cqw(90),
-              fontSize: scaledClamp(look, 2, cqw, 5, 5),
+              fontSize:
+                fit.scale === 1
+                  ? scaledClamp(look, 2, cqw, 5, 5)
+                  : `calc(${scaledClamp(look, 2, cqw, 5, 5)} * ${+fit.scale.toFixed(4)})`,
             }}
           >
             {slide.lyrics.split("\n").map((line, i) => (
-              <div key={i}>{line || " "}</div>
+              <div key={i} style={look.fit ? { textWrap: "balance", ...lineFitStyle(look, fit, i) } : undefined}>
+                {line || " "}
+              </div>
             ))}
           </div>
         )}

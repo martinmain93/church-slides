@@ -22,7 +22,7 @@ afterEach(() => {
 });
 
 const LIGHT: DisplayLook = { ...DEFAULT_LOOK, theme: "light" };
-const SERIF: DisplayLook = { ...DEFAULT_LOOK, font: "georgia" };
+const SERIF: DisplayLook = { ...DEFAULT_LOOK, font: "caslon" };
 
 describe("which style an item is shown in", () => {
   it("is the item's own, else scripture's for a passage, else the default", () => {

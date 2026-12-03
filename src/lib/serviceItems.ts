@@ -17,7 +17,7 @@
  *   just the title the running order shows.
  */
 
-import { SIZE_SCALE, type DisplayLook, type DisplaySize } from "@/lib/look";
+import { LYRIC_LEADING, letterGap, lineHeight, sizeScale, wordGap, type DisplayLook } from "@/lib/look";
 import { tokenize } from "@/lib/parseSong";
 import { parseSlidesOverride } from "@/lib/slideSequence";
 import {
@@ -93,11 +93,17 @@ const CHARS_PER_SLIDE_AT_M = 160;
  * Tight spacing gets no credit — better a slide too few than one cut off. */
 type Fit = Pick<DisplayLook, "size"> & Partial<Pick<DisplayLook, "caps" | "lineSpacing" | "wordSpacing">>;
 
-export function charsPerSlide(look: DisplaySize | Fit): number {
-  const fit: Fit = typeof look === "string" ? { size: look } : look;
-  const k = SIZE_SCALE[fit.size];
+export function charsPerSlide(fit: Fit): number {
+  const k = sizeScale(fit);
+  // A word is about 5.5 letters of half an em, so each em between words
+  // costs ~0.3 of a line's characters and each em between letters ~2; a
+  // taller line costs lines in proportion.
+  const spacing = { wordSpacing: fit.wordSpacing ?? 0 };
+  const line = lineHeight({ lineSpacing: fit.lineSpacing ?? 0, caps: false });
   const room =
-    (fit.caps ? 0.82 : 1) * (fit.wordSpacing === "wide" ? 0.93 : 1) * (fit.lineSpacing === "wide" ? 0.83 : 1);
+    (fit.caps ? 0.82 : 1) /
+    (1 + Math.max(0, wordGap(spacing)) * 0.3 + Math.max(0, letterGap(spacing)) * 2) /
+    Math.max(1, line / LYRIC_LEADING);
   return Math.round((CHARS_PER_SLIDE_AT_M * room) / (k * k));
 }
 
@@ -316,7 +322,7 @@ export function itemSong(item: SetlistItemWithSong, budget: number, noVerses?: s
  */
 export function withServiceItems(
   detail: SetlistDetail,
-  look: DisplaySize | Fit,
+  look: Fit,
   /** What a passage without its verses says (somewhere without Bibles). */
   noVerses?: string,
 ): SetlistDetail {

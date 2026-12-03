@@ -21,6 +21,7 @@ import type { ReactNode } from "react";
 
 import { SlideStage } from "@/components/presentation/SlideStage";
 import { StageSurface, stageThumbnailStyle } from "@/components/presentation/StageSurface";
+import { toneBase } from "@/lib/tones";
 import { ScripturePane } from "@/components/scripture/ScripturePane";
 import { useStageLook } from "@/lib/displayLook";
 import type { ParsedSlide } from "@/lib/parseSong";
@@ -92,7 +93,7 @@ export function ScriptureStage({
           shows a seam: the passage gets a plain deep band instead. */}
       <div
         className="min-h-0 min-w-0 border-t border-white/10"
-        style={look.theme === "gradient" ? { backgroundColor: "#070a18" } : stageThumbnailStyle(look)}
+        style={look.theme === "gradient" ? { backgroundColor: toneBase(look.tone) } : stageThumbnailStyle(look)}
       >
         <ScripturePane
           passage={passage}

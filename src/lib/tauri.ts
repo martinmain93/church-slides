@@ -1,4 +1,4 @@
-import { invoke } from "@/lib/invoke";
+import { invoke, isInTauri } from "@/lib/invoke";
 import type { ScriptureSettings } from "@/lib/scripture/settings";
 import { withServiceItems } from "@/lib/serviceItems";
 import { loadDisplayLook } from "@/lib/displayLook";
@@ -192,6 +192,19 @@ export async function openLibrary(id: string): Promise<void> {
 /** The open library's display look (JSON strings), or null if it has none. */
 export async function getLibraryLook(): Promise<{ display: string | null; scripture: string | null } | null> {
   return invoke("get_library_look");
+}
+
+/** Font families installed on this computer, for the display look. Empty
+ * where they can't be listed. */
+export async function listSystemFonts(): Promise<string[]> {
+  if (!isInTauri()) {
+    // Chrome and Edge can list them, with the person's permission.
+    const query = (window as { queryLocalFonts?: () => Promise<{ family: string }[]> }).queryLocalFonts;
+    if (!query) return [];
+    const fonts = await query().catch(() => []);
+    return [...new Set(fonts.map((f) => f.family))].sort((a, b) => a.localeCompare(b));
+  }
+  return invoke<string[]>("list_system_fonts").catch(() => []);
 }
 
 export async function setLibraryLook(display: string | null, scripture: string | null): Promise<void> {

@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Changed: **Display look** size, weight, line spacing and word spacing are now **sliders**, each with a dot at its default, folded under **Size and spacing**; ALL CAPS is one toggle. **Moving colour** gets a **tone** slider, from dark skies with white words (dusk, night sky, forest, northern lights) to light ones with dark words (morning mist, blue sky, sunset, golden hour). New typefaces **Rubik**, **Montserrat**, **Oswald** and **Bebas Neue** (always capitals); Cormorant Garamond, Radley, Times New Roman and Georgia are gone (a look that used one switches to the nearest kept face). Line and word spacing reach further, from lines and words just touching to a line and a half apart, and letters open and close with the words. New **Even out lines**: long lines split evenly instead of leaving one word dangling, passages are justified, and each slide's size and spacing are nudged a little so a song's slides sit at a similar width. The typeface is now a dropdown, and **Show all system fonts** lists every font on the computer (one that another computer doesn't have shows as Modern sans there).
+
 ## 0.4.0 — 3 December 2026
 
 - Fixed: **importing chord sheets**: a two-column sheet whose title spans both columns, or whose last part runs across the whole page, reads in the right order; a note to the band ("After Chorus 2nd Time:") isn't taken for words to sing; a medley sheet (two songs, each under its own name) is named after both, gets a section each and the key it starts in; a sheet whose words and chords are pictures, not text, now says so and what to download instead, rather than making an empty song.

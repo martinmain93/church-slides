@@ -13,7 +13,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 
 import { inkStyle } from "@/components/presentation/StageSurface";
 import { useContainerUnits } from "@/lib/containerUnits";
-import { SIZE_SCALE, type DisplayLook } from "@/lib/look";
+import { sizeScale, type DisplayLook } from "@/lib/look";
 
 // At 1920 wide: the text box is 1920 − 2×48 = 1824 wide; the font is
 // min(5% of 1824, 80px) = 80px; the words wrap at 90% of the text box.
@@ -28,10 +28,15 @@ const WRAP_CQW = ((0.9 * (SCREEN_W - 96)) / SCREEN_W) * 100;
  * both (its width is the screen's). */
 export function useMiniStage(look: DisplayLook) {
   const { ref, cqw } = useContainerUnits<HTMLDivElement>();
-  const k = SIZE_SCALE[look.size];
+  const k = sizeScale(look);
   const container: CSSProperties = { containerType: "inline-size" };
   const pad: CSSProperties = { padding: `${cqw(PAD_Y_CQW)} ${cqw(PAD_X_CQW)}` };
-  const text: CSSProperties = { ...inkStyle(look), fontSize: cqw(+(FONT_CQW * k).toFixed(3)), maxWidth: cqw(WRAP_CQW) };
+  const text: CSSProperties = {
+    ...inkStyle(look),
+    ...(look.fit ? { textWrap: "balance" } : {}),
+    fontSize: cqw(+(FONT_CQW * k).toFixed(3)),
+    maxWidth: cqw(WRAP_CQW),
+  };
   // Typing: the same size and spacing, but the real letters — with ALL CAPS
   // on, the operator still has to see what case they're typing.
   const edit: CSSProperties = { ...text, maxWidth: undefined, textTransform: "none", letterSpacing: undefined };

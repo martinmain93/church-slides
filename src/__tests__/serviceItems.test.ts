@@ -125,23 +125,23 @@ describe("cutting a passage into slides", () => {
   });
 
   it("fits less on a slide at a larger lyric size", () => {
-    expect(charsPerSlide("xl")).toBeLessThan(charsPerSlide("m"));
-    expect(charsPerSlide("s")).toBeGreaterThan(charsPerSlide("m"));
+    expect(charsPerSlide({ size: 0 })).toBe(160);
+    expect(charsPerSlide({ size: 0.75 })).toBeLessThan(charsPerSlide({ size: 0 }));
+    expect(charsPerSlide({ size: -0.5 })).toBeGreaterThan(charsPerSlide({ size: 0 }));
   });
 
   it("fits less when capitals or wide spacing take more room", () => {
-    const m = charsPerSlide("m");
-    expect(charsPerSlide({ size: "m" })).toBe(m);
-    expect(charsPerSlide({ size: "m", caps: true })).toBeLessThan(m);
-    expect(charsPerSlide({ size: "m", lineSpacing: "wide" })).toBeLessThan(m);
-    expect(charsPerSlide({ size: "m", wordSpacing: "wide" })).toBeLessThan(m);
+    const m = charsPerSlide({ size: 0 });
+    expect(charsPerSlide({ size: 0, caps: true })).toBeLessThan(m);
+    expect(charsPerSlide({ size: 0, lineSpacing: 0.6 })).toBeLessThan(m);
+    expect(charsPerSlide({ size: 0, wordSpacing: 0.6 })).toBeLessThan(m);
     // Tight spacing gets no credit.
-    expect(charsPerSlide({ size: "m", lineSpacing: "tight", wordSpacing: "tight" })).toBe(m);
+    expect(charsPerSlide({ size: 0, lineSpacing: -1, wordSpacing: -1 })).toBe(m);
   });
 });
 
 describe("presenting items as songs", () => {
-  const presented = withServiceItems(SERVICE, "m");
+  const presented = withServiceItems(SERVICE, { size: 0 });
 
   it("gives each passage and text item a song-shaped stand-in, under its own id", () => {
     const john = presented.items[1]!;
@@ -153,7 +153,7 @@ describe("presenting items as songs", () => {
   });
 
   it("gives a text item with no slides one empty slide to edit", () => {
-    const empty = withServiceItems(detail([item({ id: "t", kind: "text", content: '{"title":"X"}' })]), "m");
+    const empty = withServiceItems(detail([item({ id: "t", kind: "text", content: '{"title":"X"}' })]), { size: 0 });
     expect(parseSlidesOverride(empty.items[0]!.slides_override)).toEqual([
       { section: { type: "other", number: 1 }, lyrics: "" },
     ]);
@@ -161,7 +161,7 @@ describe("presenting items as songs", () => {
 
   it("keeps a line that looks like a section tag as text", () => {
     const odd: ScriptureContent = { reference: "Psalm 1:1", verses: [{ ref: "Psalm 1:1", text: "x" }], own_text: "[Selah]" };
-    const it_ = withServiceItems(detail([item({ id: "p", kind: "scripture", content: JSON.stringify(odd) })]), "m");
+    const it_ = withServiceItems(detail([item({ id: "p", kind: "scripture", content: JSON.stringify(odd) })]), { size: 0 });
     const slides = resolveSlideSequence(it_.items[0]!.song!.body_text, null);
     expect(slides).toHaveLength(1);
     expect(slides[0]!.lyrics).toContain("[Selah]");
@@ -188,7 +188,7 @@ describe("presenting items as songs", () => {
 });
 
 describe("the AI around a passage or text item", () => {
-  const presented = withServiceItems(SERVICE, "m");
+  const presented = withServiceItems(SERVICE, { size: 0 });
 
   it("keeps every item's place in what the engine is sent: a reading with its words, text with none", () => {
     const content = buildSetlistContent(presented);
@@ -218,7 +218,7 @@ describe("the AI around a passage or text item", () => {
 });
 
 describe("read-along: a passage followed as it is read aloud", () => {
-  const presented = withServiceItems(SERVICE, "m");
+  const presented = withServiceItems(SERVICE, { size: 0 });
 
   it("hears only what is read: no verse numbers, no reference or copyright line", () => {
     expect(spokenWords("¹⁶For God so loved the world, ¹⁷For God didn't send\nJohn 3:16–17 · WEB")).toEqual([
@@ -275,9 +275,9 @@ describe("read-along: a passage followed as it is read aloud", () => {
 });
 
 describe("a passage asked for live that the service has prepared", () => {
-  const ctx = buildContext(withServiceItems(SERVICE, "m"));
+  const ctx = buildContext(withServiceItems(SERVICE, { size: 0 }));
   // At this size each verse gets its own slide: blank, 16, 17, 18.
-  const small = buildContext(withServiceItems(SERVICE, "xl"));
+  const small = buildContext(withServiceItems(SERVICE, { size: 0.75 }));
 
   it("goes to the slide showing its first verse", () => {
     expect(preparedSlideFor(ctx.items, "John 3:16")).toEqual({ itemIdx: 1, slideIdx: 1 });

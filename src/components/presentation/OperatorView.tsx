@@ -294,8 +294,9 @@ export function OperatorView({
       scriptureFullscreen: onScreen.fullscreen,
       flow,
       look,
+      song: look.fit && currentItem ? currentItem.slides.map((s) => s.lyrics) : null,
     }),
-    [derived.currentSlide, screen.blankMode, onScreen, flow, look],
+    [derived.currentSlide, screen.blankMode, onScreen, flow, look, currentItem],
   );
   // Opens by itself — fullscreen on the projector when there's a spare
   // monitor — so starting the service is the only thing the operator does.
