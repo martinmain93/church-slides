@@ -20,7 +20,7 @@ import { useDisplayLook, useScriptureLook } from "@/lib/displayLook";
 import { FEATURES } from "@/lib/features";
 import { fillMissingVerses } from "@/lib/scripture/prepared";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
-import { listLibraries, listSongReferences, openLink, saveSongReference } from "@/lib/tauri";
+import { listLibraries, listSongReferences, listSystemFonts, openLink, saveSongReference } from "@/lib/tauri";
 import type { ScripturePassage } from "@/types/generated";
 
 export const desktopPlatform: Platform = {
@@ -30,6 +30,7 @@ export const desktopPlatform: Platform = {
   itemLooks: true,
 
   openLink,
+  listSystemFonts,
   useLibraryTools: useDesktopLibraryTools,
   UnreadableHelp: UnreadableReport,
   useLeadSheetSongs,

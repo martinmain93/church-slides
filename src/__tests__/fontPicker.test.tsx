@@ -1,10 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/tauri", () => ({
-  listSystemFonts: vi.fn(async () => ["Avenir Next", "Helvetica Neue", "Menlo"]),
-}));
-
+import { PlatformProvider } from "@/components/platform";
 import { FontPicker } from "@/components/presentation/FontPicker";
 import { DEFAULT_LOOK, fontStack, normalizeLook } from "@/lib/look";
 
@@ -21,7 +18,13 @@ describe("the typeface dropdown", () => {
 
   it("lists, searches and picks this computer's fonts", async () => {
     const onPick = vi.fn();
-    render(<FontPicker look={DEFAULT_LOOK} onPick={onPick} />);
+    // the slides computer lists its fonts through the platform
+    const listSystemFonts = async () => ["Avenir Next", "Helvetica Neue", "Menlo"];
+    render(
+      <PlatformProvider platform={{ listSystemFonts }}>
+        <FontPicker look={DEFAULT_LOOK} onPick={onPick} />
+      </PlatformProvider>,
+    );
     act(() => screen.getByRole("button", { name: /Typeface/ }).click());
     await act(async () => screen.getByRole("button", { name: "Show all system fonts" }).click());
     expect(screen.getByText("3 fonts on this computer.")).toBeInTheDocument();
