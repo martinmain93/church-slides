@@ -235,10 +235,9 @@ export async function songRevision(songId: string, revision: number): Promise<So
 }
 
 /** Whose AI allowance this computer's AI uses, when signed in to an
- * organization; a Groq key of the person's own is used instead. */
+ * organization. */
 export async function hostedAiStatus(): Promise<{
   org_name: string | null;
-  own_groq_key: boolean;
   /** The organization's plan has online speech for this computer now. */
   speech?: boolean;
 }> {

@@ -86,12 +86,8 @@ pub fn open_link(url: String) -> Result<(), String> {
 /// `openhymnal.org.evil.com` out.
 const OPEN_HYMNAL: &str = "http://openhymnal.org/";
 
-/// Where to get a Groq key, linked from Settings → AI (spoken requests and
-/// online speech). The trailing slash keeps look-alike hosts out.
-const GROQ_CONSOLE: &str = "https://console.groq.com/";
-
 fn link_allowed(url: &str) -> bool {
-    if url.starts_with(SITE) || url.starts_with(OPEN_HYMNAL) || url.starts_with(GROQ_CONSOLE) {
+    if url.starts_with(SITE) || url.starts_with(OPEN_HYMNAL) {
         return true;
     }
     url.strip_prefix("mailto:")
@@ -290,8 +286,7 @@ mod tests {
         assert!(!link_allowed("file:///etc/passwd"));
         assert!(link_allowed("http://openhymnal.org/Lyrics/Amazing_Grace-New_Britain.html"));
         assert!(!link_allowed("http://openhymnal.org.evil.com/"));
-        assert!(link_allowed("https://console.groq.com/keys"));
-        assert!(!link_allowed("https://console.groq.com.evil.com/keys"));
+        assert!(!link_allowed("https://console.groq.com/keys"));
     }
 
     #[test]

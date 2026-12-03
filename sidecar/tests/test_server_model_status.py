@@ -117,17 +117,6 @@ async def test_on_apple_silicon_the_speech_model_includes_qwen(tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
-async def test_hosted_needs_internet_throughout(tmp_path, monkeypatch, sent):
-    monkeypatch.setattr(server_mod._state, "model_manager", ModelManager(cache_dir=tmp_path))
-    await server_mod._handle_model_status(
-        None,
-        ModelStatusRequest(id=1, backend="groq", model_size="whisper-large-v3-turbo"),
-    )
-    assert sent[-1].needs_internet_while_running is True
-    assert sent[-1].download_mb == 0
-
-
-@pytest.mark.asyncio
 async def test_prepare_model_downloads_and_loads_whisper(tmp_path, monkeypatch, sent):
     from auto_presenter.protocol import PrepareModelRequest
 

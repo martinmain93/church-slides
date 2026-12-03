@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from auto_presenter.api_keys import GATEWAY_PROVIDER
 from auto_presenter.decision.instruction_models import (
     CATALOG,
     DEFAULT_MODEL_ID,
@@ -26,7 +27,8 @@ def test_hosted_entries_have_a_provider_and_base_url_and_no_pull_name():
     for m in CATALOG:
         if m.kind == "hosted":
             assert m.provider, f"{m.id} is hosted but has no provider"
-            assert m.base_url, f"{m.id} is hosted but has no base_url"
+            # the gateway's base URL comes with the organization's key
+            assert m.base_url or m.provider == GATEWAY_PROVIDER, f"{m.id} is hosted but has no base_url"
             assert not m.pull_name, f"{m.id} is hosted but has a pull_name"
 
 

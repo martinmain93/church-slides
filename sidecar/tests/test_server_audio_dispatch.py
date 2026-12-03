@@ -144,47 +144,6 @@ async def test_whisper_load_failure_broadcasts_error(fake_capture, fake_ws):
     assert "network down" in err_update.error
 
 
-# --- groq dispatch -----------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_groq_backend_is_built_from_the_saved_api_key(fake_capture, fake_ws):
-    from auto_presenter.asr.groq_backend import GroqWhisperBackend
-
-    with patch.object(server_mod, "get_instruction_api_key", lambda provider: "gk_test"):
-        msg = StartAudioSessionRequest(
-            id=1, backend="groq", model_size="whisper-large-v3-turbo"
-        )
-        await server_mod._handle_start_audio(fake_ws, msg)
-
-    session = server_mod._state.audio_session
-    assert session is not None
-    assert isinstance(session._wrapper.backend, GroqWhisperBackend)
-    assert session._wrapper.backend.name() == "groq-whisper-large-v3-turbo"
-
-
-@pytest.mark.asyncio
-async def test_groq_backend_without_a_key_sends_an_error_not_a_crash(fake_capture, fake_ws):
-    sent_errors = []
-
-    async def capture_error(_ws, _id, message):
-        sent_errors.append(message)
-
-    with (
-        patch.object(server_mod, "get_instruction_api_key", lambda provider: None),
-        patch.object(server_mod, "_send_error", capture_error),
-    ):
-        msg = StartAudioSessionRequest(id=1, backend="groq", model_size="whisper-large-v3-turbo")
-        await server_mod._handle_start_audio(fake_ws, msg)
-
-    assert len(sent_errors) == 1
-    assert "api key" in sent_errors[0].lower()
-    assert server_mod._state.audio_session is None
-
-
-# --- caching ----------------------------------------------------------------
-
-
 def test_get_or_load_whisper_caches_by_model_size(tmp_path):
     server_mod._state.whisper_backend = None
     server_mod._state.whisper_model_size = None

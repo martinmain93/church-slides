@@ -87,14 +87,20 @@ class TestListInstructionModels:
     async def test_hosted_models_report_whether_a_key_is_on_file(self, monkeypatch):
         monkeypatch.setattr(ollama_manager, "is_available", lambda: True)
         monkeypatch.setattr(ollama_manager, "installed_models", lambda: set())
-        from auto_presenter.api_keys import save_key
+        from auto_presenter.api_keys import GATEWAY_PROVIDER, save_key
 
+        # a Groq key saved by an older version doesn't count; the organization's allowance does
         save_key("groq", "gk_test")
+        monkeypatch.setattr(server_mod, "gateway_for", lambda _p: None)
         ws = _FakeWS()
         await server_mod._handle_list_instruction_models(ws, ListInstructionModelsRequest(id=1))
-        by_id = {m["id"]: m for m in ws.sent[0]["models"]}
-        groq_entries = [m for m in by_id.values() if m["provider"] == "groq"]
-        assert groq_entries and groq_entries[0]["has_api_key"] is True
+        entries = [m for m in ws.sent[0]["models"] if m["provider"] == GATEWAY_PROVIDER]
+        assert entries and entries[0]["has_api_key"] is False
+        monkeypatch.setattr(server_mod, "gateway_for", lambda _p: ("https://api.test/ai/v1", "csa_k"))
+        ws = _FakeWS()
+        await server_mod._handle_list_instruction_models(ws, ListInstructionModelsRequest(id=1))
+        entries = [m for m in ws.sent[0]["models"] if m["provider"] == GATEWAY_PROVIDER]
+        assert entries[0]["has_api_key"] is True
 
 
 class TestSetInstructionModel:
@@ -204,23 +210,23 @@ class TestSetInstructionModelApiKey:
     async def test_rebuilds_the_engine_when_the_active_hosted_model_gets_its_key(
         self, monkeypatch
     ):
-        monkeypatch.setattr(server_mod._state, "instruction_model_id", "groq-llama-3.1-8b-instant")
-        monkeypatch.setattr(server_mod._state, "spoken_instructions_enabled", True)
-        monkeypatch.setattr(server_mod._state, "instruction_engine", None)
-        ws = _FakeWS()
-        await server_mod._handle_set_instruction_model_api_key(
-            ws, SetInstructionModelApiKeyRequest(id=1, provider="groq", api_key="gk_new")
-        )
-        assert server_mod._state.instruction_engine is not None
-
-    @pytest.mark.asyncio
-    async def test_does_not_rebuild_for_a_different_providers_key(self, monkeypatch):
-        monkeypatch.setattr(server_mod._state, "instruction_model_id", "groq-llama-3.1-8b-instant")
+        monkeypatch.setattr(server_mod._state, "instruction_model_id", "gemini-flash")
         monkeypatch.setattr(server_mod._state, "spoken_instructions_enabled", True)
         monkeypatch.setattr(server_mod._state, "instruction_engine", None)
         ws = _FakeWS()
         await server_mod._handle_set_instruction_model_api_key(
             ws, SetInstructionModelApiKeyRequest(id=1, provider="gemini", api_key="gm_new")
+        )
+        assert server_mod._state.instruction_engine is not None
+
+    @pytest.mark.asyncio
+    async def test_does_not_rebuild_for_a_different_providers_key(self, monkeypatch):
+        monkeypatch.setattr(server_mod._state, "instruction_model_id", "gemini-flash")
+        monkeypatch.setattr(server_mod._state, "spoken_instructions_enabled", True)
+        monkeypatch.setattr(server_mod._state, "instruction_engine", None)
+        ws = _FakeWS()
+        await server_mod._handle_set_instruction_model_api_key(
+            ws, SetInstructionModelApiKeyRequest(id=1, provider="groq", api_key="gk_new")
         )
         assert server_mod._state.instruction_engine is None
 
@@ -245,8 +251,8 @@ def test_the_default_still_works_with_no_key_and_no_network(monkeypatch):
     assert isinstance(backend, OllamaBackend)
 
 
-def test_a_key_gets_the_hosted_model_with_the_local_one_behind_it(monkeypatch):
-    monkeypatch.setattr(server_mod, "get_instruction_api_key", lambda _p: "key-123")
+def test_the_organizations_allowance_gets_the_hosted_model_with_the_local_one_behind_it(monkeypatch):
+    monkeypatch.setattr(server_mod, "gateway_for", lambda _p: ("https://api.test/ai/v1", "csa_k"))
     monkeypatch.setattr(
         ollama_manager, "installed_models", lambda: {server_mod.FALLBACK_MODEL_ID}
     )

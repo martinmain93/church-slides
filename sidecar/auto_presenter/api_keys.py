@@ -1,7 +1,8 @@
 """API keys for hosted providers, shared across features.
 
-Deprecated (2026-11-23): Groq's free tier can't carry a church's use and
-paid tiers aren't available, so Groq integrations are on their way out.
+The organization's AI gateway (`GATEWAY_PROVIDER`) needs no key here: the
+app writes its short-lived key to the file `HOSTED_AI_FILE_ENV` names.
+Groq keys saved by older versions are ignored (Groq dropped 2026-12-03).
 
 Originally written for hosted spoken-instruction models
 (`decision.instructions`); a provider's key is just an account credential,
@@ -102,8 +103,10 @@ def get_key(provider: str) -> str | None:
 #: since its folder depends on its identifier.
 HOSTED_AI_FILE_ENV = "CHURCH_SLIDES_HOSTED_AI_FILE"
 
-#: Providers the server's AI gateway stands in for.
-_GATEWAY_PROVIDERS = {"groq"}
+#: The provider name for the organization's AI gateway: spoken requests and
+#: chord suggestions go only there.
+GATEWAY_PROVIDER = "church-slides"
+_GATEWAY_PROVIDERS = {GATEWAY_PROVIDER}
 
 
 def hosted_gateway() -> tuple[str, str] | None:
@@ -179,10 +182,12 @@ def endpoint(provider: str, own_base_url: str) -> tuple[str, str] | None:
     organization's AI allowance through the Church Slides server, when this
     computer is signed in to one. None when neither is available.
     """
+    if provider in _GATEWAY_PROVIDERS:
+        return gateway_for(provider)
     own = get_key(provider)
     if own:
         return own_base_url.rstrip("/"), own
-    return gateway_for(provider)
+    return None
 
 
 def gateway_for(provider: str) -> tuple[str, str] | None:

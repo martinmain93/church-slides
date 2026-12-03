@@ -5,8 +5,8 @@
 //! server's AI gateway in `hosted_ai.json` in the app's folder, for the
 //! organization whose library is open (else the first one they run services
 //! for, as the live set does). The AI engine reads it (`api_keys.py`) and uses
-//! the gateway wherever it would need a Groq key the person hasn't entered.
-//! A key of their own always wins.
+//! the gateway for spoken requests, finding verses and chord suggestions
+//! (Groq keys of one's own were dropped 2026-12-03).
 //!
 //! The file sits beside the other keys (`instruction_api_keys.json`), with the
 //! same protection; the key only reaches the gateway and lasts 15 minutes, so
@@ -187,23 +187,8 @@ fn speech_of(resp: &Value) -> Option<HostedSpeech> {
 #[derive(Debug, Clone, Serialize)]
 pub struct HostedAiStatus {
     pub org_name: Option<String>,
-    /// A Groq key of the person's own is saved; it's used instead.
-    pub own_groq_key: bool,
     /// The organization's plan has online speech for this computer now.
     pub speech: bool,
-}
-
-/// Whether the AI engine has a Groq key of the person's own: in its key
-/// file (`api_keys.py`), or the environment variable it reads first.
-fn own_groq_key(app_data: &Path) -> bool {
-    if std::env::var("AUTO_PRESENTER_GROQ_API_KEY").is_ok_and(|k| !k.is_empty()) {
-        return true;
-    }
-    std::fs::read_to_string(app_data.join("instruction_api_keys.json"))
-        .ok()
-        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
-        .and_then(|v| v.get("groq").and_then(Value::as_str).map(|k| !k.is_empty()))
-        .unwrap_or(false)
 }
 
 /// The key now, if it hasn't run out.
@@ -215,11 +200,11 @@ pub fn current(app_data: &Path) -> Option<HostedAi> {
 pub fn hosted_ai_status(app: tauri::AppHandle) -> HostedAiStatus {
     use tauri::Manager;
     let Ok(dir) = app.path().app_data_dir() else {
-        return HostedAiStatus { org_name: None, own_groq_key: false, speech: false };
+        return HostedAiStatus { org_name: None, speech: false };
     };
     let hosted = read(&dir).filter(|h| h.expires_at > now_ms());
     let speech = hosted.as_ref().is_some_and(|h| h.speech.as_ref().is_some_and(|s| s.expires_at > now_ms()));
-    HostedAiStatus { org_name: hosted.map(|h| h.org_name), own_groq_key: own_groq_key(&dir), speech }
+    HostedAiStatus { org_name: hosted.map(|h| h.org_name), speech }
 }
 
 #[cfg(test)]

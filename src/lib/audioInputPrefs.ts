@@ -27,20 +27,19 @@ export interface AudioInputPrefs {
   setup_completed: boolean;
   /**
    * faster-whisper / MLX model size when `asr_backend` is "whisper" or "mlx"
-   * (e.g. "tiny.en"), or the Groq model name when `asr_backend="groq"` (e.g.
-   * "whisper-large-v3-turbo"). Used for live transcription (present mode +
+   * (e.g. "tiny.en"). Used for live transcription (present mode +
    * the debug panel's default).
    */
   asr_model: string;
   /**
    * Which ASR backend live sessions transcribe with. "whisper" is
    * faster-whisper on CPU (or CUDA); "mlx" is Whisper on Apple silicon's
-   * GPU; "groq" is hosted. Defaults to local — the shipping constraint is
+   * GPU. Defaults to local — the shipping constraint is
    * "installable by a volunteer with no network guaranteed at service time."
    * On Apple silicon with mlx-whisper installed, `resolveLiveAsr` upgrades
    * the unset factory default to MLX.
    */
-  asr_backend: "whisper" | "groq" | "mlx";
+  asr_backend: "whisper" | "mlx";
   /**
    * True once the operator (or the setup wizard) picked a backend/model.
    * When false, live sessions ask `recommend_model` instead of shipping
@@ -81,10 +80,10 @@ export function loadAudioInputPrefs(): AudioInputPrefs {
           ? parsed.asr_model
           : DEFAULT_PREFS.asr_model,
       asr_backend:
-        parsed.asr_backend === "groq" || parsed.asr_backend === "mlx"
-          ? parsed.asr_backend
-          : "whisper",
-      asr_chosen: parsed.asr_chosen === true,
+        // a saved "groq" (removed 2026-12-03) reads as the computer's own
+        parsed.asr_backend === "mlx" ? "mlx" : "whisper",
+      // a Groq choice was never a choice of the computer's own engine
+      asr_chosen: parsed.asr_chosen === true && parsed.asr_backend !== "groq",
     };
   } catch {
     return DEFAULT_PREFS;
@@ -112,14 +111,13 @@ export function saveAudioInputPrefs(prefs: AudioInputPrefs): void {
  * operator (or the wizard) picks something, ask the sidecar's
  * `recommend_model` — on this host that is MLX `small.en`.
  *
- * Groq's hosted speech is deprecated (2026-11-23: its free tier can't carry a
- * service and paid tiers aren't available), so a saved Groq choice is
- * ignored and the computer's own engine is used, or no live AI.
+ * A saved Groq choice (hosted speech, removed 2026-12-03) loads as not
+ * chosen, so the recommendation applies.
  */
 export async function resolveLiveAsr(
   prefs: AudioInputPrefs = loadAudioInputPrefs(),
 ): Promise<{ backend: AudioInputPrefs["asr_backend"]; model: string }> {
-  if (prefs.asr_chosen && prefs.asr_backend !== "groq") {
+  if (prefs.asr_chosen) {
     return onCpuPath({ backend: prefs.asr_backend, model: prefs.asr_model });
   }
   try {
@@ -127,8 +125,7 @@ export async function resolveLiveAsr(
     const backend = rec.backend === "mlx" ? "mlx" : "whisper";
     return onCpuPath({ backend, model: rec.model_size });
   } catch {
-    const backend = prefs.asr_backend === "groq" ? "whisper" : prefs.asr_backend;
-    return onCpuPath({ backend, model: prefs.asr_model });
+    return onCpuPath({ backend: prefs.asr_backend, model: prefs.asr_model });
   }
 }
 

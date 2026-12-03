@@ -19,7 +19,6 @@ import { useEffect, useState } from "react";
 import { type AiAvailability, availabilitySummary, useAiAvailability } from "@/lib/aiAvailability";
 import { type AiStatusSnapshot, useAiStatus } from "@/lib/aiDecisions";
 import { createLiveStore, useLiveStore } from "@/lib/liveStore";
-import { usePipelineHealth } from "@/lib/pipelineHealth";
 import { type SessionStartFailure, useSessionStartFailure } from "@/lib/recordingClient";
 import { getSharedConnection } from "@/lib/sidecarConnection";
 
@@ -48,8 +47,6 @@ export interface AiHealthInputs {
   /** …and has been silent (no levels at all, not just quiet) long enough to
    * call it gone rather than still opening. */
   micGone: boolean;
-  /** Hosted speech is refusing requests (Groq's rate limit). */
-  asrRefused: boolean;
   /** Single screen: the AI starts on, so off means someone or something
    * switched it off. In the operator view it starts off, and off is normal. */
   aiOffIsProblem: boolean;
@@ -107,20 +104,6 @@ export function describeAiHealth(i: AiHealthInputs): AiHealth {
         id: "ai_off",
         title: "The AI is off",
         detail: `${BY_HAND} Turn it back on with the AI button above.`,
-      },
-    };
-  }
-  // Deprecated (2026-11-23): only Groq's hosted speech refuses requests, and
-  // it is no longer offered.
-  if (i.asrRefused) {
-    return {
-      kind: "problem",
-      problem: {
-        id: "asr_refused",
-        title: "Online speech is turning requests away",
-        detail:
-          "Groq's usage limit was reached, so the AI can't hear the band. Switch to speech on " +
-          "this computer in Settings → AI that follows the songs.",
       },
     };
   }
@@ -242,7 +225,6 @@ export function useAiHealth({ aiOffIsProblem }: { aiOffIsProblem: boolean }): Ai
   const { availability } = useAiAvailability();
   const status = useAiStatus();
   const startFailure = useSessionStartFailure();
-  const pipeline = usePipelineHealth();
   const aiOn = status != null && status.mode !== "off";
   const mic = useMicLiveness(aiOn && availability.kind === "ready" && !startFailure);
 
@@ -252,7 +234,6 @@ export function useAiHealth({ aiOffIsProblem }: { aiOffIsProblem: boolean }): Ai
     startFailure,
     micLive: mic.live,
     micGone: mic.gone,
-    asrRefused: pipeline?.asrRefused ?? false,
     aiOffIsProblem,
   });
   const rawProblem = raw.kind === "problem" ? raw.problem : null;

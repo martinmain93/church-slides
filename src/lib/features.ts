@@ -8,7 +8,7 @@
  */
 export const FEATURES = {
   /** "Go back to verse one" said out loud: Settings → AI → Spoken requests.
-   * Shipped 2026-10-17: on by itself once a Groq key is saved, unless the
+   * Shipped 2026-10-17: on by itself with an organization's AI, unless the
    * operator switched it off. */
   spokenInstructions: true,
   /** A verse on screen now, from the operator's Scripture tab or by asking

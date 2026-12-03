@@ -585,14 +585,14 @@ export interface ModelDownloadProgressMessage {
 export interface ModelStatusRequest {
   id?: number | null;
   kind: "model_status";
-  backend: "whisper" | "mlx" | "groq";
+  backend: "whisper" | "mlx";
   model_size: string;
 }
 
 export interface ModelStatusResponse {
   id?: number | null;
   kind: "model_status_response";
-  backend: "whisper" | "mlx" | "groq";
+  backend: "whisper" | "mlx";
   model_size: string;
   downloaded: boolean;
   download_mb: number;
@@ -764,7 +764,6 @@ export interface PipelineHealthMessage {
   rss_mb?: number;
   asr_ms?: number;
   matcher_ms?: number;
-  asr_refused?: boolean;
   scorer_ms?: number;
   scorer_spans?: number;
   next_line_ms?: number;
@@ -789,7 +788,7 @@ export interface PongMessage {
 export interface PrepareModelRequest {
   id?: number | null;
   kind: "prepare_model";
-  backend: "whisper" | "mlx" | "groq";
+  backend: "whisper" | "mlx";
   model_size: string;
 }
 
@@ -1261,7 +1260,7 @@ export interface StartAudioSessionRequest {
   kind: "start_audio_session";
   device_index?: number | null;
   device_name?: string | null;
-  backend?: "mock" | "whisper" | "groq" | "mlx";
+  backend?: "mock" | "whisper" | "mlx";
   model_size?: string;
   record?: boolean;
   setlist_id?: string | null;

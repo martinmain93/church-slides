@@ -41,9 +41,11 @@ way, follow the links into [done/](done/) and [research/](research/).
   for what's on screen. The engine only suggests moves, and the shell
   doesn't depend on it, so if the engine crashes or restarts the slides and
   band screens carry on.
-- **Everything runs locally.** A service's audio never leaves the computer.
-  Spoken requests and chord suggestions can use Groq, which
-  is deprecated (its free tier can't carry a church's use).
+- **Everything runs locally.** A service's audio never leaves the computer,
+  unless the church chooses to listen online. Spoken requests, finding verses
+  and chord suggestions send text through the organization's AI gateway
+  (DeepInfra behind it; Groq until 2026-12-03), and fall back to a model on
+  the computer, or to nothing, without it.
 - **The library lives in the shell.** The Rust side owns `library.db`. The
   engine only reads it (for off-setlist songs), and the MCP server opens it
   directly, while the app notices changes and refreshes (`library_watch.rs`).
@@ -74,7 +76,7 @@ microphone ─► capture ─► Whisper, sliding 6 s window ─► timed words
 | Stage | Code | Notes |
 | --- | --- | --- |
 | Capture | `audio/`, `pipeline/audio_session.py` | One capture thread fans frames out to the stages below. |
-| Speech | `asr/` | Qwen3-ASR 0.6B streamed on the GPU (`asr/qwen_backend.py`), with Whisper small.en kept for the follower's lyric scorer and as the fallback. Apple silicon on macOS 14+ only: the machine check (`asr/machine_check.py`) says no live AI anywhere else. The CPU path (faster-whisper) is kept for research, and Groq's hosted speech is deprecated. |
+| Speech | `asr/` | Qwen3-ASR 0.6B streamed on the GPU (`asr/qwen_backend.py`), with Whisper small.en kept for the follower's lyric scorer and as the fallback. Apple silicon on macOS 14+ only: the machine check (`asr/machine_check.py`) says no live AI anywhere else. The CPU path (faster-whisper) is kept for research, and Groq's hosted speech was removed (2026-12-03). |
 | Next-line check | `follower/next_line.py` | Listens for the first sounds of each likely next line, so the slide can change about a second after the line starts rather than waiting ~3 s for Whisper's words. Apple silicon only. |
 | Where are we | `tracker/forward.py` | A dense forward filter over every word position in the setlist, with repeats and jumps built into its transitions. Built by `decision/production.py`. |
 | Score follower | `follower/` | Follows a song's melody and chords against its lead sheet, or against what it learned from the slides alone. |

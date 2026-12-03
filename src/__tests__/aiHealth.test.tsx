@@ -42,7 +42,6 @@ function inputs(over: Partial<AiHealthInputs> = {}): AiHealthInputs {
     startFailure: null,
     micLive: true,
     micGone: false,
-    asrRefused: false,
     aiOffIsProblem: true,
     ...over,
   };
