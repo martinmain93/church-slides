@@ -70,6 +70,8 @@ export interface Platform {
   // --- Anywhere ---
   /** Open a web page in the person's browser (the desktop has no tabs). */
   openLink?: (url: string) => Promise<void>;
+  /** Font families installed on this computer (the display look's font list). */
+  listSystemFonts?: () => Promise<string[]>;
 
   // --- The library ---
   /** Importing and exporting songs. */

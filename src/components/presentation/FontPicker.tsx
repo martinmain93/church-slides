@@ -19,7 +19,7 @@ import {
   type DisplayLook,
   type SystemFont,
 } from "@/lib/look";
-import { listSystemFonts } from "@/lib/tauri";
+import { usePlatform } from "@/components/platform";
 import { cn } from "@/lib/utils";
 
 /** Drawing hundreds of faces at once is slow: past this, search narrows. */
@@ -29,6 +29,7 @@ const MAX_SHOWN = 300;
 export const FONT_PICKER_OPEN = "data-font-picker-open";
 
 export function FontPicker({ look, onPick }: { look: DisplayLook; onPick: (font: DisplayLook["font"]) => void }) {
+  const platform = usePlatform();
   const [open, setOpen] = useState(false);
   const [system, setSystem] = useState<string[] | null>(null);
   const [showSystem, setShowSystem] = useState(false);
@@ -58,7 +59,7 @@ export function FontPicker({ look, onPick }: { look: DisplayLook; onPick: (font:
 
   const loadSystem = () => {
     setShowSystem(true);
-    if (system === null) void listSystemFonts().then(setSystem);
+    if (system === null) void (platform.listSystemFonts ?? browserFonts)().then(setSystem);
   };
 
   const matches = useMemo(() => {
@@ -210,4 +211,13 @@ function Option({
       {selected && <Check className="size-3.5 shrink-0 text-primary" />}
     </button>
   );
+}
+
+/** Fonts on this computer, where the browser can list them (Chrome and Edge,
+ * with the person's permission). */
+async function browserFonts(): Promise<string[]> {
+  const query = (window as { queryLocalFonts?: () => Promise<{ family: string }[]> }).queryLocalFonts;
+  if (!query) return [];
+  const fonts = await query().catch(() => []);
+  return [...new Set(fonts.map((f) => f.family))].sort((a, b) => a.localeCompare(b));
 }
