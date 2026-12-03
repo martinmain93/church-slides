@@ -305,22 +305,22 @@ describe("the Ask panel", () => {
       onresult: ((e: unknown) => void) | null = null;
       onerror: ((e: unknown) => void) | null = null;
       onend: (() => void) | null = null;
-      constructor() {
-        rec = this;
+      start() {
+        started.push(this);
       }
-      start() {}
       stop() {
         this.onend?.();
       }
       abort() {}
     }
-    let rec = null as Recognition | null;
+    const started: Recognition[] = [];
     (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition = Recognition;
     try {
       ui(backend());
       fireEvent.click(await screen.findByTestId("ask-button"));
       fireEvent.click(screen.getByTestId("assistant-mic"));
-      await vi.waitFor(() => expect(rec).not.toBeNull());
+      await vi.waitFor(() => expect(started).toHaveLength(1));
+      const rec = started[0];
       act(() => rec!.onresult?.({ results: [Object.assign([{ transcript: "make Sunday" }], { isFinal: false })] }));
       expect(screen.getByTestId("assistant-input")).toHaveValue("make Sunday");
       act(() => rec!.onresult?.({ results: [Object.assign([{ transcript: "make Sunday's service" }], { isFinal: true })] }));
