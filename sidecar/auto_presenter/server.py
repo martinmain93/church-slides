@@ -26,12 +26,8 @@ from pydantic import TypeAdapter, ValidationError
 from websockets.asyncio.server import ServerConnection
 
 from auto_presenter import server_assist
-from auto_presenter.api_keys import hosted_gateway, hosted_speech, hosted_speech_url
-from auto_presenter.api_keys import (
-    get_key as get_instruction_api_key,
-)
+from auto_presenter.api_keys import hosted_speech, hosted_speech_url
 from auto_presenter.asr.backend import ASRBackend
-from auto_presenter.asr.groq_backend import GroqWhisperBackend
 from auto_presenter.asr.junk import DoubtfulWordFilter
 from auto_presenter.asr.machine_check import ASSIST_TRANSCRIBE_EVERY_S
 from auto_presenter.asr.mlx_backend import MLXWhisperBackend
@@ -975,16 +971,6 @@ async def _start_audio_session(
             )
             log.info("live speech online on Apple silicon, %s", url)
             _state.remote_speech = backend
-    elif msg.backend == "groq":  # deprecated (2026-11-23): the app no longer asks for it
-        # A Groq key of their own, else the organization's AI allowance.
-        own = get_instruction_api_key("groq")
-        where = ("https://api.groq.com/openai/v1", own) if own else hosted_gateway()
-        if where is None:
-            await _send_error(
-                ws, msg.id, "online speech needs a Groq API key, or signing in to an organization"
-            )
-            return
-        backend = GroqWhisperBackend(api_key=where[1], base_url=where[0], model=msg.model_size)
     else:
         backend = make_mock_backend()
     _state.session_asr_backend = msg.backend
@@ -1038,8 +1024,7 @@ async def _start_audio_session(
                 if isinstance(v, (int, float)) and not isinstance(v, bool)
             },
             window_seconds=SlidingWindowWrapper.window_seconds,
-            # a hosted backend's rate limit sets a slower floor (see
-            # `GroqWhisperBackend.min_step_seconds`)
+            # a backend may set a slower floor (`min_step_seconds`)
             step_seconds=max(
                 SlidingWindowWrapper.step_seconds, getattr(backend, "min_step_seconds", 0.0)
             ),
@@ -1669,7 +1654,6 @@ async def _broadcast_pipeline_health(health: PipelineHealth) -> None:
             rss_mb=health.rss_mb,
             asr_ms=round(health.asr_ms, 1),
             matcher_ms=round(health.matcher_ms, 1),
-            asr_refused=health.asr_refused,
             low_power_mode=power.low_power_mode if power else False,
             battery_percent=power.battery_percent if power else None,
             on_battery=power.on_battery if power else False,
@@ -2371,12 +2355,7 @@ def _scorer_with_speech_model(backend: str) -> bool:
 async def _handle_model_status(ws: ServerConnection, msg: ModelStatusRequest) -> None:
     from auto_presenter.follower import scorer_models
 
-    hosted = msg.backend == "groq"
-    downloaded, mb = (
-        (False, 0)
-        if hosted
-        else await asyncio.to_thread(_local_model_status, msg.model_size, msg.backend)
-    )
+    downloaded, mb = await asyncio.to_thread(_local_model_status, msg.model_size, msg.backend)
     if _scorer_with_speech_model(msg.backend):
         scorer_here = await asyncio.to_thread(scorer_models.is_downloaded)
         downloaded = downloaded and scorer_here
@@ -2389,7 +2368,7 @@ async def _handle_model_status(ws: ServerConnection, msg: ModelStatusRequest) ->
             model_size=msg.model_size,
             downloaded=downloaded,
             download_mb=mb,
-            needs_internet_while_running=hosted,
+            needs_internet_while_running=False,
         ),
     )
 
@@ -2493,9 +2472,6 @@ async def _download_mlx_model_locked(model_size: str) -> None:
 
 
 async def _handle_prepare_model(ws: ServerConnection, msg: PrepareModelRequest) -> None:
-    if msg.backend == "groq":
-        await _send(ws, PrepareModelResponse(id=msg.id, downloaded=False))
-        return
     loop = asyncio.get_running_loop()
     try:
         if msg.backend == "mlx":

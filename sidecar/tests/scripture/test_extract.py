@@ -156,10 +156,12 @@ def test_the_hosted_model_is_found_only_with_its_key(monkeypatch):
     monkeypatch.setattr(_state, "instruction_model_id", DEFAULT_MODEL_ID)
     spec = find_model(DEFAULT_MODEL_ID)
     assert spec is not None and spec.kind == "hosted"
-    monkeypatch.setattr(api_keys, "get_key", lambda provider: None)
-    assert server_mod._hosted_model() is None
+    # through the organization's AI gateway only: a saved key of one's own isn't used
     monkeypatch.setattr(api_keys, "get_key", lambda provider: "k")
-    assert server_mod._hosted_model() == (spec.base_url, spec.model_name, "k")
+    monkeypatch.setattr(api_keys, "hosted_gateway", lambda: None)
+    assert server_mod._hosted_model() is None
+    monkeypatch.setattr(api_keys, "hosted_gateway", lambda: ("https://api.test/ai/v1", "csa_k"))
+    assert server_mod._hosted_model() == ("https://api.test/ai/v1", spec.model_name, "csa_k")
 
 
 def test_ask_model_reads_the_tool_call(monkeypatch):

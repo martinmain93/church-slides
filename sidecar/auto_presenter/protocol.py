@@ -557,9 +557,8 @@ class StartAudioSessionRequest(_Base):
     #: "mock" emits canned demo words for piping the UI end-to-end without
     #: a model. "whisper" loads `WhisperBackend.load(model_size)`; first
     #: call downloads the model from Hugging Face (~75 MB for tiny.en,
-    #: more for larger sizes). "groq" sends audio to Groq's hosted Whisper
-    #: endpoint instead — no download, no local CPU cost, but needs a
-    #: network connection and an API key on file (see `api_keys`).
+    #: more for larger sizes). (Groq's hosted Whisper, "groq", was removed
+    #: 2026-12-03; online speech is the organization's speech server.)
     #:
     #: "mlx" is the same Whisper weights on Apple silicon's GPU via
     #: `asr.mlx_backend`. `recommend_model` now *defaults* to this when
@@ -570,10 +569,9 @@ class StartAudioSessionRequest(_Base):
     #: 1.4 s -> 0.8 s. The first MLX call compiles Metal kernels (1–5 s);
     #: the session warms the model before capture so that is not on the
     #: sung-word path.
-    backend: Literal["mock", "whisper", "groq", "mlx"] = "mock"
-    #: faster-whisper model size when `backend="whisper"` (e.g. "tiny.en");
-    #: the Groq model name when `backend="groq"` (e.g.
-    #: "whisper-large-v3-turbo"). Ignored when `backend="mock"`.
+    backend: Literal["mock", "whisper", "mlx"] = "mock"
+    #: faster-whisper model size when `backend="whisper"` (e.g. "tiny.en").
+    #: Ignored when `backend="mock"`.
     model_size: str = "tiny.en"
     #: When true, capture audio + slide-change events to a Recording on
     #: disk for later replay through the eval harness.
@@ -737,7 +735,7 @@ class ParticleFilterTunables(BaseModel):
     #: switch; not shown in the Tunables panel.
     score_follower_without_sheet: bool = True
     #: Run the score follower without Apple silicon's speech engine (an Intel
-    #: Mac, a Windows PC, or Groq's online speech): words and chords, no span
+    #: Mac, a Windows PC, or the speech server): words and chords, no span
     #: scorer, which needs MLX. Off until measured on the processor path
     #: (research/eval/run_follower_eval.py --backend whisper). Not shown.
     score_follower_cpu: bool = False
@@ -893,9 +891,6 @@ class PipelineHealthMessage(_Base):
     #: Mean wall time of one ASR pass / one matcher update in the window.
     asr_ms: float = 0.0
     matcher_ms: float = 0.0
-    #: The online speech service (Groq) is refusing requests — its rate limit
-    #: — so the AI hears nothing while everything else looks healthy.
-    asr_refused: bool = False
     #: The score follower's span scorer (it shares the GPU queue with ASR):
     #: median ms of its recent passes and how many spans the last one scored
     #: (its own song's plus the other songs' openings). 0 when not running.
@@ -1021,20 +1016,20 @@ class ModelStatusRequest(_Base):
     """
 
     kind: Literal["model_status"] = "model_status"
-    backend: Literal["whisper", "mlx", "groq"]
+    backend: Literal["whisper", "mlx"]
     model_size: str
 
 
 class ModelStatusResponse(_Base):
     kind: Literal["model_status_response"] = "model_status_response"
-    backend: Literal["whisper", "mlx", "groq"]
+    backend: Literal["whisper", "mlx"]
     model_size: str
-    #: On disk, so live AI works with no internet. Always false for "groq",
-    #: which never downloads anything.
+    #: On disk, so live AI works with no internet.
     downloaded: bool
-    #: Approximate first-time download when not `downloaded` (0 for groq).
+    #: Approximate first-time download when not `downloaded`.
     download_mb: int
-    #: True for "groq": hosted transcription needs internet all service long.
+    #: Whether the engine needs the internet all service long. Always false
+    #: since the hosted engine (Groq) was removed.
     needs_internet_while_running: bool
 
 
@@ -1047,7 +1042,7 @@ class PrepareModelRequest(_Base):
     """
 
     kind: Literal["prepare_model"] = "prepare_model"
-    backend: Literal["whisper", "mlx", "groq"]
+    backend: Literal["whisper", "mlx"]
     model_size: str
 
 

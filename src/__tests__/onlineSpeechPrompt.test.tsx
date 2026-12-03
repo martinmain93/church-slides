@@ -25,7 +25,7 @@ import { shouldAskOnlineSpeech } from "@/components/onboarding/OnlineSpeechPromp
 describe("the Listen online question", () => {
   beforeEach(() => {
     settings.mockResolvedValue({ online_speech: null });
-    status.mockResolvedValue({ org_name: "Grace", own_groq_key: false, speech: true });
+    status.mockResolvedValue({ org_name: "Grace", speech: true });
     asr.mockResolvedValue({ backend: "whisper", model: "small.en" });
     aiOn.mockReturnValue(true);
   });
@@ -40,13 +40,13 @@ describe("the Listen online question", () => {
   });
 
   it("waits for the plan's speech to arrive", async () => {
-    status.mockResolvedValue({ org_name: null, own_groq_key: false, speech: false });
+    status.mockResolvedValue({ org_name: null, speech: false });
     expect(await shouldAskOnlineSpeech()).toEqual({ ask: false, done: false });
   });
 
   it("is never asked on Apple silicon, and stops checking there at once", async () => {
     asr.mockResolvedValue({ backend: "mlx", model: "small.en" });
-    status.mockResolvedValue({ org_name: null, own_groq_key: false, speech: false });
+    status.mockResolvedValue({ org_name: null, speech: false });
     expect(await shouldAskOnlineSpeech()).toEqual({ ask: false, done: true });
   });
 

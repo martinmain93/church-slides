@@ -163,12 +163,6 @@
       Hugging Face, which sees your computer’s internet address.</li>
     <li><strong>Adding hymns.</strong> Library → Add hymns fetches hymns from the Open Hymnal
       Project (openhymnal.org), which sees your computer’s internet address.</li>
-    <li><strong>Online AI services.</strong> If you enter your own API key for an online
-      service (such as Groq), the text the AI heard goes to that service under your
-      account and its terms. So, in the song editor, do the words and chords of the song you’re
-      charting when you ask for chord suggestions. A
-      service’s live audio stays on your computer, unless you choose to listen online (below). Keys are
-      stored unencrypted in the app’s folder on your computer.</li>
     <li><strong>AI assistants.</strong> If you connect Claude or another assistant to your library
       (this computer’s, or your organization’s through our server), the songs and setlists it reads go
       to that assistant’s provider under your own account. Changes it makes to an organization’s
@@ -207,20 +201,21 @@
       offline. Signing out on that device removes both, and if someone else signs in on that browser
       they start with a fresh copy. Nothing else is kept there except how you like to read charts (text size, chords shown, a capo), how wide you left the panels, and which organization you last opened,
       and beyond signing in and the changes you make, the web app only asks, while a song is open, whether your organization’s service is live, and connects to it when you choose to follow it. Ask, below, is the one thing that goes further.</li>
-    <li><strong>AI through your organization.</strong> A computer signed in to an organization can
-      use its AI allowance instead of an AI account of its own, for spoken requests, finding Bible
-      verses, and chord suggestions in the song editor. Then the audio or text for each
-      request goes through our server to Groq, which runs the AI for us, and the answer comes back the
-      same way. We don’t keep the audio, the text or the answers. We keep a record of each request:
+    <li><strong>AI through your organization.</strong> A computer signed in to an organization uses
+      its AI allowance for spoken requests, finding Bible verses, and chord suggestions in the song
+      editor. Then the text for each request (the words the AI heard, or the lines of the song
+      you’re charting) goes through our server to DeepInfra, which runs the AI for us, and the answer
+      comes back the same way. A service’s live audio stays on your computer, unless you choose to
+      listen online (below). We don’t keep the text or the answers. We keep a record of each request:
       when, who made it, what it was for, how much it used (words in and out, or seconds of audio) and
-      what it cost us. A key of your own, if you enter one, is used instead.</li>
+      what it cost us.</li>
     <li><strong>Ask, the assistant.</strong> In an organization whose plan includes it, Ask (in the
       app and the web app) carries out what you type or say. What you ask, any photo you take for it
       (a song list), and the songs and services it reads to do it, go through our server to DeepInfra,
       which runs the AI for us. Song files you give it are read on your device and added to your
       library like any import. What
-      you say into its microphone goes through our server to Groq, which turns it into words, as
-      for spoken requests; the words come back to you to check before they’re sent. The changes it
+      you say into its microphone goes through our server to Cloudflare’s Workers AI, which turns it
+      into words; the words come back to you to check before they’re sent. The changes it
       makes are yours, made with your role. We don’t keep what you asked or its answers. We keep the
       same record of each request as above.</li>
     <li><strong>Listening online.</strong> Signed in to an organization whose plan includes it, the
@@ -266,10 +261,10 @@
     <li><strong>Accounts, organizations, live sets and shared libraries:</strong> our own server on
       Cloudflare, under the same terms. Kept while the account or organization exists, except the
       live set (up to six hours after a service).</li>
-    <li><strong>AI through your organization:</strong> passed to
-      <a href="https://groq.com/privacy-policy/">Groq</a>, in the United States, which runs it for us
-      under its terms. Ask’s requests are passed to
-      <a href="https://deepinfra.com/privacy">DeepInfra</a>, in the United States, under its terms.</li>
+    <li><strong>AI through your organization, and Ask:</strong> passed to
+      <a href="https://deepinfra.com/privacy">DeepInfra</a>, in the United States, which runs it for us
+      under its terms. What’s said into Ask’s microphone is turned into words by Cloudflare’s Workers AI,
+      on Cloudflare’s network, under the same terms as our server.</li>
     <li><strong>Listening online:</strong> through our own server on Cloudflare to our speech server on
       <a href="https://modal.com/legal/privacy-policy">Modal</a>, in the United States. Nothing said is
       kept.</li>
@@ -282,8 +277,8 @@
   </p>
   <p>
     Only people working on Church Slides have access to this data. Sentry, Google and Cloudflare store it for us
-    under their data processing terms and don’t use it for themselves; Groq and DeepInfra run AI requests for us
-    under their terms, and Modal runs our speech server. It’s used to fix problems
+    under their data processing terms and don’t use it for themselves; DeepInfra runs AI requests for us
+    under its terms, and Modal runs our speech server. It’s used to fix problems
     and decide what to build next, and never for anything else.
   </p>
 

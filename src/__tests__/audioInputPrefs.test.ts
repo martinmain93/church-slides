@@ -64,15 +64,15 @@ describe("resolveLiveAsr", () => {
     expect(asr).toEqual({ backend: "whisper", model: CPU_PATH_MODEL });
   });
 
-  it("ignores a saved Groq choice: hosted speech is deprecated", async () => {
+  it("ignores a saved Groq choice: hosted speech was removed", async () => {
+    localStorage.setItem(
+      "auto-presenter.audio-input-prefs",
+      JSON.stringify({ asr_backend: "groq", asr_model: "whisper-large-v3-turbo", asr_chosen: true }),
+    );
+    const prefs = loadAudioInputPrefs();
+    expect(prefs).toMatchObject({ asr_backend: "whisper", asr_chosen: false });
     requestSidecar.mockResolvedValue({ backend: "mlx", model_size: "small.en" });
-    const asr = await resolveLiveAsr({
-      ...factory,
-      asr_backend: "groq",
-      asr_model: "whisper-large-v3-turbo",
-      asr_chosen: true,
-    });
-    expect(asr).toEqual({ backend: "mlx", model: "small.en" });
+    expect(await resolveLiveAsr(prefs)).toEqual({ backend: "mlx", model: "small.en" });
   });
 
   it("falls back to stored prefs when the sidecar is down", async () => {

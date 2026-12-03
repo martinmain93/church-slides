@@ -300,16 +300,16 @@ async def test_a_spoken_command_reaches_the_engine_end_to_end(broadcasts):
 @pytest.mark.parametrize(
     ("choice", "key", "on"),
     [
-        (None, "gsk_test", True),   # never chose, key saved: on
-        (None, None, False),        # never chose, no key: off
-        (False, "gsk_test", False),  # chose off: off, key or not
+        (None, ("https://api.test/ai/v1", "csa_k"), True),   # never chose, organization's AI: on
+        (None, None, False),        # never chose, none: off
+        (False, ("https://api.test/ai/v1", "csa_k"), False),  # chose off: off either way
         (True, None, True),         # chose on: on (the on-device fallback)
     ],
 )
-def test_a_service_starts_with_spoken_requests_on_when_a_hosted_key_is_saved(
+def test_a_service_starts_with_spoken_requests_on_with_the_organizations_ai(
     monkeypatch, choice, key, on
 ):
-    monkeypatch.setattr(server_mod, "get_instruction_api_key", lambda provider: key)
+    monkeypatch.setattr(server_mod, "gateway_for", lambda provider: key)
     monkeypatch.setattr(server_mod, "_rebuild_instruction_engine", lambda: None)
     monkeypatch.setattr(server_mod._state, "instruction_model_id", "groq-llama-3.1-8b-instant")
     assert server_mod.apply_session_spoken_instructions(choice) is on

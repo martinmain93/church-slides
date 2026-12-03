@@ -32,8 +32,6 @@ export interface PipelineHealth {
   /** Spans the last scoring pass scored: its own song's plus the other songs'
    * openings. 0 when the score follower isn't running. */
   scorerSpans: number;
-  /** The online speech service (Groq) is refusing requests: its rate limit. */
-  asrRefused: boolean;
   /** Only read while the engine is behind: Low Power Mode, or a battery near
    * empty, slows it several-fold even on a fast computer (and even once
    * plugged in), so the fix is a setting or the charger, not cloud speech. */
@@ -61,7 +59,6 @@ pipeFromSidecar("pipeline_health", store, (m) => {
     matcherMs: m.matcher_ms ?? 0,
     scorerMs: m.scorer_ms ?? 0,
     scorerSpans: m.scorer_spans ?? 0,
-    asrRefused: m.asr_refused ?? false,
     lowPowerMode: m.low_power_mode ?? false,
     batteryPercent: m.battery_percent ?? null,
     onBattery: m.on_battery ?? false,

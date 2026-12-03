@@ -91,9 +91,6 @@ class PipelineHealth:
     #: transcript does not, which is what lets the freeze watchdog notice a
     #: stall caused by evidence *stopping* — see `LeadTimeScheduler.tick`.
     audio_seconds: float = 0.0
-    #: A hosted speech service is refusing requests (Groq's rate limit), so
-    #: the transcript has stopped while the pipeline itself keeps up.
-    asr_refused: bool = False
     #: The computer's power state, read only when the window is unhealthy
     #: (`pipeline.power`): Low Power Mode or a near-empty battery slows the
     #: engine several-fold, and the operator's fix is not a faster computer.
@@ -508,7 +505,6 @@ class AudioSession:
                                 rss_mb=snap.rss_mb,
                                 asr_ms=snap.stage_mean_ms(STAGE_ASR),
                                 matcher_ms=snap.stage_mean_ms(STAGE_MATCHER),
-                                asr_refused=bool(getattr(self._backend, "refusing", False)),
                                 power=read_power_state() if behind else None,
                             )
                         )

@@ -40,7 +40,7 @@ export interface TranscriptStream {
 }
 
 export interface StartOptions {
-  backend?: "mock" | "whisper" | "groq" | "mlx";
+  backend?: "mock" | "whisper" | "mlx";
   modelSize?: string;
   /** Override the persisted device preference for this session. */
   deviceIndex?: number | null;

@@ -36,8 +36,6 @@
  * On a computer that can't run live AI (`useMachinePower`), switching the AI
  * on says so once; and if the engine then actually falls behind (dropped
  * audio or a growing lag in `pipeline_health`), it says that once too.
- * Deprecated (2026-11-23, hosted speech is no longer offered): Groq turning
- * requests away (its rate limit, `asr_refused`) is said once as well.
  */
 
 import { cloneElement, isValidElement, useEffect, useState } from "react";
@@ -56,19 +54,16 @@ import { cn } from "@/lib/utils";
 
 const COOLDOWN_SECONDS = 5;
 
-/** Where the operator chooses how speech is recognised. */
-const WHERE = "Settings → AI that follows the songs";
 /** Falling behind: this much audio discarded since the AI came on (about 2 s
  * of 100 ms chunks), or this far behind the band. */
 const BEHIND_DROPPED_CHUNKS = 20;
 const BEHIND_LAG_SECONDS = 3;
 
 /** Each warning once per app run: a service is no time for repeats. */
-const warned = { slow: false, behind: false, refused: false };
+const warned = { slow: false, behind: false };
 export function resetSlowComputerWarnings() {
   warned.slow = false;
   warned.behind = false;
-  warned.refused = false;
 }
 
 /** At or below this charge the computer slows itself down, charger or not
@@ -151,16 +146,6 @@ export function AIStatusPill({ operator = false }: {
       toast.show(behindMessage(health), { duration: 20000 });
     }
   }, [aiOn, health, power, toast, droppedAtStart]);
-
-  useEffect(() => {
-    if (!aiOn || !health?.asrRefused || !toast || warned.refused) return;
-    warned.refused = true;
-    toast.show(
-      "Groq's online speech is turning requests away (its usage limit), so the AI can't hear " +
-        `the band. Switch to speech on this computer (${WHERE}), or follow by hand.`,
-      { duration: 30000 },
-    );
-  }, [aiOn, health, toast]);
 
   // Forget a failed switch after a few seconds.
   useEffect(() => {

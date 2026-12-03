@@ -5,8 +5,9 @@
  * sidecar, a declined guess, or a spent budget is an empty list — the editor
  * keeps showing only the exact later copies it can see locally.
  *
- * The budget is in tokens because that's Groq's binding limit: the free tier
- * allows 8,000 tokens a minute on gpt-oss-20b, output included, and one call
+ * The budget is in tokens: it was set for Groq's free tier (8,000 tokens a
+ * minute on gpt-oss-20b, output included), and the organization's daily
+ * allowance counts tokens too. One call
  * costs ~1,500 in plus up to ~1,000 out (measured 2026-10-21). Requests
  * (1,000 a day) are not the constraint. After a 429 the editor stops asking
  * for a minute rather than keep failing.
@@ -19,7 +20,7 @@ import { requestSidecar } from "@/lib/sidecarClient";
 
 /** Lines sent per call: a window around the edit, not the whole song. */
 const MAX_LINES = 24;
-/** Under Groq's 8,000 a minute, with room for a stray long reply. */
+/** About 4 calls a minute, with room for a stray long reply. */
 export const SUGGEST_BUDGET = { tokens: 6_000, windowMs: 60_000 };
 /** System prompt and tool definition, then per line, then the capped reply. */
 export function estimateCallTokens(lineCount: number): number {

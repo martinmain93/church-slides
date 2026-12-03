@@ -84,7 +84,6 @@ const health = (droppedChunks: number, lagSeconds = 0) => ({
   matcherMs: 0,
   scorerMs: 0,
   scorerSpans: 0,
-  asrRefused: false,
   lowPowerMode: false,
   batteryPercent: null as number | null,
   onBattery: false,
@@ -159,18 +158,5 @@ describe("AIStatusPill on a slow computer", () => {
     expect(behindMessage({ ...base, batteryPercent: 4, onBattery: true })).toMatch(/Plug it in/);
     expect(behindMessage({ ...base, batteryPercent: 60, onBattery: true })).toMatch(/busy apps/);
     expect(behindMessage({ ...base, batteryPercent: null })).toMatch(/busy apps/);
-  });
-
-  it("says once when Groq turns requests away, on any computer", () => {
-    // Its rate limit left a live service with almost no transcript, and
-    // nothing on screen said why the AI had stopped moving (2026-10-13).
-    mockPower.mockReturnValue(null);
-    mockStatus.mockReturnValue({ mode: "active", state: "tracking" });
-    mockHealth.mockReturnValue(health(0));
-    const { rerender } = render(<ToastProvider><AIStatusPill /></ToastProvider>);
-    expect(screen.queryByText(/turning requests away/)).toBeNull();
-    mockHealth.mockReturnValue({ ...health(0), asrRefused: true });
-    rerender(<ToastProvider><AIStatusPill /></ToastProvider>);
-    expect(screen.getByText(/turning requests away/)).toBeTruthy();
   });
 });

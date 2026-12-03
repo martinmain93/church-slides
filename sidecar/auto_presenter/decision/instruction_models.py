@@ -1,8 +1,8 @@
 """The catalog of models spoken instructions can run on.
 
-Deprecated (2026-11-23): Groq's free tier can't carry a church's use and
-paid tiers aren't available, so Groq integrations are on their way out.
-The Groq entries stay until spoken requests have another home.
+The hosted default runs through the organization's AI gateway (DeepInfra
+since 2026-12-03; Groq before that, dropped: no paid tier for us), so a
+computer signed in to an organization needs no key of its own.
 
 Two kinds, both behind the same `GenericLLMBackend` (see
 `decision.instructions`) now that ollama, Groq, and Gemini's
@@ -22,6 +22,8 @@ calling.
 """
 
 from __future__ import annotations
+
+from auto_presenter.api_keys import GATEWAY_PROVIDER
 
 from dataclasses import dataclass
 from typing import Literal
@@ -90,19 +92,21 @@ CATALOG: tuple[InstructionModelSpec, ...] = (
         # on hosted providers moves under you; check `GET /v1/models` with
         # the live key before assuming a hardcoded name still resolves.
         id="groq-llama-3.1-8b-instant",
-        label="GPT-OSS 20B (Groq)",
+        label="GPT-OSS 20B (through your organization)",
         kind="hosted",
         model_name="openai/gpt-oss-20b",
-        provider="groq",
-        base_url="https://api.groq.com/openai/v1",
+        provider=GATEWAY_PROVIDER,
+        base_url="",
+        # 2026-12-03 on DeepInfra, through the gateway: 42/42 on the
+        # spoken-request bench (research/eval/bench_spoken_requests.py),
+        # median 1.44 s a call; 3 of 45 timed out at 8 s. Groq's numbers:
         # Measured 2026-09-03 against a real key: 9/10 on the synthetic
         # command set and 10/10 correctly silent (the only model tested
         # with a *complete*, non-rate-limited sample on both). Also the
         # fastest by far — 0.2-0.7s/call, Groq's whole selling point.
-        note="Free tier: 30 req/min, 500K tokens/day. Fastest and most reliable "
-             "measured (9/10 commands, 10/10 silent, 0.2-0.7s/call) — the best "
-             "result of any model tried, local or hosted. Needs a network "
-             "connection at service time and a Groq API key.",
+        note="Through your organization's AI allowance: the most reliable model "
+             "measured. Needs a network connection at service time and signing "
+             "in to an organization.",
     ),
     InstructionModelSpec(
         id="gemini-flash",

@@ -38,7 +38,7 @@ import {
 } from "@/lib/recordingClient";
 import { Input } from "@/components/ui/input";
 import { AiRequirements } from "@/components/settings/AiRequirements";
-import { GroqKeyField, useOrgAllowance } from "@/components/settings/AISettings";
+import { useOrgAllowance } from "@/components/settings/AISettings";
 import { InstructionModelPicker } from "@/components/debug/InstructionModelPicker";
 import { DisplayLookControls } from "@/components/presentation/DisplayLookDialog";
 import { AssistantConnect } from "@/components/settings/AssistantConnect";
@@ -167,16 +167,15 @@ export function SettingsPage({
                           <InfoTip>
                             While the AI is on, the worship leader can say &ldquo;go to the
                             chorus&rdquo; or &ldquo;let&rsquo;s sing Way Maker&rdquo; and the
-                            slides follow. It uses Groq&rsquo;s online model, so it needs the
-                            internet during the service, and either a free Groq key or an
-                            organization whose plan includes AI.
+                            slides follow. It uses an online model through your organization&rsquo;s
+                            AI, so it needs the internet during the service and an organization
+                            whose plan includes AI.
                           </InfoTip>
                         </div>
                         <SpokenRequestsToggle
                           value={settings.spoken_requests ?? null}
                           onChange={(on) => void saveSettings({ spoken_requests: on })}
                         />
-                        <GroqKeyField />
                         {/* Which model, local or hosted: for developers. */}
                         {import.meta.env.DEV && (
                           <details className="mt-2 rounded-md border border-border bg-muted/20 text-xs">
@@ -923,8 +922,8 @@ function SpokenRequestsToggle({
           ? allowanceOf
             ? `On: ${allowanceOf}’s plan covers it.`
             : keyed
-              ? "On, because a Groq key is saved."
-              : "Turns on by itself once a Groq key is saved below."
+              ? "On: your organization’s plan covers it."
+              : "Turns on by itself once you’re signed in to an organization whose plan includes AI."
           : "“Go to the chorus”, “let’s sing Way Maker”, said out loud during a service."
       }
     >

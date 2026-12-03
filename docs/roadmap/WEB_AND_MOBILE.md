@@ -145,7 +145,7 @@ each command up when it's called, so tests that replace a command
 - **AI on the web.** The organization's AI allowance already runs through
   the server, not this computer: a signed-in client asks
   `POST /orgs/{id}/ai/key` for a short-lived key and calls the server's
-  gateway with it (Groq behind it; `src-tauri/src/hosted_ai.rs`). A browser
+  gateway with it (DeepInfra behind it; `src-tauri/src/hosted_ai.rs`). A browser
   can do the same, once the gateway allows the web app's origin. Once the song
   editor and service builder are shared, the AI parts that need no audio
   from the room (spoken or typed requests in the song editor, finding a

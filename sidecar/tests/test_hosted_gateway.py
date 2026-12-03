@@ -23,32 +23,32 @@ def write(path, expires_at):
 
 
 def test_nothing_without_a_key_or_an_allowance(keys):
-    assert api_keys.endpoint("groq", "https://api.groq.com/openai/v1") is None
+    assert api_keys.endpoint(api_keys.GATEWAY_PROVIDER, "") is None
 
 
 def test_the_allowance_when_no_key_of_your_own(keys):
     write(keys, time.time() * 1000 + 60_000)
-    assert api_keys.endpoint("groq", "https://api.groq.com/openai/v1") == ("https://api.test/ai/v1", "csa_k")
+    assert api_keys.endpoint(api_keys.GATEWAY_PROVIDER, "") == ("https://api.test/ai/v1", "csa_k")
 
 
-def test_your_own_key_wins(keys):
-    write(keys, time.time() * 1000 + 60_000)
+def test_a_saved_groq_key_is_not_used(keys):
+    # Groq was dropped (2026-12-03): a key saved by an older version is ignored
     api_keys.save_key("groq", "gsk_mine")
-    assert api_keys.endpoint("groq", "https://api.groq.com/openai/v1") == ("https://api.groq.com/openai/v1", "gsk_mine")
+    assert api_keys.endpoint(api_keys.GATEWAY_PROVIDER, "") is None
 
 
 def test_an_expired_allowance_key_is_ignored(keys):
     write(keys, time.time() * 1000 - 1)
-    assert api_keys.endpoint("groq", "https://api.groq.com/openai/v1") is None
+    assert api_keys.endpoint(api_keys.GATEWAY_PROVIDER, "") is None
 
 
 def test_a_key_for_ask_only_is_not_used(keys):
     keys.write_text(json.dumps({"base_url": "https://api.test/ai/v1/", "key": "csa_k",
                                 "expires_at": time.time() * 1000 + 60_000, "features": ["agent"]}))
-    assert api_keys.endpoint("groq", "https://api.groq.com/openai/v1") is None
+    assert api_keys.endpoint(api_keys.GATEWAY_PROVIDER, "") is None
     keys.write_text(json.dumps({"base_url": "https://api.test/ai/v1/", "key": "csa_k",
                                 "expires_at": time.time() * 1000 + 60_000, "features": ["ai", "agent"]}))
-    assert api_keys.endpoint("groq", "https://api.groq.com/openai/v1") == ("https://api.test/ai/v1", "csa_k")
+    assert api_keys.endpoint(api_keys.GATEWAY_PROVIDER, "") == ("https://api.test/ai/v1", "csa_k")
 
 
 def test_only_providers_the_gateway_stands_in_for(keys):

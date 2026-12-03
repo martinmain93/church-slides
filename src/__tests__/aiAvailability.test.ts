@@ -53,7 +53,7 @@ describe("describeAiAvailability", () => {
   it("flags hosted transcription as needing internet all service", () => {
     const a = describeAiAvailability(
       ready,
-      model({ backend: "groq", model_size: "whisper-large-v3-turbo", needs_internet_while_running: true }),
+      model({ backend: "whisper", model_size: "small.en", needs_internet_while_running: true }),
       null,
     );
     expect(a).toMatchObject({ kind: "ready", hosted: true });

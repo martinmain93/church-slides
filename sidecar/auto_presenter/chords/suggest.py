@@ -1,8 +1,7 @@
 """Suggest the next chord, or a whole phrase, and refuse what does not anchor.
 
-Deprecated (2026-11-23): Groq's free tier can't carry a church's use and
-paid tiers aren't available, so Groq integrations are on their way out.
-Its Groq calls stay until chord suggestions have another home.
+Through the organization's AI gateway only (DeepInfra since 2026-12-03;
+Groq before): a computer not signed in to an organization gets none.
 
 Editor-time only. One short call after a chord is placed — never during a
 service. The model may return a single next chord or, when it is sure, every
@@ -12,12 +11,12 @@ whose word is actually on the target line. A phrase is shown whole only when
 every placement in it survives; one failure drops the run back to a single
 chord, or to nothing.
 
-`gpt-oss-20b` on Groq is the measured fast model (`decision.instruction_models`).
+`gpt-oss-20b` is the measured fast model (`decision.instruction_models`).
 Reasoning is pinned to low so the reply lands between clicks instead of
 spending seconds thinking.
 
-Groq's free tier allows 8,000 tokens a minute on this model, output
-included. A call is ~1,500 prompt tokens for a 24-line window, and low
+Groq's free tier allowed 8,000 tokens a minute on this model, which set
+the budget below; the gateway's daily allowance counts tokens too. A call is ~1,500 prompt tokens for a 24-line window, and low
 reasoning still sometimes writes 2,000 tokens, so output is capped: a reply
 cut off before its tool call is a decline, not an error. The editor keeps
 its own token budget (`chordModel.ts`) and backs off on `RATE_LIMITED`.
@@ -31,7 +30,7 @@ import re
 import urllib.error
 from dataclasses import dataclass
 
-from auto_presenter.api_keys import endpoint
+from auto_presenter.api_keys import GATEWAY_PROVIDER, endpoint
 from auto_presenter.chords import words
 from auto_presenter.http_client import REQUEST_ERRORS, open_json_post, read_json
 from auto_presenter.protocol import ChordPlacementInfo, ChordSuggestLine
@@ -121,8 +120,8 @@ SYSTEM_PROMPT = (
 
 @dataclass(frozen=True)
 class ChordModelBackend:
-    provider: str = "groq"
-    base_url: str = "https://api.groq.com/openai/v1"
+    provider: str = GATEWAY_PROVIDER
+    base_url: str = ""
     model: str = "openai/gpt-oss-20b"
     timeout_seconds: float = 8.0
 
@@ -130,7 +129,7 @@ class ChordModelBackend:
         """Raw placements and the model's phrase flag. `([], False)` on failure."""
         where = endpoint(self.provider, self.base_url)
         if where is None:
-            log.warning("no API key saved for %s; cannot suggest chords", self.provider)
+            log.warning("not signed in to an organization with AI; cannot suggest chords")
             raise MissingKey(self.provider)
         base_url, key = where
         payload = {
