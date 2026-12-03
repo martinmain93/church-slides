@@ -11,6 +11,7 @@ refuses to release a version that has no entry here.
 ## Unreleased
 
 - Changed: **Display look** size, weight, line spacing and word spacing are now **sliders**, each with a dot at its default, folded under **Size and spacing**; ALL CAPS is one toggle. **Moving colour** gets a **tone** slider, from dark skies with white words (dusk, night sky, forest, northern lights) to light ones with dark words (morning mist, blue sky, sunset, golden hour). New typefaces **Rubik**, **Montserrat**, **Oswald** and **Bebas Neue** (always capitals); Cormorant Garamond, Radley, Times New Roman and Georgia are gone (a look that used one switches to the nearest kept face). Line and word spacing reach further, from lines and words just touching to a line and a half apart, and letters open and close with the words. New **Even out lines**: long lines split evenly instead of leaving one word dangling, passages are justified, and each slide's size and spacing are nudged a little so a song's slides sit at a similar width. The typeface is now a dropdown, and **Show all system fonts** lists every font on the computer (one that another computer doesn't have shows as Modern sans there).
+- Changed: **Ask answers a list with bullets**, like the songs and keys in a service.
 
 ## 0.4.0 — 3 December 2026
 

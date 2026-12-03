@@ -403,19 +403,19 @@ function Panel({
           {entries.map((e, i) => (
             <li key={i} className={cn("flex flex-col gap-1.5", e.from === "you" && "items-end")}>
               {e.steps && e.steps.length > 0 && <Steps steps={e.steps} onOpen={onOpenLink} />}
-              <p
+              <div
                 className={cn(
                   "max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2",
                   e.from === "you" ? "bg-primary text-primary-foreground" : e.failed ? "bg-destructive/10 text-destructive" : "bg-muted",
                 )}
               >
-                {e.text}
+                {e.from === "ask" ? <ReplyText text={e.text} /> : e.text}
                 {e.files && e.files.length > 0 && (
                   <span className="mt-1 block text-xs opacity-80">
                     {e.files.length === 1 ? e.files[0] : `${e.files.length} files`}
                   </span>
                 )}
-              </p>
+              </div>
             </li>
           ))}
           {working && (
@@ -558,6 +558,26 @@ function Steps({ steps, onOpen }: { steps: Step[]; onOpen: (link: NonNullable<St
         </li>
       ))}
     </ul>
+  );
+}
+
+/** A reply's text, with its "• " lines shown as a list. */
+function ReplyText({ text }: { text: string }) {
+  const blocks: { list: boolean; lines: string[] }[] = [];
+  for (const line of text.split("\n")) {
+    const item = line.startsWith("• ");
+    const last = blocks[blocks.length - 1];
+    if (last && last.list === item) last.lines.push(item ? line.slice(2) : line);
+    else blocks.push({ list: item, lines: [item ? line.slice(2) : line] });
+  }
+  return blocks.map((b, i) =>
+    b.list ? (
+      <ul key={i} className="my-1 list-disc whitespace-normal pl-5">
+        {b.lines.map((l, j) => <li key={j}>{l}</li>)}
+      </ul>
+    ) : (
+      <span key={i}>{b.lines.join("\n").replace(/^\n+|\n+$/g, "")}</span>
+    ),
   );
 }
 
