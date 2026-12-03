@@ -143,14 +143,13 @@ from auto_presenter.protocol import (
     TranscriptPartialMessage,
     TunablesUpdatedMessage,
     UpdateSetlistContentRequest,
-    VoiceChartRequest,
 )
 from auto_presenter.protocol import Word as ProtocolWord
 from auto_presenter.recording.sink import (
     RecordingSink,
     new_recording_id,
 )
-from auto_presenter.server_chords import _handle_suggest_chords, _handle_voice_chart
+from auto_presenter.server_chords import _handle_suggest_chords
 from auto_presenter.server_follower import (
     assist_tier,
     build_session_followers,
@@ -418,7 +417,6 @@ CONCURRENT_KINDS = frozenset(
         "delete_recording",
         "delete_performance",
         "suggest_chords",
-        "voice_chart",
         "inspect_lookback",
         "save_golden",
         # Settings that a session start neither reads nor writes: the start
@@ -730,10 +728,6 @@ async def _dispatch(ws: ServerConnection, raw: Any) -> None:
 
     if isinstance(msg, SuggestChordsRequest):
         await _handle_suggest_chords(ws, msg)
-        return
-
-    if isinstance(msg, VoiceChartRequest):
-        await _handle_voice_chart(ws, msg)
         return
 
     if isinstance(msg, SetSpokenInstructionsRequest):

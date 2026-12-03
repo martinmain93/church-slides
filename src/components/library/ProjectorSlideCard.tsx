@@ -27,16 +27,6 @@ const SECTION_CHOICES: { type: SectionType; label: string }[] = [
   { type: "outro", label: "Outro" },
 ];
 
-export function AiChangeGlow() {
-  return (
-    <span className="ai-change-glow pointer-events-none absolute inset-0 z-20 rounded-[inherit]" aria-hidden>
-      <Sparkles className="ai-spark absolute right-2 top-2 size-4 text-amber-200" />
-      <Sparkles className="ai-spark ai-spark-late absolute left-3 top-3 size-3 text-amber-100" />
-      <Sparkles className="ai-spark ai-spark-end absolute bottom-2.5 right-8 size-3.5 text-amber-300" />
-    </span>
-  );
-}
-
 export function ProjectorSlideCard({
   slide,
   look,

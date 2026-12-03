@@ -12,12 +12,10 @@ import { SongHistoryDialog } from "@/components/library/SongHistoryDialog";
 import { useDesktopLibraryTools } from "@/components/library/desktopLibraryTools";
 import { UnreadableReport } from "@/components/library/unreadableReport";
 import { LiveScripturePanel } from "@/components/scripture/LiveScripturePanel";
-import type { Platform, SongVoice } from "@/components/platform";
+import type { Platform } from "@/components/platform";
 import { fetchChordSuggestions } from "@/lib/chords/chordModel";
 import { readLeadSheetWithEngine } from "@/lib/chords/import/leadSheet";
 import { useChordAi } from "@/lib/chords/useChordAi";
-import { useVoiceChart } from "@/lib/chords/useVoiceChart";
-import { changedSlideIndexes } from "@/lib/chords/voiceChart";
 import { useDisplayLook, useScriptureLook } from "@/lib/displayLook";
 import { FEATURES } from "@/lib/features";
 import { fillMissingVerses } from "@/lib/scripture/prepared";
@@ -36,20 +34,9 @@ export const desktopPlatform: Platform = {
   UnreadableHelp: UnreadableReport,
   useLeadSheetSongs,
 
-  useChordAi,
-  useVoice: ({ enabled, read, apply, onError }): SongVoice => {
-    const voice = useVoiceChart({
-      enabled,
-      slideEdits: FEATURES.voiceSlideEdits,
-      read,
-      apply: (take) => {
-        const before = read();
-        apply(take, changedSlideIndexes(before.body, take.body, before.chart, take.chart));
-      },
-      onError,
-    });
-    return { ...voice, slideEdits: FEATURES.voiceSlideEdits };
-  },
+  // Only for the unshipped model suggestions: otherwise every editor open
+  // would ask the engine about its models for nothing.
+  useChordAi: FEATURES.chordModelSuggestions ? useChordAi : undefined,
   suggestChords: FEATURES.chordModelSuggestions
     ? (body, chart, key, slideIdx) => fetchChordSuggestions(body, chart, key, slideIdx)
     : undefined,

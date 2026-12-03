@@ -72,12 +72,13 @@ describe("the web service page is the desktop's builder", () => {
     const search = screen.getByRole("dialog", { name: "Add to service" });
     fireEvent.change(within(search).getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
     const results = await within(search).findByTestId("song-results");
-    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
-    // Two taps: the first picks it, the second adds it.
-    fireEvent.click(within(results).getByRole("button"));
-    expect(within(results).getByRole("button")).toHaveTextContent("Tap again to add");
-    fireEvent.click(within(results).getByRole("button"));
+    // The "+" adds in one tap, and a double tap adds once.
+    const plus = await within(results).findByRole("button", { name: "Add Holy, Holy, Holy" });
+    fireEvent.click(plus);
+    fireEvent.click(plus);
     await waitFor(async () => expect((await lib.getSetlist(id))?.items).toHaveLength(2));
+    await settle();
+    expect((await lib.getSetlist(id))?.items).toHaveLength(2);
     fireEvent.click(within(search).getByRole("button", { name: "Done adding" }));
     expect(order()).toEqual([expect.stringContaining("Amazing Grace"), expect.stringContaining("Holy, Holy, Holy")]);
   });
@@ -291,7 +292,7 @@ describe("the web service page is the desktop's builder", () => {
 });
 
 describe("adding from the search", () => {
-  it("takes two clicks, so a double click adds a song once", async () => {
+  it("takes two clicks on a row, so a double click adds a song once", async () => {
     screenWidth(1400);
     const lib = await library();
     await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
@@ -300,8 +301,9 @@ describe("adding from the search", () => {
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
     const results = await screen.findByTestId("song-results");
-    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
-    const row = () => within(screen.getByTestId("song-results")).getByRole("button");
+    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(2));
+    // The row: a double click adds once.
+    const row = () => within(screen.getByTestId("song-results")).getAllByRole("button")[0]!;
     fireEvent.click(row());
     await settle();
     expect((await lib.getSetlist(id))!.items).toHaveLength(0);
@@ -321,6 +323,7 @@ describe("adding from the search", () => {
 
     fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
     const results = await screen.findByTestId("song-results");
+    // Already in: no one-click "+", only the row, which says so first.
     await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
     expect(screen.queryByTestId("duplicate-song")).toBeNull();
     fireEvent.click(within(results).getByRole("button"));

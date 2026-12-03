@@ -120,7 +120,7 @@ export function KeyMenu({
   onCapo: (capo: number) => void;
   /** Move the song to another key; without it the keys are shown, not chosen. */
   onTranspose?: (semitones: number) => void;
-  /** Said beside the keys when they can't be chosen here ("set by the worship leader"). */
+  /** Said beside the keys: who sets them ("set by the worship leader", "just for you"). */
   keyNote?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -141,7 +141,7 @@ export function KeyMenu({
 
   const key = playedKey;
   const shapes = key && capo ? transposeKey(key, -capo) : null;
-  const pill = "rounded-md border px-2 py-1.5 text-center text-sm";
+  const pill = "rounded-md border px-2 py-1.5 text-center text-sm [@media(pointer:coarse)]:min-h-11";
   return (
     <div ref={ref}>
       <button
@@ -171,9 +171,9 @@ export function KeyMenu({
         >
           {writtenKey && (
             <>
-              <div className="mb-1.5 flex items-baseline justify-between text-xs text-muted-foreground">
-                <span>Key for {title}</span>
-                {!onTranspose && keyNote && <span>{keyNote}</span>}
+              <div className="mb-1.5 text-xs text-muted-foreground">
+                <div className="truncate">Key for {title}</div>
+                {keyNote && <div className="text-[0.95em] italic">{keyNote}</div>}
               </div>
               <div className="grid grid-cols-4 gap-1.5">
                 {keyChoices(writtenKey).map((c) => {

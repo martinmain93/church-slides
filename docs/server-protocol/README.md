@@ -458,19 +458,22 @@ charges it to the organization's daily allowance.
 
 ### `POST {api}/orgs/{orgId}/ai/key`
 
-For roles that run services (`run_live`). Returns a key for the gateway
-only, not for the API:
+For roles that plan services (`edit_services`); live speech only for roles
+that run them (`run_live`). Returns a key for the gateway only, not for the
+API:
 
 ```json
 { "key": "csa_…", "expiresAt": 1731990000000, "baseUrl": "https://…/ai/v1",
   "models": { "chat": ["openai/gpt-oss-20b", "openai/gpt-oss-120b"],
+              "assistant": ["moonshotai/Kimi-K3.1-Pro", "Qwen/Qwen3.5-397B-A17B"],
               "transcription": ["whisper-large-v3-turbo", "whisper-large-v3"] },
-  "features": ["ai", "speech"],
+  "features": ["ai", "speech", "agent"],
   "speech": { "url": "wss://<this server>/speech", "token": "…", "expiresAt": 1731990000000 } }
 ```
 
 `features` lists the hosted features the organization's plan has on now:
-`ai` (this gateway), `speech` (live speech, below), and later `agent`. A
+`ai` (this gateway), `speech` (live speech, below) and `agent` (the
+in-app assistant, Ask). A set leader's key lists only `agent`. A
 feature that's off is absent, with no reason given; the app falls back
 quietly and shows no prompt. `speech` is present only when the plan has it
 and today's allowance isn't used up.
@@ -493,8 +496,35 @@ model, tokens or seconds, and its estimated cost), never its content. Each answe
 gateway's own cost is the rest.
 
 A call says which feature it's for in `X-Church-Slides-Feature` (`ai` when
-absent; `agent` for the in-app assistant, later). A feature the plan
+absent; `agent` for the in-app assistant). A feature the plan
 doesn't have gets `not_on_plan` (402).
+
+The assistant (`agent`) calls `POST {baseUrl}/chat/completions` too, with
+the listed `assistant` models (run by DeepInfra), answered whole (no
+streaming), with the app's own function tools only and pictures only inside
+the request (`data:image/…`, never a link to fetch). Only `model`,
+`messages`, `tools`, `tool_choice`, `max_tokens`, `temperature` and
+`parallel_tool_calls` are passed on; anything else (service tiers, several
+answers) is dropped. Its refusals are this protocol's errors, never the provider's. A
+call is refused when what it could use would pass the day's allowance, and
+an organization gets at most 20 a minute. Browsers may call the gateway: it
+answers preflight requests and allows any origin, since a key travels in a
+header, never a cookie.
+
+Which features a key may use is signed into it: a set leader's key is for
+the assistant only (`forbidden` otherwise), and each feature reaches only
+its own models.
+
+### The assistant's tools
+
+`GET {api}/orgs/{orgId}/assistant/tools` (`view`) returns
+`{ tools, instructions }`: the same tools as the MCP server (`/mcp`), about
+this organization (no `organization` argument, no `list_organizations`).
+`POST {api}/orgs/{orgId}/assistant/call` with `{ name, arguments }` runs one
+and returns `{ text, isError }`; a refusal is `isError: true` with a reason
+for the model to read. Changes are sync pushes from "Church Slides
+assistant", checked against the person's role, and reach every device
+through change notices like any other.
 
 ### Live speech
 
@@ -590,10 +620,11 @@ which browsers never send to a server.
 
 ### Signed-in members
 
-A member can follow without a band link by signing in on the band page
-(`https://churchslides.app/live/`, a public OAuth client identified by
-`https://churchslides.app/oauth/band-page-client.json`, or registered at
-`registration_endpoint` where client metadata documents aren't supported).
+A member follows without a band link from the web app
+(`https://app.churchslides.app/#/live`, signed in as the web app's own
+client), where they also practise the service. The band page with no link
+(`https://churchslides.app/live/`) sends them there; it no longer signs
+anyone in (its client, `band-page-client.json`, is retired).
 
 1. `POST {api}/orgs/{orgId}/live/member-ticket` (any member) returns
    `{ "url": "wss://…/live/member?org=…&ticket=cst_…", "canLead": true }`.

@@ -1,4 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { AskButton, AssistantProvider } from "@/assistant/Assistant";
+import type { Whereabouts } from "@/assistant/conversation";
+import { desktopAssistant } from "@/lib/desktopAssistant";
 import {
   Home as HomeIcon,
   Library as LibraryIcon,
@@ -263,8 +266,17 @@ function Inner() {
     bumpReload();
   };
 
+  // What "this service" and "this song" mean to Ask.
+  const where: Whereabouts =
+    view.kind === "setlist" ? { serviceId: view.id } : view.kind === "editor" ? { songId: view.songId ?? undefined, serviceId: view.fromSetlist } : {};
+
   return (
-    <>
+    <AssistantProvider
+      backend={desktopAssistant}
+      where={where}
+      held={view.kind === "presentation" || view.kind === "operator"}
+      onOpenLink={(l) => setView(l.kind === "service" ? { kind: "setlist", id: l.id } : { kind: "editor", songId: l.id })}
+    >
       {view.kind === "presentation" ? (
         <PresentationView
           // `key` forces a fresh mount (and a fresh state machine) when the
@@ -411,7 +423,7 @@ function Inner() {
         }}
       />
       <FeedbackHost />
-    </>
+    </AssistantProvider>
   );
 }
 
@@ -454,6 +466,7 @@ function Sidebar({
           active={active === "library"}
           onClick={onSelectLibrary}
         />
+        <AskButton className="flex items-center gap-2 rounded-md px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground" />
       </nav>
       {/* Settings' sub-pages open beneath it, pushing it (and feedback) up. */}
       <nav className="flex flex-col gap-1 px-2 pb-3">

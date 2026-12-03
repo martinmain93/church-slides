@@ -91,7 +91,7 @@ fn pretty(v: &Value) -> String {
 /// What a model should know before touching a worship library. Kept here,
 /// next to the tools, rather than in a separate skill file, so every client
 /// gets it with no extra install step.
-const INSTRUCTIONS: &str = r#"Church Slides is a worship-lyrics presenter. These tools read and edit the user's song library and setlists on this computer. The app updates live while it is open.
+pub(crate) const INSTRUCTIONS: &str = r#"Church Slides is a worship-lyrics presenter. These tools read and edit the user's song library and setlists on this computer. The app updates live while it is open.
 
 SONG FORMAT (body_text)
 - Section tags on their own line: [Verse 1], [Verse 2], [Chorus], [Pre-Chorus], [Bridge], [Tag], [Intro], [Outro], [Instrumental]. Short forms work too: [V1], [C], [B].

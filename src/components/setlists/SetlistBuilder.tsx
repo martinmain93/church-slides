@@ -5,6 +5,7 @@
  * on it, and the display look.
  */
 
+import { AskButton } from "@/assistant/Assistant";
 import { useMemo, useRef, useState, type MutableRefObject } from "react";
 import { Music, Palette, Radio } from "lucide-react";
 
@@ -88,6 +89,8 @@ function useDesktopTools(
           align="right"
         />
         <AiReadyPill />
+        {/* Full window here, without the sidebar's Ask. */}
+        <AskButton className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input px-2.5 text-xs text-foreground hover:bg-accent [&_svg]:size-3.5" />
         <StartServiceButton onStart={(how) => start.current(setlistId, how)} disabled={itemCount === 0} />
         {/* No button: "⋯" opens the panel, which drops from here. */}
         <BandScreensButton

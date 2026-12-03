@@ -1,20 +1,25 @@
-import { ChevronRight, Pencil } from "lucide-react";
+/**
+ * A song to play: the band chart (`BandChartView`) in practice mode. Opened
+ * from a service, it's that service from this song on, in its keys — move
+ * through it as you will, as the band screen moves on Sunday. Opened from
+ * the library, it's the one song. Trying another key is yours alone.
+ */
 
-import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
-import { SongChart } from "@/components/band/SongChart";
-import { KeyBadge } from "@/components/KeyBadge";
-import { chartHasChords, parseStoredChart, writtenKeyOf } from "@/lib/chords/chart";
-import { semitonesToKey } from "@/lib/chords/chord";
-import { sungSlides } from "@/lib/slideSequence";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ChevronLeft, Pencil } from "lucide-react";
+
+import { BandChartView } from "@/components/band/BandChartView";
+import { clampTranspose } from "@/lib/band/protocol";
+import { practiceSet, practiceSong } from "@/lib/band/practiceSet";
+import { serviceTranspose } from "@/lib/chords/chart";
+import { transposeKey } from "@/lib/chords/chord";
+import { sectionLabel } from "@/lib/parseSong";
+import type { BandSong } from "@/lib/band/protocol";
 import { usePermissions } from "@/library/context";
-import { href } from "@/web/route";
-import { Empty, ErrorLine, PageHeader, iconButtonClass, useLibraryData, useTitle } from "@/web/ui";
+import { WEB_CHART_PREFS } from "@/web/live";
+import { go, href } from "@/web/route";
+import { Empty, ErrorLine, iconButtonClass, useLibraryData, useTitle } from "@/web/ui";
 
-
-const PREFS_KEY = "church-slides.web.chart-prefs";
-
-/** The slides of a song in the order they're sung: the service's own
- * (its order for that service), else the song's Order, else each section once. */
 
 export function SongPage({
   id,
@@ -22,116 +27,123 @@ export function SongPage({
   back,
   from = null,
   itemId = null,
+  live,
 }: {
   id: string;
+  /** Opened on its own: the key to show it in (else its written key). */
   playKey: string | null;
   back: string;
   /** The service it was opened from, and which of its items. */
   from?: string | null;
   itemId?: string | null;
+  /** Shown above the chart (the "Live now: Follow" bar). */
+  live?: ReactNode;
 }) {
-  const { data, error } = useLibraryData(
-    async (lib) => {
-      const song = await lib.getSong(id);
-      const stored = song ? await lib.getChart(id) : null;
-      const service = from ? await lib.getSetlist(from) : null;
-      const at = service?.items.findIndex((i) => i.id === itemId) ?? -1;
-      const item = at >= 0 ? service!.items[at]! : null;
-      // The next song in the service: what the band turns to.
-      const next = service && at >= 0 ? (service.items.slice(at + 1).find((i) => i.kind === "song" && i.song) ?? null) : null;
-      return { song, chart: parseStoredChart(stored?.chart_json), writtenKey: writtenKeyOf(stored), item, next };
-    },
-    [id, from, itemId],
-  );
-  // This device's way of reading charts: text size, chords, capo — as on a band screen.
-  const [prefs, setPrefs] = useDevicePrefs(PREFS_KEY);
   const { editSongs } = usePermissions();
-  useTitle(data?.song?.title ?? "Song");
+  const { data: set, error } = useLibraryData(
+    (lib) => (from ? practiceSet(lib, from) : practiceSong(lib, id)),
+    [from, from ? null : id],
+  );
+  // Keys tried while practising: yours alone, per song, for this visit.
+  const [tried, setTried] = useState<Record<string, number>>({});
+  const songs = useMemo(() => {
+    if (!set) return [];
+    return set.songs.map((s) => {
+      // On its own, a song shows in the key it was opened in.
+      const opened = !from && playKey ? serviceTranspose(s.chart, playKey) : s.transpose;
+      return { ...s, transpose: tried[s.itemId] ?? opened };
+    });
+  }, [set, tried, from, playKey]);
+  // The item asked for; if it's gone from the service, this song in it.
+  const byItem = songs.findIndex((s) => s.itemId === (from ? itemId : id));
+  const found = byItem >= 0 ? byItem : songs.findIndex((s) => s.songId === id);
+  const songIdx = found;
+  const song = songIdx >= 0 ? songs[songIdx] : undefined;
+  useTitle(song?.title ?? "Song");
 
-  if (!data) return <PageHeader title="" back={back} />;
-  const { song, chart, writtenKey, item, next } = data;
-  if (!song) {
-    return (
-      <>
-        <PageHeader title="Song" back={back} />
-        <Empty>This song was deleted.</Empty>
-      </>
-    );
-  }
-  const hasChords = !!chart && chartHasChords(chart);
-  const shownKey = playKey ?? writtenKey;
-  const facts = [song.author, song.ccli ? `CCLI ${song.ccli}` : null, chart?.tempo ? `${chart.tempo} bpm` : null, chart?.time ?? null].filter(Boolean);
+  // Opened at an item that's gone: the address follows the song shown, so
+  // Back and a reload come back to it.
+  useEffect(() => {
+    if (!from || !set) return;
+    // Not in the service any more at all: the song on its own, not another one.
+    if (!song) go({ page: "song", id, key: null }, true);
+    else if (song.itemId !== itemId) go({ page: "song", id: song.songId, key: null, from, item: song.itemId }, true);
+  }, [from, set, song, itemId, id]);
+
+  if (error) return <ErrorLine>{error}</ErrorLine>;
+  if (set === null) return <Empty>{from ? "This service was deleted." : "This song was deleted."}</Empty>;
+  if (!set) return null;
+
+  const goTo = (item: string) => {
+    const to = songs.find((s) => s.itemId === item);
+    if (to && from) go({ page: "song", id: to.songId, key: null, from, item }, true);
+  };
 
   return (
-    <>
-      <PageHeader
-        title={song.title}
-        back={back}
-        wrap
-        action={
-          <>
-            {hasChords && (
-              // Hangs from the (sticky, so positioned) header's right edge.
-              <div>
-                <KeyMenu
-                  title={song.title}
-                  writtenKey={writtenKey}
-                  playedKey={shownKey}
-                  capo={prefs.capo}
-                  onCapo={(capo) => setPrefs({ capo })}
-                  keyNote={playKey ? "the service's key" : undefined}
-                />
-              </div>
-            )}
-            {editSongs && (
-              <a href={href({ page: "edit-song", id })} className={iconButtonClass} aria-label="Edit song" title="Edit" data-testid="edit-song">
+    <BandChartView
+      className="h-full"
+      songs={songs}
+      songIdx={songIdx}
+      prefsKey={WEB_CHART_PREFS}
+      onTranspose={song ? (semitones) => setTried((t) => ({ ...t, [song.itemId]: clampTranspose(semitones) })) : undefined}
+      keyNote={song && tried[song.itemId] !== undefined ? "just for you" : "try another, just for you"}
+      strip={from && songs.length > 1 ? { onGo: goTo } : undefined}
+      above={
+        <>
+          <div className="flex min-h-12 items-center gap-1 border-b border-border px-1 pt-[env(safe-area-inset-top)]">
+            <a href={back} className={iconButtonClass} aria-label="Back">
+              <ChevronLeft className="size-5" />
+            </a>
+            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{from ? set.name : "Songs"}</span>
+            {editSongs && song && (
+              <a
+                href={href({ page: "edit-song", id: song.songId })}
+                className={iconButtonClass}
+                aria-label="Edit song"
+                title="Edit"
+                data-testid="edit-song"
+              >
                 <Pencil className="size-5" />
               </a>
             )}
-          </>
-        }
-      />
-      {error && <ErrorLine>{error}</ErrorLine>}
-      <div className="space-y-5 px-4 py-4">
-        {(shownKey || facts.length > 0 || song.copyright) && (
-          <div className="flex items-start gap-3">
-            {shownKey && <KeyBadge songKey={shownKey} className="mt-0.5" />}
-            <div className="min-w-0 flex-1 space-y-0.5 text-sm leading-relaxed text-muted-foreground">
-              {shownKey && !(playKey && writtenKey && playKey !== writtenKey) && <div className="text-foreground">Key {shownKey}</div>}
-              {facts.length > 0 && <div>{facts.join(" · ")}</div>}
-              {playKey && writtenKey && playKey !== writtenKey && (
-                <div>
-                  In {playKey} for this service (original key {writtenKey})
-                </div>
-              )}
-              {song.copyright && <div className="text-xs">{song.copyright}</div>}
-            </div>
           </div>
-        )}
-        <div className="flex flex-wrap items-center gap-3 text-sm">
-          <ReadingControls prefs={prefs} onChange={setPrefs} hasChords={hasChords} />
-        </div>
-        <div style={{ fontSize: `${16 * prefs.scale}px` }}>
-          <SongChart
-            slides={sungSlides(song, item?.slides_override)}
-            chart={chart}
-            // The service's key, then back down by this device's capo.
-            shift={(writtenKey && playKey ? semitonesToKey(writtenKey, playKey) : 0) - prefs.capo}
-            showChords={hasChords && prefs.showChords}
-          />
-        </div>
-        {next?.song_id && from && (
-          <a
-            href={href({ page: "song", id: next.song_id, key: next.song_key ?? null, from, item: next.id })}
-            className="flex min-h-14 items-center gap-2 rounded-md border border-border px-4 text-sm hover:bg-muted/50"
-            data-testid="next-song"
-          >
-            <span className="text-muted-foreground">Next:</span>
-            <span className="min-w-0 flex-1 truncate font-medium">{next.song?.title}</span>
-            <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-          </a>
-        )}
-      </div>
-    </>
+          {live}
+        </>
+      }
+      songInfo={(s) => <SongFacts song={s} serviceTranspose={set.songs.find((o) => o.itemId === s.itemId)?.transpose ?? 0} inService={!!from} />}
+      empty={songs.length === 0 ? <Empty>No songs in this service yet.</Empty> : undefined}
+    />
   );
 }
+
+/** Above the chart while practising: the order it's sung in, and its credits. */
+function SongFacts({ song, serviceTranspose: moved, inService }: { song: BandSong; serviceTranspose: number; inService: boolean }) {
+  const written = song.chart?.key ?? null;
+  const serviceKey = written && inService && moved !== 0 ? transposeKey(written, moved) : null;
+  // Each section once per run of slides: "Verse 1 · Chorus · Verse 2 · Chorus".
+  const runs = song.slides.filter((s, i) => i === 0 || !sameSection(s.section, song.slides[i - 1]!.section));
+  const order = runs
+    .map((s) => sectionLabel(s.section))
+    .map((l) => l.charAt(0).toUpperCase() + l.slice(1))
+    .join(" · ");
+  const facts = [
+    song.author,
+    song.credits?.ccli ? `CCLI ${song.credits.ccli}` : null,
+    song.chart?.tempo ? `${song.chart.tempo} bpm` : null,
+    song.chart?.time ?? null,
+  ].filter(Boolean);
+  return (
+    <div className="mx-auto mb-3 max-w-3xl space-y-0.5 text-[0.8em] text-muted-foreground" data-testid="song-facts">
+      {serviceKey && (
+        <div className="text-foreground">
+          In {serviceKey} for this service (written in {written})
+        </div>
+      )}
+      {order && <div>Order: {order}</div>}
+      {facts.length > 0 && <div>{facts.join(" · ")}</div>}
+      {song.credits?.copyright && <div className="text-[0.9em]">{song.credits.copyright}</div>}
+    </div>
+  );
+}
+
+const sameSection = (a: { type: string; number: number }, b: { type: string; number: number }) => a.type === b.type && a.number === b.number;

@@ -136,7 +136,7 @@ G  C  G  D
 
 ### Addressing a word
 
-The chord model and voice charting refer to a chord's place as a line id
+The chord model refers to a chord's place as a line id
 (`s{slide}-l{line}`, from the parsed slides) plus a **word index**: the
 line split on whitespace, counting only tokens with a letter or digit, so
 `Holy, holy — holy` is words 0, 1 and 2. The sidecar

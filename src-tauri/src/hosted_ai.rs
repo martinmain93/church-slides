@@ -206,6 +206,11 @@ fn own_groq_key(app_data: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The key now, if it hasn't run out.
+pub fn current(app_data: &Path) -> Option<HostedAi> {
+    read(app_data).filter(|h| h.expires_at > now_ms())
+}
+
 #[tauri::command]
 pub fn hosted_ai_status(app: tauri::AppHandle) -> HostedAiStatus {
     use tauri::Manager;

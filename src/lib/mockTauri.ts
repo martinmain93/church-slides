@@ -441,6 +441,13 @@ export const mockTauri = {
   async can_move_library() {
     return false;
   },
+  // Ask: no organization allowance in the browser mocks.
+  async assistant_key() {
+    return null;
+  },
+  async assistant_tools() {
+    return { tools: [], instructions: "" };
+  },
   async hosted_ai_status() {
     return { org_name: null, own_groq_key: false, speech: false };
   },

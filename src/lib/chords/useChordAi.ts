@@ -1,8 +1,8 @@
 /**
- * Whether the song editor's AI helpers (Voice, and model-backed next-chord
- * suggestions) are shown at all.
+ * Whether the song editor's model-backed next-chord suggestions are shown at
+ * all (not shipped: `FEATURES.chordModelSuggestions`).
  *
- * Both call Groq with the key saved in Settings → AI, so with no key, or
+ * They call Groq with the key saved in Settings → AI, so with no key, or
  * with the AI switched off, they're hidden rather than shown and failing
  * ("hide it until it's used"). The local Suggest rules need neither and
  * stay.

@@ -51,10 +51,11 @@ function copyScore(r: ImportRow): number {
 export function planImport(results: ImportFileResult[], library: SongRow[]): ImportRow[] {
   // Match library songs by CCLI number first (exact, whatever the title
   // says), then by title.
-  const byTitle = new Map<string, SongRow>();
+  const byTitle = new Map<string, SongRow[]>();
   const byCcli = new Map<string, SongRow>();
   for (const s of library) {
-    byTitle.set(normalizeTitle(s.title), s);
+    const t = normalizeTitle(s.title);
+    byTitle.set(t, [...(byTitle.get(t) ?? []), s]);
     if (s.ccli?.trim()) byCcli.set(s.ccli.trim(), s);
   }
   const all: ImportRow[] = results.flatMap((r, fi) =>
@@ -99,17 +100,56 @@ function sameTitle(a: string, b: string): boolean {
 function matchSong(
   song: ImportedChartSong,
   byCcli: Map<string, SongRow>,
-  byTitle: Map<string, SongRow>,
+  byTitle: Map<string, SongRow[]>,
 ): { match: SongRow | null; matchNote: string | null } {
   const byNumber = song.ccli ? byCcli.get(song.ccli) : undefined;
-  const byName = byTitle.get(normalizeTitle(song.title));
+  const named = byTitle.get(normalizeTitle(song.title)) ?? [];
+  const closest = named.length > 1 ? closestWords(song, named) : null;
+  const byName = closest ? closest.song : named[0];
+  // Several library songs share the title ("Joy To The World (Antioch)" and
+  // "(Unspeakable Joy)"): the one whose words are the sheet's, or say it's a
+  // guess when none stands out.
+  const sharedNote = closest
+    ? closest.clear
+      ? `${named.length} library songs are called “${song.title}”; matched “${closest.song.title}”, whose words fit the sheet best`
+      : `${named.length} library songs are called “${song.title}”; matched “${closest.song.title}”, but check it's the right one`
+    : null;
   if (byNumber && byName && byNumber !== byName && !sameTitle(byNumber.title, song.title)) {
     return {
       match: byName,
       matchNote: `CCLI ${song.ccli} belongs to “${byNumber.title}” in the library; matched by title instead`,
     };
   }
-  return { match: byNumber ?? byName ?? null, matchNote: null };
+  return { match: byNumber ?? byName ?? null, matchNote: byNumber ? null : sharedNote };
+}
+
+const wordsOf = (text: string) =>
+  new Set(
+    text
+      .toLowerCase()
+      .replace(/^\s*\[.*\]\s*$/gm, " ")
+      .replace(/[‘’']/g, "")
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length > 1),
+  );
+
+/** Of library songs with the same title, the one whose words overlap the
+ * sheet's most (a song with a verse or chorus the sheet hasn't scores lower). */
+function closestWords(song: ImportedChartSong, candidates: SongRow[]): { song: SongRow; clear: boolean } {
+  // The full title, brackets and all, settles it when one has it.
+  const exact = candidates.filter((c) => c.title.trim().toLowerCase() === song.title.trim().toLowerCase());
+  if (exact.length === 1) return { song: exact[0]!, clear: true };
+  const sheet = wordsOf(chartToSong(song).body_text);
+  const scored = candidates
+    .map((c) => {
+      const lib = wordsOf(c.body_text);
+      let shared = 0;
+      for (const w of sheet) if (lib.has(w)) shared++;
+      return { song: c, score: shared / (sheet.size + lib.size - shared || 1) };
+    })
+    .sort((a, b) => b.score - a.score);
+  const [best, next] = scored;
+  return { song: best!.song, clear: best!.score > 0 && (!next || best!.score - next.score > 0.02) };
 }
 
 export function defaultAction(row: ImportRow): ImportAction {

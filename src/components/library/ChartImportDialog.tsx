@@ -286,7 +286,9 @@ export function ChartImportDialog({
               {total === 0
                 ? `Add ${alreadyInLibrary} song${alreadyInLibrary === 1 ? "" : "s"} to the service`
                 : chosenSheets.length === 0 && servicesToAdd.length === 0
-                ? `Import ${chosen.length} song${chosen.length === 1 ? "" : "s"}`
+                ? chosen.every((r) => actions[r.key]?.kind === "attach")
+                  ? `Add chords to ${chosen.length} song${chosen.length === 1 ? "" : "s"}`
+                  : `Import ${chosen.length} song${chosen.length === 1 ? "" : "s"}`
                 : chosen.length === 0
                   ? `Add ${chosenSheets.length} lead sheet${chosenSheets.length === 1 ? "" : "s"}`
                   : `Import ${total} item${total === 1 ? "" : "s"}`}
@@ -436,7 +438,8 @@ function ImportSummary({
   const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
   const lines = [
     added > 0 && n(added, "new song"),
-    chords > 0 && `Chords added to ${n(chords, "song")} you already have`,
+    // Nothing's saved yet: this is what Import will do.
+    chords > 0 && `Chords to add to ${n(chords, "song")} you already have`,
     have > 0 && `${n(have, "song")} already in your library — left as they are`,
     copies > 0 && `${n(copies, "repeat copy", "repeat copies")} skipped`,
     sheets > 0 && n(sheets, "lead sheet"),

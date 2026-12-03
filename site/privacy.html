@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The version these words were last checked for; release.sh refuses an
        X.Y.0 release until it says X.Y. See docs/RELEASING.md. -->
-  <meta name="reviewed-for" content="0.3">
+  <meta name="reviewed-for" content="0.4">
   <title>Privacy · Church Slides</title>
   <meta name="description" content="What Church Slides sends, where it goes, and how to turn it off.">
   <meta name="robots" content="noindex">
@@ -58,7 +58,7 @@
 <main>
   <p class="small"><a href="./">← Church Slides</a></p>
   <h1>Privacy</h1>
-  <p class="small">Last updated 28 November 2026</p>
+  <p class="small">Last updated 3 December 2026</p>
 
   <p>
     Church Slides is made by Martin Main, an individual developer in Nova Scotia, Canada. This page
@@ -166,7 +166,7 @@
     <li><strong>Online AI services.</strong> If you enter your own API key for an online
       service (such as Groq), the text the AI heard goes to that service under your
       account and its terms. So, in the song editor, do the words and chords of the song you’re
-      charting when you ask for chord suggestions, and your recording when you use Voice. A
+      charting when you ask for chord suggestions. A
       service’s live audio stays on your computer, unless you choose to listen online (below). Keys are
       stored unencrypted in the app’s folder on your computer.</li>
     <li><strong>AI assistants.</strong> If you connect Claude or another assistant to your library
@@ -206,14 +206,23 @@
       of your organization’s library and your sign-in, so it opens quickly and works for a while
       offline. Signing out on that device removes both, and if someone else signs in on that browser
       they start with a fresh copy. Nothing else is kept there except how you like to read charts (text size, chords shown, a capo), how wide you left the panels, and which organization you last opened,
-      and the web app sends us nothing beyond signing in and the changes you make.</li>
+      and beyond signing in and the changes you make, the web app only asks, while a song is open, whether your organization’s service is live, and connects to it when you choose to follow it. Ask, below, is the one thing that goes further.</li>
     <li><strong>AI through your organization.</strong> A computer signed in to an organization can
       use its AI allowance instead of an AI account of its own, for spoken requests, finding Bible
-      verses, and chord suggestions and Voice in the song editor. Then the audio or text for each
+      verses, and chord suggestions in the song editor. Then the audio or text for each
       request goes through our server to Groq, which runs the AI for us, and the answer comes back the
       same way. We don’t keep the audio, the text or the answers. We keep a record of each request:
       when, who made it, what it was for, how much it used (words in and out, or seconds of audio) and
       what it cost us. A key of your own, if you enter one, is used instead.</li>
+    <li><strong>Ask, the assistant.</strong> In an organization whose plan includes it, Ask (in the
+      app and the web app) carries out what you type or say. What you ask, any photo you take for it
+      (a song list), and the songs and services it reads to do it, go through our server to DeepInfra,
+      which runs the AI for us. Song files you give it are read on your device and added to your
+      library like any import. What
+      you say into its microphone goes through our server to Groq, which turns it into words, as
+      for spoken requests; the words come back to you to check before they’re sent. The changes it
+      makes are yours, made with your role. We don’t keep what you asked or its answers. We keep the
+      same record of each request as above.</li>
     <li><strong>Listening online.</strong> Signed in to an organization whose plan includes it, the
       AI can listen online. On a computer without Apple silicon, where it follows songs better that
       way, the app asks first; on a Mac with Apple silicon it’s off unless you turn it on. Either way
@@ -259,7 +268,8 @@
       live set (up to six hours after a service).</li>
     <li><strong>AI through your organization:</strong> passed to
       <a href="https://groq.com/privacy-policy/">Groq</a>, in the United States, which runs it for us
-      under its terms.</li>
+      under its terms. Ask’s requests are passed to
+      <a href="https://deepinfra.com/privacy">DeepInfra</a>, in the United States, under its terms.</li>
     <li><strong>Listening online:</strong> through our own server on Cloudflare to our speech server on
       <a href="https://modal.com/legal/privacy-policy">Modal</a>, in the United States. Nothing said is
       kept.</li>
@@ -272,8 +282,8 @@
   </p>
   <p>
     Only people working on Church Slides have access to this data. Sentry, Google and Cloudflare store it for us
-    under their data processing terms and don’t use it for themselves; Groq runs AI requests for us
-    under its terms, and Modal runs our speech server. It’s used to fix problems
+    under their data processing terms and don’t use it for themselves; Groq and DeepInfra run AI requests for us
+    under their terms, and Modal runs our speech server. It’s used to fix problems
     and decide what to build next, and never for anything else.
   </p>
 

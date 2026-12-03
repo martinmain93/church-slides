@@ -29,6 +29,8 @@ export interface BandSong {
   chart: ChordChart | null;
   /** Semitones the band is moving this song from its written key. */
   transpose: number;
+  /** Practice only: the song's credits, shown with its chart. */
+  credits?: { ccli: string | null; copyright: string | null };
 }
 
 export interface BandSetlist {

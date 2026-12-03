@@ -30,7 +30,7 @@ import { ChordLyrics } from "@/components/band/ChordLyrics";
 import { DEFAULT_LOOK, type DisplayLook } from "@/lib/look";
 import { Textarea } from "@/components/ui/textarea";
 import { ChordPickerPopover } from "@/components/library/ChordPickerPopover";
-import { AiChangeGlow, ProjectorSlideCard } from "@/components/library/ProjectorSlideCard";
+import { ProjectorSlideCard } from "@/components/library/ProjectorSlideCard";
 import { splitAt } from "@/lib/slideSplit";
 
 export type SetWordChordHandler = (
@@ -96,8 +96,6 @@ interface Props {
   onDismissSuggestion?: (suggestion: SongSuggestion) => void;
   /** Accept all suggestions on a specific slide card at once. */
   onAcceptSlideSuggestions?: (slideIdx: number) => void;
-  /** Slides an AI take just changed. `token` restarts the glow. */
-  aiPulse?: { token: number; slides: number[] } | null;
 }
 
 interface WordSegment {
@@ -241,7 +239,6 @@ export function SongPreview({
   activeSuggestionId = null,
   onAcceptSuggestion,
   onDismissSuggestion,
-  aiPulse = null,
 }: Props) {
   // When editing in the library (`onChangeBody` provided), we author the canonical
   // slides from `parseSong(body).slides` so repeated sections in `slideOrder` stay DRY.
@@ -319,14 +316,6 @@ export function SongPreview({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!aiPulse || aiPulse.slides.length === 0) return;
-    const card = containerRef.current?.querySelector<HTMLElement>("[data-ai-change='true']");
-    if (typeof card?.scrollIntoView === "function") {
-      card.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-  }, [aiPulse]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -820,9 +809,8 @@ export function SongPreview({
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {slides.map((slide, i) => {
                 const slideSuggestions = suggestions.filter((s) => s.slideIdx === i);
-                const pulsing = aiPulse?.slides.includes(i) ?? false;
                 return (
-                  <div key={slide.id} className="relative" data-ai-change={pulsing ? "true" : undefined}>
+                  <div key={slide.id} className="relative">
                   <ProjectorSlideCard
                     slide={slide}
                     look={look}
@@ -856,7 +844,6 @@ export function SongPreview({
                     splitMidLine={!hasChords}
                     onDelete={() => handleDeleteSlide(i)}
                   />
-                  {pulsing && aiPulse && <AiChangeGlow key={aiPulse.token} />}
                   </div>
                 );
               })}
@@ -1135,9 +1122,7 @@ export function SongPreview({
               key={slide.id}
               className="relative rounded-lg border border-border bg-muted/25 p-3.5 shadow-2xs"
               data-testid="preview-slide"
-              data-ai-change={aiPulse?.slides.includes(i) ? "true" : undefined}
             >
-              {aiPulse?.slides.includes(i) && <AiChangeGlow key={aiPulse.token} />}
               <div className="mb-2 flex items-center justify-between gap-2 border-b border-border/50 pb-1.5">
                 <div className={`text-xs font-semibold uppercase tracking-wider ${sectionLabelClass(slide.section.type)}`}>
                   {sectionLabel(slide.section)}

@@ -17,6 +17,7 @@ import { extractPdfItems, importPdfFile, type PdfJsLike } from "@/lib/chords/imp
 import { pagesToChartText } from "@/lib/chords/import/pdfLayout";
 import { chartToSong } from "@/lib/chords/import/toSong";
 import { chartHasChords, renderChordRows } from "@/lib/chords/chart";
+import { inferKey } from "@/lib/chords/import/inferKey";
 
 const [folder, outDir] = process.argv.slice(2).filter((a) => a !== "--");
 mkdirSync(outDir!, { recursive: true });
@@ -51,6 +52,14 @@ for (const [, path] of seen) {
     if (!song) {
       rows.push({ name, error: result.error ?? "nothing found" });
       continue;
+    }
+    // As reading files in the app does: no key on the sheet, work it out.
+    if (!song.chart.key) {
+      const key = inferKey(song.chart);
+      if (key) {
+        song.chart = { ...song.chart, key };
+        song.warnings.push(`Key ${key} worked out from the chords`);
+      }
     }
     const { body_text, slide_order } = chartToSong(song);
     const chords = song.chart.sections.flatMap((s) => s.stanzas.flat()).reduce((n, l) => n + l.chords.length, 0);

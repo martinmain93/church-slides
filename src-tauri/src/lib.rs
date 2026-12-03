@@ -1,4 +1,5 @@
 mod account;
+mod assistant;
 mod assistant_link;
 mod band;
 mod charts;
@@ -377,6 +378,7 @@ pub fn run() {
         .manage(band::BandServer::default())
         .manage(keep_awake::KeepAwake::default())
         .manage(assistant_link::AssistantLink::default())
+        .manage(assistant::Assistant::default())
         .setup(move |app| {
             // A development run (`pnpm tauri:dev`) says so on its Dock icon,
             // so it's never mistaken for an installed copy.
@@ -461,6 +463,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_sidecar_port,
+            assistant::assistant_tools,
+            assistant::assistant_call,
+            assistant::assistant_key,
             get_ai_engine_status,
             log_from_ui,
             report_unreadable_import,

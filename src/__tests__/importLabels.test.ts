@@ -137,6 +137,25 @@ describe("matching a sheet to the library", () => {
     // …and the disputed number isn't copied onto it.
     expect(toImportItem(row!, { kind: "attach", songId: "b" }, library).fill_metadata?.ccli).toBeNull();
   });
+
+  it("of library songs sharing a title, picks the one whose words are the sheet's", () => {
+    // Public-domain words; the "other" song's extra chorus is invented.
+    const sheet = parseTextChart("Joy to the World\nKey of C\n\nC\nJoy to the world, the Lord is come\nLet earth receive her King\n", "x");
+    const library = [
+      libSong("medley", "Joy To The World (Glad Refrain)", "[v1]\nJoy to the world the Lord is come\nLet earth receive her King\n[c]\nSing out, sing out a glad refrain\nOur hearts will rise again"),
+      libSong("hymn", "Joy To The World (Antioch)", "[v1]\nJoy to the world\nthe Lord is come\nLet earth receive her King"),
+    ];
+    const [row] = planImport([{ fileName: "joy.pdf", songs: sheet, error: null }], library);
+    expect(row!.match?.id).toBe("hymn");
+    expect(row!.matchNote).toContain("2 library songs are called");
+  });
+
+  it("says to check the match when same-titled songs fit equally", () => {
+    const sheet = parseTextChart("Joy to the World\n\nC\nJoy to the world, the Lord is come\n", "x");
+    const library = [libSong("one", "Joy To The World (One)", "[v]\nnothing alike"), libSong("two", "Joy To The World (Two)", "[v]\nnothing alike")];
+    const [row] = planImport([{ fileName: "joy.pdf", songs: sheet, error: null }], library);
+    expect(row!.matchNote).toContain("check it's the right one");
+  });
 });
 
 describe("naming an existing song's sections from a chart", () => {

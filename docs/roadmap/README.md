@@ -22,6 +22,23 @@ what it does today.
 | **Public beta** | A few dozen churches we don't know, on a wide range of computers | Both |
 | **Full launch** | Promote widely once a stranger's church can rely on it every week: no open show-stoppers, 99%+ of services without a crash | Both |
 
+## Next up (set 2026-12-01)
+
+In this order:
+
+1. **One band chart, practice and live.** Built (2026-12-01): one view for
+   practising a service and following it live, reached from the web app;
+   band links stay for devices without an account. [BAND_CHART](BAND_CHART.md)
+2. **AI on the web.** It turned out to be the same thing as the in-app
+   assistant (once item 4), so the two were built together as **Ask**
+   (2026-12-02): one assistant in both apps, using the
+   MCP tools (the desktop's own, or the server's on the web) and a model
+   DeepInfra runs, through the organization's AI gateway. It takes a photo
+   of a song list and song files. Charting chords by voice was
+   removed. [ASSISTANT](ASSISTANT.md)
+3. **Mobile.** The shared screens in a phone and iPad app (Tauri mobile)
+   over the same library interface.
+
 ## Open work in this repo
 
 ### Following the band
@@ -74,6 +91,6 @@ what it does today.
 
 ### Later, with the server
 
-- A phone and iPad app for planning: a web planner on the server first,
-  native apps after.
+- A phone and iPad app: the web app is live (app.churchslides.app); the
+  native app is item 3 of "Next up".
 - Sign-in, church teams and sync in the app, always optional.
