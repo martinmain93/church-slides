@@ -166,3 +166,26 @@ titles and a two-column medley sheet.
   can drop chords on a melisma line; the fix is small edits checked against
   the source (ASSISTANT_NEXT.md section 6).
 
+
+## Speed (2026-12-03)
+
+"Tell me about this week's setlist" took 17-20 s on the web. Our tools took
+milliseconds; the time was the model thinking before each of three answers
+(list the services, open one, write the reply).
+
+- **Thinking turned down.** Kimi K3.1 on one short reply: 26 s as it was,
+  3.9 s with `reasoning_effort: "low"`, 1.5 s with none. Qwen ignores "low"
+  (2,000 thinking tokens, 33 s) and took 2.0 s with none. Careful (Kimi) now
+  thinks "low", Quick (Qwen) not at all (`models.ts`); the gateway passes the
+  setting on from a known list only.
+- **The coming services go with each request** (id, date, name, up to four),
+  so "this week's" doesn't need a trip to list them.
+
+Same question, same model, end to end on the web: 20.5 s before, 6.8 s after
+(two trips, same answer). "Make a service for Sunday 27 Dec from last week's,
+but swap Greatness for Living Hope and put Agnus Dei in A": done right in 11 s.
+Not yet re-checked at low thinking: reading a photo of a handwritten list, the
+reason Kimi is the default. Answers vary several seconds run to run.
+
+Next, if needed: stream the reply as it's written (the gateway refuses
+streaming today), so the words start appearing while the model finishes.
