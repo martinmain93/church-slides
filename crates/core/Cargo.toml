@@ -1,0 +1,22 @@
+[package]
+name = "church-slides-core"
+version = "0.1.0"
+description = "Church Slides' shared core: the library database, records and sync, used by the desktop and mobile apps"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+publish = false
+
+[lib]
+name = "church_slides_core"
+
+[dependencies]
+anyhow = "1"
+log = "0.4"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ulid = "1"
+
+[dev-dependencies]
+tempfile = "3"

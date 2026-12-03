@@ -33,8 +33,8 @@ impl Computer {
         Computer { dir, db }
     }
 
-    async fn sync(&self, org: &str) -> Option<String> {
-        super::cycle(&self.db, self.dir.path(), org, &|| {}).await.unwrap()
+    async fn sync(&self, org: &str) -> Option<(String, String)> {
+        super::cycle(&self.db, org, &super::DesktopServer { app_data: self.dir.path() }, &|| {}).await.unwrap()
     }
 
     fn words(&self, id: &str) -> Option<String> {
@@ -142,7 +142,7 @@ async fn moving_a_library_in_reaches_a_second_computer() {
     }
     let songs: i64 = db.conn().lock().unwrap().query_row("SELECT COUNT(*) FROM songs", [], |r| r.get(0)).unwrap();
     crate::libraries::move_home_into(&db, &org, "Move test").unwrap();
-    assert_eq!(super::cycle(&db, slides.path(), &org, &|| {}).await.unwrap(), None);
+    assert_eq!(super::cycle(&db, &org, &super::DesktopServer { app_data: slides.path() }, &|| {}).await.unwrap(), None);
     assert_eq!(super::local::waiting(&db.conn().lock().unwrap()).unwrap(), 0);
 
     // A second computer gets all of it.

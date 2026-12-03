@@ -49,6 +49,8 @@ jobs:
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test
+      - name: Core tests
+        run: cargo test --manifest-path crates/core/Cargo.toml
 
   installer:
     runs-on: windows-2022

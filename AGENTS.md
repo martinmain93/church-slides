@@ -24,6 +24,8 @@ pnpm tauri:dev                  # run the app (the engine gets dev tools)
 pnpm test                       # interface tests
 (cd sidecar && uv run pytest -q)
 (cd src-tauri && cargo test --lib)
+(cd crates/core && cargo test)     # the shared core: library database, records, sync
+scripts/build_mobile_core.sh      # the core for iOS, with its Swift bindings
 pnpm lint
 pnpm codegen                    # after changing sidecar/auto_presenter/protocol.py
 scripts/deploy_speech.sh staging  # the speech server (speech-server/README.md)

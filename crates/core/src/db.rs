@@ -577,7 +577,7 @@ fn seed_if_empty(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn unix_ms() -> i64 {
+pub fn unix_ms() -> i64 {
     use std::time::{SystemTime, UNIX_EPOCH};
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

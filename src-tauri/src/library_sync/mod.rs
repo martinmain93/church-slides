@@ -8,15 +8,15 @@
 //! every minute regardless. There's no Sync button: a status shows only when
 //! something's waiting or wrong.
 
-pub mod local;
+pub use church_slides_core::library_sync::{cycle, local, org_of, with_conn};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use tauri::{Emitter, Manager};
 
 use crate::db::Db;
@@ -47,15 +47,6 @@ pub struct LibrarySync {
     kick: tokio::sync::Notify,
 }
 
-/// The organization an open library file belongs to: `<app data>/orgs/<id>/library.db`.
-pub fn org_of(home_path: &Path, open: &Path) -> Option<String> {
-    if open == home_path {
-        return None;
-    }
-    let id = open.parent()?.file_name()?.to_str()?.to_string();
-    let orgs = open.parent()?.parent()?;
-    (orgs.file_name()? == "orgs" && Some(orgs.parent()?) == home_path.parent()).then_some(id)
-}
 
 impl LibrarySync {
     pub fn status(&self) -> SyncStatus {
@@ -100,7 +91,10 @@ impl LibrarySync {
                             let changed = || {
                                 let _ = app.emit(crate::library_watch::LIBRARY_CHANGED_EVENT, ());
                             };
-                            match cycle(&db, &app_data, org, &changed).await {
+                            let server = DesktopServer { app_data: &app_data };
+                            match cycle(&db, org, &server, &changed).await.map(|refused| {
+                                refused.map(|(code, text)| refusal_text(&code, &text, org, &app_data))
+                            }) {
                                 Ok(message) => {
                                     last_pull = Some((org.clone(), Instant::now()));
                                     backoff = PUSH_EVERY;
@@ -136,98 +130,22 @@ impl LibrarySync {
     }
 }
 
-fn with_conn<T>(db: &Db, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<T> {
-    let conn = db.conn().lock().unwrap();
-    f(&conn)
+
+/// The server as this computer reaches it: signed in through its account
+/// (`account::api`), which refreshes tokens and says when it's signed out.
+struct DesktopServer<'a> {
+    app_data: &'a Path,
 }
 
-/// Run `f` on the open library only if it's still `org`'s (a switch may have
-/// happened while the network was busy).
-fn on_org<T>(db: &Db, org: &str, f: impl FnOnce(&rusqlite::Connection) -> Result<T>) -> Result<Option<T>> {
-    let conn = db.conn().lock().unwrap();
-    if org_of(db.home_path(), &db.open_path()).as_deref() != Some(org) {
-        return Ok(None);
+impl church_slides_core::library_sync::Server for DesktopServer<'_> {
+    fn call<'a>(
+        &'a self,
+        method: &'a str,
+        path: &'a str,
+        body: Option<Value>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Value>> + Send + 'a>> {
+        Box::pin(crate::account::api(self.app_data, method, path, body))
     }
-    f(&conn).map(Some)
-}
-
-/// One round: everything waiting goes up, then everything new comes down.
-/// Returns a refusal to show, if the server turned a change down.
-/// `changed` is called when records here changed (to refresh the windows).
-async fn cycle(db: &Db, app_data: &Path, org: &str, changed: &(dyn Fn() + Sync)) -> Result<Option<String>> {
-    let mut message = None;
-    let mut conflicts = 0;
-    // Push, a batch at a time.
-    for _ in 0..20 {
-        let Some((device, batch)) = on_org(db, org, |c| Ok((local::device(c)?, local::prepare_push(c)?)))? else {
-            return Ok(None);
-        };
-        if batch.is_empty() {
-            break;
-        }
-        let body = json!({ "device": device, "changes": batch.iter().map(local::Pending::to_json).collect::<Vec<_>>() });
-        let resp = crate::account::api(app_data, "POST", &format!("/orgs/{org}/sync/push"), Some(body)).await?;
-        let results: Vec<local::PushResult> =
-            serde_json::from_value(resp.get("results").cloned().unwrap_or(Value::Null)).context("reading the server's reply")?;
-        let Some(outcome) = on_org(db, org, |c| local::apply_push(c, &batch, &results))? else {
-            return Ok(None);
-        };
-        conflicts += outcome.conflicts;
-        if let Some((code, text)) = outcome.refused.last() {
-            message = Some(refusal_text(code, text, org, app_data));
-        }
-        if !outcome.refused.is_empty() {
-            changed();
-        }
-    }
-    // Learned timing, a batch at a time.
-    let learning = local::learning_path(&db.open_path());
-    for _ in 0..20 {
-        let Some((device, batch)) =
-            on_org(db, org, |c| Ok((local::device(c)?, local::with_learning(c, &learning, || local::prepare_performances(c, 200))?)))?
-        else {
-            return Ok(None);
-        };
-        if batch.is_empty() {
-            break;
-        }
-        let body = json!({ "device": device, "changes": batch.iter().map(local::Pending::to_json).collect::<Vec<_>>() });
-        let resp = crate::account::api(app_data, "POST", &format!("/orgs/{org}/sync/push"), Some(body)).await?;
-        let results: Vec<local::PushResult> =
-            serde_json::from_value(resp.get("results").cloned().unwrap_or(Value::Null)).context("reading the server's reply")?;
-        if on_org(db, org, |c| local::apply_push(c, &batch, &results))?.is_none() {
-            return Ok(None);
-        }
-    }
-    if conflicts > 0 {
-        log::info!("library sync: {conflicts} song(s) changed on two computers; the other words were kept as a revision");
-    }
-    // Pull until the server has nothing newer.
-    let Some(mut after) = on_org(db, org, local::cursor)? else { return Ok(None) };
-    let mut pulled = 0;
-    for _ in 0..1000 {
-        let page = crate::account::api(app_data, "GET", &format!("/orgs/{org}/sync/pull?after={after}"), None).await?;
-        let seq = page.get("seq").and_then(Value::as_i64).unwrap_or(after);
-        if seq < after {
-            on_org(db, org, local::reset)?;
-            after = 0;
-            continue;
-        }
-        let records: Vec<local::Pulled> =
-            serde_json::from_value(page.get("records").cloned().unwrap_or(json!([]))).context("reading the server's records")?;
-        let Some(n) = on_org(db, org, |c| local::with_learning(c, &learning, || local::apply_pull(c, &records, seq)))? else {
-            return Ok(None);
-        };
-        pulled += n;
-        after = seq;
-        if !page.get("more").and_then(Value::as_bool).unwrap_or(false) {
-            break;
-        }
-    }
-    if pulled > 0 {
-        changed();
-    }
-    Ok(message)
 }
 
 fn refusal_text(code: &str, text: &str, org: &str, app_data: &Path) -> String {
