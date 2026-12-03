@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Changed: **Ask answers a list with bullets**, like the songs and keys in a service.
+
 ## 0.4.0 — 3 December 2026
 
 - Fixed: **importing chord sheets**: a two-column sheet whose title spans both columns, or whose last part runs across the whole page, reads in the right order; a note to the band ("After Chorus 2nd Time:") isn't taken for words to sing; a medley sheet (two songs, each under its own name) is named after both, gets a section each and the key it starts in; a sheet whose words and chords are pictures, not text, now says so and what to download instead, rather than making an empty song.
