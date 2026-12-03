@@ -15,6 +15,7 @@ pub mod app_link;
 pub mod install;
 mod matching;
 mod server;
+pub(crate) use server::INSTRUCTIONS;
 pub(crate) mod tools;
 
 use std::path::PathBuf;

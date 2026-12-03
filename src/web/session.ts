@@ -38,5 +38,31 @@ export class WebSession extends BrowserSession {
 }
 
 const webServer = (loc: Pick<Location, "search"> = window.location) => serverFor(WEB_APP, loc);
-export const startWebSignIn = (server = webServer()) => startSignIn(WEB_APP, server);
+/** The page someone asked for before signing in (the live view, a song). */
+const AFTER_SIGN_IN_KEY = "church-slides.web.after-sign-in";
+
+/** Go to sign in, remembering the page asked for: signing in comes back to
+ * the site's root, without it. */
+export const startWebSignIn = (server = webServer()) => {
+  try {
+    // A page from an earlier, abandoned sign-in mustn't win over this one.
+    if (window.location.hash.length > 2) sessionStorage.setItem(AFTER_SIGN_IN_KEY, window.location.hash);
+    else sessionStorage.removeItem(AFTER_SIGN_IN_KEY);
+  } catch {
+    // Storage off: back to the start page.
+  }
+  return startSignIn(WEB_APP, server);
+};
+
+/** Just signed in: back to the page that was asked for, if any. */
+export function returnAfterSignIn(): void {
+  try {
+    const hash = sessionStorage.getItem(AFTER_SIGN_IN_KEY);
+    sessionStorage.removeItem(AFTER_SIGN_IN_KEY);
+    // Only one of this app's own pages.
+    if (hash?.startsWith("#/")) window.location.replace(`${window.location.pathname}${window.location.search}${hash}`);
+  } catch {
+    // Storage off: stay on the start page.
+  }
+}
 

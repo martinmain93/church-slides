@@ -12,8 +12,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { parseStoredChart, type ChordChart } from "@/lib/chords/chart";
-import { semitonesToKey, transposeKey } from "@/lib/chords/chord";
+import { serviceTranspose, storedChartWithKey, type ChordChart } from "@/lib/chords/chart";
+import { transposeKey } from "@/lib/chords/chord";
 import { isInTauri } from "@/lib/invoke";
 import {
   BAND_CLIENTS_EVENT,
@@ -105,14 +105,7 @@ export interface BandHostApi {
   hosted?: HostedRoomState;
 }
 
-/**
- * Semitones from a chart's own key to the key the service plays it in, the
- * short way round (G → Bb is +3, G → E is -3). Exported for tests.
- */
-export function serviceTranspose(chart: ChordChart | null, songKey: string | null | undefined): number {
-  const up = semitonesToKey(chart?.key, songKey);
-  return up > 6 ? up - 12 : up;
-}
+export { serviceTranspose } from "@/lib/chords/chart";
 
 /** Build the setlist snapshot. Exported for tests. */
 export function buildBandSetlist(
@@ -320,7 +313,7 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
       .then((rows) => {
         if (cancelled) return;
         const out: Record<string, ChordChart | null> = {};
-        for (const [id, row] of Object.entries(rows)) out[id] = parseStoredChart(row.chart_json);
+        for (const [id, row] of Object.entries(rows)) out[id] = storedChartWithKey(row);
         setCharts(out);
       })
       .catch(() => undefined);

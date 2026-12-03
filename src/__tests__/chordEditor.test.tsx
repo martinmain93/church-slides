@@ -602,20 +602,6 @@ describe("SongEditor Suggest & Cursor-Tab Next-Edit Workflow", () => {
     expect(trailingBadges).toEqual(["E/A", "D/A"]);
     expect(screen.getByTestId("trailing-chord-add-btn")).toBeInTheDocument();
   });
-
-  it("glows only the slides an AI take just changed", () => {
-    const body = "[verse 1]\nAmazing grace\n\n[chorus]\nMy chains are gone";
-    const { rerender } = render(
-      <SongPreview body={body} onSetWordChord={() => {}} aiPulse={{ token: 1, slides: [1] }} />,
-    );
-    const cards = screen.getAllByTestId("preview-slide");
-    expect(cards[0]).not.toHaveAttribute("data-ai-change", "true");
-    expect(cards[1]).toHaveAttribute("data-ai-change", "true");
-    expect(cards[1]?.querySelector(".ai-change-glow")).not.toBeNull();
-
-    rerender(<SongPreview body={body} onSetWordChord={() => {}} aiPulse={null} />);
-    expect(screen.getAllByTestId("preview-slide").every((card) => !card.hasAttribute("data-ai-change"))).toBe(true);
-  });
 });
 
 describe("SongEditor tempo and time signature", () => {

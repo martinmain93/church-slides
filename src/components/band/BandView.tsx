@@ -15,7 +15,6 @@
 
 import { JumpHoldBar } from "@/components/band/JumpHoldBar";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Monitor, MonitorOff } from "lucide-react";
 
 import {
   bandInviteUrl,
@@ -27,10 +26,8 @@ import {
   type ConnectionStatus,
 } from "@/lib/band/useBandConnection";
 import type { BandSong } from "@/lib/band/protocol";
-import { displayKey } from "@/lib/chords/chart";
-import { LibrarySheet, openAndFocus, SetSheet, useConfirmTap } from "@/components/band/LeaderSheets";
-import { SongChart } from "@/components/band/SongChart";
-import { KeyMenu, ReadingControls, useDevicePrefs, type DevicePrefs } from "@/components/band/ChartControls";
+import { LibrarySheet, openAndFocus, SetSheet } from "@/components/band/LeaderSheets";
+import { BandChartView } from "@/components/band/BandChartView";
 
 export { keyChoices } from "@/components/band/ChartControls";
 
@@ -40,7 +37,6 @@ export { keyChoices } from "@/components/band/ChartControls";
 const PREFS_KEY = localBandWindowLabel() ? `band_screen_prefs:${localBandWindowLabel()}` : "band_screen_prefs";
 import { QrCode } from "@/components/band/QrCode";
 import { localBandWindowLabel, toggleOwnFullscreen } from "@/lib/band/localWindow";
-import { glideScrollLeft } from "@/lib/band/glide";
 
 
 // --- per-device preferences ---------------------------------------------------
@@ -168,9 +164,14 @@ export interface MemberView {
   source: MemberSource;
   orgName: string;
   onSignOut: () => void;
+  /** The web app: back to practising the service. */
+  onLeave?: () => void;
+  /** Where this device's reading settings are kept: the web app's, so a
+   * capo set while practising is still on when following live. */
+  prefsKey?: string;
 }
 
-export function BandView({ member }: { member?: MemberView } = {}) {
+export function BandView({ member, className }: { member?: MemberView; className?: string } = {}) {
   // A hosted band link, or a signed-in member: the room says whether this
   // device gets leader controls.
   const hosted = useMemo(() => member !== undefined || hostedLink() !== null, [member]);
@@ -178,8 +179,6 @@ export function BandView({ member }: { member?: MemberView } = {}) {
   const [pin, setPin] = useState<string | null>(() => (!hosted && requestedRole === "leader" ? initialPin() : null));
   const conn = useBandConnection(hosted ? "leader" : requestedRole, pin, member?.source);
   const role: "band" | "leader" = hosted ? (conn.isLeader ? "leader" : "band") : requestedRole;
-  const [prefs, setPrefs] = useDevicePrefs(PREFS_KEY);
-  const [showSettings, setShowSettings] = useState(false);
   const [sheet, setSheet] = useState<"set" | "library" | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const wakeLock = useWakeLock();
@@ -223,7 +222,6 @@ export function BandView({ member }: { member?: MemberView } = {}) {
       ? setlist.songs.find((s) => s.itemId === position.itemId) ?? setlist.songs[position.itemIdx]
       : undefined;
   const songIdx = song && setlist ? setlist.songs.indexOf(song) : -1;
-  const nextSong = setlist && songIdx >= 0 ? setlist.songs[songIdx + 1] : undefined;
   const midSong = Boolean(song && position && position.slideIdx > 0 && position.slideIdx < song.slides.length - 1);
   const inSet = useMemo(() => new Map((setlist?.songs ?? []).map((s) => [s.songId, s.itemId])), [setlist]);
   const leaderReady = role === "leader" && conn.isLeader && setlist !== null;
@@ -234,14 +232,24 @@ export function BandView({ member }: { member?: MemberView } = {}) {
 
   if (conn.linkRemoved) {
     return (
-      <div className="flex h-screen flex-col items-center justify-center gap-2 bg-background p-6 text-center text-foreground supports-[height:100dvh]:h-[100dvh]">
+      <div
+        className={`flex flex-col items-center justify-center gap-2 bg-background p-6 text-center text-foreground ${className ?? "h-screen supports-[height:100dvh]:h-[100dvh]"}`}
+      >
         {member ? (
           <>
             <p className="text-lg font-medium">You can&apos;t follow {member.orgName} any more</p>
             <p className="text-sm text-muted-foreground">You were signed out, or you&apos;re no longer in this organization.</p>
-            <button type="button" className="mt-2 rounded-md border border-border px-3 py-1.5 text-sm" onClick={member.onSignOut}>
-              Sign in again
-            </button>
+            {/* In the web app, practice is still there; signing in again is
+                its own business (and signing out would clear the library). */}
+            {member.onLeave ? (
+              <button type="button" className="mt-2 min-h-11 rounded-md border border-border px-3 text-sm" onClick={member.onLeave}>
+                Back to practice
+              </button>
+            ) : (
+              <button type="button" className="mt-2 rounded-md border border-border px-3 py-1.5 text-sm" onClick={member.onSignOut}>
+                Sign in again
+              </button>
+            )}
           </>
         ) : (
           <>
@@ -253,227 +261,119 @@ export function BandView({ member }: { member?: MemberView } = {}) {
     );
   }
 
+  const waiting = conn.idle || !setlist || !(song && position);
   return (
-    <div
-      className="flex h-screen flex-col bg-background text-foreground supports-[height:100dvh]:h-[100dvh]"
-      style={{ fontSize: `${16 * prefs.scale}px` }}
-    >
-      <NetworkFallback conn={conn} hosted={hosted} />
-      <Header
-        song={song}
-        nextSong={nextSong}
-        status={conn.status}
-        capo={prefs.capo}
-        onCapo={(capo) => setPrefs({ capo })}
-        onTranspose={
-          leaderReady && song ? (semitones) => conn.send({ kind: "set_transpose", itemId: song.itemId, semitones }) : undefined
-        }
-        blanked={position?.blankMode !== undefined && position.blankMode !== "none"}
-        onSettings={() => setShowSettings((v) => !v)}
-        onBlank={leaderReady ? (on) => conn.send({ kind: "set_blank", on }) : undefined}
-      />
-      {leaderReady && sheet === "set" && (
-        <SetSheet
-          songs={setlist.songs}
-          setName={setlist.name}
-          currentIdx={songIdx}
-          midSong={midSong}
-          canAddSongs={setlist.canAddSongs}
-          onGo={(itemId) => conn.send({ kind: "go_to_song", itemId })}
-          onOpenLibrary={() => {
-            requestLibrary(); // refresh in the background; the cached copy shows now
-            openAndFocus(() => setSheet("library"), searchRef);
-          }}
-          onClose={() => setSheet(null)}
-        />
-      )}
-      {leaderReady && sheet === "library" && (
-        <LibrarySheet
-          library={library}
-          current={song}
-          inSet={inSet}
-          midSong={midSong}
-          inputRef={searchRef}
-          onAdd={(songId, when, key) => {
-            conn.send(key ? { kind: "add_song", songId, when, key } : { kind: "add_song", songId, when });
-            setSheet(null);
-          }}
-          onGoExisting={(itemId) => {
-            conn.send({ kind: "go_to_song", itemId });
-            setSheet(null);
-          }}
-          onBack={() => setSheet("set")}
-          onClose={() => setSheet(null)}
-        />
-      )}
-      {showSettings && (
-        <Settings
-          prefs={prefs}
-          onChange={setPrefs}
-          wakeLock={wakeLock}
-          role={role}
-          isLeader={conn.isLeader}
-          hosted={hosted}
-          member={member}
-        />
-      )}
-      {role === "leader" && !conn.isLeader && (
-        <PinPrompt
-          rejected={conn.pinRejected}
-          tooManyTries={conn.tooManyTries}
-          onSubmit={(p) => {
-            try {
-              localStorage.setItem(PIN_KEY, p);
-            } catch {
-              /* ignore */
-            }
-            setPin(p);
-          }}
-        />
-      )}
-      {role === "leader" && conn.isLeader && setlist && (
-        <LeaderPalette
-          songs={setlist.songs}
-          currentIdx={songIdx}
-          midSong={midSong}
-          onGo={(itemId) => conn.send({ kind: "go_to_song", itemId })}
-          onAllSongs={() => setSheet("set")}
-        />
-      )}
-      <main className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-3">
-        {conn.idle || !setlist ? (
-          <Waiting status={conn.status} idle={conn.idle} hosted={hosted} />
-        ) : song && position ? (
-          <SongChart
-            key={song.itemId}
-            slides={song.slides}
-            chart={song.chart}
-            // What the player sees: the band's key, then back down by the capo.
-            shift={song.transpose - prefs.capo}
-            showChords={prefs.showChords}
-            currentSlide={position.slideIdx}
-            onPick={
-              leaderReady
-                ? (slideIdx) => conn.send({ kind: "go_to_slide", itemId: song.itemId, slideIdx })
-                : undefined
-            }
+    <BandChartView
+      songs={setlist?.songs ?? []}
+      songIdx={songIdx}
+      slideIdx={position?.slideIdx ?? 0}
+      prefsKey={member?.prefsKey ?? PREFS_KEY}
+      status={conn.status}
+      blanked={position?.blankMode !== undefined && position.blankMode !== "none"}
+      onBlank={leaderReady ? (on) => conn.send({ kind: "set_blank", on }) : undefined}
+      onTranspose={
+        leaderReady && song ? (semitones) => conn.send({ kind: "set_transpose", itemId: song.itemId, semitones }) : undefined
+      }
+      keyNote={leaderReady ? undefined : "set by the worship leader"}
+      onPickSlide={leaderReady && song ? (slideIdx) => conn.send({ kind: "go_to_slide", itemId: song.itemId, slideIdx }) : undefined}
+      strip={
+        role === "leader" && conn.isLeader && setlist
+          ? { onGo: (itemId) => conn.send({ kind: "go_to_song", itemId }), confirmMidSong: true, onAllSongs: () => setSheet("set") }
+          : undefined
+      }
+      className={className}
+      above={
+        <>
+          {member?.onLeave && (
+            <div className="flex items-center justify-between gap-3 border-b border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm">
+              <span className="font-medium">Following the service live</span>
+              <button type="button" className="rounded-md border border-border px-3 py-1.5 [@media(pointer:coarse)]:min-h-11" onClick={member.onLeave}>
+                Back to practice
+              </button>
+            </div>
+          )}
+          <NetworkFallback conn={conn} hosted={hosted} />
+        </>
+      }
+      afterHeader={
+        <>
+          {leaderReady && sheet === "set" && (
+            <SetSheet
+              songs={setlist.songs}
+              setName={setlist.name}
+              currentIdx={songIdx}
+              midSong={midSong}
+              canAddSongs={setlist.canAddSongs}
+              onGo={(itemId) => conn.send({ kind: "go_to_song", itemId })}
+              onOpenLibrary={() => {
+                requestLibrary(); // refresh in the background; the cached copy shows now
+                openAndFocus(() => setSheet("library"), searchRef);
+              }}
+              onClose={() => setSheet(null)}
+            />
+          )}
+          {leaderReady && sheet === "library" && (
+            <LibrarySheet
+              library={library}
+              current={song}
+              inSet={inSet}
+              midSong={midSong}
+              inputRef={searchRef}
+              onAdd={(songId, when, key) => {
+                conn.send(key ? { kind: "add_song", songId, when, key } : { kind: "add_song", songId, when });
+                setSheet(null);
+              }}
+              onGoExisting={(itemId) => {
+                conn.send({ kind: "go_to_song", itemId });
+                setSheet(null);
+              }}
+              onBack={() => setSheet("set")}
+              onClose={() => setSheet(null)}
+            />
+          )}
+        </>
+      }
+      settingsExtra={<SettingsExtras wakeLock={wakeLock} role={role} isLeader={conn.isLeader} hosted={hosted} member={member} />}
+      beforeStrip={
+        role === "leader" &&
+        !conn.isLeader && (
+          <PinPrompt
+            rejected={conn.pinRejected}
+            tooManyTries={conn.tooManyTries}
+            onSubmit={(p) => {
+              try {
+                localStorage.setItem(PIN_KEY, p);
+              } catch {
+                /* ignore */
+              }
+              setPin(p);
+            }}
           />
-        ) : (
-          <Waiting status={conn.status} idle={false} hosted={hosted} />
-        )}
-      </main>
-      {leaderReady && conn.jumpHold && (
-        <JumpHoldBar
-          hold={conn.jumpHold}
-          onAnswer={(go) => conn.send({ kind: "jump_answer", id: conn.jumpHold!.id, go })}
-        />
-      )}
-      {conn.lastError && (
-        <div className="border-t border-destructive bg-destructive/20 px-4 py-2 text-sm">{conn.lastError}</div>
-      )}
-    </div>
+        )
+      }
+      empty={waiting ? <Waiting status={conn.status} idle={conn.idle || !setlist} hosted={hosted} /> : undefined}
+      footer={
+        <>
+          {leaderReady && conn.jumpHold && (
+            <JumpHoldBar hold={conn.jumpHold} onAnswer={(go) => conn.send({ kind: "jump_answer", id: conn.jumpHold!.id, go })} />
+          )}
+          {conn.lastError && <div className="border-t border-destructive bg-destructive/20 px-4 py-2 text-sm">{conn.lastError}</div>}
+        </>
+      }
+    />
   );
 }
 
-function statusDot(status: ConnectionStatus) {
-  const cls =
-    status === "live" ? "bg-emerald-500" : status === "connecting" ? "bg-amber-400" : "bg-red-500 animate-pulse";
-  const label = status === "live" ? "Connected" : status === "connecting" ? "Connecting" : "Reconnecting…";
-  return (
-    <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={label}>
-      <span className={`inline-block h-2.5 w-2.5 rounded-full ${cls}`} />
-      {status !== "live" && label}
-    </span>
-  );
-}
 
-function Header({
-  song,
-  nextSong,
-  status,
-  capo,
-  onCapo,
-  onTranspose,
-  blanked,
-  onSettings,
-  onBlank,
-}: {
-  song: BandSong | undefined;
-  nextSong: BandSong | undefined;
-  status: ConnectionStatus;
-  capo: number;
-  /** This device's capo (a guitarist's own; nobody else sees it). */
-  onCapo: (capo: number) => void;
-  /** Leader only: move the band to another key. */
-  onTranspose?: (semitones: number) => void;
-  blanked: boolean;
-  onSettings: () => void;
-  /** Leader only: blank the projector, or bring the lyrics back. */
-  onBlank?: (on: boolean) => void;
-}) {
-  const key = song ? displayKey(song.chart, song.transpose) : null;
-  return (
-    // `relative`: the key menu hangs from the header's right edge, not the
-    // key's — on a phone the key sits mid-header and a menu aligned to it
-    // ran off the left of the screen.
-    <header className="relative flex items-center gap-3 border-b border-border px-4 py-2">
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[1.25em] font-semibold leading-tight">{song?.title ?? "—"}</div>
-        <div className="truncate text-[0.8em] text-muted-foreground">
-          {nextSong ? `Next: ${nextSong.title}` : song ? "Last song" : ""}
-          {blanked && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-foreground">Screen blanked</span>}
-        </div>
-      </div>
-      {song?.chart && (
-        <KeyMenu
-          title={song.title}
-          writtenKey={song.chart?.key ?? null}
-          playedKey={key}
-          capo={capo}
-          onCapo={onCapo}
-          onTranspose={onTranspose}
-          keyNote="set by the worship leader"
-        />
-      )}
-      {statusDot(status)}
-      {onBlank && (
-        <button
-          type="button"
-          onClick={() => onBlank(!blanked)}
-          className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm ${
-            blanked ? "border-amber-400 bg-amber-400/20" : "border-border"
-          }`}
-          aria-pressed={blanked}
-          title={blanked ? "Put the lyrics back on the screen" : "Blank the screen"}
-          data-testid="leader-blank"
-        >
-          {blanked ? <Monitor className="size-5" /> : <MonitorOff className="size-5" />}
-          {blanked ? "Show" : "Blank"}
-        </button>
-      )}
-      <button
-        type="button"
-        onClick={onSettings}
-        className="rounded-md border border-border px-2.5 py-1.5 text-sm"
-        aria-label="Display settings"
-      >
-        Aa
-      </button>
-    </header>
-  );
-}
 
-function Settings({
-  prefs,
-  onChange,
+/** The band screen's own settings, after text size and chords. */
+function SettingsExtras({
   wakeLock,
   role,
   isLeader,
   hosted,
   member,
 }: {
-  prefs: DevicePrefs;
-  onChange: (p: Partial<DevicePrefs>) => void;
   wakeLock: boolean;
   role: "band" | "leader";
   isLeader: boolean;
@@ -484,15 +384,15 @@ function Settings({
   const local = localBandWindowLabel() !== null;
   const [inviting, setInviting] = useState(false);
   return (
-    <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-3 text-sm">
-      <ReadingControls prefs={prefs} onChange={onChange} />
+    <>
       {local && (
         <button type="button" className={btn} onClick={() => void toggleOwnFullscreen()} data-testid="band-fullscreen">
           Full screen
         </button>
       )}
       {/* The operator's own windows share the QR codes on its Band screens panel. */}
-      {member && (
+      {/* The web app signs out on its Account page, not here. */}
+      {member && !member.onLeave && (
         <button type="button" className={btn} onClick={member.onSignOut} data-testid="band-sign-out">
           Sign out
         </button>
@@ -524,7 +424,7 @@ function Settings({
           Leader controls unlocked. Tap a slide to put it on the screen.
         </span>
       )}
-    </div>
+    </>
   );
 }
 
@@ -588,80 +488,6 @@ function PinPrompt({
   );
 }
 
-function LeaderPalette({
-  songs,
-  currentIdx,
-  midSong,
-  onGo,
-  onAllSongs,
-}: {
-  songs: BandSong[];
-  currentIdx: number;
-  midSong: boolean;
-  onGo: (itemId: string) => void;
-  /** Open the whole set (and from there, the library). */
-  onAllSongs: () => void;
-}) {
-  const confirm = useConfirmTap(midSong);
-
-  // Each song change brings the current song to the middle of the strip, so
-  // it stays in view while the operator moves through the set. Between
-  // changes the strip is the leader's to scroll.
-  const strip = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    const el = strip.current;
-    const btn = el?.querySelector<HTMLElement>("[aria-current]");
-    if (!el || !btn) return;
-    const max = el.scrollWidth - el.clientWidth;
-    const left = btn.offsetLeft - (el.clientWidth - btn.offsetWidth) / 2;
-    return glideScrollLeft(el, Math.max(0, Math.min(max, left)));
-  }, [currentIdx]);
-
-  return (
-    <section className="border-b border-border px-3 pb-1 pt-2" aria-label="Service">
-      {/* `relative`: the songs' offsetLeft is measured from the strip. */}
-      <div ref={strip} className="relative flex gap-2 overflow-x-auto pb-1" data-testid="palette-strip">
-        {songs.map((s, i) => {
-          const isCurrent = i === currentIdx;
-          const asking = confirm.armed === s.itemId;
-          return (
-            <button
-              key={s.itemId}
-              type="button"
-              data-testid="palette-song"
-              aria-current={isCurrent ? "true" : undefined}
-              onClick={() => {
-                if (isCurrent && !midSong) return;
-                if (confirm.tap(s.itemId)) onGo(s.itemId);
-              }}
-              className={[
-                "min-w-[9em] shrink-0 rounded-lg border px-3 py-2 text-left text-[0.9em] leading-tight",
-                isCurrent ? "border-emerald-500 bg-emerald-500/15" : "border-border bg-muted/30",
-                asking ? "border-amber-400 bg-amber-400/20" : "",
-              ].join(" ")}
-            >
-              <div className="text-[0.75em] text-muted-foreground">{i + 1}</div>
-              <div className="font-medium">{asking ? `Tap again: go to ${s.title}` : s.title}</div>
-              {displayKey(s.chart, s.transpose) && (
-                <div className="text-[0.75em] text-muted-foreground">{displayKey(s.chart, s.transpose)}</div>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        onClick={onAllSongs}
-        className="mt-1 flex w-full items-center justify-center rounded-md py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-        aria-label="All songs"
-        title="All songs"
-        data-testid="all-songs"
-      >
-        <ChevronDown className="size-5" />
-      </button>
-    </section>
-  );
-}
 
 function Waiting({ status, idle, hosted }: { status: ConnectionStatus; idle: boolean; hosted: boolean }) {
   return (

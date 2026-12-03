@@ -80,7 +80,11 @@ export function isDateName(name: string): boolean {
 /** `from`, or the same weekday a week later, and so on: the first one no
  * service in `existing` is on. */
 export function freeDate(existing: readonly DatedName[], from: string): string {
-  const taken = new Set(existing.map((s) => s.service_date).filter(Boolean));
+  // A service with no date but a date for a name ("Sunday 6 Dec") takes
+  // that day too.
+  const taken = new Set(
+    existing.map((s) => s.service_date ?? ("created_at" in s ? serviceDay(s as DatedName & { created_at: number }) : null)).filter(Boolean),
+  );
   let d = from;
   while (taken.has(d)) d = addDays(d, 7);
   return d;

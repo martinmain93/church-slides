@@ -50,12 +50,15 @@ computers present by hand.
   picture of the screen and say when a slide is too long for it.
 - **Import** from ProPresenter, OpenLP, FreeShow, OpenSong, and from song
   files: ChordPro, OnSong, OpenLyrics, SongSelect, PDF chord and lead sheets.
-- **Chord editor** with Suggest and charting by voice; a different key for
+- **Chord editor** with Suggest; a different key for
   one service.
 - **Search by meaning**: "songs about victory", "Easter songs we haven't
   played lately".
 - **Hymns** from the Open Hymnal, with each hymn's copyright status.
   ([HYMNS](done/HYMNS.md))
+- **Ask**, the assistant in the app and on the web: type or say what you
+  want done to the library or a service; it asks before deleting.
+  ([ASSISTANT](roadmap/ASSISTANT.md))
 - **AI assistants** (Claude Desktop and others) can read and edit the library
   and build setlists through the app's MCP server.
 
@@ -80,7 +83,7 @@ computers present by hand.
   network.
 - **The web app** (preview, `app.churchslides.app`): an organization's songs
   with chords in the order they're sung (the band screen's chart, with a
-  capo), the slides computer's song editor (words, chords, key, order,
+  capo; practise a whole service, and follow it live when it's on), the slides computer's song editor (words, chords, key, order,
   credits), song file import, the team (roles, invites, band links) and
   service planning (dates, drag to reorder, Bible passages
   checked as they're typed, text slides, a song's key and order for one

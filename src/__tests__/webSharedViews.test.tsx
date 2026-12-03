@@ -65,10 +65,63 @@ describe("the web song page is the band screen's chart", () => {
     wrap(lib, <SongPage id={id} playKey={null} back="#/songs" />);
 
     await screen.findByTestId("song-words");
+    // As on the band screen: behind "Aa".
+    fireEvent.click(screen.getByRole("button", { name: "Display settings" }));
     fireEvent.click(screen.getByRole("button", { name: "Larger text" }));
     fireEvent.click(screen.getByTestId("toggle-chords"));
     expect(screen.getByTestId("song-words")).not.toHaveTextContent(/\bG\b/);
     expect(JSON.parse(localStorage.getItem("church-slides.web.chart-prefs")!)).toMatchObject({ scale: 1.1, showChords: false });
+  });
+});
+
+describe("practising a service", () => {
+  async function service() {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE, ccli: "22025" });
+    await lib.saveChart(grace, { chart_json: CHART, original_key: "G" });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: "[Verse 1]\nHoly holy holy" });
+    const id = await lib.createSetlist("Sunday");
+    const first = await lib.addSong(id, grace);
+    await lib.setItemKey(id, first, "A");
+    await lib.addServiceItem(id, "text", { title: "Welcome", body: "Welcome" });
+    const second = await lib.addSong(id, holy);
+    return { lib, id, grace, holy, first, second };
+  }
+
+  it("is the band chart: the service's songs only, in its keys, with the order and credits", async () => {
+    const { lib, id, grace, first } = await service();
+    wrap(lib, <SongPage id={grace} playKey={null} back="#/services" from={id} itemId={first} />);
+
+    const words = await screen.findByTestId("song-words");
+    expect(words).toHaveTextContent("A");
+    expect(screen.getAllByTestId("palette-song").map((b) => b.textContent)).toEqual([
+      expect.stringContaining("Amazing Grace"),
+      expect.stringContaining("Holy, Holy, Holy"),
+    ]);
+    expect(screen.getByTestId("song-facts")).toHaveTextContent("CCLI 22025");
+    expect(screen.getByTestId("song-facts")).toHaveTextContent(/Order: verse 1/i);
+  });
+
+  it("moves to the next song, and tries another key just for you", async () => {
+    const { lib, id, grace, first, holy, second } = await service();
+    wrap(lib, <SongPage id={grace} playKey={null} back="#/services" from={id} itemId={first} />);
+    await screen.findByTestId("song-words");
+
+    fireEvent.click(screen.getByTestId("key-button"));
+    expect(screen.getByTestId("key-menu")).toHaveTextContent("just for you");
+    fireEvent.click(screen.getAllByTestId("key-choice").find((b) => b.textContent?.startsWith("C"))!);
+    expect(screen.getByTestId("song-words")).toHaveTextContent("C");
+    expect((await lib.getSetlist(id))!.items[0]!.song_key).toBe("A");
+
+    fireEvent.click(screen.getByTestId("next-song"));
+    await waitFor(() => expect(window.location.hash).toContain(`#/songs/${holy}`));
+    expect(window.location.hash).toContain(`item=${second}`);
+  });
+
+  it("offers to follow the service when it's live", async () => {
+    const { lib, id, grace, first } = await service();
+    wrap(lib, <SongPage id={grace} playKey={null} back="#/services" from={id} itemId={first} live={<a href="#/live">Follow</a>} />);
+    expect(await screen.findByRole("link", { name: "Follow" })).toHaveAttribute("href", "#/live");
   });
 });
 
@@ -128,5 +181,19 @@ describe("the team, the same on every client", () => {
     });
     expect(await screen.findByRole("textbox", { name: "Invite link" })).toHaveValue("https://example.test/join/abc");
     expect(calls).toEqual(["GET /orgs/o1/members", "POST /orgs/o1/invites"]);
+  });
+});
+
+describe("a service deleted while it's open", () => {
+  it("says so instead of staying editable", async () => {
+    // Change notices, as sync (or Ask) delivers them.
+    const listeners = new Set<() => void>();
+    const store = await RecordStore.open(memoryPersist());
+    const lib = webLibrary(store, { changedHere: () => listeners.forEach((l) => l()), onChange: (l) => (listeners.add(l), () => listeners.delete(l)) });
+    const id = await lib.createSetlist("Sunday");
+    wrap(lib, <ServicePage id={id} />);
+    expect(await screen.findByDisplayValue("Sunday")).toBeInTheDocument();
+    await lib.deleteSetlist(id);
+    expect(await screen.findByText("This service was deleted.")).toBeInTheDocument();
   });
 });

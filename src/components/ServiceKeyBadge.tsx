@@ -34,8 +34,8 @@ export function ServiceKeyBadge({
   const title = !shown
     ? "Set the key for this service"
     : changed
-      ? `In ${serviceKey} for this service (original key ${originalKey}) — click to change`
-      : `Key of ${shown} — click to play it in another key for this service`;
+      ? `In ${serviceKey} for this service (original key ${originalKey}): change it`
+      : `Key of ${shown}: play it in another key for this service`;
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -81,7 +81,9 @@ export function ServiceKeyBadge({
         title={title}
         data-testid="service-key"
         className={cn(
-          "flex shrink-0 self-center rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          "relative flex shrink-0 self-center rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          // On touch, a 44px target around a small badge.
+          "[@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2.5 [@media(pointer:coarse)]:before:content-['']",
           changed && "ring-2 ring-foreground/70 ring-offset-1 ring-offset-background",
         )}
       >

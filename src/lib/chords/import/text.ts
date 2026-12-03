@@ -361,9 +361,10 @@ function tidyNames(s: string): string {
     .replace(/\s*\|\s*/g, ", ")
     .replace(/\s*\/\s*/g, ", ")
     .replace(/\s{2,}/g, " ")
-    // PDF kerning can split a word after its capital ("Ed C ash").
-    .replace(/\b([A-Z]) ([a-z]{2,})\b/g, "$1$2")
-    .replace(/[.,;]\s*$/, "");
+    // PDF kerning can split a word after its capital ("Ed C ash"); "A" and
+    // "I" are words of their own ("A little hint").
+    .replace(/\b([B-HJ-Z]) ([a-z]{2,})\b/g, "$1$2")
+    .replace(/\s*[-–]?[.,;]?\s*$/, "");
 }
 
 /**
@@ -380,6 +381,10 @@ function furniture(line: string): boolean {
   return (
     /^(https?:\/\/|www\.)\S*(\s+\d+\/\d+)?$/i.test(t) ||
     /^page\s+\d+\s+of\s+\d+$/i.test(t) ||
+    // A note to the band, not words to sing: "After Chorus 2nd Time:",
+    // "Last time only:".
+    /^(after|before|on|during)\s+(the\s+)?(\w+\s+){0,2}(\d+(st|nd|rd|th)|first|second|third|last|final)\s+time(\s+only)?\s*:$/i.test(withoutChords) ||
+    /^(first|second|last|final)\s+time(\s+only)?\s*:$/i.test(withoutChords) ||
     /^(ultimate|guitar|com)$/i.test(t)
   );
 }
@@ -1013,5 +1018,11 @@ function nextIsFactsLine(lines: string[], i: number): boolean {
 function commitUntitled(b: SongBuilder, lines: string[]) {
   if (lines.length === 0) return;
   b.meta.title ??= lines[0]!;
-  if (lines[1] && !b.meta.artist) b.meta.artist = tidyNames(lines[1]);
+  if (lines[1] && !b.meta.artist) {
+    // "Sam Reed  Key: F": the key after the names.
+    let names = lines[1];
+    const tail = /\s+(key(?:\s+of|\s*[:=–-])\s*\S*.*)$/i.exec(names);
+    if (tail && parseFactsLine(tail[1]!, b.meta)) names = names.slice(0, tail.index);
+    b.meta.artist = tidyNames(names);
+  }
 }

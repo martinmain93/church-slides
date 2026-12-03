@@ -42,7 +42,7 @@ way, follow the links into [done/](done/) and [research/](research/).
   doesn't depend on it, so if the engine crashes or restarts the slides and
   band screens carry on.
 - **Everything runs locally.** A service's audio never leaves the computer.
-  Spoken requests, chord suggestions and voice charting can use Groq, which
+  Spoken requests and chord suggestions can use Groq, which
   is deprecated (its free tier can't carry a church's use).
 - **The library lives in the shell.** The Rust side owns `library.db`. The
   engine only reads it (for off-setlist songs), and the MCP server opens it

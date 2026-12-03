@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { importPdfFile, type PdfJsLike } from "@/lib/chords/import/pdf";
 import { pagesToChartText, splitColumns, type PdfTextItem } from "@/lib/chords/import/pdfLayout";
 import { parseFactsLine, parseTextChart, roadmapLine, scanCcli, tidyLyricLine } from "@/lib/chords/import/text";
 
@@ -49,6 +50,112 @@ describe("PDF chord sheets", () => {
     expect(blocks.length).toBe(3);
     const text = pagesToChartText([[heading, ...left, ...right]]);
     expect(text.indexOf("left line 11")).toBeLessThan(text.indexOf("right line 0"));
+  });
+
+  it("splits columns under a heading whose title leaves the gutter clear", () => {
+    // "Morning Song + | Evening Song": the title's two runs sit either side;
+    // only the byline under it crosses the middle. Invented words.
+    const title = [run("Morning Song +", 40, 760, 18), run("Evening Song", 330, 760, 18)];
+    const byline = run("Words and music by Somebody and Someone Else Entirely", 40, 740);
+    const verse = Array.from({ length: 6 }, (_, i) => run(`first song line ${i}`, 40, 716 - i * 14));
+    const left = Array.from({ length: 8 }, (_, i) => run(`left line ${i}`, 40, 620 - i * 14));
+    const right = Array.from({ length: 8 }, (_, i) => run(`right line ${i}`, 330, 620 - i * 14));
+    const text = pagesToChartText([[...title, byline, ...verse, ...left, ...right]]);
+    expect(text).toMatch(/^Morning Song \+\s+Evening Song\nWords and music/);
+    expect(text.indexOf("left line 7")).toBeLessThan(text.indexOf("right line 0"));
+    expect(text).not.toMatch(/left line 0\s+right line 0/);
+  });
+
+  it("reads two columns, then the rest of the song set full width", () => {
+    const heading = run("A Title That Spans The Whole Page Width Here Yes", 40, 760, 15);
+    const left = Array.from({ length: 10 }, (_, i) => run(`left line ${i}`, 40, 730 - i * 14));
+    const right = Array.from({ length: 10 }, (_, i) => run(`right line ${i}`, 330, 730 - i * 14));
+    // A paragraph break, then a bridge across the whole page.
+    const bridge = [run("Bridge", 40, 560), ...Array.from({ length: 12 }, (_, i) =>
+      run(`a long bridge line that runs right across the middle of the page ${i}`, 40, 546 - i * 14))];
+    const text = pagesToChartText([[heading, ...left, ...right, ...bridge]]);
+    expect(text.indexOf("left line 9")).toBeLessThan(text.indexOf("right line 0"));
+    expect(text.indexOf("right line 9")).toBeLessThan(text.indexOf("Bridge"));
+    expect(text).not.toMatch(/left line 0\s+right line 0/);
+  });
+
+  it("keeps one column whose words happen to leave a gap in the middle", () => {
+    // Each word its own run (some PDFs do this); no gap is wide enough for a gutter.
+    const words = (y: number, n: number) => {
+      let x = 40;
+      return ["first", "words", "of", "a", "line", "that", "carry", "on", "and", "on", "across", "the", `page${n}`]
+        .map((w) => { const r = run(w, x, y); x += r.width + 4; return r; });
+    };
+    const top = Array.from({ length: 8 }, (_, i) => words(720 - i * 14, i)).flat();
+    const tail = Array.from({ length: 10 }, (_, i) => run(`a long closing line that runs right across the middle ${i}`, 40, 580 - i * 14));
+    expect(splitColumns([run("Title", 40, 760, 18), ...top, ...tail])).toHaveLength(1);
+  });
+
+  it("keeps one column of long lines whole", () => {
+    const lines = Array.from({ length: 14 }, (_, i) => run(`a long single column line that runs across the middle ${i}`, 40, 700 - i * 14));
+    expect(splitColumns([run("Title", 40, 760, 18), ...lines])).toHaveLength(1);
+  });
+
+  it("names a medley after its songs and starts a part at each", () => {
+    // Two songs on one sheet, each under its own title-sized name.
+    const text = pagesToChartText([[
+      run("Song Of Morning", 40, 760, 24),
+      run("Em", 40, 740), run("C", 100, 740),
+      run("Light comes over the hill", 40, 728),
+      run("Am", 40, 714), run("B", 100, 714),
+      run("Light comes over the sea", 40, 702),
+      run("Song Of Evening", 40, 660, 24),
+      run("Am", 40, 640), run("E7", 100, 640),
+      run("Night falls over the hill", 40, 628),
+      run("Dm", 40, 614), run("Am", 100, 614),
+      run("Night falls over the sea", 40, 602),
+    ]]);
+    expect(text.split("\n")[0]).toBe("Song Of Morning / Song Of Evening");
+    expect(text).toMatch(/Verse 1\n\[Em\]Light com[\s\S]*\nVerse 2\n\[Am\]Night fall/);
+  });
+
+  it("drops a medley song's name again atop page 2, and reads a wrapped name whole", () => {
+    const verse = (y: number, words: string) => [
+      run("Em", 40, y), run("C", 100, y), run(`${words} over the hill`, 40, y - 12),
+      run("Am", 40, y - 26), run("B", 100, y - 26), run(`${words} over the sea`, 40, y - 38),
+    ];
+    const text = pagesToChartText([
+      [
+        run("Song Of The", 40, 770, 24), run("Long Morning", 40, 744, 24),
+        ...verse(724, "Light comes"),
+        run("Song Of Evening", 40, 650, 24),
+        ...verse(630, "Night falls"),
+      ],
+      [run("Song Of The", 40, 770, 24), ...verse(740, "Stars rise")],
+    ]);
+    expect(text.split("\n")[0]).toBe("Song Of The Long Morning / Song Of Evening");
+    expect(text.split("\n").filter((l) => /^(Song Of|Long Morning)/.test(l))).toHaveLength(1);
+    expect(text).toContain("[Em]Stars rise [C]over the hill");
+  });
+
+  it("doesn't take a big key line under a byline for a second song", () => {
+    const text = pagesToChartText([[
+      run("Song Of Morning", 40, 760, 20),
+      run("Words and music by Somebody", 40, 742),
+      run("and Someone Else", 40, 730),
+      run("Key - G", 40, 706, 18),
+      run("G", 40, 686), run("C", 100, 686),
+      run("Light comes over the hill", 40, 674),
+      run("D", 40, 660), run("G", 100, 660),
+      run("Light comes over the sea", 40, 648),
+    ]]);
+    expect(text).not.toContain(" / ");
+    expect(text).not.toContain("Verse 2");
+  });
+
+  it("doesn't take a title repeated at the top of page 2 for a medley", () => {
+    const page = (n: number) => [
+      run("Song Of Morning", 40, 760, 24),
+      ...Array.from({ length: 6 }, (_, i) => run(`page ${n} line ${i}`, 40, 730 - i * 14)),
+    ];
+    const text = pagesToChartText([page(1), page(2)]);
+    expect(text).not.toContain(" / ");
+    expect(text).not.toContain("Verse 2");
   });
 });
 
@@ -140,6 +247,24 @@ describe("writer names", () => {
     expect(s!.artist).toBe("Passion Band, Brett Younker");
     const [t] = parseTextChart("Goodness Of God\nJenn Johnson | Ed C ash\n\nVerse 1\nI love You Lord", "x");
     expect(t!.artist).toBe("Jenn Johnson, Ed Cash");
+  });
+
+  it("keeps the words A and I in a byline", () => {
+    const [s] = parseTextChart("Tidewater\nSam Reed + A little hint of Harbour Lights\n\nVerse 1\nWaves come in", "x");
+    expect(s!.artist).toBe("Sam Reed + A little hint of Harbour Lights");
+  });
+
+  it("drops a note to the band between sections", () => {
+    const [s] = parseTextChart("Tidewater\n\nChorus\nWaves come in\n\nAfter Chorus 2nd Time:\nVerse 2\nTides go out\n\nLast time only:\nTides go out", "x");
+    const words = s!.chart.sections.flatMap((x) => x.stanzas.flat().map((l) => l.text));
+    expect(words).not.toContain("After Chorus 2nd Time:");
+    expect(words).not.toContain("Last time only:");
+  });
+
+  it("reads a key printed after the names", () => {
+    const [s] = parseTextChart("Tidewater\nSam Reed  Key: F\n\nVerse 1\nWaves come in", "x");
+    expect(s!.artist).toBe("Sam Reed");
+    expect(s!.chart.key).toBe("F");
   });
 });
 
@@ -309,5 +434,36 @@ describe("SongSelect sheet quirks (All Glory Be To Christ)", () => {
       "Though every tower falls to dust and every river dries",
       "The sun that rises every day is making all things bright",
     ]);
+  });
+});
+
+describe("sheets drawn as pictures", () => {
+  /** A stand-in PDF.js with one page of these text runs. */
+  const fakePdf = (runs: { str: string; x: number; y: number; size?: number }[]): PdfJsLike => ({
+    getDocument: () => ({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => ({
+          getTextContent: async () => ({
+            items: runs.map((r) => ({ str: r.str, transform: [r.size ?? 12, 0, 0, r.size ?? 12, r.x, r.y], width: r.str.length * 6 })),
+          }),
+        }),
+        destroy: async () => undefined,
+      }),
+    }),
+  });
+
+  it("says why instead of making a song of its title and small print", async () => {
+    // A lead sheet whose music, words and chords are drawn: only these are text.
+    const pdf = fakePdf([
+      { str: "A Song Of Morning", x: 40, y: 760, size: 20 },
+      { str: "Words and Music by Somebody", x: 40, y: 740 },
+      { str: "For", x: 40, y: 600 },
+      { str: "CCLI Song # 1234567", x: 300, y: 80 },
+      { str: "© 2001 Somebody Music", x: 300, y: 68 },
+    ]);
+    const result = await importPdfFile("A Song Of Morning-E.pdf", new Uint8Array(), pdf);
+    expect(result.songs).toEqual([]);
+    expect(result.error).toMatch(/drawn as pictures/);
   });
 });

@@ -11,7 +11,8 @@ export type Route =
   | { page: "edit-song"; id: string | null }
   | { page: "services" }
   | { page: "service"; id: string; created?: boolean }
-  | { page: "account" };
+  | { page: "account" }
+  | { page: "live" };
 
 export function parseRoute(hash: string): Route {
   const [path = "", query = ""] = hash.replace(/^#/, "").split("?");
@@ -29,6 +30,8 @@ export function parseRoute(hash: string): Route {
         : { page: "services" };
     case "account":
       return { page: "account" };
+    case "live":
+      return { page: "live" };
     default:
       return { page: "services" };
   }
@@ -54,6 +57,8 @@ export function href(route: Route): string {
       return `#/services/${encodeURIComponent(route.id)}${route.created ? "?new=1" : ""}`;
     case "account":
       return "#/account";
+    case "live":
+      return "#/live";
   }
 }
 

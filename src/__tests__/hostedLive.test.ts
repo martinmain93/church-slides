@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { liveOrganization, type AccountStatus } from "@/lib/account";
 import { CloudHost } from "@/lib/band/cloudHost";
-import { pickOrganization } from "@/lib/band/memberSignIn";
+import { webAppLiveUrl } from "@/lib/band/memberSignIn";
 import { bandInviteUrl, bandPageHasLink, bandSocketUrl, hostedLink, useBandConnection } from "@/lib/band/useBandConnection";
 
 class FakeSocket {
@@ -155,15 +155,13 @@ describe("a signed-in member on the band page", () => {
     expect(FakeSocket.all).toHaveLength(0);
   });
 
-  it("goes straight to the organization with a service running", () => {
-    const a = { orgId: "a", orgName: "Grace", role: "member" };
-    const b = { orgId: "b", orgName: "Hope", role: "operator" };
-    expect(pickOrganization([a, b], { b: true }, null)).toBe(b);
-    expect(pickOrganization([a], {}, null)).toBe(a);
-    expect(pickOrganization([a, b], {}, "a")).toBe(a);
-    expect(pickOrganization([a, b], {}, null)).toBeNull();
-    // Two running at once: the person picks.
-    expect(pickOrganization([a, b], { a: true, b: true }, "a")).toBeNull();
+  it("is sent to the web app's live view, on the same server", () => {
+    expect(webAppLiveUrl({ search: "" })).toBe("https://app.churchslides.app/#/live");
+    expect(webAppLiveUrl({ search: "?server=http://localhost:8787" })).toBe(
+      "https://app.churchslides.app/?server=http%3A%2F%2Flocalhost%3A8787#/live",
+    );
+    // An address this page wouldn't sign in to isn't passed along.
+    expect(webAppLiveUrl({ search: "?server=https://evil.example" })).toBe("https://app.churchslides.app/#/live");
   });
 });
 

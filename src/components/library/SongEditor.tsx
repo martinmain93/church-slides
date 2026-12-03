@@ -5,7 +5,6 @@ import {
   Check,
   Code2,
   FileUp,
-  Mic,
   Music,
   Plus,
   Sparkles,
@@ -15,7 +14,7 @@ import {
 } from "lucide-react";
 
 import type { NewSongInput, SongRow } from "@/core/library";
-import { noVoice, useLooks, usePlatform, type VoiceTake } from "@/components/platform";
+import { useLooks, usePlatform } from "@/components/platform";
 import { useLibrary, usePermissions } from "@/library/context";
 import { useNarrow } from "@/lib/useNarrow";
 import { cn } from "@/lib/utils";
@@ -74,7 +73,7 @@ import { KeySignaturePicker } from "@/components/library/KeySignaturePicker";
  *
  * One editor for the desktop and the web app. It reads and saves through
  * `useLibrary()` and runs in a browser; what needs the slides computer
- * (chord AI, voice charting, reading lead sheets, earlier words) comes from
+ * (chord AI, reading lead sheets, earlier words) comes from
  * the platform (`components/platform.tsx`).
  */
 interface Props {
@@ -133,31 +132,16 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
   const [preferFlats, setPreferFlats] = useState(false);
   const [copyright, setCopyright] = useState<string | null>(null);
   const [fillingFromPdf, setFillingFromPdf] = useState(false);
-  const [aiPulse, setAiPulse] = useState<{ token: number; slides: number[] } | null>(null);
   // Hidden with no Groq key or with the AI switched off.
   const chordAi = (platform.useChordAi ?? noChordAi)();
   const bodyRef = useRef(body);
-  const chordTextRef = useRef(chordText);
   const slideOrderRef = useRef(slideOrder);
-  const preferFlatsRef = useRef(preferFlats);
   bodyRef.current = body;
   // The fields as they are now, for a save that runs after this render
   // (on the way out, or after another save finished).
   const fieldsRef = useRef({ title, author, ccli, copyright });
   fieldsRef.current = { title, author, ccli, copyright };
-  chordTextRef.current = chordText;
   slideOrderRef.current = slideOrder;
-  preferFlatsRef.current = preferFlats;
-  // Set only after a voice take writes chords, so Undo drops that take from
-  // the revision history and a suggestion undo does not.
-  const undoDropsVoiceTurn = useRef(false);
-  const voice = (platform.useVoice ?? noVoice)({
-    enabled: chordAi,
-    read: () => ({ body: bodyRef.current, chart: chartRef.current }),
-    apply: applyVoiceTake,
-    onError: (message) => toast.error(message),
-  });
-  const resetVoice = voice.reset;
   // AI / Smart Suggestions ("Suggest" explicit mode + "Cursor Tab" reactive mode)
   const [suggestMode, setSuggestMode] = useState<"off" | "explicit" | "reactive">("off");
   const [lastEdit, setLastEdit] = useState<EditContext | null>(null);
@@ -190,9 +174,6 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
     // The new song this editor just saved: it's already open.
     if (songId !== null && songId === createdRef.current) return;
     cancelledRef.current = false;
-    resetVoice();
-    setAiPulse(null);
-    undoDropsVoiceTurn.current = false;
     if (songId === null) {
       setLoading(false);
       return;
@@ -229,7 +210,7 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
     return () => {
       cancelledRef.current = true;
     };
-  }, [songId, resetVoice, library]);
+  }, [songId, library]);
 
   // Debounced autosave
   useEffect(() => {
@@ -867,7 +848,6 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
   );
 
   function captureUndoSnapshot(): SuggestionSnapshot {
-    undoDropsVoiceTurn.current = false;
     return {
       body,
       chordText,
@@ -887,10 +867,6 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
     setPreferFlats(undoSnapshot.preferFlats);
     chartDirtyRef.current = true;
     setUndoSnapshot(null);
-    if (undoDropsVoiceTurn.current) {
-      undoDropsVoiceTurn.current = false;
-      voice.dropLastTurn();
-    }
     markDirty();
   }
 
@@ -1001,32 +977,6 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
 
   function handleAcceptAllSuggestions() {
     handleAcceptSuggestionList(activeSuggestions, false);
-  }
-
-  function applyVoiceTake(take: VoiceTake, touched: number[]) {
-    setAiPulse({
-      token: Date.now(),
-      slides: touched.length > 0 ? touched : parseSong(take.body).slides.map((_, index) => index),
-    });
-    setUndoSnapshot({
-      body: bodyRef.current,
-      chordText: chordTextRef.current,
-      chart: chartRef.current,
-      slideOrder: slideOrderRef.current,
-      preferFlats: preferFlatsRef.current,
-    });
-    undoDropsVoiceTurn.current = true;
-    bodyRef.current = take.body;
-    chordTextRef.current = take.chordText;
-    chartRef.current = take.chart;
-    setBody(take.body);
-    setChordText(take.chordText);
-    setChart(take.chart);
-    setShowChords(true);
-    setRawTextMode(false);
-    chartDirtyRef.current = true;
-    markDirty();
-    toast.success(take.transcript ? `Heard “${take.transcript}”` : "Applied that");
   }
 
   function handleToggleSuggest() {
@@ -1397,26 +1347,6 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
               Suggest
             </Button>
           )}
-          {chordAi && (
-            <Button
-              type="button"
-              variant={voice.phase === "recording" ? "default" : "outline"}
-              size="sm"
-              data-testid="voice-chart-btn"
-              disabled={!body.trim() || voice.phase === "working"}
-              onPointerDown={voice.warm}
-              onClick={() => void voice.toggle()}
-              title={
-                voice.slideEdits
-                  ? "Record. A finished sentence applies after a two-second pause. Stop ends the session. Try “verse 3 is actually a chorus” or “the verses are 1 4 5 1”."
-                  : "Record. A finished sentence applies after a two-second pause. Stop ends the session. Try “the verses are 1 4 5 1” or “hold the 5 for two bars at the end of the chorus”."
-              }
-              className="h-8 gap-1.5 text-xs"
-            >
-              <Mic className="size-3.5" />
-              {voice.phase === "recording" ? "Stop" : voice.phase === "working" ? "Charting…" : "Voice"}
-            </Button>
-          )}
           <input
             ref={fileInputRef}
             type="file"
@@ -1567,7 +1497,6 @@ export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, 
               onAcceptSuggestion={handleAcceptSuggestion}
               onDismissSuggestion={handleDismissSuggestion}
               onAcceptSlideSuggestions={handleAcceptSlideSuggestions}
-              aiPulse={aiPulse}
             />
           </div>
         )}

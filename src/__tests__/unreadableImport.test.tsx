@@ -49,7 +49,8 @@ describe("unreadable files", () => {
         <UnreadableFiles failed={failed} />
       </PlatformProvider>,
     );
-    expect(screen.getByText(/don.t recognise that file.s format/)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`couldn.t read ${failed[0]!.fileName}`))).toBeTruthy();
+    expect(screen.getByTestId("unreadable-reason")).toHaveTextContent(failed[0]!.error!);
     await waitFor(() => expect(tauri.reportUnreadableImport).toHaveBeenCalledWith("ewsx", failed[0]!.error, failed[0]!.signature));
     expect(await screen.findByText(/let the developers know/)).toBeTruthy();
     expect(screen.queryByText("Send note to developers")).toBeNull();

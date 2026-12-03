@@ -258,7 +258,16 @@ export function ServiceBuilder({
     let cancelled = false;
     library.listSongs("popular")
       .then((rows) => {
-        if (!cancelled) setSuggested(rows.slice(0, SUGGESTED_SONGS));
+        if (cancelled) return;
+        // Adding a song makes it more used, which would move it up the list
+        // under the pointer: songs already shown keep their places.
+        setSuggested((before) => {
+          const fresh = rows.slice(0, SUGGESTED_SONGS);
+          const byId = new Map(rows.map((r) => [r.id, r]));
+          const kept = before.flatMap((b) => byId.get(b.id) ?? []);
+          const keptIds = new Set(kept.map((r) => r.id));
+          return [...kept, ...fresh.filter((r) => !keptIds.has(r.id))].slice(0, SUGGESTED_SONGS);
+        });
       })
       .catch(() => undefined);
     library.listChartKeys()
@@ -372,7 +381,7 @@ export function ServiceBuilder({
 
   // Search results: titles, lyrics, topics and filters ("easter songs we
   // haven't played lately"), the same search as the library's.
-  const { result: found } = useSmartSearch(searchQuery, loadKey);
+  const { result: found, stale: searching } = useSmartSearch(searchQuery, loadKey);
 
   // Name autosave
   useEffect(() => {
@@ -456,7 +465,12 @@ export function ServiceBuilder({
    * Bible here can't fill would slow every change). */
   async function refresh(refill = false) {
     const d = await library.getSetlist(setlistId);
-    if (!d) return;
+    // Deleted while open (by Ask, or on another computer): say so, rather
+    // than keep editing something that's gone.
+    if (!d) {
+      setError("This service was deleted.");
+      return;
+    }
     setDetail(d);
     if (refill && platform.fillVerses && !readOnly && d.items.some(needsVerses)) {
       if (await platform.fillVerses(d).catch(() => false)) {
@@ -467,6 +481,9 @@ export function ServiceBuilder({
   }
 
   async function handleAdd(song: SongRow) {
+    // Adding from the search keeps it open, even when it was only open
+    // because the service was empty: the next song is one click away.
+    if (!phone) setSearchOpen(true);
     try {
       await library.addSong(setlistId, song.id);
       setSearchQuery("");
@@ -547,6 +564,7 @@ export function ServiceBuilder({
   }
 
   function handleAddReading(r: ReadingRow) {
+    if (!phone) setSearchOpen(true);
     return addAfterSelection([
       { kind: "text", content: { title: r.title }, slidesOverride: readingSlides(r.body_text) },
     ]);
@@ -723,7 +741,7 @@ export function ServiceBuilder({
           onClick={() => void handleBack()}
           title={`Back to ${backLabel}`}
           aria-label="Back"
-          className="h-9 shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground"
+          className="h-9 shrink-0 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11"
         >
           <ArrowLeft className="size-4" />
           {!phone && <span className="text-xs font-medium">{backLabel}</span>}
@@ -753,7 +771,7 @@ export function ServiceBuilder({
             aria-label="Service name"
             data-testid="service-name"
             placeholder="Untitled service"
-            className="h-9 min-w-0 max-w-md text-base font-semibold"
+            className="h-9 min-w-0 max-w-md text-base font-semibold [@media(pointer:coarse)]:h-11"
           />
         )}
         {!phone && dateAndCount()}
@@ -799,19 +817,22 @@ export function ServiceBuilder({
             aria-label="Service date"
             data-testid="service-date"
             title="The day this service is for"
-            className="h-9 w-auto shrink-0 text-sm"
+            className="h-9 w-auto shrink-0 text-sm [@media(pointer:coarse)]:h-11"
           />
         ) : (
           // Made before services had dates. An empty date box shows today's
           // date greyed out in WebKit, which reads as "this is today".
-          <Button variant="outline" size="sm" className="h-9 shrink-0" onClick={() => setAddingDate(true)}>
+          <Button variant="outline" size="sm" className="h-9 shrink-0 [@media(pointer:coarse)]:h-11" onClick={() => setAddingDate(true)}>
             <CalendarPlus className="size-4" />
             Add date
           </Button>
         )}
-        <span className="min-w-0 truncate text-xs text-muted-foreground" title={itemCountLabel(detail!.items)}>
-          {itemCountLabel(detail!.items)}
-        </span>
+        {/* Beside the list, its heading counts the items; a phone shows one or the other. */}
+        {phone && (
+          <span className="min-w-0 truncate text-xs text-muted-foreground" title={itemCountLabel(detail!.items)}>
+            {itemCountLabel(detail!.items)}
+          </span>
+        )}
       </>
     );
   }
@@ -983,25 +1004,27 @@ export function ServiceBuilder({
               Type to search your library by title, lyrics or topic.
             </div>
           )}
-          {searchQuery.trim() !== "" && visibleSongs.length === 0 && visibleReadings.length === 0 && (
+          {searchQuery.trim() !== "" && !searching && visibleSongs.length === 0 && visibleReadings.length === 0 && (
             <div className="px-3 py-3 text-xs text-muted-foreground">
               No songs match.
             </div>
           )}
-          <ul className="space-y-0.5" data-testid="song-results">
+          {/* Old results while new ones load: dimmed and not clickable,
+              so a quick click can't land on the wrong song. */}
+          <ul className={cn("space-y-0.5", searching && "pointer-events-none opacity-50")} aria-busy={searching || undefined} data-testid="song-results">
             {visibleSongs.map((song) => {
               const alreadyIn = itemSongIds.has(song.id);
               const songKey = chartKeys[song.id] ?? null;
               const armed = armedAdd === `song:${song.id}`;
               return (
-                <li key={song.id}>
+                <li key={song.id} className="flex items-center">
                   <button
                     type="button"
                     onClick={() => tapToAdd(`song:${song.id}`, () => handleAdd(song))}
                     aria-label={armed ? `Add ${song.title}` : undefined}
                     data-armed={armed || undefined}
                     className={cn(
-                      "group flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
+                      "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
                       armed && "bg-accent ring-1 ring-primary hover:bg-accent",
                     )}
                   >
@@ -1026,16 +1049,22 @@ export function ServiceBuilder({
                       </span>
                     )}
                     {songKey && (
-                      <KeyBadge songKey={songKey} className="size-5 text-[10px]" />
+                      <KeyBadge songKey={songKey} className="size-5 shrink-0 text-[10px]" />
                     )}
-                    {alreadyIn ? (
+                    {alreadyIn && (
                       <span title="In the service. Add it again?">
                         <Check aria-label="In the service" className="size-4 shrink-0 text-primary" />
                       </span>
-                    ) : (
-                      <Plus className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
                     )}
                   </button>
+                  {/* The "+" adds at once; the row takes a second click
+                      (a stray double click never adds twice). A song
+                      already in the service has no "+": its row asks. */}
+                  {alreadyIn ? (
+                    <span aria-hidden className="size-8 shrink-0 [@media(pointer:coarse)]:size-11" />
+                  ) : (
+                    <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return handleAdd(song); }} />
+                  )}
                 </li>
               );
             })}
@@ -1047,13 +1076,13 @@ export function ServiceBuilder({
               </div>
               <ul className="space-y-0.5" data-testid="reading-results">
                 {visibleReadings.map((r) => (
-                  <li key={r.id}>
+                  <li key={r.id} className="flex items-center">
                     <button
                       type="button"
                       onClick={() => tapToAdd(`reading:${r.id}`, () => void handleAddReading(r))}
                       data-armed={armedAdd === `reading:${r.id}` || undefined}
                       className={cn(
-                        "group flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
+                        "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
                         armedAdd === `reading:${r.id}` && "bg-accent ring-1 ring-primary hover:bg-accent",
                       )}
                     >
@@ -1066,8 +1095,8 @@ export function ServiceBuilder({
                           <div className="truncate text-xs text-muted-foreground">{firstLine(r.body_text)}</div>
                         )}
                       </div>
-                      <Plus className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
                     </button>
+                    <AddButton label={`Add ${r.title}`} onClick={() => { setArmedAdd(null); return handleAddReading(r); }} />
                   </li>
                 ))}
               </ul>
@@ -1365,7 +1394,7 @@ function SortableRailItem({
             aria-label="Remove from service"
             className={cn(
               "shrink-0 rounded p-0.5 text-muted-foreground transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0",
-              large && "p-2.5",
+              large && "p-3.5",
             )}
           >
             <X className={large ? "size-4" : "size-3.5"} />
@@ -1445,6 +1474,28 @@ function railAnnouncements(items: SetlistItemWithSong[]): Announcements {
 
 /** How long a picked search result waits for its second click. */
 const ARMED_ADD_MS = 5000;
+
+/** A search result's "+": adds at once. 44px on touch. */
+function AddButton({ label, onClick }: { label: string; onClick: () => unknown }) {
+  // A double click adds once: clicks while the add is still going are ignored.
+  const busy = useRef(false);
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (busy.current) return;
+        busy.current = true;
+        void Promise.resolve(onClick()).finally(() => (busy.current = false));
+      }}
+      aria-label={label}
+      title="Add to the service"
+      data-testid="add-result"
+      className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:size-11"
+    >
+      <Plus className="size-4" />
+    </button>
+  );
+}
 
 /** A picked search result's line: the second click (or tap) adds it. */
 function AgainToAdd() {

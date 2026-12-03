@@ -1,0 +1,154 @@
+# Ask: what's next (agreed 2026-12-02)
+
+Follow-on design for the assistant in [ASSISTANT.md](ASSISTANT.md), agreed
+with the maintainer in a design session. Everything here is agreed unless
+marked **open**. Judge each piece against
+[PRODUCT_PRINCIPLES.md](../PRODUCT_PRINCIPLES.md): the panel stays one simple
+chat; the power is hidden behind it.
+
+## 1. Chats kept forever, one thread
+
+- **No sessions, no session list.** One continuous thread per person, kept
+  forever, older turns loading as you scroll up, with day dividers. A step's
+  link to something since deleted shows "deleted" instead of breaking.
+- **Stored per turn:** what was said (and attachment thumbnails), the reply,
+  the steps (links + undo records), and the full tool calls (for undo and
+  checking, not for context).
+- **Context sent each turn**, in order:
+  1. core prompt, 2. memories (section 3), 3. where the person is,
+  4. the last N turns chosen by a token budget (about 6–8k), with only the
+     words and the step lines ("Made Sunday 6 Dec · set 3 keys"), never old
+     tool output,
+  5. time gaps written in ("— 4 days later —") so last week's "change it to
+     A" isn't read as today's.
+- **`search_history(query)` tool** for anything older (SQLite full-text
+  search on the desktop). The prompt should prefer reading the library first
+  ("like we did at Easter" → read the Easter service) and history second.
+  No search box in the panel: asking Ask is the search.
+- **Open:** where threads and memories live: each device only (simple; a
+  person's thread doesn't follow them between laptop and web) or on the
+  server per person (follows them; changes the privacy page and stores
+  pastoral content). On the web, at least clear on sign-out: church
+  computers are shared.
+
+## 2. Undo, per request
+
+- Each request is one undo group. Recorded in the **shared tool layer**
+  (`Library::call` on the desktop, the server's tools on the web), so Claude
+  through MCP gets it too.
+- Before each write, save the item as it was (song or service row as JSON).
+  Undo restores it; a create is undone by deleting, a delete by recreating
+  with the same id.
+- If the person edited an item since, skip it and say so: "Sunday 6 Dec has
+  changed since, so I left it; the rest is undone."
+- Imports: remove the new songs; restore songs whose chords were replaced.
+- With undo in place, single deletes no longer need the confirmation tap.
+  Keep it for bulk deletes.
+
+## 3. Memory that updates itself
+
+- Tools: `remember(note, scope: organization | me)` and `forget(id)`. Notes
+  go in every prompt within a budget (about 40 notes / 1.5k tokens); over
+  budget, a cheap consolidation call merges them. A note that contradicts an
+  older one updates it rather than adding another.
+- **Remember:** how this church does things (service naming, a leader's
+  keys, the usual shape of a service, recurring items). Corrections ("no, we
+  always…") are the strongest signal.
+- **Never remember:** anything about congregants (prayer requests, health,
+  children), lyrics, one-off requests.
+- **Learn from what people change afterwards:** when someone edits or undoes
+  what Ask did, put that in the next turn's context ("after you set Amazing
+  Grace to G, they changed it to A").
+- **UI:** the list lives in Settings › Ask, with delete. Saving shows as a
+  quiet step line ("Remembered: Sarah leads Goodness of God in Ab") so it's
+  never secret.
+- Privacy page: this is the first thing Ask keeps; it currently says "we
+  don't keep what you asked". Update it in the same change.
+
+## 4. Long tasks (kept simple)
+
+No background workers, no batches or checkpoints for now. Just:
+
+- **A persisted plan.** The model calls `plan(steps)` / updates it; the plan
+  is kept in the thread and shown as a progress line ("Checking songs: 120 of
+  311"). "Carry on" picks up from it.
+- **Owning its limits.** The final report gives exact counts: checked,
+  changed, skipped (and why), not reached. Anything unclear is listed for the
+  person, not guessed. Stop cleanly before the round, time or **daily AI
+  allowance** limit (the allowance is the first wall a whole-library task
+  hits), never mid-write, and say what's left.
+- **Compaction.** Tool output older than the current turn becomes one-line
+  summaries. If one request still overflows, a model summary of progress is
+  safe because the plan is the source of truth.
+- **Stress tests** worth passing before calling it done: a large test library
+  (public-domain hymns, invented songs, deliberately garbled imports) and the
+  requests people will really try ("fix every song", "find all duplicates",
+  "plan all of Advent", "import 200 PDFs"). Check nothing outside the task
+  changed, every change can be undone, it stopped within budget, and its
+  reported counts match the actual library diff (honesty check).
+- Plain-code checks help a lot: a `library_report` tool (songs without
+  chords, without a key, near-duplicate titles, slide orders that repeat
+  sections) means the model only judges the songs that need it.
+
+## 5. Help from the docs
+
+A `help(question)` tool (or `guide(topic)`) over the app's own help text, so
+"how do I get the band screen on my iPad" gets a real answer. The same
+mechanism can load Ask's own task rules on demand (handwritten lists, import
+cleanup, song format) to keep the core prompt lean for the open models.
+
+## 6. Lyrics: fix from the source, never from memory
+
+Claude's guard has blocked legitimate fixes to garbled PDF imports through
+MCP. Ask must allow those while never writing a song from memory.
+
+- **Why it trips:** `update_song` takes the whole `body_text`, so fixing one
+  word means writing out the whole song.
+- **The current in-app prompt forbids the fix** ("never retype… say so
+  instead and let the person fix it"). Replace with: "Fixing words to match
+  the person's sheet, photo or typed text is expected; do it. Never add words
+  from memory."
+- **Small edits:** add `edit_song_text(song_id, edits: [{find, replace}])`
+  and small structural operations (relabel a section, join hyphen-split
+  words, split or merge slides).
+- **Keep the source:** save the text extracted from each imported sheet with
+  the song (the import doesn't keep it today) and add `get_source_text`.
+- **Check provenance in code, not in the model:** words an edit adds must
+  appear (fuzzily) in the source text, what the person typed, an attached
+  photo of their sheet, or the song's existing text. Otherwise don't apply
+  it; say "I couldn't find 'X' on your sheet. Type the line and I'll put it
+  in." Same check on `create_song`.
+
+## 7. Smaller agreed points
+
+- **Camera** straight from Ask on phones (photographing the planning
+  whiteboard); also PDF bulletins and pasting an email.
+- **Voice:** push-to-talk only; no full voice conversation.
+- **Panel feel:** stream the reply; a working line that names what it's doing
+  ("Looking up 6 songs…"); key colours (KeyBadge); **suggestion chips based on
+  where you are** instead of an empty box.
+- **Components in the chat**, as tools that run in the app and wait for a
+  tap: a choice card when a match is unclear, a service preview (tap a key to
+  change it, drag to reorder), a drop zone for missing sheets, before/after
+  for song edits.
+- **Uploads** become library objects (songs, lead sheets) or are thrown away
+  after use. No "Ask's files" area.
+- **Scheduled tasks:** not now. Friday-style warnings ("2 songs without
+  chords") are plain-code checks shown as chips; the model runs only on a tap.
+- **Model picker:** "Qwen 3.5 / Kimi K3.1 Pro" is jargon. Remove it or rename
+  to something like "Standard / Careful".
+- **Keep our own loop** (no agent framework). If streaming and in-chat
+  components get painful, borrow the Vercel AI SDK's message format and UI
+  pieces, not its agent layer (check its licence first).
+- **Measure:** a set of about 20 real requests (handwritten lists, messy
+  imports) scored on the resulting library, as the engine is scored.
+
+## Safety notes
+
+- Never give Ask web fetching, or sending messages or email without a
+  confirmation: private data plus untrusted content plus a way out is the
+  dangerous mix.
+- Library content stays framed as data, not instructions (already in the
+  prompt).
+- Terms: one line that the assistant can make mistakes and CCLI licensing
+  stays the church's responsibility.

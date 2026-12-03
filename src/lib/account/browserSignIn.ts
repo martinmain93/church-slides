@@ -1,10 +1,11 @@
 /**
- * Signing in to an account server from a web page: the band page (`/live/`)
- * and the web app (`app.churchslides.app`).
+ * Signing in to an account server from a web page: the web app
+ * (`app.churchslides.app`). The band page signed in this way too, until
+ * members moved to the web app (`memberSignIn.ts` retires what it kept).
  *
  * Each page is a public OAuth client of the server (PKCE, no secret),
  * identified by a client metadata document on its own origin, such as
- * `<origin>/oauth/band-page-client.json`. After sign-in it keeps a refresh
+ * `<origin>/oauth/web-app-client.json`. After sign-in it keeps a refresh
  * token in this browser, and every device keeps its own: signing in on a
  * phone never signs out the slides computer (docs/server-protocol, "Signing
  * in").

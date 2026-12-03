@@ -25,6 +25,12 @@ export interface BandLink {
   url: string;
 }
 
+/** Whether an organization's service is live: the slides computer is in its room. */
+export interface LiveStatus {
+  hostConnected: boolean;
+  devices: number;
+}
+
 export type OrgApi = ReturnType<typeof orgApi>;
 
 export function orgApi(api: ApiCall) {
@@ -46,6 +52,10 @@ export function orgApi(api: ApiCall) {
       api<{ membership: { orgName: string; role: Role }; joined: boolean }>("POST", "/invites/accept", { invite: invite.trim() }),
     /** A one-use address for this computer to connect to the live room as the operator. */
     createLiveTicket: (orgId: string) => api<{ url: string }>("POST", `${org(orgId)}/live/ticket`),
+    /** Whether the organization's service is live now. */
+    liveStatus: (orgId: string) => api<LiveStatus>("GET", `${org(orgId)}/live`),
+    /** A one-use address for a member's socket to the live room. */
+    memberLiveTicket: (orgId: string) => api<{ url: string }>("POST", `${org(orgId)}/live/member-ticket`),
     /** A link for a band device (or, with `canLead`, the worship leader's). */
     createBandLink: (orgId: string, name: string, canLead: boolean) =>
       api<BandLink>("POST", `${org(orgId)}/band-devices`, { name, canLead }),

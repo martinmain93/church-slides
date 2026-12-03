@@ -13,7 +13,7 @@
  */
 
 import { tokenize } from "@/lib/parseSong";
-import { transposeChord, transposeKey } from "@/lib/chords/chord";
+import { semitonesToKey, transposeChord, transposeKey } from "@/lib/chords/chord";
 
 export const CHART_VERSION = 1;
 
@@ -332,4 +332,21 @@ export function renderChordRows(line: AlignedLine | ChartLine): { chords: string
 export function writtenKeyOf(stored: { chart_json: string; original_key: string | null } | null | undefined): string | null {
   if (!stored) return null;
   return stored.original_key ?? parseStoredChart(stored.chart_json)?.key ?? null;
+}
+
+/**
+ * Semitones from a chart's own key to the key the service plays it in, the
+ * short way round (G → Bb is +3, G → E is -3). The band screen and practising both use it.
+ */
+export function serviceTranspose(chart: ChordChart | null, songKey: string | null | undefined): number {
+  const up = semitonesToKey(chart?.key, songKey);
+  return up > 6 ? up - 12 : up;
+}
+
+/** A stored chart, with the key kept beside it when the chart itself has
+ * none: what the band reads, live and practising. */
+export function storedChartWithKey(stored: { chart_json: string; original_key: string | null } | null | undefined): ChordChart | null {
+  const parsed = parseStoredChart(stored?.chart_json);
+  const written = writtenKeyOf(stored);
+  return parsed && !parsed.key && written ? { ...parsed, key: written } : parsed;
 }

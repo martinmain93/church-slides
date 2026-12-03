@@ -514,6 +514,12 @@ describe("services' dates and names", () => {
     // Taken weeks are skipped.
     const dec13 = { name: "Sunday 13 Dec", service_date: "2026-12-13" };
     expect(copiedService(dec6, [dec6, dec13], wed).date).toBe("2026-12-20");
+    // So is one made this year with a date for a name but no date set.
+    const undated13 = { name: "Sunday 13 Dec", service_date: null, created_at: new Date(2026, 10, 20).getTime() };
+    expect(copiedService(dec6, [dec6, undated13], wed).date).toBe("2026-12-20");
+    // Last year's doesn't.
+    const lastYears = { name: "Sunday 13 Dec", service_date: null, created_at: new Date(2025, 10, 20).getTime() };
+    expect(copiedService(dec6, [dec6, lastYears], wed).date).toBe("2026-12-13");
   });
 
   it("a date name follows the date, however it got there; a typed one stays", () => {

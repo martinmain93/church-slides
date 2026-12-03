@@ -116,7 +116,7 @@ Order, smallest risk first:
 | Home's service list (`ServiceList`) | **done** | **done**: Start and getting a service from another computer are the desktop Home's | **done**: the web's Services page, with search and "Copy last service" |
 | Service builder (`ServiceBuilder`; the desktop's `SetlistBuilder` adds its parts) | **done** | **done**: Bibles, band, AI-ready, start, file drops and the look editor come from `components/platform.tsx` | **done**: the web's service page, read-only for roles that can't edit, one column at a time on a phone |
 | Song slides in a service (`SetlistSongSlides`) | **done**: `setItemLook`, `getScriptureLook` | **done** | **done**, inside the builder |
-| Song editor (`SongEditor`, `SongPreview`) | **done**: `saveChart()` | **done**: chord AI, voice, lead sheets and earlier words come from the platform | **done**: the web edits chords, key, tempo and order; it saves as you go |
+| Song editor (`SongEditor`, `SongPreview`) | **done**: `saveChart()` | **done**: chord AI, lead sheets and earlier words come from the platform | **done**: the web edits chords, key, tempo and order; it saves as you go |
 | Library list (`LibraryView`) | **done**: `listChartMeta()` says which songs have chords | **done**: another app's songs, folders, the Open Hymnal, backups and lead sheets come from the platform | **done**: the web's Songs page, with the same search, sorting and readings |
 | Song file import (`useSongFileImport`, `ChartImportDialog`) | **done**: `importCharts()` | **done**: reading lead sheets and reporting unreadable files come from the platform | **done**: Import and dropped files on Songs and on a service |
 | Song chart and reading settings (`SongChart`, `ChartControls`) | the band protocol or the library | **done** | **done**: the web's song page is the band screen's chart, key menu and capo |
@@ -237,6 +237,5 @@ pnpm web:build && pnpm web:deploy
 
 ### Not yet
 
-- The team page (members, invites) and the chord editor.
 - Several tabs share one library without coordinating (each keeps its own
   copy in memory); one tab syncing for all is the fix.

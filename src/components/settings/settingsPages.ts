@@ -24,7 +24,7 @@ const ALL: SettingsPageInfo[] = [
   { id: "ai", label: "AI", description: "Following the songs, and AI assistants." },
   { id: "display", label: "Display look", description: "How lyrics look on the projector." },
   { id: "scripture", label: "Scripture", description: "Bible translations and how passages look." },
-  { id: "account", label: "Account", description: "Sign in to work with your team." },
+  { id: "account", label: "Account", description: "Your sign-in and your team." },
   { id: "other", label: "Other", description: "Privacy, updates and developer tools." },
 ];
 

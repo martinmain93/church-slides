@@ -92,6 +92,7 @@ impl Library {
             "create_song" => self.create_song(&args),
             "update_song" => self.update_song(&args),
             "delete_song" => self.delete_song(&args),
+            "merge_songs" => self.merge_songs(&args),
             "list_setlists" => self.list_setlists(),
             "get_setlist" => self.get_setlist(&args),
             "create_setlist" => self.create_setlist(&args),
@@ -170,6 +171,7 @@ impl Library {
         let mut out = song_summary(&song, usage.get(&song.id), charts.get(&song.id));
         out["body_text"] = json!(song.body_text);
         out["copyright"] = json!(song.copyright);
+        out["recent_services"] = json!(recent_keys(&self.db, &song.id, charts.get(&song.id), 8)?);
         Ok(out)
     }
 
@@ -224,6 +226,7 @@ impl Library {
                         v.as_object_mut().map(|o| o.remove(field));
                     }
                     v["score"] = json!((score * 100.0).round() / 100.0);
+                    v["recent_services"] = json!(recent_keys(&self.db, &s.id, charts.get(&s.id), 4).unwrap_or_default());
                     v
                 })
                 .collect();
@@ -412,6 +415,22 @@ impl Library {
         }))
     }
 
+    fn merge_songs(&self, args: &Map<String, Value>) -> Result<Value> {
+        let keep = req_str(args, "keep_id")?;
+        let drop = req_str(args, "duplicate_id")?;
+        let kept = self.db.get_song(&keep)?.ok_or_else(|| anyhow!("no song with id {keep}"))?;
+        let dup = self.db.get_song(&drop)?.ok_or_else(|| anyhow!("no song with id {drop}"))?;
+        let in_setlists = setlists_containing(&self.db, &drop)?;
+        self.snapshot()?;
+        self.db.merge_songs(&keep, &drop)?;
+        Ok(json!({
+            "kept": { "id": keep, "title": kept.title },
+            "deleted": dup.title,
+            "setlists_now_using_kept_song": in_setlists,
+            "backup": self.backup_note(),
+        }))
+    }
+
     // --- Setlists ------------------------------------------------------------
 
     fn list_setlists(&self) -> Result<Value> {
@@ -433,6 +452,7 @@ impl Library {
                     "id": s.id,
                     "name": s.name,
                     "song_count": counts.get(&s.id).copied().unwrap_or(0),
+                    "service_date": s.service_date,
                     "created": date(s.created_at),
                     "last_presented": s.last_used_at.map(date),
                 })
@@ -477,6 +497,10 @@ impl Library {
         self.snapshot()?;
         if let Some(name) = name.filter(|n| !n.trim().is_empty()) {
             setlists::update_setlist_name(&self.db, &id, &name)?;
+        }
+        if args.contains_key("service_date") {
+            let day = opt_str(args, "service_date")?.filter(|d| !d.trim().is_empty());
+            setlists::update_setlist_date(&self.db, &id, day.as_deref())?;
         }
         if let Some(songs) = songs {
             let ids: Vec<String> = songs.iter().map(|(id, _)| id.clone()).collect();
@@ -661,6 +685,7 @@ impl Library {
         Ok(json!({
             "id": d.setlist.id,
             "name": d.setlist.name,
+            "service_date": d.setlist.service_date,
             "last_presented": d.setlist.last_used_at.map(date),
             "songs": items,
         }))
@@ -806,7 +831,7 @@ pub fn specs() -> Value {
             "description": "Look up a whole list of songs at once — a setlist someone pasted or \
                 typed. For each, the library songs it could be, best first, with a score and \
                 confident true when one clearly fits. Split each line into the title and a hint: \
-                a lyric the user quoted (\"chorus: the one I lean upon\"), which tells \
+                a lyric the user quoted (\"chorus: what can wash away my sin\"), which tells \
                 apart songs with similar titles. Leave artists and notes like \"(Original)\" out \
                 of the title. An entry with no matches isn't in the library.",
             "inputSchema": {
@@ -851,7 +876,7 @@ pub fn specs() -> Value {
         {
             "name": "get_song",
             "title": "Read a song",
-            "description": "A song's full lyrics (body_text, in the app's section-tag format), metadata and slide order.",
+            "description": "A song's full lyrics (body_text, in the app's section-tag format), metadata, slide order, and the services it was in lately with the key it was set to there (recent_services; as_written means the service kept no key of its own and played the chart as it was then): the usual guide to a key when none is given.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "id": id("song") },
@@ -913,6 +938,18 @@ pub fn specs() -> Value {
                 "type": "object",
                 "properties": { "id": id("song") },
                 "required": ["id"],
+                "additionalProperties": false
+            },
+            "annotations": destroy,
+        },
+        {
+            "name": "merge_songs",
+            "title": "Merge duplicate songs",
+            "description": "Fold a duplicate song into the one to keep, then delete the duplicate. Setlists that used the duplicate use the kept song (with their keys and any slide edits made for that service), and its chords, lead sheets and credits move over where the kept song has none. The kept song's words don't change: fix them first with update_song if the duplicate's are better.",
+            "inputSchema": {
+                "type": "object",
+                "properties": { "keep_id": id("song"), "duplicate_id": id("song") },
+                "required": ["keep_id", "duplicate_id"],
                 "additionalProperties": false
             },
             "annotations": destroy,
@@ -981,6 +1018,7 @@ pub fn specs() -> Value {
                 "properties": {
                     "id": id("setlist"),
                     "name": { "type": "string" },
+                    "service_date": { "type": ["string", "null"], "description": "The day it's for, YYYY-MM-DD; null clears it" },
                     "songs": {
                         "type": "array",
                         "description": "Songs in running order, each with an optional key for this service (\"original\" = the chart's own key; leave key out to keep the song's current one)",
@@ -1225,6 +1263,40 @@ struct Usage {
 
 /// Per song: how many setlists it's in, and when one of them was last
 /// presented — what a model needs to plan "something we haven't sung lately".
+/// The services a song was in lately, newest first, with the key it was set
+/// to there. A service that kept no key of its own played the chart as it
+/// was then, which may not be the chart now: that's `key: null, as_written`.
+fn recent_keys(db: &Db, song_id: &str, _chart: Option<&ChartMeta>, limit: usize) -> Result<Vec<Value>> {
+    let conn = db.conn().lock().unwrap();
+    let mut stmt = conn.prepare(
+        "SELECT s.name, COALESCE(s.service_date, ''), s.last_used_at, s.created_at, i.song_key \
+         FROM setlist_items i JOIN setlists s ON s.id = i.setlist_id \
+         WHERE i.song_id = ?1 \
+         ORDER BY COALESCE(NULLIF(s.service_date, ''), date(COALESCE(s.last_used_at, s.created_at) / 1000, 'unixepoch')) DESC \
+         LIMIT ?2",
+    )?;
+    let rows = stmt
+        .query_map(rusqlite::params![song_id, limit as i64], |r| {
+            let name: String = r.get(0)?;
+            let service_date: String = r.get(1)?;
+            let used: Option<i64> = r.get(2)?;
+            let created: i64 = r.get(3)?;
+            let key: Option<String> = r.get(4)?;
+            Ok((name, service_date, used.unwrap_or(created), key))
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .map(|(name, service_date, at, key)| {
+            let when = if service_date.is_empty() { date(at) } else { service_date };
+            match key.filter(|k| !k.is_empty() && k != "original") {
+                Some(k) => json!({ "service": name, "date": when, "key": k }),
+                None => json!({ "service": name, "date": when, "key": null, "as_written": true }),
+            }
+        })
+        .collect())
+}
+
 fn song_usage(db: &Db) -> Result<HashMap<String, Usage>> {
     let conn = db.conn().lock().unwrap();
     let mut stmt = conn.prepare(
@@ -1570,6 +1642,40 @@ mod tests {
     }
 
     #[test]
+    fn merging_a_duplicate_moves_its_services_chords_and_credits() {
+        let (_d, l) = lib();
+        let keep = create(&l, "Morning Hymn");
+        let dup = create(&l, "Morning Hymn (copy)");
+        l.call("update_song", &json!({ "id": dup, "author": "Ann Example" })).unwrap();
+        crate::charts::import_charts(
+            &l.db,
+            vec![crate::charts::ChartImportItem {
+                existing_song_id: Some(dup.clone()),
+                song: None,
+                chart_json: r#"{"sections":[{"label":"Verse","stanzas":[[{"text":"x","chords":[{"pos":0,"chord":"G"}]}]]}]}"#.into(),
+                original_key: Some("G".into()),
+                source_format: None,
+                fill_metadata: None,
+                relabel: None,
+            }],
+        )
+        .unwrap();
+        let sl = l
+            .call("create_setlist", &json!({ "name": "Sunday", "songs": [{ "song_id": dup, "key": "A" }] }))
+            .unwrap();
+        let out = l.call("merge_songs", &json!({ "keep_id": keep, "duplicate_id": dup })).unwrap();
+        assert_eq!(out["setlists_now_using_kept_song"], json!(["Sunday"]));
+        assert!(l.call("get_song", &json!({ "id": dup })).is_err());
+        let song = l.call("get_song", &json!({ "id": keep })).unwrap();
+        assert_eq!(song["author"], json!("Ann Example"));
+        let after = l.call("get_setlist", &json!({ "id": sl["id"] })).unwrap();
+        assert_eq!(after["songs"][0]["song_id"], json!(keep));
+        assert_eq!(after["songs"][0]["key"], json!("A"));
+        assert_eq!(after["songs"][0]["has_chords"], json!(true));
+        assert!(l.call("merge_songs", &json!({ "keep_id": keep, "duplicate_id": keep })).is_err());
+    }
+
+    #[test]
     fn a_song_can_have_its_own_key_for_one_service() {
         let (_d, l) = lib();
         let a = create(&l, "A");
@@ -1602,6 +1708,28 @@ mod tests {
         assert!(l.call("set_song_key_for_setlist", &args(json!("H#"))).is_err());
         let out = l.call("set_song_key_for_setlist", &args(Value::Null)).unwrap();
         assert_eq!(out["songs"][0]["key"], json!("G"));
+    }
+
+    #[test]
+    fn a_song_says_which_keys_it_was_played_in_lately() {
+        let (_d, l) = lib();
+        let a = create(&l, "A");
+        chart(&l, &a, Some("G"));
+        let first = l.call("create_setlist", &json!({ "name": "Sunday 1 Nov", "service_date": "2026-11-01", "songs": [{ "song_id": a, "key": "A" }] })).unwrap();
+        let _second = l.call("create_setlist", &json!({ "name": "Sunday 8 Nov", "service_date": "2026-11-08", "song_ids": [a] })).unwrap();
+        let got = l.call("get_song", &json!({ "id": a })).unwrap();
+        let recent = got["recent_services"].as_array().unwrap();
+        assert_eq!(recent.len(), 2, "{got}");
+        // Newest first; with no key of its own the service played the chart
+        // as it was then, which isn't known now.
+        assert_eq!(recent[0]["service"], json!("Sunday 8 Nov"));
+        assert_eq!(recent[0]["key"], Value::Null);
+        assert_eq!(recent[0]["as_written"], json!(true));
+        assert_eq!(recent[1]["key"], json!("A"));
+        assert_eq!(recent[1]["date"], json!("2026-11-01"));
+        let _ = first;
+        let found = l.call("find_songs", &json!({ "songs": [{ "title": "A" }] })).unwrap();
+        assert_eq!(found["results"][0]["matches"][0]["recent_services"].as_array().unwrap().len(), 2);
     }
 
     fn chart(l: &Library, song_id: &str, key: Option<&str>) {

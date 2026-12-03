@@ -120,6 +120,10 @@ def hosted_gateway() -> tuple[str, str] | None:
         return None
     if expires <= time.time() * 1000:
         return None
+    # A key for Ask only (a set leader's) can't hear spoken requests.
+    features = data.get("features")
+    if isinstance(features, list) and "ai" not in features:
+        return None
     return base.rstrip("/"), key
 
 

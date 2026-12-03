@@ -13,9 +13,13 @@ import { webLibrary, type WebLibrary } from "@/library/web";
 import { browserPersist, clearAllLibraries, libraryDbName, type Persist } from "@/library/web/persist";
 import { RecordStore } from "@/library/web/store";
 import { LibrarySync, type SyncStatus } from "@/library/web/sync";
-import { href, useRoute, type Route } from "@/web/route";
-import { startWebSignIn, WebSession } from "@/web/session";
+import { go, href, useRoute, type Route } from "@/web/route";
+import { returnAfterSignIn, startWebSignIn, WebSession } from "@/web/session";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
+import { LiveNowBar, LivePage, useOrgLive } from "@/web/live";
+import { webAssistant } from "@/web/assistant";
+import { AskButton, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import type { Whereabouts } from "@/assistant/conversation";
 import { orgApi } from "@/lib/account/orgApi";
 import { ServicePage } from "@/web/pages/ServicePage";
 import { ServicesPage } from "@/web/pages/ServicesPage";
@@ -81,7 +85,9 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
   useEffect(() => {
     void (async () => {
       try {
-        const session = (await WebSession.finishSignIn()) ?? WebSession.stored();
+        const fresh = await WebSession.finishSignIn();
+        if (fresh) returnAfterSignIn();
+        const session = fresh ?? WebSession.stored();
         if (session) await load(session);
         else setState({ kind: "signed-out" });
       } catch (err) {
@@ -162,6 +168,7 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
         />
       )}
       onRemoved={() => void load(state.session)}
+      onSignOut={() => void signOut(state)}
     />
   );
 }
@@ -229,6 +236,7 @@ function OrgLibrary({
   persist,
   account,
   onRemoved,
+  onSignOut,
 }: {
   session: WebSession;
   userId: string;
@@ -237,6 +245,7 @@ function OrgLibrary({
   /** The Account page, told how many changes haven't gone up yet. */
   account: (waiting: number) => ReactNode;
   onRemoved: () => void;
+  onSignOut: () => void;
 }) {
   const [opened, setOpened] = useState<{ lib: WebLibrary; sync: LibrarySync } | null>(null);
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -283,6 +292,10 @@ function OrgLibrary({
 
   const route = useRoute();
   const perms = rolePermissions(org.role);
+  // A service being presented: the band chart offers to follow it.
+  const live = useOrgLive(session, orgId, route.page === "song");
+  // Ask: for anyone who plans services, when the organization's plan has it.
+  const assistant = useMemo(() => (perms.editServices ? webAssistant(session, orgId) : null), [perms.editServices, session, orgId]);
 
   if (!opened || !status) return <div className={`${centred} text-muted-foreground`}>Opening {org.orgName}…</div>;
   if (!opened.lib.store.downloaded) {
@@ -304,6 +317,11 @@ function OrgLibrary({
 
   return (
     <LibraryProvider source={opened.lib}>
+      <AssistantProvider
+        backend={assistant}
+        where={whereabouts(route)}
+        onOpenLink={(l) => go(l.kind === "service" ? { page: "service", id: l.id } : perms.editSongs ? { page: "edit-song", id: l.id } : { page: "song", id: l.id, key: null })}
+      >
       <div className="web-app min-h-dvh lg:flex">
         <ToastProvider>
           <ConfirmProvider>
@@ -318,22 +336,39 @@ function OrgLibrary({
             >
               <SyncNotice status={status} onRetry={() => void opened.sync.syncNow()} />
               <main className={cn("flex-1", fullScreen(route) && "min-h-0")}>
-                <PageBoundary resetKey={href(route)}>{page(route, perms, account(status.waiting))}</PageBoundary>
+                <PageBoundary resetKey={href(route)}>{page(route, perms, account(status.waiting), {
+                  bar: live ? <LiveNowBar /> : null,
+                  view: <LivePage session={session} orgId={orgId} orgName={orgName} onSignOut={onSignOut} />,
+                })}</PageBoundary>
               </main>
             </div>
           </ConfirmProvider>
         </ToastProvider>
       </div>
+      </AssistantProvider>
     </LibraryProvider>
   );
 }
 
-/** The desktop's screens fill the window; the web's own pages are a column. */
-function fullScreen(route: Route): boolean {
-  return route.page === "service" || route.page === "edit-song" || route.page === "songs";
+/** What "this service" and "this song" mean to Ask, from the address. */
+function whereabouts(route: Route): Whereabouts {
+  if (route.page === "service") return { serviceId: route.id };
+  if (route.page === "song") return { songId: route.id, serviceId: route.from ?? undefined };
+  if (route.page === "edit-song") return { songId: route.id ?? undefined };
+  return {};
 }
 
-function page(route: Route, perms: { editSongs: boolean; editServices: boolean }, account: ReactNode): ReactNode {
+/** The desktop's screens fill the window; the web's own pages are a column. */
+function fullScreen(route: Route): boolean {
+  return route.page === "service" || route.page === "edit-song" || route.page === "songs" || route.page === "song" || route.page === "live";
+}
+
+function page(
+  route: Route,
+  perms: { editSongs: boolean; editServices: boolean },
+  account: ReactNode,
+  live: { bar: ReactNode; view: ReactNode },
+): ReactNode {
   switch (route.page) {
     case "songs":
       return <SongsPage />;
@@ -345,6 +380,7 @@ function page(route: Route, perms: { editSongs: boolean; editServices: boolean }
           back={route.from ? href({ page: "service", id: route.from }) : href({ page: "songs" })}
           from={route.from ?? null}
           itemId={route.item ?? null}
+          live={live.bar}
         />
       );
     case "edit-song":
@@ -355,6 +391,8 @@ function page(route: Route, perms: { editSongs: boolean; editServices: boolean }
       return <ServicePage id={route.id} created={!!route.created} />;
     case "account":
       return account;
+    case "live":
+      return live.view;
   }
 }
 
@@ -403,6 +441,21 @@ function TabBar({ route, orgName }: { route: Route; orgName: string }) {
     ],
     [route.page, inService],
   );
+  const tab = (t: (typeof tabs)[number]) => (
+    <a
+      key={t.label}
+      href={t.to}
+      className={cn(
+        "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs",
+        "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm",
+        t.on ? "text-foreground lg:bg-muted" : "text-muted-foreground hover:text-foreground",
+      )}
+      aria-current={t.on ? "page" : undefined}
+    >
+      <t.icon className="size-5" />
+      {t.label}
+    </a>
+  );
   return (
     <nav
       className={cn(
@@ -419,21 +472,14 @@ function TabBar({ route, orgName }: { route: Route; orgName: string }) {
         </div>
       </div>
       <div className="mx-auto flex max-w-2xl lg:mx-0 lg:flex-col lg:gap-0.5 lg:px-3">
-        {tabs.map((t) => (
-          <a
-            key={t.label}
-            href={t.to}
-            className={cn(
-              "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs",
-              "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm",
-              t.on ? "text-foreground lg:bg-muted" : "text-muted-foreground hover:text-foreground",
-            )}
-            aria-current={t.on ? "page" : undefined}
-          >
-            <t.icon className="size-5" />
-            {t.label}
-          </a>
-        ))}
+        {tabs.slice(0, 2).map(tab)}
+        <AskButton
+          className={cn(
+            "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground hover:text-foreground",
+            "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm",
+          )}
+        />
+        {tabs.slice(2).map(tab)}
       </div>
     </nav>
   );
@@ -500,6 +546,7 @@ function AccountPage({
             </Button>
           )}
         </div>
+        <AssistantModelSetting />
         <section aria-label="Team">
           <div className="mb-2 text-sm text-muted-foreground">Team</div>
           <OrganizationTeam api={team} membership={org} myUserId={userId} onLeft={onLeft} />

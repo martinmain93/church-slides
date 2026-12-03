@@ -1673,91 +1673,6 @@ class SuggestChordsResponse(_Base):
     error: str | None = None
 
 
-class VoiceChartHold(BaseModel):
-    """Extra bars of one chord after a lyric line ("hold the 5 for 3 bars")."""
-
-    line_id: str
-    chord: str
-    bars: int = 1
-
-
-class VoiceChartTurn(BaseModel):
-    """One earlier take in this editing session.
-
-    The next recording is a revision of these, not a fresh chart. `applied`
-    is the short list of chords that take actually wrote."""
-
-    transcript: str = ""
-    applied: str = ""
-
-
-class VoiceChartRequest(_Base):
-    """A spoken chord instruction for the song open in the editor.
-
-    `audio_base64` is one short microphone clip (webm or wav). The sidecar
-    transcribes it, then asks the chord model to place those chords on
-    `lines`. `instruction` skips transcription — used when the words are
-    already known. `history` is the earlier takes from this same open song,
-    newest last, so a correction can revise them. `slide_edits` lets the
-    instruction rename, split, merge, move or rewrite slides as well; off,
-    it only charts."""
-
-    kind: Literal["voice_chart"] = "voice_chart"
-    song_key: str = ""
-    lines: list[ChordSuggestLine] = []
-    audio_base64: str = ""
-    audio_mime: str = "audio/webm"
-    instruction: str = ""
-    history: list[VoiceChartTurn] = []
-    #: The speaker stopped the recording. A pause mid-session leaves this false
-    #: so an unfinished sentence is not applied yet.
-    final: bool = False
-    slide_edits: bool = False
-
-
-class VoiceChartClear(BaseModel):
-    """Chords to remove. A blank `word` clears the whole line, including a hold."""
-
-    line_id: str
-    word: str = ""
-    word_index: int = -1
-
-
-class VoiceSlideEdit(BaseModel):
-    """One structural edit to the song's slides.
-
-    `section` is the spoken name ("verse 3"). `slide` is a single card index
-    from the line ids (`s2` is slide 2); -1 means every slide in the section.
-    `rename` uses `section_type` and `section_number`. `split` breaks a slide
-    after `after_line`. `move` places the section `before` or `after` `anchor`.
-    `lyrics` replaces one slide's words."""
-
-    op: Literal["rename", "split", "merge", "delete", "duplicate", "move", "lyrics"]
-    section: str = ""
-    slide: int = -1
-    section_type: str = ""
-    section_number: int = 0
-    after_line: int = -1
-    anchor: str = ""
-    place: Literal["before", "after"] = "before"
-    lyrics: str = ""
-
-
-class VoiceChartResponse(_Base):
-    kind: Literal["voice_chart_response"] = "voice_chart_response"
-    transcript: str = ""
-    placements: list[ChordPlacementInfo] = []
-    holds: list[VoiceChartHold] = []
-    clears: list[VoiceChartClear] = []
-    slide_edits: list[VoiceSlideEdit] = []
-    #: False when a pause arrived before the sentence finished. The editor
-    #: keeps the audio and waits for the rest.
-    complete: bool = True
-    #: Set when the clip could not be heard or the model could not be asked.
-    #: Empty placements and clears with no error means the words didn't land.
-    error: str | None = None
-
-
 # --- Hymns from the Open Hymnal -------------------------------------------------
 #
 # Searched and fetched on demand, at the church's request; nothing from the
@@ -2120,7 +2035,6 @@ ClientMessage = Annotated[
         PreviewScriptureImportRequest,
         CommitScriptureImportRequest,
         SuggestChordsRequest,
-        VoiceChartRequest,
         SearchHymnsRequest,
         GetHymnRequest,
         SemanticSearchRequest,
@@ -2182,7 +2096,6 @@ ServerMessage = Annotated[
         PreviewScriptureImportResponse,
         CommitScriptureImportResponse,
         SuggestChordsResponse,
-        VoiceChartResponse,
         SearchHymnsResponse,
         GetHymnResponse,
         SemanticSearchResponse,

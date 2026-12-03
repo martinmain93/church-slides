@@ -260,9 +260,68 @@ function isPageHeader(text: string, title: string | null): boolean {
  * the middle of the page; it only counts if both columns hold a real share of
  * the text and almost nothing below the heading crosses it.
  */
-export function splitColumns(items: PdfTextItem[]): PdfTextItem[][] {
+export function splitColumns(items: PdfTextItem[], firstPage = true): PdfTextItem[][] {
+  const whole = twoColumns(items, firstPage);
+  if (whole) return whole.cols;
+  // Two columns on top, then the rest of the song full width (a long bridge
+  // set across the page): the lowest cut where the part above splits and
+  // the part below is one column. Cut only at a paragraph break, so a
+  // section's label stays with its lines.
+  const lineYs = [...new Set(items.filter((i) => i.str.trim()).map((i) => Math.round(i.y)))].sort((a, b) => a - b);
+  const steps = lineYs.slice(1).map((y, n) => y - lineYs[n]!).filter((d) => d > 1).sort((a, b) => a - b);
+  const usual = steps[Math.floor(steps.length / 2)] ?? 0;
+  const breaks = lineYs.filter((y, n) => n + 1 < lineYs.length && lineYs[n + 1]! - y > usual * 1.4);
+  for (const cut of breaks) {
+    const upper = items.filter((i) => i.y > cut + 0.5);
+    const tail = items.filter((i) => i.y <= cut + 0.5);
+    const split = twoColumns(upper, firstPage);
+    if (!split) continue;
+    // Real columns, several lines each: not a chord row split at a gap.
+    const side = (onLeft: boolean) => linesOf(upper.filter((i) => (onLeft ? i.x + i.width <= split.g : i.x >= split.g))).length;
+    if (side(true) >= 4 && side(false) >= 4 && apart(upper, split.g) && oneColumn(tail, split.g)) return [...split.cols, tail];
+  }
+  return [items];
+}
+
+function linesOf(items: PdfTextItem[]): PdfTextItem[][] {
+  const lines = new Map<number, PdfTextItem[]>();
+  for (const i of items.filter((i) => i.str.trim() !== "")) {
+    const key = [...lines.keys()].find((y) => Math.abs(y - i.y) < i.size * 0.35) ?? i.y;
+    lines.set(key, [...(lines.get(key) ?? []), i]);
+  }
+  return [...lines.values()];
+}
+
+/** Text on both sides of `g` is always set well apart: two real columns, not a gap between words. */
+function apart(items: PdfTextItem[], g: number): boolean {
+  return linesOf(items).every((line) => {
+    if (line.some((i) => i.x < g && i.x + i.width > g)) return true; // the heading
+    const left = line.filter((i) => i.x < g);
+    const right = line.filter((i) => i.x >= g);
+    if (!left.length || !right.length) return true;
+    return Math.min(...right.map((i) => i.x)) - Math.max(...left.map((i) => i.x + i.width)) > line[0]!.size * 1.5;
+  });
+}
+
+/** Every line of `items` reads straight across `g`: nothing sits beside it in a second column. */
+function oneColumn(items: PdfTextItem[], g: number): boolean {
+  let across = 0;
+  for (const line of linesOf(items)) {
+    if (line.some((i) => i.x < g && i.x + i.width > g)) { across++; continue; }
+    const right = line.filter((i) => i.x >= g);
+    if (!right.length) continue;
+    if (line.every((i) => i.str.trim().split(/\s+/).every(isChordToken))) continue;
+    const left = line.filter((i) => i.x < g);
+    if (!left.length) return false;
+    const gap = Math.min(...right.map((i) => i.x)) - Math.max(...left.map((i) => i.x + i.width));
+    if (gap > line[0]!.size * 1.5) return false;
+  }
+  return across >= 2;
+}
+
+function twoColumns(items: PdfTextItem[], firstPage: boolean): { cols: PdfTextItem[][]; g: number } | null {
   const text = items.filter((i) => i.str.trim() !== "");
-  if (text.length < 20) return [items];
+  if (text.length < 20) return null;
   const left = Math.min(...text.map((i) => i.x));
   const right = Math.max(...text.map((i) => i.x + i.width));
   const width = right - left;
@@ -274,24 +333,41 @@ export function splitColumns(items: PdfTextItem[]): PdfTextItem[][] {
     if (leftShare < 0.2 || leftShare > 0.8) continue;
     if (!best || crossing.length < best.crossing.length) best = { g, crossing };
   }
-  if (!best || best.crossing.length > 8) return [items];
+  if (!best || best.crossing.length > 8) return null;
   // Whatever crosses the gutter must be a full-width heading above the
-  // columns or a footer (copyright, licence) below them.
+  // columns or a footer (copyright, licence) below them. The heading can be
+  // several lines (a title, a byline) and its first lines may happen to
+  // leave the gutter clear ("Refiner's Fire + | Agnes Dei"), so it's the
+  // top of the page down to the lowest crossing line there.
+  const top = Math.max(...text.map((i) => i.y));
+  const bottom = Math.min(...text.map((i) => i.y));
+  const height = top - bottom || 1;
+  // A heading is the page's first few lines (title, byline, key), not
+  // lyrics that happen to be near the top.
+  const lineYs = [...new Set(text.map((i) => Math.round(i.y)))].sort((a, b) => b - a);
+  const firstLines = lineYs.slice(0, 4);
+  // Later pages start straight into the song: only a line above every
+  // column there (a repeated title) is a heading.
+  const inCols = text.filter((i) => !best!.crossing.includes(i));
+  const colTop = Math.max(...inCols.map((i) => i.y));
+  const heading = best.crossing.filter((i) =>
+    firstPage ? i.y >= top - height * 0.25 && firstLines.some((y) => Math.abs(y - i.y) < i.size * 0.35) : i.y >= colTop - 1,
+  );
+  // The footer: crossing lines below everything in the columns.
   const inColumns = text.filter((i) => !best!.crossing.includes(i));
-  const colTop = Math.max(...inColumns.map((i) => i.y));
   const colBottom = Math.min(...inColumns.map((i) => i.y));
-  const heading = best.crossing.filter((i) => i.y >= colTop - 1);
-  const footer = best.crossing.filter((i) => i.y <= colBottom + 1);
-  if (heading.length + footer.length !== best.crossing.length) return [items];
+  const footer = best.crossing.filter((i) => !heading.includes(i) && i.y <= colBottom + 1);
+  if (heading.length + footer.length !== best.crossing.length) return null;
   const g = best.g;
-  // Heading and footer lines are whole lines: take their other runs along.
-  const onLineOf = (set: PdfTextItem[]) => (i: PdfTextItem) => set.some((o) => Math.abs(o.y - i.y) < i.size * 0.35);
-  const isHeading = onLineOf(heading);
-  const isFooter = onLineOf(footer);
+  const tol = (i: PdfTextItem) => i.size * 0.35;
+  const headingFloor = heading.length ? Math.min(...heading.map((i) => i.y)) : Infinity;
+  const footerCeiling = footer.length ? Math.max(...footer.map((i) => i.y)) : -Infinity;
+  const isHeading = (i: PdfTextItem) => i.y >= headingFloor - tol(i);
+  const isFooter = (i: PdfTextItem) => i.y <= footerCeiling + tol(i);
   const rest = items.filter((i) => !isHeading(i) && !isFooter(i));
   const cols = [items.filter(isHeading), rest.filter((i) => i.x < g), rest.filter((i) => i.x >= g), items.filter(isFooter)];
   // Only a real split if both columns hold text.
-  return cols[1]!.some((i) => i.str.trim()) && cols[2]!.some((i) => i.str.trim()) ? cols.filter((c) => c.length) : [items];
+  return cols[1]!.some((i) => i.str.trim()) && cols[2]!.some((i) => i.str.trim()) ? { cols: cols.filter((c) => c.length), g } : null;
 }
 
 /**
@@ -310,15 +386,39 @@ export function pagesToChartText(
   }
   const out: string[] = [];
   let title: string | null = null;
-  const blocks = pages.flatMap(splitColumns);
-  for (const items of blocks) {
-    const lines = layoutLines(items);
+  const blocks = pages.flatMap((p, n) => splitColumns(p, n === 0));
+  const blockLines = blocks.map(layoutLines);
+  // A medley sheet sets each song's name as a heading, as big as the title
+  // ("Wait for the Lord" … "My Peace I leave you"): each one starts a part,
+  // and the song is called by them all.
+  const medley = medleyHeadings(blockLines, pages.flat());
+  const parts = medley?.starts ?? new Set<Line>();
+  let part = 0;
+  for (const lines of blockLines) {
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]!;
       const text = line.text.replace(/\s+$/, "");
       if (text.trim() === "") continue;
+      if (parts.has(line)) {
+        part += 1;
+        if (part === 1) {
+          title = medley!.names.join(" / ");
+          out.push(title);
+        } else out.push("");
+        out.push(`Verse ${part}`);
+        continue;
+      }
+      // The rest of a wrapped name, or a song's name again atop a page.
+      if (medley?.skip.has(line)) continue;
       if (title === null) title = text.trim();
       else if (isPageHeader(text, title)) continue;
+      // A raised ordinal on its own ("2nd": the "nd" set small and high)
+      // belongs to the line below.
+      if (/^(st|nd|rd|th)$/.test(text.trim()) && lines[i + 1] && /\d\s{2,}/.test(lines[i + 1]!.text)) {
+        const suffix = text.trim();
+        lines[i + 1] = { ...lines[i + 1]!, text: lines[i + 1]!.text.replace(/(\d)\s{2,}/, `$1${suffix} `) };
+        continue;
+      }
 
       const prev = lines[i - 1];
       // A gap bigger than ~1.8 lines is a stanza or section break.
@@ -343,6 +443,79 @@ export function pagesToChartText(
     out.push("");
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim() + "\n";
+}
+
+/** Whether a sheet is a medley: two or more songs, each under its own name. */
+export function isMedleySheet(pages: PdfTextItem[][]): boolean {
+  if (isLeadSheetPages(pages)) return false;
+  return medleyHeadings(pages.flatMap((p, n) => splitColumns(p, n === 0)).map(layoutLines), pages.flat()) !== null;
+}
+
+/**
+ * The lines of a medley sheet that name its songs: set as big as a title
+ * (half again the usual text or more), each followed by a part of its own
+ * (several lines of words). A title wrapped over two lines is one heading,
+ * a title repeated at the top of page 2 isn't a new song, and a big line of
+ * chords or a number isn't a name. Fewer than two: just a title.
+ */
+function medleyHeadings(blocks: Line[][], items: PdfTextItem[]): { starts: Set<Line>; skip: Set<Line>; names: string[] } | null {
+  const sizes = items.filter((i) => i.str.trim()).map((i) => i.size).sort((a, b) => a - b);
+  if (sizes.length < 10) return null;
+  const body = sizes[Math.floor(sizes.length / 2)]!;
+  const isBig = (l: Line) =>
+    l.size >= body * 1.5 &&
+    /\p{L}{3,}/u.test(l.text) &&
+    !isChordRow(l.text) &&
+    !/^\s*\[?(verse|chorus|bridge|pre[- ]?chorus|tag|intro|outro|ending|interlude|instrumental|turnaround|refrain|vamp|coda|channel|breakdown|hook)\b/i.test(l.text) &&
+    // Facts set big (a key, a tempo, the credits) aren't a song's name.
+    !/\b(key|capo|ccli|bpm|tempo|words|music|written|arr\.?|arranged)\b|©/i.test(l.text);
+  // Brackets ("(1 of 2)", "(E)") and numbers don't make it another song.
+  const norm = (t: string) =>
+    t
+      .toLowerCase()
+      .replace(/\(.*?\)|\[.*?\]/g, " ")
+      .replace(/[^\p{L}]+/gu, " ")
+      .trim();
+  const heads: { line: Line; lines: Line[]; name: string; shown: string; after: number; atTop: boolean }[] = [];
+  for (const block of blocks) {
+   let first = true;
+   let prevBig = false;
+   let prevChords = false;
+   for (const l of block) {
+    if (!l.text.trim()) continue;
+    const atTop = first;
+    first = false;
+    if (isBig(l)) {
+      // A wrapped title: one heading.
+      const h = heads[heads.length - 1];
+      if (prevBig && h) {
+        h.name += ` ${norm(l.text)}`;
+        h.shown += ` ${l.text.trim()}`;
+        h.lines.push(l);
+      } else heads.push({ line: l, lines: [l], name: norm(l.text), shown: l.text.trim(), after: 0, atTop });
+      prevBig = true;
+      continue;
+    }
+    prevBig = false;
+    // A part's words are sung lines, under their chords: a byline isn't.
+    const chords = isChordRow(l.text);
+    if (heads.length && prevChords && !chords && /\p{L}{2,}/u.test(l.text)) heads[heads.length - 1]!.after += 1;
+    prevChords = chords;
+   }
+  }
+  // A page or column starting with a big line is a page heading (the title
+  // again, often with a key); a medley's next song starts partway down.
+  const [lead, ...rest] = heads;
+  if (!lead) return null;
+  const similar = (a: string, b: string) => a.startsWith(b) || b.startsWith(a);
+  const parts = [lead, ...rest.filter((h) => !h.atTop && !similar(h.name, lead.name))];
+  // Each part has words of its own (a song, not a byline or a page header).
+  if (parts.length < 2 || parts.some((h) => h.after < 2)) return null;
+  // Every other heading line is the rest of a wrapped name or a page header
+  // repeating one: never words to sing.
+  const skip = new Set(heads.flatMap((h) => h.lines));
+  for (const h of parts) skip.delete(h.line);
+  return { starts: new Set(parts.map((h) => h.line)), skip, names: parts.map((h) => h.shown) };
 }
 
 // --- Notation Lead Sheet PDF -> Chart Text -----------------------------------

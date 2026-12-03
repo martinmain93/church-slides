@@ -1,0 +1,333 @@
+/**
+ * The band chart: a service's songs as a musician reads them, practising at
+ * home or following the service live. One view for both (docs/roadmap/
+ * BAND_CHART.md), so practice looks and feels like Sunday:
+ *
+ * - **Live** (`slideIdx` given): the slide on screen is highlighted and kept
+ *   in view; the leader can put a slide up, blank and change the key. The
+ *   band screen (`BandView`) feeds it from the live socket.
+ * - **Practice** (no `slideIdx`): you move through the service yourself, and
+ *   may try another key, just for you. The web app feeds it from the library.
+ *
+ * Text size, chords on or off and a capo are this device's, in both.
+ */
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ChevronDown, Monitor, MonitorOff } from "lucide-react";
+
+import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
+import { useConfirmTap } from "@/components/band/LeaderSheets";
+import { SongChart } from "@/components/band/SongChart";
+import { glideScrollLeft } from "@/lib/band/glide";
+import type { BandSong } from "@/lib/band/protocol";
+import type { ConnectionStatus } from "@/lib/band/useBandConnection";
+import { chartHasChords, displayKey } from "@/lib/chords/chart";
+
+export interface BandChartProps {
+  songs: BandSong[];
+  /** The song shown (-1: none yet). */
+  songIdx: number;
+  /** Live: the slide on screen. Absent: practice. */
+  slideIdx?: number;
+  /** Where this device keeps its reading settings. */
+  prefsKey: string;
+  /** Live: how the connection is. */
+  status?: ConnectionStatus;
+  /** Live: the projector is blanked. */
+  blanked?: boolean;
+  /** Leader, live: blank the projector, or bring the lyrics back. */
+  onBlank?: (on: boolean) => void;
+  /** Move the song to another key: the leader's for everyone, or yours in practice. */
+  onTranspose?: (semitones: number) => void;
+  /** Said beside the keys: who sets them. */
+  keyNote?: string;
+  /** Leader, live: put this slide on the projector. */
+  onPickSlide?: (slideIdx: number) => void;
+  /** The strip of the service's songs, to move between them. Live, the
+   * leader's: a tap mid-song asks again before leaving. */
+  strip?: { onGo: (itemId: string) => void; confirmMidSong?: boolean; onAllSongs?: () => void };
+  /** Above the header (a connection notice, Follow live). */
+  above?: ReactNode;
+  /** Under the header (the leader's set and library sheets). */
+  afterHeader?: ReactNode;
+  /** In the settings panel, after text size and chords. */
+  settingsExtra?: ReactNode;
+  /** Before the song strip (the leader's PIN). */
+  beforeStrip?: ReactNode;
+  /** Practice: what to show above a song's chart (its order, its credits). */
+  songInfo?: (song: BandSong) => ReactNode;
+  /** Shown instead of the chart when there's nothing to show yet. */
+  empty?: ReactNode;
+  /** Under the chart (the jump-hold bar, an error). */
+  footer?: ReactNode;
+  className?: string;
+}
+
+export function BandChartView({
+  songs,
+  songIdx,
+  slideIdx,
+  prefsKey,
+  status,
+  blanked = false,
+  onBlank,
+  onTranspose,
+  keyNote,
+  onPickSlide,
+  strip,
+  above,
+  afterHeader,
+  settingsExtra,
+  beforeStrip,
+  songInfo,
+  empty,
+  footer,
+  className = "h-screen supports-[height:100dvh]:h-[100dvh]",
+}: BandChartProps) {
+  const [prefs, setPrefs] = useDevicePrefs(prefsKey);
+  const [showSettings, setShowSettings] = useState(false);
+  const live = slideIdx !== undefined;
+  const song: BandSong | undefined = songIdx >= 0 ? songs[songIdx] : undefined;
+  const nextSong = songIdx >= 0 ? songs[songIdx + 1] : undefined;
+  const midSong = Boolean(song && live && slideIdx > 0 && slideIdx < song.slides.length - 1);
+
+  return (
+    <div className={`flex flex-col bg-background text-foreground ${className}`} style={{ fontSize: `${16 * prefs.scale}px` }}>
+      {above}
+      <Header
+        song={song}
+        nextSong={nextSong}
+        onNext={!live && strip && nextSong ? () => strip.onGo(nextSong.itemId) : undefined}
+        alone={!live && songs.length === 1}
+        status={status}
+        capo={prefs.capo}
+        onCapo={(capo) => setPrefs({ capo })}
+        onTranspose={onTranspose}
+        keyNote={keyNote}
+        blanked={blanked}
+        onSettings={() => setShowSettings((v) => !v)}
+        onBlank={onBlank}
+      />
+      {afterHeader}
+      {showSettings && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-3 text-sm">
+          <ReadingControls prefs={prefs} onChange={setPrefs} hasChords={!!song?.chart && chartHasChords(song.chart)} />
+          {settingsExtra}
+        </div>
+      )}
+      {beforeStrip}
+      {/* A leader's strip shows even before the first song: "All songs" is
+          the way to add it. */}
+      {strip && (songs.length > 0 || strip.onAllSongs) && (
+        <SongStrip
+          songs={songs}
+          currentIdx={songIdx}
+          midSong={(strip.confirmMidSong ?? false) && midSong}
+          onGo={strip.onGo}
+          onAllSongs={strip.onAllSongs}
+        />
+      )}
+      <main className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-3">
+        {song && !empty && !live && songInfo?.(song)}
+        {song && !empty ? (
+          <SongChart
+            key={song.itemId}
+            slides={song.slides}
+            chart={song.chart}
+            // What the player sees: the song's key, then back down by the capo.
+            shift={song.transpose - prefs.capo}
+            showChords={prefs.showChords}
+            currentSlide={slideIdx}
+            onPick={onPickSlide}
+          />
+        ) : (
+          empty
+        )}
+      </main>
+      {footer}
+    </div>
+  );
+}
+
+export function statusDot(status: ConnectionStatus) {
+  const cls =
+    status === "live" ? "bg-emerald-500" : status === "connecting" ? "bg-amber-400" : "bg-red-500 animate-pulse";
+  const label = status === "live" ? "Connected" : status === "connecting" ? "Connecting" : "Reconnecting…";
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={label}>
+      <span className={`inline-block h-2.5 w-2.5 rounded-full ${cls}`} />
+      {status !== "live" && label}
+    </span>
+  );
+}
+
+function Header({
+  song,
+  nextSong,
+  onNext,
+  alone = false,
+  status,
+  capo,
+  onCapo,
+  onTranspose,
+  keyNote,
+  blanked,
+  onSettings,
+  onBlank,
+}: {
+  song: BandSong | undefined;
+  nextSong: BandSong | undefined;
+  /** Practice: go to the next song. */
+  onNext?: () => void;
+  /** Practice: one song on its own. */
+  alone?: boolean;
+  status?: ConnectionStatus;
+  capo: number;
+  /** This device's capo (a guitarist's own; nobody else sees it). */
+  onCapo: (capo: number) => void;
+  onTranspose?: (semitones: number) => void;
+  keyNote?: string;
+  blanked: boolean;
+  onSettings: () => void;
+  /** Leader only: blank the projector, or bring the lyrics back. */
+  onBlank?: (on: boolean) => void;
+}) {
+  const key = song ? displayKey(song.chart, song.transpose) : null;
+  // One song on its own (practising it from the library) has no next.
+  const next = nextSong ? `Next: ${nextSong.title}` : song && !alone ? "Last song" : "";
+  return (
+    // `relative`: the key menu hangs from the header's right edge, not the
+    // key's — on a phone the key sits mid-header and a menu aligned to it
+    // ran off the left of the screen.
+    <header className="relative flex items-center gap-3 border-b border-border px-4 py-2">
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[1.25em] font-semibold leading-tight">{song?.title ?? "—"}</div>
+        <div className="truncate text-[0.8em] text-muted-foreground">
+          {onNext ? (
+            <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={onNext} data-testid="next-song">
+              {next}
+            </button>
+          ) : (
+            next
+          )}
+          {blanked && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-foreground">Screen blanked</span>}
+        </div>
+      </div>
+      {/* No chords, nothing to change key or capo for. */}
+      {song?.chart && chartHasChords(song.chart) && (
+        <KeyMenu
+          title={song.title}
+          writtenKey={song.chart?.key ?? null}
+          playedKey={key}
+          capo={capo}
+          onCapo={onCapo}
+          onTranspose={onTranspose}
+          keyNote={keyNote}
+        />
+      )}
+      {status && statusDot(status)}
+      {onBlank && (
+        <button
+          type="button"
+          onClick={() => onBlank(!blanked)}
+          className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm ${
+            blanked ? "border-amber-400 bg-amber-400/20" : "border-border"
+          }`}
+          aria-pressed={blanked}
+          title={blanked ? "Put the lyrics back on the screen" : "Blank the screen"}
+          data-testid="leader-blank"
+        >
+          {blanked ? <Monitor className="size-5" /> : <MonitorOff className="size-5" />}
+          {blanked ? "Show" : "Blank"}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={onSettings}
+        className="rounded-md border border-border px-2.5 py-1.5 text-sm [@media(pointer:coarse)]:min-h-11"
+        aria-label="Display settings"
+      >
+        Aa
+      </button>
+    </header>
+  );
+}
+
+/** The service's songs in a row: the current one kept in the middle. */
+function SongStrip({
+  songs,
+  currentIdx,
+  midSong,
+  onGo,
+  onAllSongs,
+}: {
+  songs: BandSong[];
+  currentIdx: number;
+  /** Live, mid-song: a tap asks again before leaving. */
+  midSong: boolean;
+  onGo: (itemId: string) => void;
+  /** Open the whole set (and from there, the library). */
+  onAllSongs?: () => void;
+}) {
+  const confirm = useConfirmTap(midSong);
+
+  // Each song change brings the current song to the middle of the strip, so
+  // it stays in view while moving through the set. Between changes the
+  // strip is the reader's to scroll.
+  const strip = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const el = strip.current;
+    const btn = el?.querySelector<HTMLElement>("[aria-current]");
+    if (!el || !btn) return;
+    const max = el.scrollWidth - el.clientWidth;
+    const left = btn.offsetLeft - (el.clientWidth - btn.offsetWidth) / 2;
+    return glideScrollLeft(el, Math.max(0, Math.min(max, left)));
+  }, [currentIdx]);
+
+  return (
+    <section className="border-b border-border px-3 pb-1 pt-2" aria-label="Service">
+      {/* `relative`: the songs' offsetLeft is measured from the strip. */}
+      <div ref={strip} className="relative flex gap-2 overflow-x-auto pb-1" data-testid="palette-strip">
+        {songs.map((s, i) => {
+          const isCurrent = i === currentIdx;
+          const asking = confirm.armed === s.itemId;
+          return (
+            <button
+              key={s.itemId}
+              type="button"
+              data-testid="palette-song"
+              aria-current={isCurrent ? "true" : undefined}
+              onClick={() => {
+                if (isCurrent && !midSong) return;
+                if (confirm.tap(s.itemId)) onGo(s.itemId);
+              }}
+              className={[
+                "min-w-[9em] shrink-0 rounded-lg border px-3 py-2 text-left text-[0.9em] leading-tight",
+                isCurrent ? "border-emerald-500 bg-emerald-500/15" : "border-border bg-muted/30",
+                asking ? "border-amber-400 bg-amber-400/20" : "",
+              ].join(" ")}
+            >
+              <div className="text-[0.75em] text-muted-foreground">{i + 1}</div>
+              <div className="font-medium">{asking ? `Tap again: go to ${s.title}` : s.title}</div>
+              {displayKey(s.chart, s.transpose) && (
+                <div className="text-[0.75em] text-muted-foreground">{displayKey(s.chart, s.transpose)}</div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {onAllSongs && (
+        <button
+          type="button"
+          onClick={onAllSongs}
+          className="mt-1 flex w-full items-center justify-center rounded-md py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+          aria-label="All songs"
+          title="All songs"
+          data-testid="all-songs"
+        >
+          <ChevronDown className="size-5" />
+        </button>
+      )}
+    </section>
+  );
+}

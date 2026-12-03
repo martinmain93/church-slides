@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { AssistantModelSetting, useAssistant } from "@/assistant/Assistant";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +16,7 @@ import {
   type AccountStatus,
 } from "@/lib/account";
 import { useConfirm } from "@/lib/confirm";
-import { canMoveLibrary, moveLibraryInto, openLink } from "@/lib/tauri";
+import { canMoveLibrary, listLibraries, moveLibraryInto, openLink } from "@/lib/tauri";
 import { PRIVACY_EMAIL } from "@/lib/usage";
 import { useToast } from "@/lib/toast";
 
@@ -86,6 +87,14 @@ export function AccountSettings() {
   const [unavailable, setUnavailable] = useState(false);
   const [busy, setBusy] = useState<null | "in" | "out" | "everywhere" | "org">(null);
   const [openOrg, setOpenOrg] = useState<string | null>(null);
+  const assistant = useAssistant();
+  // The organization whose library is open on this computer, to mark it.
+  const [openLibrary, setOpenLibrary] = useState<string | null>(null);
+  useEffect(() => {
+    listLibraries()
+      .then((ls) => setOpenLibrary(ls.find((l) => l.open && l.kind === "organization")?.id ?? null))
+      .catch(() => undefined);
+  }, [status]);
 
   useEffect(() => {
     let live = true;
@@ -260,7 +269,10 @@ export function AccountSettings() {
           {status.memberships.map((m) => (
             <li key={m.orgId} className="space-y-2">
               <div className="flex items-center justify-between gap-4">
-                <span>{m.orgName}</span>
+                <span>
+                  {m.orgName}
+                  {m.orgId === openLibrary && <span className="ml-2 text-xs text-muted-foreground">open on this computer</span>}
+                </span>
                 <span className="flex items-center gap-2">
                   {movable.includes(m.orgId) && (
                     <Button
@@ -328,6 +340,11 @@ export function AccountSettings() {
           Sign out everywhere
         </Button>
       </div>
+      {assistant.available && (
+        <div className="border-t border-border pt-4">
+          <AssistantModelSetting />
+        </div>
+      )}
     </div>
   );
 }

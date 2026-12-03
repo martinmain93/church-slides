@@ -309,6 +309,59 @@ impl Db {
         Ok(())
     }
 
+    /// Fold a duplicate into the song to keep, then delete it. Services that
+    /// used the duplicate use the kept song (their keys, looks and slide
+    /// edits stay, as they live on the service's row), its play history counts for the kept
+    /// song, and its chords, lead sheets, scripture links and credits move
+    /// over where the kept song has none. The kept song's words don't change.
+    pub fn merge_songs(&self, keep: &str, drop: &str) -> Result<()> {
+        if keep == drop {
+            anyhow::bail!("those are the same song");
+        }
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        let exists = |id: &str| -> Result<bool> {
+            Ok(tx.query_row("SELECT COUNT(*) FROM songs WHERE id = ?1", params![id], |r| r.get::<_, i64>(0))? > 0)
+        };
+        if !exists(keep)? {
+            anyhow::bail!("no song with id {keep}");
+        }
+        if !exists(drop)? {
+            anyhow::bail!("no song with id {drop}");
+        }
+        tx.execute("UPDATE setlist_items SET song_id = ?1 WHERE song_id = ?2", params![keep, drop])?;
+        tx.execute("UPDATE OR IGNORE service_songs SET song_id = ?1 WHERE song_id = ?2", params![keep, drop])?;
+        tx.execute("DELETE FROM service_songs WHERE song_id = ?1", params![drop])?;
+        tx.execute(
+            "UPDATE song_charts SET song_id = ?1 WHERE song_id = ?2
+               AND NOT EXISTS (SELECT 1 FROM song_charts WHERE song_id = ?1)",
+            params![keep, drop],
+        )?;
+        // One lead sheet (of each kind) per song: the kept song's own wins.
+        tx.execute(
+            "UPDATE song_references SET song_id = ?1 WHERE song_id = ?2
+               AND kind NOT IN (SELECT kind FROM song_references WHERE song_id = ?1)",
+            params![keep, drop],
+        )?;
+        tx.execute(
+            "UPDATE song_scriptures SET song_id = ?1 WHERE song_id = ?2
+               AND NOT EXISTS (SELECT 1 FROM song_scriptures WHERE song_id = ?1)",
+            params![keep, drop],
+        )?;
+        tx.execute(
+            "UPDATE songs SET
+               ccli = COALESCE(NULLIF(ccli, ''), (SELECT ccli FROM songs WHERE id = ?2)),
+               author = COALESCE(NULLIF(author, ''), (SELECT author FROM songs WHERE id = ?2)),
+               copyright = COALESCE(NULLIF(copyright, ''), (SELECT copyright FROM songs WHERE id = ?2)),
+               updated_at = ?3
+             WHERE id = ?1",
+            params![keep, drop, unix_ms()],
+        )?;
+        tx.execute("DELETE FROM songs WHERE id = ?1", params![drop])?;
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Run an arbitrary SELECT, returning rows as JSON objects. Test-only:
     /// the tests use it to look inside the schema (the FTS index); nothing in
     /// the app runs SQL it was handed.

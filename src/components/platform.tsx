@@ -51,27 +51,6 @@ export interface LibraryTools {
   extra?: ReactNode;
 }
 
-/** A chord change said out loud, ready to apply. */
-export interface VoiceTake {
-  transcript: string;
-  body: string;
-  chordText: string;
-  chart: ChordChart | null;
-}
-
-/** Charting a song by voice ("the verses are 1 4 5 1"). */
-export interface SongVoice {
-  phase: "idle" | "recording" | "working";
-  /** Get the microphone ready (on pointer down, before the click). */
-  warm: () => void;
-  toggle: () => Promise<void>;
-  reset: () => void;
-  /** Forget the last take (it was undone). */
-  dropLastTurn: () => void;
-  /** Whether a take may rename, split or move slides as well as chords. */
-  slideEdits: boolean;
-}
-
 export interface Platform {
   // --- Looks (every screen) ---
   /** The looks the slides are drawn in, live. Without it: the library's. */
@@ -103,14 +82,6 @@ export interface Platform {
   // --- The song editor ---
   /** Whether chord AI is on (an AI key saved, AI switched on). */
   useChordAi?: () => boolean;
-  /** Charting by voice. Called with `enabled: false` when chord AI is off. */
-  useVoice?: (o: {
-    enabled: boolean;
-    read: () => { body: string; chart: ChordChart | null };
-    /** `touched`: the slides the take changed, to light up. */
-    apply: (take: VoiceTake, touched: number[]) => void;
-    onError: (message: string) => void;
-  }) => SongVoice;
   /** The chord the AI expects next, after one was placed. */
   suggestChords?: (body: string, chart: ChordChart | null, key: string | null, slideIdx: number) => Promise<SongSuggestion[]>;
   /** Whether a PDF is a lead sheet (notation), read by the AI engine.
@@ -154,18 +125,4 @@ function useLibraryLooks(): Looks {
     };
   }, [library, version]);
   return looks;
-}
-
-const NO_VOICE: SongVoice = {
-  phase: "idle",
-  warm: () => undefined,
-  toggle: async () => undefined,
-  reset: () => undefined,
-  dropLastTurn: () => undefined,
-  slideEdits: false,
-};
-
-/** Without a platform voice there's no Voice button. */
-export function noVoice(): SongVoice {
-  return NO_VOICE;
 }

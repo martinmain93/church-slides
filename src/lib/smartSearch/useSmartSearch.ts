@@ -18,9 +18,11 @@ const INDEXING_RETRY_MS = 2000;
 export function useSmartSearch(
   query: string,
   reloadKey: number,
-): { result: SmartResult | null; error: string | null } {
+): { result: SmartResult | null; error: string | null; stale: boolean } {
   const library = useLibrary();
   const [result, setResult] = useState<SmartResult | null>(null);
+  // The query the result is for: until a new one's in, the old one shows.
+  const [resultFor, setResultFor] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Key, tempo and time signature per song: read once, and again when the
   // library changes (a chart edited, songs imported).
@@ -57,6 +59,7 @@ export function useSmartSearch(
         .then((r) => {
           if (cancelled) return;
           setResult(r);
+          setResultFor(query);
           setError(null);
           if (r.meaning === "indexing") timer = setTimeout(run, INDEXING_RETRY_MS);
         })
@@ -73,5 +76,5 @@ export function useSmartSearch(
     };
   }, [library, query, chartMeta, reloadKey]);
 
-  return { result, error };
+  return { result, error, stale: query.trim() !== "" && resultFor !== query };
 }

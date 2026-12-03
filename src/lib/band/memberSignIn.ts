@@ -1,102 +1,59 @@
 /**
- * Signing in on the website's band page (`/live/`), so a member of an
- * organization can follow its live set without a band link.
- *
- * The page is a public OAuth client of the account server (PKCE, no
- * secret), identified by a client metadata document on the website:
- * `<origin>/oauth/band-page-client.json`. After sign-in it keeps a refresh
- * token in this browser, asks the server which organizations the person is
- * in, and connects to one's live room with a one-use member ticket. Leader
- * controls come with the person's role, decided by the server.
+ * A signed-in member's way into an organization's live room. Members follow
+ * a service from the web app (docs/roadmap/BAND_CHART.md); the band page on
+ * the relay sends anyone who arrives there without a band link to it.
  */
 
 import {
   BrowserSession,
-  finishSignIn,
-  serverFor,
-  socketUrlOk,
-  startSignIn,
-  storedSession,
-  type BrowserClient,
-  type Membership,
-} from "@/lib/account/browserSignIn";
-
-export {
   DEFAULT_SERVER,
   NotMemberError,
   SignedOutError,
+  socketUrlOk,
+  storedSession,
   trustedServer,
-  type Membership,
+  type BrowserClient,
 } from "@/lib/account/browserSignIn";
+import { orgApi } from "@/lib/account/orgApi";
+import { WEB_APP_URL } from "@/lib/siteLinks";
 
-const BAND_PAGE: BrowserClient = {
+export { trustedServer } from "@/lib/account/browserSignIn";
+export type { LiveStatus } from "@/lib/account/orgApi";
+
+/** A fresh, one-use address for a signed-in member's socket to an
+ * organization's live room. */
+export async function memberLiveSocketUrl(session: BrowserSession, orgId: string): Promise<string> {
+  const { url } = await orgApi((m, p, b) => session.api(m, p, b))
+    .memberLiveTicket(orgId)
+    .catch((err: unknown) => {
+      // Signed out or no longer a member: retrying won't help, so the live
+      // screen says so instead of connecting forever.
+      if (err instanceof SignedOutError || err instanceof NotMemberError) throw Object.assign(err, { removed: true });
+      throw err;
+    });
+  if (!socketUrlOk(url, session.server)) throw new Error("The server sent a live address that isn't its own.");
+  return url;
+}
+
+/** How the band page signed people in before members moved to the web app. */
+const RETIRED_BAND_PAGE: BrowserClient = {
   storageKey: "church-slides.band-member",
   clientName: "Church Slides band screen",
   clientDocument: "/oauth/band-page-client.json",
   redirectPath: "/live/",
 };
 
-export interface LiveStatus {
-  hostConnected: boolean;
-  devices: number;
+/** Forget, and tell the server to drop, a sign-in the band page kept from
+ * before (best effort: offline, the token still expires by itself). */
+export async function retireBandPageSignIn(): Promise<void> {
+  const old = storedSession(RETIRED_BAND_PAGE, (server, clientId, refreshToken) => new BrowserSession(RETIRED_BAND_PAGE, server, clientId, refreshToken));
+  await old?.signOut().catch(() => undefined);
 }
 
-/** Which account server this page signs in to. */
-export function memberServer(loc: Pick<Location, "search"> = window.location): string {
-  return serverFor(BAND_PAGE, loc);
-}
-
-/** Go to the server's sign-in page; it comes back here with a code. */
-export function startMemberSignIn(server = memberServer()): Promise<void> {
-  return startSignIn(BAND_PAGE, server);
-}
-
-const make = (server: string, clientId: string, refreshToken: string) =>
-  new MemberSession(server, clientId, refreshToken);
-
-/** A session that knows how to call the server as the signed-in person. */
-export class MemberSession extends BrowserSession {
-  constructor(server: string, clientId: string, refreshToken: string) {
-    super(BAND_PAGE, server, clientId, refreshToken);
-  }
-
-  /** The session kept in this browser, if any. */
-  static stored(): MemberSession | null {
-    return storedSession(BAND_PAGE, make);
-  }
-
-  /** Back from the sign-in page: trade the code for tokens. `null` when this isn't a return. */
-  static finishSignIn(loc: Location = window.location): Promise<MemberSession | null> {
-    return finishSignIn(BAND_PAGE, make, loc);
-  }
-
-  async memberships(): Promise<{ email: string | null; memberships: Membership[] }> {
-    const me = await this.me();
-    return { email: me.email, memberships: me.memberships };
-  }
-
-  liveStatus(orgId: string): Promise<LiveStatus> {
-    return this.api("GET", `/orgs/${encodeURIComponent(orgId)}/live`);
-  }
-
-  /** A fresh, one-use address for this person's socket to the live room. */
-  async liveSocketUrl(orgId: string): Promise<string> {
-    const { url } = await this.api<{ url: string }>("POST", `/orgs/${encodeURIComponent(orgId)}/live/member-ticket`);
-    if (!socketUrlOk(url, this.server)) throw new Error("The server sent a live address that isn't its own.");
-    return url;
-  }
-}
-
-/** Which organization to follow: the one with a service running (if only
- * one is), else the only one, else the person picks. */
-export function pickOrganization(
-  memberships: Membership[],
-  live: Record<string, boolean>,
-  remembered: string | null,
-): Membership | null {
-  const running = memberships.filter((m) => live[m.orgId]);
-  if (running.length === 1) return running[0]!;
-  if (memberships.length === 1) return memberships[0]!;
-  if (running.length === 0 && remembered) return memberships.find((m) => m.orgId === remembered) ?? null;
-  return null;
+/** Where a member follows the live service: the web app's live view, on
+ * the same account server this page was opened for. */
+export function webAppLiveUrl(loc: Pick<Location, "search"> = window.location): string {
+  const server = trustedServer(new URLSearchParams(loc.search).get("server"));
+  const query = server && server !== DEFAULT_SERVER ? `?server=${encodeURIComponent(server)}` : "";
+  return `${WEB_APP_URL}/${query}#/live`;
 }

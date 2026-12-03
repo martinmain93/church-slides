@@ -6,8 +6,10 @@
  * sessions never need it.
  */
 
+import { chartHasChords } from "@/lib/chords/chart";
 import { fromFileName } from "@/lib/chords/import/fileName";
-import { pagesToChartText, type PdfHyphenRect, type PdfTextItem } from "@/lib/chords/import/pdfLayout";
+import { isMedleySheet, pagesToChartText, type PdfHyphenRect, type PdfTextItem } from "@/lib/chords/import/pdfLayout";
+import { inferKey } from "@/lib/chords/import/inferKey";
 import { parseTextChart } from "@/lib/chords/import/text";
 import type { ImportFileResult } from "@/lib/chords/import/types";
 
@@ -196,6 +198,37 @@ export function restoreLigatures(text: string): { text: string; guessed: string[
   return { text: out, guessed };
 }
 
+/** Small print every sheet carries: credits, licensing, page footers. */
+const SMALL_PRINT_RE =
+  /ccli|©|copyright|all rights reserved|terms of use|for use solely|www\.|https?:|words\s*(and|&)\s*music|music\s*(and|&)\s*words|written by|music by|words by|arranged by|licen[cs]e|admin\.?\s*by|songselect|\bpage\b/i;
+
+/** Words on the pages that aren't the title (with its "Key-" box), the
+ * first page's heading band (credits, their names), a page footer ("Title -
+ * 2") or small print: the song itself, if it's text at all. */
+function wordsBesidesSmallPrint(pages: PdfTextItem[][], title: string): number {
+  const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const t = norm(title);
+  // Runs on one line belong together (a credit split into runs).
+  const lines = new Map<string, string>();
+  pages.forEach((items, p) => {
+    const ys = items.filter((i) => i.str.trim()).map((i) => i.y);
+    const top = Math.max(...ys);
+    const headerFloor = top - (top - Math.min(...ys)) * 0.15;
+    for (const i of items) {
+      if (p === 0 && i.y >= headerFloor) continue;
+      const k = `${p}:${Math.round(i.y)}`;
+      lines.set(k, `${lines.get(k) ?? ""} ${i.str}`);
+    }
+  });
+  let words = 0;
+  for (const text of lines.values()) {
+    const n = norm(text);
+    if (!n || SMALL_PRINT_RE.test(text) || (t && n.startsWith(t))) continue;
+    words += (text.match(/\p{L}{2,}/gu) ?? []).length;
+  }
+  return words;
+}
+
 export async function importPdfFile(
   fileName: string,
   bytes: Uint8Array,
@@ -229,9 +262,35 @@ export async function importPdfFile(
       warnings: [...s.warnings, `Some letters weren't readable in the PDF and were guessed: ${guessed.join(", ")}`],
     });
   if (songs.length === 0) return { fileName, songs: [], error: "No lyrics or chords found in this PDF" };
+  // A sheet whose music, words and chords are drawn as shapes (SongSelect's
+  // lead sheets from some printers) has only its title and small print as
+  // text. Judged on the PDF's own text, not on what the reader made of it:
+  // a sheet with plenty of words in an odd layout isn't a picture.
+  const song = songs[0]!;
+  if (!chartHasChords(song.chart) && wordsBesidesSmallPrint(pages, song.title) < 3) {
+    return {
+      fileName,
+      songs: [],
+      error: "Its words and chords are drawn as pictures, not text, so they can't be read. Download the chord sheet instead (on SongSelect: Chord Sheet, not Lead Sheet).",
+    };
+  }
+  const medley = isMedleySheet(pages);
   return {
     fileName,
     songs: songs.map((s) => {
+      // A medley changing key between its songs: the key it opens in (the
+      // general guess, later, wants one key for the whole song).
+      if (!s.chart.key && !named.key && medley) {
+        const key = inferKey(s.chart, { medley: true });
+        if (key) {
+          return {
+            ...s,
+            format: "pdf" as const,
+            chart: { ...s.chart, key },
+            warnings: [...s.warnings, `Key ${key} worked out from the chords of the medley's first song`],
+          };
+        }
+      }
       // Sheets are usually saved as "<song>-<key>.pdf": trust the name for
       // the key only when the sheet itself doesn't say.
       if (s.chart.key || !named.key) return { ...s, format: "pdf" as const };
