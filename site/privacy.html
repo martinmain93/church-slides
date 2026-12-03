@@ -214,8 +214,10 @@
       (a song list), and the songs and services it reads to do it, go through our server to DeepInfra,
       which runs the AI for us. Song files you give it are read on your device and added to your
       library like any import. What
-      you say into its microphone goes through our server to Cloudflare’s Workers AI, which turns it
-      into words; the words come back to you to check before they’re sent. The changes it
+      you say into its microphone is turned into words by your browser’s own speech recognition
+      where it has one, under the browser’s terms (in Chrome that’s Google, in Edge Microsoft, in
+      Safari Apple); otherwise (in the desktop app, or Firefox) it goes through our server to
+      Cloudflare’s Workers AI. Either way the words come back to you to check before they’re sent. The changes it
       makes are yours, made with your role. We don’t keep what you asked or its answers. We keep the
       same record of each request as above.</li>
     <li><strong>Listening online.</strong> Signed in to an organization whose plan includes it, the
@@ -263,8 +265,9 @@
       live set (up to six hours after a service).</li>
     <li><strong>AI through your organization, and Ask:</strong> passed to
       <a href="https://deepinfra.com/privacy">DeepInfra</a>, in the United States, which runs it for us
-      under its terms. What’s said into Ask’s microphone is turned into words by Cloudflare’s Workers AI,
-      on Cloudflare’s network, under the same terms as our server.</li>
+      under its terms. What’s said into Ask’s microphone is turned into words by the browser’s own
+      speech recognition where it has one (Google, Microsoft or Apple, under the browser’s terms), else
+      by Cloudflare’s Workers AI, on Cloudflare’s network, under the same terms as our server.</li>
     <li><strong>Listening online:</strong> through our own server on Cloudflare to our speech server on
       <a href="https://modal.com/legal/privacy-policy">Modal</a>, in the United States. Nothing said is
       kept.</li>
