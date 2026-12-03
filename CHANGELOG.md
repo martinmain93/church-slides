@@ -11,6 +11,7 @@ refuses to release a version that has no entry here.
 ## Unreleased
 
 - Changed: **Ask answers a list with bullets**, like the songs and keys in a service.
+- Fixed: **photos in Ask** on macOS 10.15 and 11, where attaching one failed.
 
 ## 0.4.0 — 3 December 2026
 
