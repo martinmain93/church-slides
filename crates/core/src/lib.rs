@@ -6,8 +6,11 @@
 //!   migrations.
 //! - songs and services: `setlists`, `services`, `charts`, `references`,
 //!   `scriptures`, `library_look`, `seed_hymns`.
+//! - `account`: signing in to a server (OAuth with PKCE) and calling its API;
+//!   each app does the browser step and keeps the refresh token safe.
 //! - `library_sync`: records and sync with an organization's server.
 
+pub mod account;
 pub mod charts;
 pub mod chords;
 pub mod db;
