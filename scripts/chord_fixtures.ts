@@ -1,6 +1,6 @@
 /**
- * Shared cases (data/fixtures/chords.json, service_rows.json): the chord rules' and
- * the services list's: what the
+ * Shared cases (data/fixtures/chords.json, service_rows.json, peer_plan.json): the
+ * chord rules', the services list's and Nearby's matching of incoming songs: what the
  * TypeScript rules (src/lib/chords) answer, which the Rust core
  * (crates/core/src/chords.rs) must answer too. src/__tests__/chordFixtures.test.ts
  * checks the TypeScript still gives these; rerun after changing the rules on purpose:
@@ -13,7 +13,10 @@ import path from "node:path";
 import { renderChordRows, serviceTranspose, type ChordChart } from "../src/lib/chords/chart";
 import { keyChoices, keyPrefersFlats, parseChord, semitonesToKey, transposeChord, transposeKey } from "../src/lib/chords/chord";
 import { keyFamily } from "../src/lib/chords/keyColor";
+import { normalizeTitle } from "../src/lib/chords/import/plan";
+import { normalizeBody, planSetlistSync } from "../src/lib/peerSync/plan";
 import { serviceRowDate, serviceRowItems } from "../src/lib/setlistName";
+import type { BundleSong, SetlistBundle, SongRow } from "../src/lib/tauri";
 
 export function chordFixtures() {
   const symbols = ["G", "Em7", "D/F#", "Bb", "F#m7b5", "Csus4", "G(add9)", "(Am)", "C/E", "G#m7/D#m", "Ebmaj7", "Bm", "Dsus2/F#", "C♯m", "B♭", "Gmaj7", "A2", "E7(#9)", "N.C.", "Hello", "A)", "Be"];
@@ -71,10 +74,49 @@ export function serviceRowFixtures() {
   return { now, rows: services.map((s) => ({ service: s, date: serviceRowDate(s, now), items: serviceRowItems(s) })) };
 }
 
+/** How songs from another device are matched to this library (data/fixtures/peer_plan.json). */
+export function peerPlanFixtures() {
+  const titles = [
+    "10,000 Reasons (Bless The Lord)", "It Is Well [Live]", "Jesus’ Name", "  Holy, Holy,  Holy! ", "1.000 Hills", "Café Hymn",
+    "Be Thou My Vision (Slane)", "A(b)c", "Open (unclosed", "3,14 Pi", "Über Alles", "O'Brien's Song", "Ten 1,0000", "",
+  ];
+  const bodies = ["a\r\nb", "  a   b  \n\n\n\nc ", "x\ty\r\n", "\n\nhello\n\n"];
+  const songRow = (id: string, title: string, body_text: string, extra: Partial<SongRow> = {}) =>
+    ({ id, title, body_text, ccli: null, author: null, copyright: null, default_tempo_wps: null, slide_order: null, created_at: 0, updated_at: 0, ...extra }) as SongRow;
+  const incoming = (ref_id: string, title: string, body_text: string, extra: Partial<BundleSong> = {}) =>
+    ({ ref_id, title, body_text, slide_order: null, ccli: null, author: null, copyright: null, default_tempo_wps: null, chart: null, ...extra }) as BundleSong;
+  const library = [
+    songRow("l1", "Harbour Light", "[V1]\nThe harbour light"),
+    songRow("l2", "Harbour Light", "[V1]\nThe harbour light is burning"),
+    songRow("l3", "Open Fields (Live)", "[C]\nOpen fields", { slide_order: "V1, C" }),
+    songRow("l4", "Some Other Title", "[V1]\nWords", { ccli: "12345" }),
+  ];
+  const bundle = {
+    songs: [
+      incoming("a", "Harbour Light", "[V1]\r\nThe harbour light is burning  "),
+      incoming("b", "harbour light", "[V1]\nDifferent words"),
+      incoming("c", "Open Fields", "[C]\nOpen fields", { slide_order: "v1,c" }),
+      incoming("d", "Open Fields", "[C]\nOpen fields", { slide_order: "C" }),
+      incoming("e", "Renamed", "[V1]\nWords", { ccli: " 12345 " }),
+      incoming("f", "Brand New", "[V1]\nNew"),
+    ],
+  } as SetlistBundle;
+  const plan = planSetlistSync(bundle, library).map((r) => ({ ref_id: r.song.ref_id, kind: r.kind, match: r.kind === "new" ? null : r.match.id }));
+  return {
+    titles: titles.map((title) => ({ title, normalized: normalizeTitle(title) })),
+    bodies: bodies.map((body) => ({ body, normalized: normalizeBody(body) })),
+    library,
+    bundle: bundle.songs,
+    plan,
+  };
+}
+
 if (process.argv[1]?.endsWith("chord_fixtures.ts")) {
   const out = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "data", "fixtures", "chords.json");
   writeFileSync(out, JSON.stringify(chordFixtures(), null, 1) + "\n");
   const rows = path.join(path.dirname(out), "service_rows.json");
   writeFileSync(rows, JSON.stringify(serviceRowFixtures(), null, 1) + "\n");
-  console.log(`wrote ${out} and ${rows}`);
+  const peer = path.join(path.dirname(out), "peer_plan.json");
+  writeFileSync(peer, JSON.stringify(peerPlanFixtures(), null, 1) + "\n");
+  console.log(`wrote ${out}, ${rows} and ${peer}`);
 }

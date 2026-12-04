@@ -1,0 +1,228 @@
+{
+ "titles": [
+  {
+   "title": "10,000 Reasons (Bless The Lord)",
+   "normalized": "10000 reasons"
+  },
+  {
+   "title": "It Is Well [Live]",
+   "normalized": "it is well"
+  },
+  {
+   "title": "Jesus’ Name",
+   "normalized": "jesus name"
+  },
+  {
+   "title": "  Holy, Holy,  Holy! ",
+   "normalized": "holy holy holy"
+  },
+  {
+   "title": "1.000 Hills",
+   "normalized": "1000 hills"
+  },
+  {
+   "title": "Café Hymn",
+   "normalized": "café hymn"
+  },
+  {
+   "title": "Be Thou My Vision (Slane)",
+   "normalized": "be thou my vision"
+  },
+  {
+   "title": "A(b)c",
+   "normalized": "a c"
+  },
+  {
+   "title": "Open (unclosed",
+   "normalized": "open unclosed"
+  },
+  {
+   "title": "3,14 Pi",
+   "normalized": "3 14 pi"
+  },
+  {
+   "title": "Über Alles",
+   "normalized": "über alles"
+  },
+  {
+   "title": "O'Brien's Song",
+   "normalized": "obriens song"
+  },
+  {
+   "title": "Ten 1,0000",
+   "normalized": "ten 1 0000"
+  },
+  {
+   "title": "",
+   "normalized": ""
+  }
+ ],
+ "bodies": [
+  {
+   "body": "a\r\nb",
+   "normalized": "a\nb"
+  },
+  {
+   "body": "  a   b  \n\n\n\nc ",
+   "normalized": "a b\n\nc"
+  },
+  {
+   "body": "x\ty\r\n",
+   "normalized": "x y"
+  },
+  {
+   "body": "\n\nhello\n\n",
+   "normalized": "hello"
+  }
+ ],
+ "library": [
+  {
+   "id": "l1",
+   "title": "Harbour Light",
+   "body_text": "[V1]\nThe harbour light",
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "slide_order": null,
+   "created_at": 0,
+   "updated_at": 0
+  },
+  {
+   "id": "l2",
+   "title": "Harbour Light",
+   "body_text": "[V1]\nThe harbour light is burning",
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "slide_order": null,
+   "created_at": 0,
+   "updated_at": 0
+  },
+  {
+   "id": "l3",
+   "title": "Open Fields (Live)",
+   "body_text": "[C]\nOpen fields",
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "slide_order": "V1, C",
+   "created_at": 0,
+   "updated_at": 0
+  },
+  {
+   "id": "l4",
+   "title": "Some Other Title",
+   "body_text": "[V1]\nWords",
+   "ccli": "12345",
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "slide_order": null,
+   "created_at": 0,
+   "updated_at": 0
+  }
+ ],
+ "bundle": [
+  {
+   "ref_id": "a",
+   "title": "Harbour Light",
+   "body_text": "[V1]\r\nThe harbour light is burning  ",
+   "slide_order": null,
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "chart": null
+  },
+  {
+   "ref_id": "b",
+   "title": "harbour light",
+   "body_text": "[V1]\nDifferent words",
+   "slide_order": null,
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "chart": null
+  },
+  {
+   "ref_id": "c",
+   "title": "Open Fields",
+   "body_text": "[C]\nOpen fields",
+   "slide_order": "v1,c",
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "chart": null
+  },
+  {
+   "ref_id": "d",
+   "title": "Open Fields",
+   "body_text": "[C]\nOpen fields",
+   "slide_order": "C",
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "chart": null
+  },
+  {
+   "ref_id": "e",
+   "title": "Renamed",
+   "body_text": "[V1]\nWords",
+   "slide_order": null,
+   "ccli": " 12345 ",
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "chart": null
+  },
+  {
+   "ref_id": "f",
+   "title": "Brand New",
+   "body_text": "[V1]\nNew",
+   "slide_order": null,
+   "ccli": null,
+   "author": null,
+   "copyright": null,
+   "default_tempo_wps": null,
+   "chart": null
+  }
+ ],
+ "plan": [
+  {
+   "ref_id": "a",
+   "kind": "same",
+   "match": "l2"
+  },
+  {
+   "ref_id": "b",
+   "kind": "differs",
+   "match": "l1"
+  },
+  {
+   "ref_id": "c",
+   "kind": "same",
+   "match": "l3"
+  },
+  {
+   "ref_id": "d",
+   "kind": "differs",
+   "match": "l3"
+  },
+  {
+   "ref_id": "e",
+   "kind": "same",
+   "match": "l4"
+  },
+  {
+   "ref_id": "f",
+   "kind": "new",
+   "match": null
+  }
+ ]
+}

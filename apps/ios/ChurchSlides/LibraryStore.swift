@@ -105,6 +105,12 @@ final class LibraryStore {
         if result.problem == "signed_out" { accountState = account.state() }
     }
 
+    /// Something was added here (from a device nearby): screens read again.
+    func libraryChanged() {
+        revision += 1
+        Task { await sync() }
+    }
+
     // --- Reading (the screens read `revision` first, so they read again after a sync)
 
     func songs(matching query: String) -> [SongSummary] {

@@ -234,7 +234,7 @@ describe("band screen", () => {
         type: "library",
         data: [
           { id: "s1", title: "Amazing Grace", author: null, body: "Amazing grace", lastUsed: 10, uses: 3, key: "G", hasChart: true },
-          { id: "s9", title: "Way Maker", author: "Sinach", body: "[Chorus]\nWay maker miracle worker", lastUsed: null, uses: 0, key: null, hasChart: false },
+          { id: "s9", title: "Wayfarer's Song", author: "Traditional", body: "[Chorus]\nLantern bright and morning star", lastUsed: null, uses: 0, key: null, hasChart: false },
         ],
       });
     });
@@ -252,12 +252,12 @@ describe("band screen", () => {
     expect(screen.getByTestId("library-results").textContent).toContain("in set");
 
     act(() => {
-      fireEvent.change(input, { target: { value: "miracle" } });
+      fireEvent.change(input, { target: { value: "lantern" } });
     });
     const results = screen.getByTestId("library-results");
-    expect(results.textContent).toContain("Way Maker");
-    expect(results.textContent).toContain("Way maker miracle worker"); // the matching lyric
-    act(() => screen.getByText("Way Maker").click());
+    expect(results.textContent).toContain("Wayfarer's Song");
+    expect(results.textContent).toContain("Lantern bright and morning star"); // the matching lyric
+    act(() => screen.getByText("Wayfarer's Song").click());
     act(() => screen.getByText("Play next").click());
     expect(JSON.parse(sock.sent.at(-1)!)).toEqual({ type: "command", command: { kind: "add_song", songId: "s9", when: "next" } });
     expect(screen.queryByLabelText("Search the library")).toBeNull();

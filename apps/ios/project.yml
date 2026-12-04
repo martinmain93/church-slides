@@ -33,6 +33,11 @@ targets:
       properties:
         CFBundleDisplayName: Church Slides
         UILaunchScreen: {}
+        # Nearby: other Church Slides devices on this network (band screens, sharing)
+        NSLocalNetworkUsageDescription: Church Slides looks for the slides computer on this Wi-Fi, to follow its band screen and share services with it.
+        NSBonjourServices: [_churchslides._tcp]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
