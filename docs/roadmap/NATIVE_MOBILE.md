@@ -107,7 +107,7 @@ code without tests.
 
 ### One Rust core, used by every app
 
-A new crate, `core/` (`church-slides-core`), with no Tauri in it, used by:
+A new crate, `crates/core` (`church-slides-core`), with no Tauri in it, used by:
 
 - **the desktop** directly (the Tauri app depends on it),
 - **iOS and Android** through [UniFFI](https://mozilla.github.io/uniffi-rs/)
@@ -193,6 +193,25 @@ Each step is its own user story, approved before it's built.
 
 Sizes are guesses for one person with AI coding agents, to compare steps,
 not promises.
+
+### Step 0, as built (2026-12-03)
+
+- **`crates/core`** holds the library database and its migrations, songs,
+  services, charts, references, scriptures, the library look, the example
+  hymns, records and the sync cycle. The desktop uses it through re-exports
+  at the old paths (`crate::db`, `crate::setlists`…), so its code didn't
+  change; the sync loop hands the cycle a `Server` (its signed-in API call).
+  Rust tests: desktop 137 + core 58, the same 195 as before; both sync e2e
+  tests against a local server pass.
+- **`crates/mobile`** wraps the core for the phones with UniFFI 0.33: a
+  `Library` (open, songs, search, a song, services), to grow with step 1.
+  `scripts/build_mobile_core.sh` builds it for iPhones and the simulator,
+  with its Swift bindings, as `build/mobile/ChurchSlidesCore.xcframework`.
+  Checked: a Swift program on the iOS 26.5 simulator opened a library
+  through it, listed the 4 example hymns, found one, and read its words.
+- **Not yet:** iOS builds in CI (a macOS runner costs ten times the minutes;
+  worth it once the app exists), Android targets, and the rest of the
+  desktop's data code (libraries, accounts) that step 1 needs.
 
 ### Milestone 1, user story
 

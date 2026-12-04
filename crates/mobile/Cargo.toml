@@ -1,0 +1,26 @@
+[package]
+name = "church-slides-mobile"
+version = "0.1.0"
+description = "The core for Church Slides' phone apps, with Swift and Kotlin bindings (UniFFI)"
+edition = "2021"
+rust-version = "1.77"
+license = "MIT"
+publish = false
+
+[lib]
+name = "church_slides_mobile"
+crate-type = ["staticlib", "cdylib", "lib"]
+
+[[bin]]
+# Generates the Swift and Kotlin bindings: scripts/build_mobile_core.sh
+name = "uniffi-bindgen"
+path = "uniffi-bindgen.rs"
+
+[dependencies]
+church-slides-core = { path = "../core" }
+anyhow = "1"
+thiserror = "2"
+uniffi = { version = "0.33", features = ["cli"] }
+
+[dev-dependencies]
+tempfile = "3"

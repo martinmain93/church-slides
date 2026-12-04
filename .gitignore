@@ -22,6 +22,7 @@ dist-ssr
 
 # Rust / Tauri
 src-tauri/target
+crates/*/target
 src-tauri/target-perf
 src-tauri/binaries
 # Frozen sidecar staged by scripts/build_sidecar.py

@@ -88,3 +88,9 @@ jobs:
       - name: Cargo test
         working-directory: src-tauri
         run: cargo test --lib
+      # The shared core (the library database, records, sync) and the phone
+      # apps' bindings over it: their own crates (docs/roadmap/NATIVE_MOBILE.md).
+      - name: Core and mobile core tests
+        run: |
+          cargo test --manifest-path crates/core/Cargo.toml
+          cargo test --manifest-path crates/mobile/Cargo.toml
