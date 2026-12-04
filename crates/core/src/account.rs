@@ -37,7 +37,9 @@ const SCOPES: &str = "account offline_access";
 /// that read them), and what it registers as on servers that don't.
 #[derive(Debug, Clone)]
 pub struct AppClient {
-    pub metadata_document: String,
+    /// None when the server can't fetch it (a local test server before the
+    /// document is published): the app registers itself instead.
+    pub metadata_document: Option<String>,
     pub name: String,
     /// Where sign-in comes back to: `http://127.0.0.1/callback` (any port) on
     /// the desktop; the app's own link on a phone.
@@ -55,7 +57,7 @@ pub fn set_app_client(client: AppClient) {
 
 fn app_client() -> AppClient {
     APP_CLIENT.get().cloned().unwrap_or_else(|| AppClient {
-        metadata_document: DESKTOP_CLIENT_ID.into(),
+        metadata_document: Some(DESKTOP_CLIENT_ID.into()),
         name: "Church Slides".into(),
         redirect_uri: "http://127.0.0.1/callback".into(),
         application_type: "native".into(),
@@ -353,8 +355,8 @@ async fn discover(server: &str) -> Result<ServerInfo> {
     let me = app_client();
     // A local test server can't fetch our published document: it registers us.
     let can_read_document = meta.get("client_id_metadata_document_supported").and_then(Value::as_bool) == Some(true);
-    let client_id = if can_read_document {
-        me.metadata_document.clone()
+    let client_id = if let (true, Some(document)) = (can_read_document, me.metadata_document.clone()) {
+        document
     } else if let Some(reg) = str_field(&meta, "registration_endpoint") {
         let resp: Value = http
             .post(reg)

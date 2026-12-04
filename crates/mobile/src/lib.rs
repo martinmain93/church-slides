@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use church_slides_core::{charts, chords, db::Db, service_list, setlists, song};
+use church_slides_core::{account, charts, chords, db::Db, library_sync, service_list, setlists, song};
 
 uniffi::setup_scaffolding!();
 
@@ -161,8 +161,168 @@ fn service_summary(s: setlists::SetlistRow, offset_min: i32) -> ServiceSummary {
     ServiceSummary { id: s.id, name: s.name, service_date: s.service_date, item_names: s.song_titles, date_label, items_line }
 }
 
-/// One library: a SQLite file on the device (the phone's own, or an
-/// organization's copy).
+// --- Signing in ------------------------------------------------------------------
+
+/// Where the phone keeps the refresh token: its Keychain (Swift).
+#[uniffi::export(with_foreign)]
+pub trait SecureStore: Send + Sync {
+    fn get(&self) -> Option<String>;
+    fn set(&self, secret: String) -> bool;
+    fn delete(&self);
+}
+
+struct Store(Arc<dyn SecureStore>);
+
+impl account::SecretStore for Store {
+    fn get(&self) -> anyhow::Result<Option<String>> {
+        Ok(self.0.get())
+    }
+    fn set(&self, secret: &str) -> anyhow::Result<()> {
+        if self.0.set(secret.to_string()) { Ok(()) } else { anyhow::bail!("Couldn't keep the sign-in on this device") }
+    }
+    fn delete(&self) -> anyhow::Result<()> {
+        self.0.delete();
+        Ok(())
+    }
+}
+
+/// An organization the signed-in person belongs to.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Organization {
+    pub id: String,
+    pub name: String,
+    /// owner, admin, operator, set_leader, member.
+    pub role: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AccountState {
+    pub signed_in: bool,
+    pub email: Option<String>,
+    pub name: Option<String>,
+    pub organizations: Vec<Organization>,
+    /// The server, when it isn't the official one (a test server).
+    pub other_server: Option<String>,
+}
+
+fn account_state(st: account::AccountStatus) -> AccountState {
+    AccountState {
+        signed_in: st.signed_in,
+        email: st.email,
+        name: st.display_name,
+        organizations: st
+            .memberships
+            .into_iter()
+            .map(|m| Organization { id: m.org_id, name: m.org_name, role: m.role })
+            .collect(),
+        other_server: (!st.server_is_default).then_some(st.server),
+    }
+}
+
+/// The address a phone's sign-in comes back to: the app's own link.
+pub const SIGN_IN_LINK: &str = "app.churchslides.mobile:/oauth/callback";
+
+/// Signing in, for the phone: the shared core's (`church_slides_core::account`)
+/// with the iPhone's Keychain and its own link back from the sign-in sheet.
+#[derive(uniffi::Object)]
+pub struct Account {
+    app_data: std::path::PathBuf,
+    pending: std::sync::Mutex<Option<account::PendingSignIn>>,
+}
+
+/// What the sign-in sheet needs: the page to open and the link scheme that
+/// ends it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SignInStart {
+    pub url: String,
+    pub callback_scheme: String,
+}
+
+#[uniffi::export(async_runtime = "tokio")]
+impl Account {
+    /// Set up once at launch: the app's folder, its Keychain, and (a test
+    /// build) another server, whose document the app can't be found by, so
+    /// it registers itself.
+    #[uniffi::constructor]
+    pub fn new(app_data: String, store: Arc<dyn SecureStore>, server: Option<String>) -> Arc<Self> {
+        let test_server = server.as_deref().map(str::trim).filter(|s| !s.is_empty());
+        if let Some(s) = test_server {
+            account::set_server(s);
+        }
+        account::set_secret_store(Box::new(Store(store)));
+        account::set_app_client(account::AppClient {
+            metadata_document: test_server.is_none().then(|| "https://app.churchslides.app/oauth/ios-client.json".into()),
+            name: "Church Slides for iPhone and iPad".into(),
+            redirect_uri: SIGN_IN_LINK.into(),
+            application_type: "native".into(),
+        });
+        Arc::new(Self { app_data: app_data.into(), pending: std::sync::Mutex::new(None) })
+    }
+
+    /// As last known on this device (no network).
+    pub fn state(&self) -> AccountState {
+        account_state(account::status(&self.app_data))
+    }
+
+    /// Check with the server: name and organizations, or signed out
+    /// elsewhere. Offline, it's as last known.
+    pub async fn refresh(&self) -> AccountState {
+        account_state(account::refresh_status(&self.app_data).await.unwrap_or_else(|_| account::status(&self.app_data)))
+    }
+
+    /// Start signing in: open `url` in the sign-in sheet, which ends when the
+    /// server sends it to `callback_scheme`.
+    pub async fn begin_sign_in(&self, invite: Option<String>) -> Result<SignInStart, CoreError> {
+        let pending = account::begin_sign_in(SIGN_IN_LINK, invite.as_deref()).await?;
+        let start = SignInStart { url: pending.url.clone(), callback_scheme: "app.churchslides.mobile".into() };
+        *self.pending.lock().unwrap() = Some(pending);
+        Ok(start)
+    }
+
+    /// Finish with the address the sign-in sheet ended on.
+    pub async fn finish_sign_in(&self, reply: String) -> Result<AccountState, CoreError> {
+        let pending = self.pending.lock().unwrap().take().ok_or_else(|| CoreError::Failed { message: "Start signing in again.".into() })?;
+        let code = account::code_from_reply(&pending, &reply)?;
+        Ok(account_state(account::finish_sign_in(&self.app_data, &pending, &code).await?))
+    }
+
+    pub async fn sign_out(&self) -> AccountState {
+        account_state(account::sign_out(&self.app_data).await.unwrap_or_else(|_| account::status(&self.app_data)))
+    }
+}
+
+/// The server, reached with this device's sign-in.
+struct PhoneServer<'a> {
+    app_data: &'a std::path::Path,
+}
+
+impl library_sync::Server for PhoneServer<'_> {
+    fn call<'a>(
+        &'a self,
+        method: &'a str,
+        path: &'a str,
+        body: Option<serde_json::Value>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<serde_json::Value>> + Send + 'a>> {
+        Box::pin(account::api(self.app_data, method, path, body))
+    }
+}
+
+/// How a sync went, in words when it didn't.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SyncResult {
+    /// The library changed here (refresh the screens).
+    pub changed: bool,
+    /// "offline", "signed_out", "refused" (a change the server turned down),
+    /// "error", or None when all's well.
+    pub problem: Option<String>,
+    pub message: Option<String>,
+}
+
+// --- Libraries -------------------------------------------------------------------
+
+/// The libraries on this device: its own (`<folder>/library.db`), and a copy
+/// of each organization's (`<folder>/orgs/<id>/library.db`, as on the
+/// desktop). One is open at a time.
 #[derive(uniffi::Object)]
 pub struct Library {
     db: Arc<Db>,
@@ -175,6 +335,27 @@ impl Library {
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
         Ok(Arc::new(Self { db: Arc::new(Db::open(Path::new(&path))?) }))
+    }
+
+    /// Open an organization's library (made on first use, then filled by
+    /// syncing), or with None this device's own.
+    pub fn open_organization(&self, org_id: Option<String>) -> Result<(), CoreError> {
+        let home = self.db.home_path().to_path_buf();
+        let path = match org_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            None => home,
+            Some(id) if id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') => {
+                let dir = home.parent().unwrap_or(std::path::Path::new(".")).join("orgs").join(id);
+                std::fs::create_dir_all(&dir).map_err(anyhow::Error::from)?;
+                dir.join("library.db")
+            }
+            Some(_) => return Err(CoreError::Failed { message: "That isn't an organization.".into() }),
+        };
+        Ok(self.db.switch_to(&path)?)
+    }
+
+    /// The organization whose library is open, or None for this device's own.
+    pub fn open_organization_id(&self) -> Option<String> {
+        library_sync::org_of(self.db.home_path(), &self.db.open_path())
     }
 
     pub fn songs(&self) -> Result<Vec<SongSummary>, CoreError> {
@@ -295,6 +476,45 @@ fn summary(s: church_slides_core::db::SongRow) -> SongSummary {
     SongSummary { id: s.id, title: s.title, author: s.author, updated_at: s.updated_at }
 }
 
+#[uniffi::export(async_runtime = "tokio")]
+impl Library {
+    /// Send this device's changes to the open organization's library and
+    /// bring everyone else's down. Nothing to do for the device's own.
+    pub async fn sync(&self, account: Arc<Account>) -> SyncResult {
+        let Some(org) = self.open_organization_id() else {
+            return SyncResult { changed: false, problem: None, message: None };
+        };
+        let changed = std::sync::atomic::AtomicBool::new(false);
+        let mark = || changed.store(true, std::sync::atomic::Ordering::Relaxed);
+        let server = PhoneServer { app_data: &account.app_data };
+        let result = library_sync::cycle(&self.db, &org, &server, &mark).await;
+        let changed = changed.load(std::sync::atomic::Ordering::Relaxed);
+        match result {
+            Ok(None) => SyncResult { changed, problem: None, message: None },
+            Ok(Some((code, text))) => SyncResult {
+                changed,
+                problem: Some("refused".into()),
+                message: Some(match code.as_str() {
+                    "forbidden" => "Couldn't save a change: your role can't edit that.".into(),
+                    "in_use" => "Couldn't delete it: a service still uses it.".into(),
+                    "deleted" => "Someone deleted that on another device.".into(),
+                    _ => format!("Couldn't save a change: {text}"),
+                }),
+            },
+            Err(e) if e.is::<account::SignedOut>() => SyncResult { changed, problem: Some("signed_out".into()), message: Some(e.to_string()) },
+            Err(e) => {
+                let text = format!("{e:#}");
+                let offline = text.contains("Couldn't reach") || text.contains("error sending request");
+                SyncResult {
+                    changed,
+                    problem: Some(if offline { "offline" } else { "error" }.into()),
+                    message: (!offline).then_some(text),
+                }
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,6 +575,78 @@ mod tests {
         // A chart with no chords placed is only words.
         put(&song.id, r#"{"key":"G","sections":[{"label":"V","stanzas":[[{"text":"x","chords":[]}]]}]}"#, None);
         assert!(lib.song_chart(song.id.clone(), None).unwrap().is_none());
+    }
+
+    #[test]
+    fn opens_an_organizations_library_and_comes_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
+        assert_eq!(lib.open_organization_id(), None);
+        let own = lib.songs().unwrap().len();
+        lib.open_organization(Some("org-1".into())).unwrap();
+        assert_eq!(lib.open_organization_id().as_deref(), Some("org-1"));
+        assert!(lib.songs().unwrap().is_empty(), "an organization's copy starts empty, filled by syncing");
+        assert!(dir.path().join("orgs/org-1/library.db").exists());
+        assert!(lib.open_organization(Some("../x".into())).is_err());
+        lib.open_organization(None).unwrap();
+        assert_eq!(lib.songs().unwrap().len(), own);
+    }
+
+    struct MemoryStore(std::sync::Mutex<Option<String>>);
+    impl SecureStore for MemoryStore {
+        fn get(&self) -> Option<String> {
+            self.0.lock().unwrap().clone()
+        }
+        fn set(&self, secret: String) -> bool {
+            *self.0.lock().unwrap() = Some(secret);
+            true
+        }
+        fn delete(&self) {
+            *self.0.lock().unwrap() = None;
+        }
+    }
+
+    /// The phone's whole loop against a local server with its test sign-in
+    /// (`pnpm dev:test-sign-in` in church-slides-server):
+    /// `CHURCH_SLIDES_SERVER=http://localhost:8787 cargo test -- --ignored`
+    #[tokio::test]
+    #[ignore = "needs a local server with its test sign-in"]
+    async fn signs_in_and_syncs_an_organization_against_a_local_server() {
+        let server = std::env::var("CHURCH_SLIDES_SERVER").expect("set CHURCH_SLIDES_SERVER");
+        let dir = tempfile::tempdir().unwrap();
+        let account = Account::new(dir.path().to_string_lossy().into(), Arc::new(MemoryStore(Default::default())), Some(server));
+        assert!(!account.state().signed_in);
+        let start = account.begin_sign_in(None).await.unwrap();
+        // The sign-in sheet: follow the server until it sends us to our own link.
+        let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        let mut at = start.url.clone();
+        let reply = loop {
+            let res = http.get(&at).send().await.unwrap();
+            let to = res.headers().get("location").expect("a redirect").to_str().unwrap().to_string();
+            if to.starts_with(&start.callback_scheme) {
+                break to;
+            }
+            at = if to.starts_with("http") { to } else { format!("{}{to}", url_origin(&at)) };
+        };
+        let state = account.finish_sign_in(reply).await.unwrap();
+        assert!(state.signed_in && !state.organizations.is_empty());
+        let org = state.organizations.iter().find(|o| o.name.starts_with("E2E Chapel")).expect("a test organization");
+
+        let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
+        lib.open_organization(Some(org.id.clone())).unwrap();
+        let first = lib.sync(account.clone()).await;
+        assert_eq!(first.problem, None, "{:?}", first.message);
+        assert!(first.changed && !lib.songs().unwrap().is_empty(), "the organization's songs came down");
+        let again = lib.sync(account.clone()).await;
+        assert!(!again.changed && again.problem.is_none());
+        assert!(!account.sign_out().await.signed_in);
+        assert_eq!(lib.sync(account).await.problem.as_deref(), Some("signed_out"));
+    }
+
+    fn url_origin(url: &str) -> String {
+        let after = url.find("://").map_or(0, |i| i + 3);
+        let end = url[after..].find('/').map_or(url.len(), |i| after + i);
+        url[..end].to_string()
     }
 
     #[test]

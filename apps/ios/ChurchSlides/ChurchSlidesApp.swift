@@ -4,7 +4,7 @@ import SwiftUI
 /// (crates/mobile), a SQLite file on the device, so everything works offline.
 @main
 struct ChurchSlidesApp: App {
-    @State private var store = LibraryStore.openOwn()
+    @State private var store = LibraryStore()
 
     var body: some Scene {
         WindowGroup {
@@ -16,6 +16,7 @@ struct ChurchSlidesApp: App {
 
 struct RootView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         if let error = store.openError {
@@ -26,6 +27,19 @@ struct RootView: View {
                     .tabItem { Label("Services", systemImage: "calendar") }
                 SongsView()
                     .tabItem { Label("Songs", systemImage: "music.note") }
+                AccountView()
+                    .tabItem { Label("Account", systemImage: "person.crop.circle") }
+            }
+            // An organization's library keeps up with everyone else's devices:
+            // on opening, on coming back to the app, and every minute meanwhile.
+            .task {
+                while !Task.isCancelled {
+                    await store.sync()
+                    try? await Task.sleep(for: .seconds(60))
+                }
+            }
+            .onChange(of: phase) { _, now in
+                if now == .active { Task { await store.sync() } }
             }
         }
     }

@@ -26,6 +26,7 @@ struct SongsView: View {
                     }
                 }
             }
+            .refreshable { await store.sync() }
             .searchable(text: $query, prompt: "Title or words")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()

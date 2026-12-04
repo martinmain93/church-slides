@@ -1,0 +1,10 @@
+{
+  "client_id": "https://app.churchslides.app/oauth/ios-client.json",
+  "client_name": "Church Slides for iPhone and iPad",
+  "client_uri": "https://churchslides.app",
+  "application_type": "native",
+  "redirect_uris": ["app.churchslides.mobile:/oauth/callback"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}
