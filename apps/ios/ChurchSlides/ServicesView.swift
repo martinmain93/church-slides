@@ -21,6 +21,8 @@ struct ServicesView: View {
                     ContentUnavailableView("No services yet", systemImage: "calendar", description: Text("Services you plan appear here."))
                 }
             }
+            .safeAreaInset(edge: .top) { SyncNote() }
+            .refreshable { await store.sync() }
             .navigationTitle("Services")
             .navigationDestination(for: ServiceRoute.self) { route in
                 switch route {
@@ -28,6 +30,22 @@ struct ServicesView: View {
                 case let .song(id, key): SongView(id: id, key: key)
                 }
             }
+        }
+    }
+}
+
+/// A line when the organization's library can't keep up: offline, signed
+/// out, or a change the server turned down. Nothing when all's well.
+struct SyncNote: View {
+    @Environment(LibraryStore.self) private var store
+    var body: some View {
+        if store.organizationId != nil, let problem = store.syncProblem {
+            Text(problem == "offline" ? "Offline. Showing what this device has." : problem == "signed_out" ? "Signed out. Sign in again in Account." : store.syncMessage ?? "Couldn't sync.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(.bar)
         }
     }
 }

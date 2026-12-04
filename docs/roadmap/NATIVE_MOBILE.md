@@ -251,8 +251,23 @@ not promises.
   the song list.
 - **Sign-in** is in the core (`account.rs`, shared with the desktop); the
   server accepts the phones' own-link redirect.
-- **Next pieces of step 1:** the phone's Account tab with sign-in,
-  organizations and sync; Follow. The phone
+- **Account, organizations and sync (piece 3):** an Account tab signs in
+  through Apple's sign-in sheet (the server's own page; back through
+  `app.churchslides.mobile:/oauth/callback`), keeps the refresh token in the
+  Keychain, and lists "This device" and each organization. An
+  organization's library is a copy on the phone (`orgs/<id>/library.db`,
+  as on the desktop), synced by the core's cycle when it's opened, when the
+  app comes back, every minute, and on pull-to-refresh; a line says when
+  it's offline or signed out. The published client document is
+  `web/public/oauth/ios-client.json` (live with the next web deploy); a test
+  build pointed at another server (`defaults write app.churchslides.mobile
+  server http://localhost:8787`) registers itself instead.
+  Checked: a Rust test signs in and syncs against a local server
+  (`crates/mobile`, ignored by default), and in the simulator: sign-in, the
+  organization's 380 songs and 19 services came down, a rename on the web
+  arrived with a pull to refresh, and sign-in and the open library survive
+  a relaunch.
+- **Next piece of step 1:** Follow a live service. The phone
   shows every past service; the web shows the latest few with "Show all".
 
 ### Milestone 1, user story
