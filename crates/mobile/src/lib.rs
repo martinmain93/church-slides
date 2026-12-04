@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use church_slides_core::{db::Db, setlists};
+use church_slides_core::{db::Db, setlists, song};
 
 uniffi::setup_scaffolding!();
 
@@ -42,6 +42,39 @@ pub struct Song {
     pub ccli: Option<String>,
     pub copyright: Option<String>,
     pub slide_order: Option<String>,
+}
+
+/// One slide of a song: its section and words.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SongSlide {
+    /// "verse 1", "chorus".
+    pub section: String,
+    /// verse, chorus, bridge, tag, intro, outro, pre-chorus, instrumental, other.
+    pub section_kind: String,
+    /// The first slide of its section.
+    pub starts_section: bool,
+    pub lyrics: String,
+}
+
+/// What a service holds, in order.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ServiceItem {
+    pub id: String,
+    /// "song", "scripture" or "text".
+    pub kind: String,
+    /// The song's title, or the passage's reference, or the text's title.
+    pub title: String,
+    pub song_id: Option<String>,
+    /// The key the song is played in for this service, if set.
+    pub key: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ServiceDetail {
+    pub id: String,
+    pub name: String,
+    pub service_date: Option<String>,
+    pub items: Vec<ServiceItem>,
 }
 
 /// A service in a list.
@@ -92,6 +125,39 @@ impl Library {
         }))
     }
 
+    /// A song's slides, in the order its words are written.
+    pub fn song_slides(&self, id: String) -> Result<Vec<SongSlide>, CoreError> {
+        let Some(s) = self.db.get_song(&id)? else { return Ok(Vec::new()) };
+        Ok(song::parse_song(&s.body_text)
+            .slides
+            .into_iter()
+            .map(|sl| SongSlide {
+                section: sl.section.label(),
+                section_kind: sl.section.kind.name().to_string(),
+                starts_section: sl.order_in_section == 0,
+                lyrics: sl.lyrics,
+            })
+            .collect())
+    }
+
+    /// A service with its items, or None if it's gone.
+    pub fn service(&self, id: String) -> Result<Option<ServiceDetail>, CoreError> {
+        let Some(d) = setlists::get_setlist(&self.db, &id)? else { return Ok(None) };
+        let items = d
+            .items
+            .into_iter()
+            .map(|it| {
+                let title = match (&it.song, &it.item.content) {
+                    (Some(song), _) => song.title.clone(),
+                    (None, Some(c)) => setlists::item_label(c).unwrap_or_default(),
+                    (None, None) => String::new(),
+                };
+                ServiceItem { id: it.item.id, kind: it.item.kind, title, song_id: it.item.song_id, key: it.item.song_key }
+            })
+            .collect();
+        Ok(Some(ServiceDetail { id: d.setlist.id, name: d.setlist.name, service_date: d.setlist.service_date, items }))
+    }
+
     pub fn services(&self) -> Result<Vec<ServiceSummary>, CoreError> {
         Ok(setlists::list_setlists(&self.db)?
             .into_iter()
@@ -119,5 +185,22 @@ mod tests {
         assert!(found.iter().any(|s| s.id == first.id));
         assert_eq!(lib.song(first.id.clone()).unwrap().unwrap().title, first.title);
         assert!(lib.services().unwrap().is_empty());
+        let slides = lib.song_slides(first.id.clone()).unwrap();
+        assert!(!slides.is_empty() && slides[0].starts_section);
+    }
+
+    #[test]
+    fn a_service_lists_its_items_with_their_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
+        let song = lib.songs().unwrap().remove(0);
+        let id = setlists::create_setlist(&lib.db, "Sunday", Some("2026-12-06")).unwrap();
+        let item = setlists::add_setlist_item(&lib.db, &id, &song.id).unwrap();
+        setlists::set_setlist_item_key(&lib.db, &id, &item, Some("G")).unwrap();
+        let s = lib.service(id).unwrap().unwrap();
+        assert_eq!((s.name.as_str(), s.service_date.as_deref()), ("Sunday", Some("2026-12-06")));
+        assert_eq!(s.items.len(), 1);
+        assert_eq!((s.items[0].title.as_str(), s.items[0].key.as_deref()), (song.title.as_str(), Some("G")));
+        assert!(lib.service("nope".into()).unwrap().is_none());
     }
 }

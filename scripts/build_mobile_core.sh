@@ -15,6 +15,9 @@ flag=$([[ "$profile" == release ]] && echo --release || true)
 out="../../build/mobile"
 lib="libchurch_slides_mobile"
 
+# The app's minimum iOS (apps/ios/project.yml), so SQLite and the rest link
+# without "built for newer iOS" warnings.
+export IPHONEOS_DEPLOYMENT_TARGET=17.0
 for target in aarch64-apple-ios aarch64-apple-ios-sim; do
   cargo build $flag --lib --target "$target"
 done

@@ -17,3 +17,4 @@ pub mod scriptures;
 pub mod seed_hymns;
 pub mod services;
 pub mod setlists;
+pub mod song;
