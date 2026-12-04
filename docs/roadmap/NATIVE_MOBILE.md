@@ -267,8 +267,20 @@ not promises.
   organization's 380 songs and 19 services came down, a rename on the web
   arrived with a pull to refresh, and sign-in and the open library survive
   a relaunch.
-- **Next piece of step 1:** Follow a live service. The phone
-  shows every past service; the web shows the latest few with "Show all".
+- **Follow a live service (piece 4):** when the organization's slides
+  computer is presenting, a "A service is live now · Follow" bar shows over
+  Services (the phone asks every 30 s). Follow joins the live room as a
+  member (`live/member-ticket`, the band screen's protocol); the core's
+  `live.rs` reads the room's messages into what's shown: the song, the slide
+  up now big with the next one below, or the chart in the band's key kept at
+  the section being sung (Words or Chords, remembered). It reconnects on its
+  own (1 s to 20 s backoff) and says when the screen is blank. Checked in
+  the simulator against a desktop test copy: the bar appeared, and the phone
+  followed song 1 of 6 in D from the blank start through verse 1 to verse 3
+  as the desktop moved.
+- **Step 1 is complete** in the simulator. Left for later: the phone shows
+  every past service where the web shows the latest few with "Show all".
+  Production sign-in waits on the next server and web deploy.
 
 ### Milestone 1, user story
 

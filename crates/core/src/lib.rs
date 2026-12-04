@@ -16,6 +16,7 @@ pub mod chords;
 pub mod db;
 pub mod library_look;
 pub mod library_sync;
+pub mod live;
 pub mod references;
 pub mod scriptures;
 pub mod seed_hymns;

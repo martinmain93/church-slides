@@ -21,7 +21,12 @@ struct ServicesView: View {
                     ContentUnavailableView("No services yet", systemImage: "calendar", description: Text("Services you plan appear here."))
                 }
             }
-            .safeAreaInset(edge: .top) { SyncNote() }
+            .safeAreaInset(edge: .top) {
+                VStack(spacing: 0) {
+                    LiveNowBar()
+                    SyncNote()
+                }
+            }
             .refreshable { await store.sync() }
             .navigationTitle("Services")
             .navigationDestination(for: ServiceRoute.self) { route in

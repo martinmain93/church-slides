@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use church_slides_core::{account, charts, chords, db::Db, library_sync, service_list, setlists, song};
+use church_slides_core::{account, charts, chords, db::Db, library_sync, live, service_list, setlists, song};
 
 uniffi::setup_scaffolding!();
 
@@ -286,6 +286,22 @@ impl Account {
         Ok(account_state(account::finish_sign_in(&self.app_data, &pending, &code).await?))
     }
 
+    /// Whether the organization's service is live right now.
+    pub async fn live_now(&self, org_id: String) -> bool {
+        account::api(&self.app_data, "GET", &format!("/orgs/{org_id}/live"), None)
+            .await
+            .ok()
+            .and_then(|v| v.get("hostConnected").and_then(serde_json::Value::as_bool))
+            .unwrap_or(false)
+    }
+
+    /// Where to connect to follow the service: a one-use address, good for
+    /// two minutes (ask again for every connection).
+    pub async fn live_ticket(&self, org_id: String) -> Result<String, CoreError> {
+        let v = account::api(&self.app_data, "POST", &format!("/orgs/{org_id}/live/member-ticket"), None).await?;
+        v.get("url").and_then(serde_json::Value::as_str).map(str::to_string).ok_or_else(|| CoreError::Failed { message: "The server didn't say where to follow.".into() })
+    }
+
     pub async fn sign_out(&self) -> AccountState {
         account_state(account::sign_out(&self.app_data).await.unwrap_or_else(|_| account::status(&self.app_data)))
     }
@@ -512,6 +528,118 @@ impl Library {
                 }
             }
         }
+    }
+}
+
+// --- Following live ------------------------------------------------------------
+
+/// What the follow screen shows now.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct LiveView {
+    /// Connected, but no service is live (or it ended).
+    pub idle: bool,
+    pub service_name: Option<String>,
+    /// None until the room has said which slide is up.
+    pub song_title: Option<String>,
+    pub song_author: Option<String>,
+    /// "Song 2 of 5".
+    pub song_place: Option<String>,
+    /// The key the band plays it in, if known.
+    pub key: Option<String>,
+    /// The slide up now: its section ("verse 1"), kind (for its colour), words.
+    pub section: Option<String>,
+    pub section_kind: Option<String>,
+    pub lyrics: String,
+    /// The slide after it in this song, if any.
+    pub next_section: Option<String>,
+    pub next_lyrics: Option<String>,
+    /// The screen is blanked.
+    pub blank: bool,
+    /// The song's chart in the band's key, if it has one.
+    pub chart: Vec<ChartSectionRows>,
+    /// Which chart section the slide up now is in.
+    pub chart_section: Option<u32>,
+}
+
+/// One followed service: give it each text frame from the room.
+#[derive(uniffi::Object, Default)]
+pub struct LiveFollow {
+    room: std::sync::Mutex<live::LiveRoom>,
+}
+
+#[uniffi::export]
+impl LiveFollow {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// Read one message. True when the screen should change.
+    pub fn receive(&self, text: String) -> bool {
+        self.room.lock().unwrap().receive(&text)
+    }
+
+    pub fn view(&self) -> LiveView {
+        let room = self.room.lock().unwrap();
+        let mut v = LiveView {
+            idle: room.idle,
+            service_name: room.name.clone(),
+            song_title: None,
+            song_author: None,
+            song_place: None,
+            key: None,
+            section: None,
+            section_kind: None,
+            lyrics: String::new(),
+            next_section: None,
+            next_lyrics: None,
+            blank: room.position.as_ref().is_some_and(|p| p.blank != "none"),
+            chart: Vec::new(),
+            chart_section: None,
+        };
+        let Some((idx, song)) = room.current_song() else { return v };
+        let slide_idx = room.position.as_ref().map_or(0, |p| p.slide_idx).min(song.slides.len().saturating_sub(1));
+        v.song_title = Some(song.title.clone());
+        v.song_author = song.author.clone();
+        v.song_place = Some(format!("Song {} of {}", idx + 1, room.songs.len()));
+        if let Some((section, words)) = song.slides.get(slide_idx) {
+            if !words.trim().is_empty() {
+                v.section = Some(section.label());
+                v.section_kind = Some(section.kind.name().to_string());
+                v.lyrics = words.clone();
+            }
+        }
+        if let Some((section, words)) = song.slides.get(slide_idx + 1) {
+            v.next_section = Some(section.label());
+            v.next_lyrics = Some(words.clone());
+        }
+        if let Some((chart, key)) = live::chart_in_band_key(song) {
+            v.key = key;
+            if let Some((section, _)) = song.slides.get(slide_idx) {
+                v.chart_section = live::chart_section_for(&chart, *section).map(|i| i as u32);
+            }
+            v.chart = chart
+                .sections
+                .iter()
+                .map(|sec| ChartSectionRows {
+                    label: sec.label.clone(),
+                    kind: song::parse_section_tag(&sec.label).kind.name().to_string(),
+                    stanzas: sec
+                        .stanzas
+                        .iter()
+                        .map(|st| {
+                            st.iter()
+                                .map(|l| {
+                                    let (chords, lyrics) = chords::render_chord_rows(l);
+                                    ChartLineRows { chords: chords.trim_end().to_string(), lyrics }
+                                })
+                                .collect()
+                        })
+                        .collect(),
+                })
+                .collect();
+        }
+        v
     }
 }
 
