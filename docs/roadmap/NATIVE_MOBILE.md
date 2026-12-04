@@ -230,8 +230,15 @@ not promises.
 - Checked on the iPhone 17 Pro simulator (iOS 26.5) with a copy of the test
   organization's library: every screen, search, and the past services'
   order (fixed to match the web).
-- **Next pieces of step 1:** chords in the service's key (the chord rules
-  into the core), sign-in with organizations and sync, Follow. The phone
+- **Chords (piece 2):** the chord rules are in the core (`chords.rs`:
+  reading symbols, moving key with the right sharps or flats, the service
+  key's distance, chords over words). They're held to 2,300 cases the
+  TypeScript itself generates (`scripts/chord_fixtures.ts` →
+  `data/fixtures/chords.json`; `chordFixtures.test.ts` keeps the file equal
+  to the TypeScript). A song from a service shows its chart in the
+  service's key; a key menu tries any other; "Words" shows the words alone.
+  Checked: a chart written in B, shown in A and then Bb (flats).
+- **Next pieces of step 1:** sign-in with organizations and sync, Follow. The phone
   shows every past service; the web shows the latest few with "Show all".
 
 ### Milestone 1, user story

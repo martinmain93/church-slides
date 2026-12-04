@@ -191,6 +191,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "church-slides-core",
+ "rusqlite",
  "tempfile",
  "thiserror",
  "uniffi",

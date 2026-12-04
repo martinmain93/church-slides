@@ -33,6 +33,7 @@ final class LibraryStore {
 
     func song(_ id: String) -> Song? { try? library?.song(id: id) ?? nil }
     func slides(_ id: String) -> [SongSlide] { (try? library?.songSlides(id: id)) ?? [] }
+    func chart(_ id: String, key: String?) -> SongChart? { try? library?.songChart(id: id, key: key) ?? nil }
     /// Coming and past services, grouped by the core's rule (as on the web
     /// and the slides computer).
     func serviceGroups(now: Date = Date()) -> ServiceGroups {
