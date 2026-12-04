@@ -5,21 +5,9 @@ struct ServicesView: View {
 
     var body: some View {
         NavigationStack {
-            let all = store.services()
-            let today = Self.isoDay(Date())
-            let coming = all.filter { ($0.serviceDate ?? "") >= today }.sorted { ($0.serviceDate ?? "") < ($1.serviceDate ?? "") }
-            // newest first; a service with no date keeps the library's order, last
-            let rest = all.filter { !(($0.serviceDate ?? "") >= today) }
-                .enumerated()
-                .sorted { a, b in
-                    switch (a.element.serviceDate, b.element.serviceDate) {
-                    case let (x?, y?) where x != y: x > y
-                    case (_?, nil): true
-                    case (nil, _?): false
-                    default: a.offset < b.offset
-                    }
-                }
-                .map(\.element)
+            let groups = store.serviceGroups()
+            let coming = groups.upcoming
+            let rest = groups.past
             List {
                 if !coming.isEmpty {
                     Section("Coming up") { ForEach(coming, id: \.id) { ServiceRow(service: $0) } }
@@ -29,7 +17,7 @@ struct ServicesView: View {
                 }
             }
             .overlay {
-                if all.isEmpty {
+                if coming.isEmpty && rest.isEmpty {
                     ContentUnavailableView("No services yet", systemImage: "calendar", description: Text("Services you plan appear here."))
                 }
             }
@@ -41,15 +29,6 @@ struct ServicesView: View {
                 }
             }
         }
-    }
-
-    /// `YYYY-MM-DD`, local: how service dates are stored.
-    static func isoDay(_ date: Date) -> String {
-        let f = DateFormatter()
-        f.calendar = Calendar(identifier: .gregorian)
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd"
-        return f.string(from: date)
     }
 }
 

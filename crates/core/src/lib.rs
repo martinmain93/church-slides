@@ -15,6 +15,7 @@ pub mod library_sync;
 pub mod references;
 pub mod scriptures;
 pub mod seed_hymns;
+pub mod service_list;
 pub mod services;
 pub mod setlists;
 pub mod song;

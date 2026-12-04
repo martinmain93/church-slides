@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use church_slides_core::{db::Db, setlists, song};
+use church_slides_core::{db::Db, service_list, setlists, song};
 
 uniffi::setup_scaffolding!();
 
@@ -88,6 +88,19 @@ pub struct ServiceSummary {
     pub item_names: Vec<String>,
 }
 
+/// Services as every app lists them.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ServiceGroups {
+    /// Coming up, soonest first.
+    pub upcoming: Vec<ServiceSummary>,
+    /// Past, latest first.
+    pub past: Vec<ServiceSummary>,
+}
+
+fn service_summary(s: setlists::SetlistRow) -> ServiceSummary {
+    ServiceSummary { id: s.id, name: s.name, service_date: s.service_date, item_names: s.song_titles }
+}
+
 /// One library: a SQLite file on the device (the phone's own, or an
 /// organization's copy).
 #[derive(uniffi::Object)]
@@ -159,10 +172,17 @@ impl Library {
     }
 
     pub fn services(&self) -> Result<Vec<ServiceSummary>, CoreError> {
-        Ok(setlists::list_setlists(&self.db)?
-            .into_iter()
-            .map(|s| ServiceSummary { id: s.id, name: s.name, service_date: s.service_date, item_names: s.song_titles })
-            .collect())
+        Ok(setlists::list_setlists(&self.db)?.into_iter().map(service_summary).collect())
+    }
+
+    /// Services, coming and past, as every app lists them. `today` is
+    /// `YYYY-MM-DD` on this device; `utc_offset_minutes` its offset from UTC.
+    pub fn services_grouped(&self, today: String, utc_offset_minutes: i32) -> Result<ServiceGroups, CoreError> {
+        let (upcoming, past) = service_list::group_services(setlists::list_setlists(&self.db)?, &today, utc_offset_minutes);
+        Ok(ServiceGroups {
+            upcoming: upcoming.into_iter().map(service_summary).collect(),
+            past: past.into_iter().map(service_summary).collect(),
+        })
     }
 }
 
