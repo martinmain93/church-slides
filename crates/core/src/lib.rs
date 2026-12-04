@@ -11,12 +11,14 @@
 //! - `library_sync`: records and sync with an organization's server.
 
 pub mod account;
+pub mod band_link;
 pub mod charts;
 pub mod chords;
 pub mod db;
 pub mod library_look;
 pub mod library_sync;
 pub mod live;
+pub mod peer;
 pub mod references;
 pub mod scriptures;
 pub mod seed_hymns;

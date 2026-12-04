@@ -22,11 +22,10 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::Result;
 use axum::extract::{DefaultBodyLimit, Path as UrlPath, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -38,427 +37,24 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::db::Db;
-use crate::{charts, setlists};
+pub use church_slides_core::peer::{
+    apply_bundle, build_bundle, build_library_bundle, remote_setlists, ApplySummary, Hello, PeerClient, PeerError, RemoteSetlist,
+    SetlistBundle, SongDecision, PREFERRED_PORT, PROTOCOL, TOKEN_HEADER,
+};
 
-/// Fixed so a peer added by address keeps working; any free port otherwise.
-pub const PREFERRED_PORT: u16 = 7778;
 const SERVICE_TYPE: &str = "_churchslides._tcp.local.";
-/// The newest bundle this copy reads. Bumped when a bundle changes in a way
-/// an older receiver can't read; 2 added scripture and text items, 3 the
-/// whole library.
-pub const PROTOCOL: u32 = 3;
 
 pub const PEERS_EVENT: &str = "peer-sync://peers";
 pub const OFFER_EVENT: &str = "peer-sync://offer";
 pub const ACCESS_EVENT: &str = "peer-sync://access-request";
 
-const TOKEN_HEADER: &str = "x-peer-token";
 /// Unanswered offers and access requests are dropped after this.
 const PENDING_TTL: Duration = Duration::from_secs(15 * 60);
 /// Caps what a stranger on the Wi-Fi can pile up in memory.
 const MAX_PENDING: usize = 20;
-const BACKUPS_KEPT: usize = 10;
-
-// --- The bundle ------------------------------------------------------------------
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SetlistBundle {
-    pub protocol: u32,
-    pub setlist_name: String,
-    /// The day the service is for (`YYYY-MM-DD`); older copies send none.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub service_date: Option<String>,
-    /// Each song once, however many times the set plays it.
-    pub songs: Vec<BundleSong>,
-    pub items: Vec<BundleItem>,
-    /// Every song in the sender's library, and no setlist: the receiver adds
-    /// the songs and makes nothing on Home.
-    #[serde(default)]
-    pub library: bool,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BundleSong {
-    /// The song's id on the sending machine; only links items to songs here.
-    pub ref_id: String,
-    pub title: String,
-    pub body_text: String,
-    pub slide_order: Option<String>,
-    pub ccli: Option<String>,
-    pub author: Option<String>,
-    pub copyright: Option<String>,
-    pub default_tempo_wps: Option<f64>,
-    pub chart: Option<BundleChart>,
-    // `scriptures` (passages attached to songs) was dropped on 2026-10-19.
-    // Bundles from older copies still carry it and serde ignores it; older
-    // copies receiving from this one default it to empty.
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BundleChart {
-    pub chart_json: String,
-    pub original_key: Option<String>,
-    pub source_format: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BundleItem {
-    /// Empty for a scripture or text item, which has no song.
-    pub song_ref: String,
-    /// The per-setlist slide edits (migration 004), verbatim.
-    pub slides_override: Option<String>,
-    /// "song", "scripture" or "text" (migration 009). Older bundles carry
-    /// songs only and leave it out.
-    #[serde(default = "song_kind")]
-    pub kind: String,
-    /// A scripture or text item's content, verbatim — the passage text it was
-    /// prepared with travels too, so the receiver needs no Bible to show it.
-    #[serde(default)]
-    pub content: Option<String>,
-    /// The item's own style (migration 011). Older bundles leave it out.
-    #[serde(default)]
-    pub look: Option<String>,
-    /// The song's key for this service (migration 012). Older bundles leave it out.
-    #[serde(default)]
-    pub song_key: Option<String>,
-}
-
-fn song_kind() -> String {
-    "song".into()
-}
-
-/// The protocol a bundle needs. Songs-only setlists stay at 1 so older
-/// copies keep receiving them; one with scripture or text items is 2, which
-/// an older copy refuses with "update this computer" rather than mangling.
-const PROTOCOL_SERVICE_ITEMS: u32 = 2;
-/// An older copy would apply a library as an empty setlist, so it's refused there.
-const PROTOCOL_LIBRARY: u32 = 3;
-
-pub fn build_bundle(db: &Arc<Db>, setlist_id: &str) -> Result<SetlistBundle> {
-    let detail = setlists::get_setlist(db, setlist_id)?.ok_or_else(|| anyhow!("no setlist {setlist_id}"))?;
-    let mut songs: Vec<BundleSong> = Vec::new();
-    let mut seen = HashSet::new();
-    let mut items = Vec::new();
-    for it in &detail.items {
-        if it.item.kind != "song" {
-            items.push(BundleItem {
-                song_ref: String::new(),
-                slides_override: it.item.slides_override.clone(),
-                kind: it.item.kind.clone(),
-                content: it.item.content.clone(),
-                look: it.item.look.clone(),
-                song_key: None,
-            });
-            continue;
-        }
-        let Some(song) = &it.song else { continue };
-        items.push(BundleItem {
-            song_ref: song.id.clone(),
-            slides_override: it.item.slides_override.clone(),
-            kind: song_kind(),
-            content: None,
-            look: it.item.look.clone(),
-            song_key: it.item.song_key.clone(),
-        });
-        if seen.insert(song.id.clone()) {
-            songs.push(BundleSong {
-                ref_id: song.id.clone(),
-                title: song.title.clone(),
-                body_text: song.body_text.clone(),
-                slide_order: song.slide_order.clone(),
-                ccli: song.ccli.clone(),
-                author: song.author.clone(),
-                copyright: song.copyright.clone(),
-                default_tempo_wps: song.default_tempo_wps,
-                chart: None,
-            });
-        }
-    }
-    attach_charts(db, &mut songs)?;
-    let protocol = if items.iter().any(|i| i.kind != "song") { PROTOCOL_SERVICE_ITEMS } else { 1 };
-    Ok(SetlistBundle {
-        protocol,
-        setlist_name: detail.setlist.name,
-        service_date: detail.setlist.service_date,
-        songs,
-        items,
-        library: false,
-    })
-}
-
-/// Every song in the library, with its chords; no setlist.
-pub fn build_library_bundle(db: &Arc<Db>) -> Result<SetlistBundle> {
-    let mut songs: Vec<BundleSong> = db
-        .list_songs()?
-        .into_iter()
-        .map(|song| BundleSong {
-            ref_id: song.id,
-            title: song.title,
-            body_text: song.body_text,
-            slide_order: song.slide_order,
-            ccli: song.ccli,
-            author: song.author,
-            copyright: song.copyright,
-            default_tempo_wps: song.default_tempo_wps,
-            chart: None,
-        })
-        .collect();
-    attach_charts(db, &mut songs)?;
-    Ok(SetlistBundle {
-        protocol: PROTOCOL_LIBRARY,
-        setlist_name: String::new(),
-        service_date: None,
-        songs,
-        items: Vec::new(),
-        library: true,
-    })
-}
-
-fn attach_charts(db: &Arc<Db>, songs: &mut [BundleSong]) -> Result<()> {
-    let ids: Vec<String> = songs.iter().map(|s| s.ref_id.clone()).collect();
-    let mut charts = charts::get_charts(db, &ids)?;
-    for s in songs {
-        s.chart = charts.remove(&s.ref_id).map(|c| BundleChart {
-            chart_json: c.chart_json,
-            original_key: c.original_key,
-            source_format: c.source_format,
-        });
-    }
-    Ok(())
-}
-
-// --- Applying a received bundle ---------------------------------------------------
-
-/// What to do with one incoming song. Chosen by the receiver's operator (or
-/// automatically, when the library already holds an identical copy).
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum SongDecision {
-    /// Not in this library: add it.
-    New,
-    /// Use this library's song as it is. Missing chords and licensing facts are filled in from the incoming copy; nothing is
-    /// overwritten.
-    UseExisting { song_id: String },
-    /// Overwrite this library's song with the incoming lyrics (and chart, if
-    /// it has one). The library is snapshotted first.
-    ReplaceExisting { song_id: String },
-    /// Keep this library's song and add the incoming one beside it.
-    KeepBoth,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct ApplySummary {
-    /// Empty for a whole library, which makes no setlist.
-    pub setlist_id: String,
-    pub setlist_name: String,
-    pub songs_created: usize,
-    pub songs_reused: usize,
-    pub songs_replaced: usize,
-    pub charts_added: usize,
-    /// The library as it was before, when anything was overwritten.
-    pub backup_path: Option<String>,
-}
 
 fn new_id(prefix: &str) -> String {
     format!("{prefix}_{}", ulid::Ulid::new().to_string().to_lowercase())
-}
-
-pub fn apply_bundle(
-    db: &Arc<Db>,
-    bundle: &SetlistBundle,
-    decisions: &HashMap<String, SongDecision>,
-    from_name: &str,
-    backup_dir: Option<&Path>,
-) -> Result<ApplySummary> {
-    if bundle.protocol > PROTOCOL {
-        bail!("This setlist came from a newer version of Church Slides — update this computer to receive it.");
-    }
-    for s in &bundle.songs {
-        if !decisions.contains_key(&s.ref_id) {
-            bail!("no decision for \"{}\"", s.title);
-        }
-    }
-    let replacing = decisions.values().any(|d| matches!(d, SongDecision::ReplaceExisting { .. }));
-    let backup_path = match (replacing, backup_dir) {
-        (true, Some(dir)) => Some(snapshot(db, dir)?),
-        _ => None,
-    };
-
-    let now = unix_ms();
-    let mut conn = db.conn().lock().unwrap();
-    let tx = conn.transaction()?;
-    let mut summary = ApplySummary {
-        setlist_id: if bundle.library { String::new() } else { new_id("setlist") },
-        setlist_name: if bundle.library { String::new() } else { unique_setlist_name(&tx, &bundle.setlist_name, from_name)? },
-        songs_created: 0,
-        songs_reused: 0,
-        songs_replaced: 0,
-        charts_added: 0,
-        backup_path: backup_path.map(|p| p.display().to_string()),
-    };
-
-    // Sender's song id -> this library's song id.
-    let mut local: HashMap<&str, String> = HashMap::new();
-    for s in &bundle.songs {
-        let id = match &decisions[&s.ref_id] {
-            SongDecision::New | SongDecision::KeepBoth => {
-                let title = if matches!(decisions[&s.ref_id], SongDecision::KeepBoth) {
-                    format!("{} ({from_name})", s.title)
-                } else {
-                    s.title.clone()
-                };
-                let id = new_id("song");
-                tx.execute(
-                    "INSERT INTO songs (id, title, body_text, ccli, author, copyright, default_tempo_wps, \
-                        slide_order, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?9)",
-                    params![id, title, s.body_text, s.ccli, s.author, s.copyright, s.default_tempo_wps, s.slide_order, now],
-                )?;
-                summary.songs_created += 1;
-                if let Some(c) = &s.chart {
-                    upsert_chart(&tx, &id, c, now, true)?;
-                    summary.charts_added += 1;
-                }
-                id
-            }
-            SongDecision::UseExisting { song_id } => {
-                require_song(&tx, song_id)?;
-                tx.execute(
-                    "UPDATE songs SET \
-                        ccli = COALESCE(NULLIF(TRIM(ccli), ''), ?2), \
-                        author = COALESCE(NULLIF(TRIM(author), ''), ?3), \
-                        copyright = COALESCE(NULLIF(TRIM(copyright), ''), ?4) \
-                     WHERE id = ?1",
-                    params![song_id, s.ccli, s.author, s.copyright],
-                )?;
-                if let Some(c) = &s.chart {
-                    if upsert_chart(&tx, song_id, c, now, false)? {
-                        summary.charts_added += 1;
-                    }
-                }
-                summary.songs_reused += 1;
-                song_id.clone()
-            }
-            SongDecision::ReplaceExisting { song_id } => {
-                require_song(&tx, song_id)?;
-                tx.execute(
-                    "UPDATE songs SET title = ?2, body_text = ?3, slide_order = ?4, \
-                        ccli = COALESCE(?5, ccli), author = COALESCE(?6, author), \
-                        copyright = COALESCE(?7, copyright), updated_at = ?8 WHERE id = ?1",
-                    params![song_id, s.title, s.body_text, s.slide_order, s.ccli, s.author, s.copyright, now],
-                )?;
-                if let Some(c) = &s.chart {
-                    upsert_chart(&tx, song_id, c, now, true)?;
-                    summary.charts_added += 1;
-                }
-                summary.songs_replaced += 1;
-                song_id.clone()
-            }
-        };
-        local.insert(s.ref_id.as_str(), id);
-    }
-
-    if bundle.library {
-        tx.commit()?;
-        return Ok(summary);
-    }
-    // A malformed date from another copy is dropped, not refused: the songs still come.
-    let service_date = setlists::checked_date(bundle.service_date.as_deref()).ok().flatten();
-    tx.execute(
-        "INSERT INTO setlists (id, name, created_at, service_date) VALUES (?1, ?2, ?3, ?4)",
-        params![summary.setlist_id, summary.setlist_name, now, service_date],
-    )?;
-    for (pos, it) in bundle.items.iter().enumerate() {
-        if it.kind != "song" {
-            if !setlists::SERVICE_ITEM_KINDS.contains(&it.kind.as_str()) {
-                bail!("This setlist holds an item this version can't show — update this computer to receive it.");
-            }
-            tx.execute(
-                "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position, slides_override, content, look) \
-                 VALUES (?1, ?2, ?3, NULL, ?4, ?5, ?6, ?7)",
-                params![new_id("item"), summary.setlist_id, it.kind, pos as i64, it.slides_override, it.content, it.look],
-            )?;
-            continue;
-        }
-        let song_id = local
-            .get(it.song_ref.as_str())
-            .ok_or_else(|| anyhow!("setlist item refers to a song that wasn't sent"))?;
-        tx.execute(
-            "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position, slides_override, look, song_key) \
-             VALUES (?1, ?2, 'song', ?3, ?4, ?5, ?6, ?7)",
-            params![new_id("item"), summary.setlist_id, song_id, pos as i64, it.slides_override, it.look, it.song_key],
-        )?;
-    }
-    tx.commit()?;
-    Ok(summary)
-}
-
-fn require_song(tx: &rusqlite::Transaction, id: &str) -> Result<()> {
-    let n: i64 = tx.query_row("SELECT COUNT(*) FROM songs WHERE id = ?1", params![id], |r| r.get(0))?;
-    if n == 0 {
-        bail!("no song with id {id} in this library");
-    }
-    Ok(())
-}
-
-/// Returns whether a chart was written. `overwrite: false` only fills a gap.
-fn upsert_chart(tx: &rusqlite::Transaction, song_id: &str, c: &BundleChart, now: i64, overwrite: bool) -> Result<bool> {
-    let sql = if overwrite {
-        "INSERT INTO song_charts (song_id, chart_json, original_key, source_format, updated_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(song_id) DO UPDATE SET chart_json = excluded.chart_json, \
-         original_key = excluded.original_key, source_format = excluded.source_format, updated_at = excluded.updated_at"
-    } else {
-        "INSERT OR IGNORE INTO song_charts (song_id, chart_json, original_key, source_format, updated_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5)"
-    };
-    Ok(tx.execute(sql, params![song_id, c.chart_json, c.original_key, c.source_format, now])? > 0)
-}
-
-/// "Sunday" stays "Sunday" unless this library already has one; then it's
-/// "Sunday (Sarah's MacBook)", numbered if even that's taken.
-fn unique_setlist_name(tx: &rusqlite::Transaction, name: &str, from_name: &str) -> Result<String> {
-    let taken = |n: &str| -> Result<bool> {
-        Ok(tx.query_row("SELECT COUNT(*) FROM setlists WHERE name = ?1", params![n], |r| r.get::<_, i64>(0))? > 0)
-    };
-    if !taken(name)? {
-        return Ok(name.to_string());
-    }
-    let base = format!("{name} ({from_name})");
-    if !taken(&base)? {
-        return Ok(base);
-    }
-    for i in 2.. {
-        let n = format!("{base} {i}");
-        if !taken(&n)? {
-            return Ok(n);
-        }
-    }
-    unreachable!()
-}
-
-fn snapshot(db: &Db, dir: &Path) -> Result<PathBuf> {
-    std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
-    let path = dir.join(format!("library-before-sync-{}.db", unix_ms()));
-    {
-        let conn = db.conn().lock().unwrap();
-        conn.execute("VACUUM INTO ?1", params![path.to_string_lossy()])
-            .context("snapshotting the library before replacing songs")?;
-    }
-    if let Ok(entries) = std::fs::read_dir(dir) {
-        let mut files: Vec<PathBuf> = entries
-            .filter_map(|e| e.ok().map(|e| e.path()))
-            .filter(|p| {
-                p.file_name()
-                    .and_then(|n| n.to_str())
-                    .is_some_and(|n| n.starts_with("library-before-sync-") && n.ends_with(".db"))
-            })
-            .collect();
-        files.sort();
-        let excess = files.len().saturating_sub(BACKUPS_KEPT);
-        for old in &files[..excess] {
-            let _ = std::fs::remove_file(old);
-        }
-    }
-    Ok(path)
 }
 
 fn unix_ms() -> i64 {
@@ -469,15 +65,6 @@ fn unix_ms() -> i64 {
 }
 
 // --- Peers and the server ---------------------------------------------------------
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Hello {
-    pub id: String,
-    pub name: String,
-    pub protocol: u32,
-    #[serde(default)]
-    pub app_version: String,
-}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Peer {
@@ -529,7 +116,8 @@ struct AccessRequest {
 
 struct Inner {
     app: AppHandle,
-    me: Hello,
+    /// Talks to other devices, as this one (`client.me`).
+    client: PeerClient,
     port: Mutex<Option<u16>>,
     discovery_error: Mutex<Option<String>>,
     peers: Mutex<HashMap<String, Peer>>,
@@ -541,7 +129,8 @@ struct Inner {
     held: Mutex<HashMap<String, String>>,
     /// Kept alive for as long as the app runs; dropping it stops announcing.
     mdns: Mutex<Option<mdns_sd::ServiceDaemon>>,
-    http: reqwest::Client,
+    /// The band screens' port once they're on, announced with this computer.
+    band_port: Mutex<Option<u16>>,
 }
 
 /// Tauri state. Started once from `setup`.
@@ -555,14 +144,9 @@ impl PeerSync {
             protocol: PROTOCOL,
             app_version: app.package_info().version.to_string(),
         };
-        let http = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(4))
-            .timeout(Duration::from_secs(30))
-            .build()
-            .expect("http client");
         PeerSync(Arc::new(Inner {
             app,
-            me,
+            client: PeerClient::new(me),
             port: Mutex::new(None),
             discovery_error: Mutex::new(None),
             peers: Mutex::new(HashMap::new()),
@@ -571,7 +155,7 @@ impl PeerSync {
             granted: Mutex::new(HashSet::new()),
             held: Mutex::new(HashMap::new()),
             mdns: Mutex::new(None),
-            http,
+            band_port: Mutex::new(None),
         }))
     }
 
@@ -598,7 +182,7 @@ impl PeerSync {
         });
         // The id, not the name: the name is usually the owner's ("Sarah's
         // MacBook Air"), and the log goes out with error reports.
-        log::info!("peer sync on port {port} as {}", inner.me.id);
+        log::info!("peer sync on port {port} as {}", inner.client.me.id);
         if let Err(e) = start_discovery(&inner, port) {
             log::warn!("peer sync: Bonjour unavailable, peers must be added by address: {e:#}");
             *inner.discovery_error.lock().unwrap() = Some(format!("{e:#}"));
@@ -608,14 +192,28 @@ impl PeerSync {
     pub fn info(&self) -> PeerSyncInfo {
         let port = *self.0.port.lock().unwrap();
         PeerSyncInfo {
-            id: self.0.me.id.clone(),
-            name: self.0.me.name.clone(),
+            id: self.0.client.me.id.clone(),
+            name: self.0.client.me.name.clone(),
             port,
             addresses: port
                 .map(|p| crate::band::lan_addresses().iter().map(|ip| format!("{ip}:{p}")).collect())
                 .unwrap_or_default(),
             discovery_error: self.0.discovery_error.lock().unwrap().clone(),
             network_code: network_code(),
+        }
+    }
+
+    /// Band screens are on at `band_port`: say so in this computer's announcement.
+    pub fn announce_band(&self, band_port: u16) {
+        *self.0.band_port.lock().unwrap() = Some(band_port);
+        let (Some(port), Some(daemon)) = (*self.0.port.lock().unwrap(), self.0.mdns.lock().unwrap().clone()) else { return };
+        match service_info(&self.0, port) {
+            Ok(info) => {
+                if let Err(e) = daemon.register(info) {
+                    log::warn!("peer sync: couldn't announce the band screens: {e}");
+                }
+            }
+            Err(e) => log::warn!("peer sync: couldn't announce the band screens: {e:#}"),
         }
     }
 
@@ -685,20 +283,30 @@ fn device_name() -> String {
     run("hostname", &[]).unwrap_or_else(|| "Church Slides".into())
 }
 
-fn start_discovery(inner: &Arc<Inner>, port: u16) -> Result<()> {
-    use mdns_sd::{ServiceDaemon, ServiceEvent, ServiceInfo};
-    let daemon = ServiceDaemon::new()?;
-    let short = &inner.me.id[inner.me.id.len().saturating_sub(6)..];
+/// How this computer announces itself: its id and name for people, and the
+/// port its band screens are on once they've been started, else 0 (phones
+/// offer to follow them).
+fn service_info(inner: &Inner, port: u16) -> Result<mdns_sd::ServiceInfo> {
+    let short = &inner.client.me.id[inner.client.me.id.len().saturating_sub(6)..];
     // Instance and host names must be unique on the network; people see
     // `name` from the TXT record, never these.
     let instance = format!("Church Slides {short}");
     let host = format!("church-slides-{short}.local.");
+    // "0" while they're off, so a phone knows not to look (older copies say nothing)
+    let band = inner.band_port.lock().unwrap().unwrap_or(0).to_string();
     let props = [
-        ("id", inner.me.id.as_str()),
-        ("name", inner.me.name.as_str()),
+        ("id", inner.client.me.id.as_str()),
+        ("name", inner.client.me.name.as_str()),
         ("protocol", "1"),
+        ("band", band.as_str()),
     ];
-    let info = ServiceInfo::new(SERVICE_TYPE, &instance, &host, "", port, &props[..])?.enable_addr_auto();
+    Ok(mdns_sd::ServiceInfo::new(SERVICE_TYPE, &instance, &host, "", port, &props[..])?.enable_addr_auto())
+}
+
+fn start_discovery(inner: &Arc<Inner>, port: u16) -> Result<()> {
+    use mdns_sd::{ServiceDaemon, ServiceEvent};
+    let daemon = ServiceDaemon::new()?;
+    let info = service_info(inner, port)?;
     daemon.register(info)?;
     let rx = daemon.browse(SERVICE_TYPE)?;
     *inner.mdns.lock().unwrap() = Some(daemon);
@@ -709,7 +317,7 @@ fn start_discovery(inner: &Arc<Inner>, port: u16) -> Result<()> {
             match event {
                 ServiceEvent::ServiceResolved(info) => {
                     let Some(id) = info.get_property_val_str("id").map(str::to_string) else { continue };
-                    if id == inner.me.id {
+                    if id == inner.client.me.id {
                         continue;
                     }
                     let Some(ip) = best_address(info.get_addresses().iter().copied()) else { continue };
@@ -774,7 +382,7 @@ fn prune(inner: &Inner) {
 
 fn router(inner: Arc<Inner>) -> Router {
     Router::new()
-        .route("/peer/hello", get(|State(i): State<Arc<Inner>>| async move { Json(i.me.clone()) }))
+        .route("/peer/hello", get(|State(i): State<Arc<Inner>>| async move { Json(i.client.me.clone()) }))
         .route("/peer/offer", post(receive_offer))
         .route("/peer/offer/:id", get(offer_status))
         .route("/peer/access", post(receive_access_request))
@@ -862,40 +470,12 @@ fn authorised(inner: &Inner, headers: &HeaderMap) -> bool {
         .is_some_and(|t| inner.granted.lock().unwrap().contains(t))
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct RemoteSetlist {
-    pub id: String,
-    pub name: String,
-    pub song_count: usize,
-    pub last_used_at: Option<i64>,
-    pub created_at: i64,
-}
-
 async fn serve_setlists(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> Response {
     if !authorised(&inner, &headers) {
         return err(StatusCode::FORBIDDEN, "not allowed");
     }
     let db = inner.app.state::<Arc<Db>>();
-    let result = (|| -> Result<Vec<RemoteSetlist>> {
-        let conn = db.conn().lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT s.id, s.name, s.last_used_at, s.created_at, \
-                (SELECT COUNT(*) FROM setlist_items i WHERE i.setlist_id = s.id) \
-             FROM setlists s ORDER BY COALESCE(s.last_used_at, s.created_at) DESC",
-        )?;
-        let rows = stmt
-            .query_map([], |r| {
-                Ok(RemoteSetlist {
-                    id: r.get(0)?,
-                    name: r.get(1)?,
-                    last_used_at: r.get(2)?,
-                    created_at: r.get(3)?,
-                    song_count: r.get::<_, i64>(4)? as usize,
-                })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows)
-    })();
+    let result = remote_setlists(&db);
     match result {
         Ok(rows) => Json(rows).into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, &format!("{e:#}")),
@@ -926,26 +506,8 @@ async fn serve_library(State(inner): State<Arc<Inner>>, headers: HeaderMap) -> R
 
 // --- Commands ---------------------------------------------------------------------
 
-async fn read_json<T: serde::de::DeserializeOwned>(res: reqwest::Response) -> Result<T, String> {
-    let status = res.status();
-    if !status.is_success() {
-        let msg = res
-            .json::<serde_json::Value>()
-            .await
-            .ok()
-            .and_then(|v| v.get("error").and_then(|e| e.as_str()).map(str::to_string))
-            .unwrap_or_else(|| format!("the other computer answered {status}"));
-        return Err(msg);
-    }
-    res.json::<T>().await.map_err(|e| format!("unexpected reply: {e}"))
-}
-
-fn net_err(e: reqwest::Error) -> String {
-    if e.is_connect() || e.is_timeout() {
-        "Couldn't reach the other computer. Check it's on the same Wi-Fi and Church Slides is open.".into()
-    } else {
-        format!("Network error: {e}")
-    }
+fn text(e: PeerError) -> String {
+    e.to_string()
 }
 
 #[tauri::command]
@@ -962,13 +524,9 @@ pub fn peer_list_peers(sync: tauri::State<'_, PeerSync>) -> Vec<Peer> {
 /// networks where Bonjour doesn't get through.
 #[tauri::command]
 pub async fn peer_add_manual(sync: tauri::State<'_, PeerSync>, address: String) -> Result<Peer, String> {
-    let addr = address.trim().trim_start_matches("http://").trim_end_matches('/');
-    if addr.is_empty() {
-        return Err("Type the other computer's address.".into());
-    }
-    let base_url = if addr.contains(':') { format!("http://{addr}") } else { format!("http://{addr}:{PREFERRED_PORT}") };
-    let hello: Hello = read_json(sync.0.http.get(format!("{base_url}/peer/hello")).send().await.map_err(net_err)?).await?;
-    if hello.id == sync.0.me.id {
+    let base_url = church_slides_core::peer::base_url(&address).ok_or("Type the other computer's address.")?;
+    let hello = sync.0.client.hello(&base_url).await.map_err(text)?;
+    if hello.id == sync.0.client.me.id {
         return Err("That's this computer's own address.".into());
     }
     let peer = Peer { id: hello.id.clone(), name: hello.name, base_url, manual: true, fullname: None };
@@ -985,7 +543,7 @@ pub async fn peer_send_setlist(
     setlist_id: String,
 ) -> Result<String, String> {
     let bundle = build_bundle(&db, &setlist_id).map_err(|e| format!("{e:#}"))?;
-    send_offer(&sync, &peer_id, bundle).await
+    sync.0.client.send(&sync.peer_url(&peer_id)?, &bundle).await.map_err(text)
 }
 
 #[tauri::command]
@@ -995,48 +553,18 @@ pub async fn peer_send_library(
     peer_id: String,
 ) -> Result<String, String> {
     let bundle = build_library_bundle(&db).map_err(|e| format!("{e:#}"))?;
-    send_offer(&sync, &peer_id, bundle).await
-}
-
-async fn send_offer(sync: &PeerSync, peer_id: &str, bundle: SetlistBundle) -> Result<String, String> {
-    let url = sync.peer_url(peer_id)?;
-    let res = sync
-        .0
-        .http
-        .post(format!("{url}/peer/offer"))
-        .json(&json!({ "from": sync.0.me, "bundle": bundle }))
-        .send()
-        .await
-        .map_err(net_err)?;
-    let v: serde_json::Value = read_json(res).await?;
-    v["offer_id"].as_str().map(str::to_string).ok_or_else(|| "unexpected reply".into())
+    sync.0.client.send(&sync.peer_url(&peer_id)?, &bundle).await.map_err(text)
 }
 
 /// "pending" | "accepted" | "declined" | "expired"
 #[tauri::command]
 pub async fn peer_offer_status(sync: tauri::State<'_, PeerSync>, peer_id: String, offer_id: String) -> Result<String, String> {
-    let url = sync.peer_url(&peer_id)?;
-    let res = sync.0.http.get(format!("{url}/peer/offer/{offer_id}")).send().await.map_err(net_err)?;
-    if res.status() == StatusCode::NOT_FOUND {
-        return Ok("expired".into());
-    }
-    let v: serde_json::Value = read_json(res).await?;
-    Ok(v["status"].as_str().unwrap_or("pending").to_string())
+    sync.0.client.offer_status(&sync.peer_url(&peer_id)?, &offer_id).await.map_err(text)
 }
 
 #[tauri::command]
 pub async fn peer_request_access(sync: tauri::State<'_, PeerSync>, peer_id: String) -> Result<String, String> {
-    let url = sync.peer_url(&peer_id)?;
-    let res = sync
-        .0
-        .http
-        .post(format!("{url}/peer/access"))
-        .json(&json!({ "from": sync.0.me }))
-        .send()
-        .await
-        .map_err(net_err)?;
-    let v: serde_json::Value = read_json(res).await?;
-    v["request_id"].as_str().map(str::to_string).ok_or_else(|| "unexpected reply".into())
+    sync.0.client.request_access(&sync.peer_url(&peer_id)?).await.map_err(text)
 }
 
 /// True once this computer holds a token for `peer_id` (asked before, allowed).
@@ -1049,15 +577,9 @@ pub fn peer_has_access(sync: tauri::State<'_, PeerSync>, peer_id: String) -> boo
 /// is kept for the rest of the session.
 #[tauri::command]
 pub async fn peer_access_status(sync: tauri::State<'_, PeerSync>, peer_id: String, request_id: String) -> Result<String, String> {
-    let url = sync.peer_url(&peer_id)?;
-    let res = sync.0.http.get(format!("{url}/peer/access/{request_id}")).send().await.map_err(net_err)?;
-    if res.status() == StatusCode::NOT_FOUND {
-        return Ok("expired".into());
-    }
-    let v: serde_json::Value = read_json(res).await?;
-    let status = v["status"].as_str().unwrap_or("pending").to_string();
-    if let Some(token) = v["token"].as_str() {
-        sync.0.held.lock().unwrap().insert(peer_id, token.to_string());
+    let (status, token) = sync.0.client.access_status(&sync.peer_url(&peer_id)?, &request_id).await.map_err(text)?;
+    if let Some(token) = token {
+        sync.0.held.lock().unwrap().insert(peer_id, token);
     }
     Ok(status)
 }
@@ -1072,17 +594,18 @@ fn held_token(sync: &PeerSync, peer_id: &str) -> Result<String, String> {
         .ok_or_else(|| "Ask the other computer for access first.".to_string())
 }
 
+/// The error in words; a forgotten grant (the other app restarted) is dropped here too.
+fn forget_if_refused(sync: &PeerSync, peer_id: &str, e: PeerError) -> String {
+    if e == PeerError::NeedsAccess {
+        sync.0.held.lock().unwrap().remove(peer_id);
+    }
+    e.to_string()
+}
+
 #[tauri::command]
 pub async fn peer_remote_setlists(sync: tauri::State<'_, PeerSync>, peer_id: String) -> Result<Vec<RemoteSetlist>, String> {
-    let url = sync.peer_url(&peer_id)?;
-    let token = held_token(&sync, &peer_id)?;
-    let res = sync.0.http.get(format!("{url}/peer/setlists")).header(TOKEN_HEADER, token).send().await.map_err(net_err)?;
-    if res.status() == StatusCode::FORBIDDEN {
-        // The other app restarted and forgot the grant.
-        sync.0.held.lock().unwrap().remove(&peer_id);
-        return Err("The other computer needs to allow access again.".into());
-    }
-    read_json(res).await
+    let (url, token) = (sync.peer_url(&peer_id)?, held_token(&sync, &peer_id)?);
+    sync.0.client.setlists(&url, &token).await.map_err(|e| forget_if_refused(&sync, &peer_id, e))
 }
 
 #[tauri::command]
@@ -1091,36 +614,14 @@ pub async fn peer_fetch_setlist(
     peer_id: String,
     setlist_id: String,
 ) -> Result<SetlistBundle, String> {
-    let url = sync.peer_url(&peer_id)?;
-    let token = held_token(&sync, &peer_id)?;
-    let res = sync
-        .0
-        .http
-        .get(format!("{url}/peer/setlists/{setlist_id}"))
-        .header(TOKEN_HEADER, token)
-        .send()
-        .await
-        .map_err(net_err)?;
-    let bundle: SetlistBundle = read_json(res).await?;
-    if bundle.protocol > PROTOCOL {
-        return Err("That setlist came from a newer version of Church Slides — update this computer to receive it.".into());
-    }
-    Ok(bundle)
+    let (url, token) = (sync.peer_url(&peer_id)?, held_token(&sync, &peer_id)?);
+    sync.0.client.setlist(&url, &token, &setlist_id).await.map_err(|e| forget_if_refused(&sync, &peer_id, e))
 }
 
 #[tauri::command]
 pub async fn peer_fetch_library(sync: tauri::State<'_, PeerSync>, peer_id: String) -> Result<SetlistBundle, String> {
-    let url = sync.peer_url(&peer_id)?;
-    let token = held_token(&sync, &peer_id)?;
-    let res = sync.0.http.get(format!("{url}/peer/library")).header(TOKEN_HEADER, token).send().await.map_err(net_err)?;
-    if res.status() == StatusCode::NOT_FOUND {
-        return Err("The other computer runs an older Church Slides — update it to copy its whole library.".into());
-    }
-    if res.status() == StatusCode::FORBIDDEN {
-        sync.0.held.lock().unwrap().remove(&peer_id);
-        return Err("The other computer needs to allow access again.".into());
-    }
-    read_json(res).await
+    let (url, token) = (sync.peer_url(&peer_id)?, held_token(&sync, &peer_id)?);
+    sync.0.client.library(&url, &token).await.map_err(|e| forget_if_refused(&sync, &peer_id, e))
 }
 
 #[derive(Serialize)]
@@ -1179,194 +680,6 @@ pub fn peer_apply_bundle(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn db() -> (tempfile::TempDir, Arc<Db>) {
-        let dir = tempfile::tempdir().unwrap();
-        let db = Arc::new(Db::open(&dir.path().join("t.db")).unwrap());
-        (dir, db)
-    }
-
-    fn song(db: &Arc<Db>, title: &str, body: &str) -> String {
-        db.create_song(crate::db::NewSong {
-            title: title.into(),
-            body_text: body.into(),
-            ccli: None,
-            author: None,
-            copyright: None,
-            default_tempo_wps: None,
-            slide_order: None,
-        })
-        .unwrap()
-    }
-
-    /// A setlist on the "sender" with two songs, one played twice, one with
-    /// a chart and a per-setlist edit.
-    fn sender() -> (tempfile::TempDir, Arc<Db>, SetlistBundle) {
-        let (dir, db) = db();
-        let a = song(&db, "Oceans", "[v1]\nYou call me out upon the waters");
-        let b = song(&db, "Way Maker", "[c]\nWay maker miracle worker");
-        charts::import_charts(
-            &db,
-            vec![charts::ChartImportItem {
-                existing_song_id: Some(a.clone()),
-                song: None,
-                chart_json: "{\"key\":\"D\"}".into(),
-                original_key: Some("D".into()),
-                source_format: Some("chordpro".into()),
-                fill_metadata: None,
-                relabel: None,
-            }],
-        )
-        .unwrap();
-        let set = setlists::create_setlist(&db, "Sunday", Some("2026-11-29")).unwrap();
-        setlists::add_setlist_item(&db, &set, &a).unwrap();
-        let item_b = setlists::add_setlist_item(&db, &set, &b).unwrap();
-        setlists::add_setlist_item(&db, &set, &a).unwrap();
-        setlists::set_setlist_item_slides(&db, &set, &item_b, Some("[{\"lyrics\":\"edited\"}]")).unwrap();
-        let bundle = build_bundle(&db, &set).unwrap();
-        (dir, db, bundle)
-    }
-
-    #[test]
-    fn bundle_carries_each_song_once_with_its_extras() {
-        let (_d, _db, b) = sender();
-        assert_eq!(b.setlist_name, "Sunday");
-        assert_eq!(b.service_date.as_deref(), Some("2026-11-29"));
-        assert_eq!(b.items.len(), 3);
-        assert_eq!(b.songs.len(), 2);
-        let oceans = b.songs.iter().find(|s| s.title == "Oceans").unwrap();
-        assert_eq!(oceans.chart.as_ref().unwrap().original_key.as_deref(), Some("D"));
-        assert_eq!(b.items[1].slides_override.as_deref(), Some("[{\"lyrics\":\"edited\"}]"));
-    }
-
-    #[test]
-    fn a_bundle_from_an_older_copy_with_scriptures_still_reads() {
-        let (_d, _db, b) = sender();
-        let mut json: serde_json::Value = serde_json::to_value(&b).unwrap();
-        json["songs"][0]["scriptures"] = serde_json::json!([{
-            "reference": "Matthew 14:29", "translation": null, "section_key": null,
-            "anchor_lyric": null, "every_repeat": true, "source": "manual",
-            "strength": null, "note": null
-        }]);
-        let back: SetlistBundle = serde_json::from_value(json).unwrap();
-        assert_eq!(back.songs.len(), b.songs.len());
-    }
-
-    #[test]
-    fn apply_reuses_matches_and_adds_the_rest() {
-        let (_d, _sdb, bundle) = sender();
-        let (_d2, db) = db();
-        let mine = song(&db, "Oceans", "[v1]\nYou call me out upon the waters");
-        let oceans = bundle.songs.iter().find(|s| s.title == "Oceans").unwrap().ref_id.clone();
-        let waymaker = bundle.songs.iter().find(|s| s.title == "Way Maker").unwrap().ref_id.clone();
-        let decisions = HashMap::from([
-            (oceans, SongDecision::UseExisting { song_id: mine.clone() }),
-            (waymaker, SongDecision::New),
-        ]);
-        let before = db.list_songs().unwrap().len();
-        let s = apply_bundle(&db, &bundle, &decisions, "Sarah's MacBook", None).unwrap();
-        assert_eq!((s.songs_created, s.songs_reused, s.charts_added), (1, 1, 1));
-        assert_eq!(db.list_songs().unwrap().len(), before + 1, "no duplicate Oceans");
-        let set = setlists::get_setlist(&db, &s.setlist_id).unwrap().unwrap();
-        assert_eq!(set.setlist.name, "Sunday");
-        assert_eq!(set.setlist.service_date.as_deref(), Some("2026-11-29"), "the date comes too");
-        let ids: Vec<_> = set.items.iter().map(|i| i.item.song_id.clone().unwrap()).collect();
-        assert_eq!(ids[0], mine);
-        assert_eq!(ids[2], mine);
-        assert_eq!(set.items[1].item.slides_override.as_deref(), Some("[{\"lyrics\":\"edited\"}]"));
-        assert_eq!(charts::get_charts(&db, &[mine.clone()]).unwrap().len(), 1, "chart filled in");
-
-        // The same transfer again: nothing new in the library, and the
-        // setlist gets a distinguishable name.
-        let again = apply_bundle(&db, &bundle, &HashMap::from([
-            (bundle.songs[0].ref_id.clone(), SongDecision::UseExisting { song_id: mine.clone() }),
-            (bundle.songs[1].ref_id.clone(), SongDecision::UseExisting { song_id: ids[1].clone() }),
-        ]), "Sarah's MacBook", None).unwrap();
-        assert_eq!(again.setlist_name, "Sunday (Sarah's MacBook)");
-        assert_eq!(db.list_songs().unwrap().len(), before + 1);
-    }
-
-    #[test]
-    fn replace_overwrites_and_snapshots_keep_both_adds() {
-        let (_d, _sdb, bundle) = sender();
-        let (dir, db) = db();
-        let mine = song(&db, "Oceans", "[v1]\nMy different lyrics");
-        let wm = song(&db, "Way Maker", "[c]\nOld words");
-        let decisions = HashMap::from([
-            (bundle.songs[0].ref_id.clone(), SongDecision::ReplaceExisting { song_id: mine.clone() }),
-            (bundle.songs[1].ref_id.clone(), SongDecision::KeepBoth),
-        ]);
-        let s = apply_bundle(&db, &bundle, &decisions, "Sarah's MacBook", Some(&dir.path().join("bk"))).unwrap();
-        assert!(std::path::Path::new(s.backup_path.as_ref().unwrap()).exists());
-        assert_eq!(db.get_song(&mine).unwrap().unwrap().body_text, "[v1]\nYou call me out upon the waters");
-        assert_eq!(db.get_song(&wm).unwrap().unwrap().body_text, "[c]\nOld words");
-        assert!(db.list_songs().unwrap().iter().any(|s| s.title == "Way Maker (Sarah's MacBook)"));
-    }
-
-    #[test]
-    fn apply_refuses_an_undecided_song_and_writes_nothing() {
-        let (_d, _sdb, bundle) = sender();
-        let (_d2, db) = db();
-        let before = db.list_songs().unwrap().len();
-        let decisions = HashMap::from([(bundle.songs[0].ref_id.clone(), SongDecision::New)]);
-        assert!(apply_bundle(&db, &bundle, &decisions, "X", None).is_err());
-        assert_eq!(db.list_songs().unwrap().len(), before);
-        assert!(setlists::list_setlists(&db).unwrap().is_empty());
-    }
-
-    #[test]
-    fn songs_only_bundles_stay_readable_by_older_copies() {
-        let (_d, _db, b) = sender();
-        assert_eq!(b.protocol, 1);
-    }
-
-    #[test]
-    fn scripture_and_text_items_travel_with_their_content() {
-        let (_d, sdb) = db();
-        let a = song(&sdb, "Oceans", "[v1]\nYou call me out upon the waters");
-        let set = setlists::create_setlist(&sdb, "Sunday", None).unwrap();
-        setlists::add_setlist_item(&sdb, &set, &a).unwrap();
-        let scripture = r#"{"reference":"John 3:16","verses":[{"ref":"John 3:16","text":"For God so loved"}]}"#;
-        setlists::add_service_item(&sdb, &set, "scripture", scripture, None, None).unwrap();
-        setlists::add_service_item(&sdb, &set, "text", r#"{"title":"Welcome"}"#, Some("[]"), None).unwrap();
-        let bundle = build_bundle(&sdb, &set).unwrap();
-        assert_eq!(bundle.protocol, 2);
-        assert_eq!(bundle.songs.len(), 1);
-
-        let (_d2, db) = db();
-        let decisions = HashMap::from([(bundle.songs[0].ref_id.clone(), SongDecision::New)]);
-        let s = apply_bundle(&db, &bundle, &decisions, "X", None).unwrap();
-        let got = setlists::get_setlist(&db, &s.setlist_id).unwrap().unwrap();
-        let kinds: Vec<&str> = got.items.iter().map(|i| i.item.kind.as_str()).collect();
-        assert_eq!(kinds, vec!["song", "scripture", "text"]);
-        assert_eq!(got.items[1].item.content.as_deref(), Some(scripture));
-        assert_eq!(got.items[2].item.slides_override.as_deref(), Some("[]"));
-        assert!(got.items[1].item.song_id.is_none());
-    }
-
-    #[test]
-    fn whole_library_adds_songs_with_chords_and_makes_no_setlist() {
-        let (_d, sdb, _) = sender();
-        song(&sdb, "Not in any set", "[v1]\nJust in the library");
-        let bundle = build_library_bundle(&sdb).unwrap();
-        assert!(bundle.library);
-        assert_eq!(bundle.protocol, 3, "an older copy refuses it rather than making an empty setlist");
-        // Every song, the seeded example hymns included — not only the set's two.
-        assert_eq!(bundle.songs.len(), sdb.list_songs().unwrap().len());
-        assert!(bundle.songs.iter().any(|s| s.title == "Not in any set"));
-        assert!(bundle.items.is_empty());
-        assert!(bundle.songs.iter().find(|s| s.title == "Oceans").unwrap().chart.is_some());
-
-        let (_d2, db) = db();
-        let before = db.list_songs().unwrap().len();
-        let decisions: HashMap<_, _> = bundle.songs.iter().map(|s| (s.ref_id.clone(), SongDecision::New)).collect();
-        let s = apply_bundle(&db, &bundle, &decisions, "Sarah's MacBook", None).unwrap();
-        assert_eq!(s.songs_created, bundle.songs.len());
-        assert_eq!(s.charts_added, 1);
-        assert!(s.setlist_id.is_empty());
-        assert!(setlists::list_setlists(&db).unwrap().is_empty());
-        assert_eq!(db.list_songs().unwrap().len(), before + bundle.songs.len());
-    }
 
     #[test]
     fn network_code_is_four_hex_digits_when_there_is_a_router() {

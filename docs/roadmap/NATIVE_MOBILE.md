@@ -182,7 +182,7 @@ Each step is its own user story, approved before it's built.
 | --- | --- | --- | --- |
 | 0 | **Core crate** | `core/` with storage, records and sync moved out of `src-tauri`; the desktop works as before (its tests, the sync e2e, a real service on the slides computer). UniFFI builds for iOS in CI. | 1–2 weeks |
 | 1 | **iPhone and iPad: read and follow** | The phone's own library and, signed in, organizations; Services and Songs (search, a song's slides and chords in any key), offline after the first sync, Follow a live service. In the simulator. | 2–3 weeks |
-| 1b | **Band screen and sharing on the network** | Join a slides computer's band screen (QR opens the app; services found on the network, with a notification); share a setlist or library with a desktop or phone. No account needed. | 2–3 weeks |
+| 1b | **Band screen and sharing on the network** (built 2026-12-04) | Join a slides computer's band screen (QR opens the app; services found on the network, with a notification); share a setlist or library with a desktop or phone. No account needed. | 2–3 weeks |
 | 2 | **Planning** | Build and reorder services, keys per service, readings and text slides, the song editor (words, order, credits; chords by tapping a word). The product's rules ported into the core with shared fixtures. | 3–4 weeks |
 | 3 | **Ask on the phone** | Ask's loop on the server; camera, microphone, photos; share sheet in (a chord sheet into the library, via the server's importer). | 2 weeks |
 | 4 | **On a real iPhone** | Apple Developer account, signing, TestFlight for the pilot churches; Sign in with Apple; privacy labels. | 1 week |
@@ -281,6 +281,83 @@ not promises.
 - **Step 1 is complete** in the simulator. Left for later: the phone shows
   every past service where the web shows the latest few with "Show all".
   Production sign-in waits on the next server and web deploy.
+
+### Step 1b, user story (2026-12-04)
+
+> As a musician with no account, I open Church Slides on my phone at
+> rehearsal and it shows that the slides computer's band screen is on; one
+> tap and I'm following the set, chords in our key. As a worship leader, I
+> get this Sunday's service from the slides computer onto my phone to
+> practise, or send the one I planned on my phone to it.
+
+**Done when**, in the simulator against a desktop on the same network:
+- the slides computer is found by itself (Bonjour), or by typing its address
+  when the Wi-Fi hides it;
+- Follow shows its band screen, the same screen as an organization's live
+  service;
+- getting a service or the whole library works, with the desktop's rules for
+  songs already here (added, used as is, or the person picks mine, theirs or
+  both when the words differ), after the computer's operator allows it;
+- sending a service or the whole library works, the computer's operator
+  reviewing it as from another computer.
+
+**Design, kept to the product's concepts:**
+- One **Nearby** sheet on Services (the desktop's word for the same thing)
+  lists the Church Slides computers on this network. A computer with band
+  screens on shows Follow; each offers "Get a service" and "Send my whole
+  library"; a service's own screen offers "Send to a computer nearby".
+- The bar over Services that says an organization's service is live also
+  says when a band screen is on nearby: one bar, one Follow screen.
+- The rules stay in one place: the transfer bundle, building it, how it lands
+  in a library and the planning (new / same / differs) move from
+  `src-tauri/src/peer_sync.rs` into the core (`peer.rs`), with shared
+  fixtures against `src/lib/peerSync/plan.ts`. The phone talks to the
+  computer through the core's HTTP client; Bonjour browsing is native
+  (`NWBrowser`).
+- A band link's address rules (local, relay, hosted) are in the core too.
+
+**Not in 1b, and why:**
+- *A band QR code opening the app*: a Universal Link needs the Apple
+  Developer account and an https domain the app is tied to (step 4). The QR
+  still opens the band page in the browser, as today.
+- *A notification when a band screen is found*: iOS lets an app browse the
+  network only while it's open, so the bar over Services is the notice.
+- *Phone to phone, and a computer sending to a phone*: the phone would need
+  to run a server and announce it; after 1b if people ask.
+
+### Step 1b, as built (2026-12-04)
+
+- **Nearby** (Services → the antenna) lists the Church Slides computers
+  found with Bonjour (`NearbyStore`, `NWBrowser`, only while the app is
+  open), or typed under "Not showing up?". A computer now announces its band
+  screens' port in its Bonjour record (`band`, 0 while they're off); for an
+  older one that doesn't, the phone tries the usual port.
+- **Following a band screen** uses the same Follow screen as an
+  organization's live service (`LiveSource.bandScreen`); the row over
+  Services offers whichever there is.
+- **Getting and sending** use the desktop's peer protocol unchanged. The
+  bundle, building and applying it, the matching (new, same, differs) and
+  the HTTP client moved from `src-tauri/src/peer_sync.rs` into the core
+  (`crates/core/src/peer.rs`); the desktop now uses the core's client too.
+  The matching is held to `data/fixtures/peer_plan.json`, generated from
+  `src/lib/peerSync/plan.ts`. A band link's address rules are in
+  `crates/core/src/band_link.rs`, ready for band links opening the app.
+- **Checked** in the simulator against a desktop test copy: the computer and
+  its band screen were found by themselves; Follow showed song 1 of 6 in D
+  from the blank through verse 5 and "Next song"; the request to copy its
+  services reached the desktop ("owner's iPhone wants to copy from this
+  computer"); a wrong address says it couldn't reach it. Allowing that
+  request and accepting a sent service are the desktop operator's to click,
+  so those ends were left to a person; the core's tests cover a service
+  landing with mine / theirs / both.
+- **Known limit:** a computer that announces only IPv6 link-local addresses
+  isn't listed (the phone asks for IPv4, the church Wi-Fi's); its address
+  can be typed.
+- **Also fixed on the way** (review of step 1): the screen stays awake
+  while following; leaving and reopening Follow can't start two
+  connections; a connection that can't be made says so; a song's last slide
+  shows the next song; the Services title no longer blurs under the bar;
+  lyrics of copyrighted songs removed from three tests.
 
 ### Milestone 1, user story
 

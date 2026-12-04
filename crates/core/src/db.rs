@@ -190,7 +190,7 @@ impl Db {
         };
         let mut stmt = conn.prepare(sql)?;
         let rows = stmt
-            .query_map([], |row| Ok(map_song_row(row)?))?
+            .query_map([], map_song_row)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
@@ -231,7 +231,7 @@ impl Db {
              ORDER BY bm25(songs_fts, 10.0, 1.0, 5.0)",
         )?;
         let mut rows = stmt
-            .query_map(params![escaped], |row| Ok(map_song_row(row)?))?
+            .query_map(params![escaped], map_song_row)?
             .collect::<Result<Vec<_>, _>>()?;
         // A song whose title is what was typed comes first, before songs
         // that only mention the words in their lyrics: relevance alone put
@@ -405,20 +405,16 @@ pub struct SongRow {
     pub updated_at: i64,
 }
 
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SortKey {
+    #[default]
     Alphabetical,
     RecentlyEdited,
     RecentlyAdded,
     Popular,
 }
 
-impl Default for SortKey {
-    fn default() -> Self {
-        Self::Alphabetical
-    }
-}
 
 #[derive(Debug, Clone, serde::Deserialize)]
 pub struct NewSong {

@@ -229,6 +229,10 @@ impl BandServer {
             pins: Mutex::new(PinGuard::default()),
         });
         let info = BandInfo { port, urls: current_urls(port), pin: shared.pin.clone(), clients: 0, leaders: 0 };
+        // Phones on the network find band screens through this computer's announcement.
+        if let Some(peers) = shared.app.try_state::<crate::peer_sync::PeerSync>() {
+            peers.announce_band(port);
+        }
 
         let router = Router::new()
             .route("/", get(|| async { Redirect::temporary("/band") }))

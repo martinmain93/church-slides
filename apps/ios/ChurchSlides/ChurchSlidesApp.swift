@@ -4,18 +4,27 @@ import SwiftUI
 /// (crates/mobile), a SQLite file on the device, so everything works offline.
 @main
 struct ChurchSlidesApp: App {
-    @State private var store = LibraryStore()
+    @State private var store: LibraryStore
+    @State private var nearby: NearbyStore
+
+    init() {
+        let store = LibraryStore()
+        _store = State(initialValue: store)
+        _nearby = State(initialValue: NearbyStore(personName: store.accountState.name))
+    }
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(store)
+                .environment(nearby)
         }
     }
 }
 
 struct RootView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(NearbyStore.self) private var nearby
     @Environment(\.scenePhase) private var phase
 
     var body: some View {
@@ -40,7 +49,10 @@ struct RootView: View {
             }
             .onChange(of: phase) { _, now in
                 if now == .active { Task { await store.sync() } }
+                // Devices nearby: looked for only while the app is open (as iOS allows).
+                if now == .active { nearby.start() } else if now == .background { nearby.stop() }
             }
+            .onAppear { nearby.start() }
         }
     }
 }

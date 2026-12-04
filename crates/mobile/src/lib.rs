@@ -10,6 +10,9 @@ use church_slides_core::{account, charts, chords, db::Db, library_sync, live, se
 
 uniffi::setup_scaffolding!();
 
+mod nearby;
+pub use nearby::*;
+
 /// What went wrong, in words the app can show.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 pub enum CoreError {
@@ -432,27 +435,7 @@ impl Library {
             .as_deref()
             .map(|w| chords::key_choices(w).into_iter().map(|(key, semitones)| KeyChoice { key, semitones }).collect())
             .unwrap_or_default();
-        let sections = shown
-            .sections
-            .iter()
-            .map(|sec| ChartSectionRows {
-                label: sec.label.clone(),
-                kind: song::parse_section_tag(&sec.label).kind.name().to_string(),
-                stanzas: sec
-                    .stanzas
-                    .iter()
-                    .map(|st| {
-                        st.iter()
-                            .map(|l| {
-                                let (chords, lyrics) = chords::render_chord_rows(l);
-                                ChartLineRows { chords: chords.trim_end().to_string(), lyrics }
-                            })
-                            .collect()
-                    })
-                    .collect(),
-            })
-            .collect();
-        Ok(Some(SongChart { written_key: written, shown_key: shown.key, key_choices, sections }))
+        Ok(Some(SongChart { written_key: written, sections: chart_rows(&shown), shown_key: shown.key, key_choices }))
     }
 
     /// A service with its items, or None if it's gone.
@@ -486,6 +469,30 @@ impl Library {
             past: past.into_iter().map(|s| service_summary(s, utc_offset_minutes)).collect(),
         })
     }
+}
+
+/// A chart as rows of characters for a fixed-width font, section by section.
+fn chart_rows(chart: &chords::ChordChart) -> Vec<ChartSectionRows> {
+    chart
+        .sections
+        .iter()
+        .map(|sec| ChartSectionRows {
+            label: sec.label.clone(),
+            kind: song::parse_section_tag(&sec.label).kind.name().to_string(),
+            stanzas: sec
+                .stanzas
+                .iter()
+                .map(|st| {
+                    st.iter()
+                        .map(|l| {
+                            let (chords, lyrics) = chords::render_chord_rows(l);
+                            ChartLineRows { chords: chords.trim_end().to_string(), lyrics }
+                        })
+                        .collect()
+                })
+                .collect(),
+        })
+        .collect()
 }
 
 fn summary(s: church_slides_core::db::SongRow) -> SongSummary {
@@ -553,6 +560,8 @@ pub struct LiveView {
     /// The slide after it in this song, if any.
     pub next_section: Option<String>,
     pub next_lyrics: Option<String>,
+    /// On a song's last slide: the song after it.
+    pub next_song: Option<String>,
     /// The screen is blanked.
     pub blank: bool,
     /// The song's chart in the band's key, if it has one.
@@ -593,6 +602,7 @@ impl LiveFollow {
             lyrics: String::new(),
             next_section: None,
             next_lyrics: None,
+            next_song: None,
             blank: room.position.as_ref().is_some_and(|p| p.blank != "none"),
             chart: Vec::new(),
             chart_section: None,
@@ -612,32 +622,15 @@ impl LiveFollow {
         if let Some((section, words)) = song.slides.get(slide_idx + 1) {
             v.next_section = Some(section.label());
             v.next_lyrics = Some(words.clone());
+        } else {
+            v.next_song = room.songs.get(idx + 1).map(|s| s.title.clone());
         }
         if let Some((chart, key)) = live::chart_in_band_key(song) {
             v.key = key;
             if let Some((section, _)) = song.slides.get(slide_idx) {
                 v.chart_section = live::chart_section_for(&chart, *section).map(|i| i as u32);
             }
-            v.chart = chart
-                .sections
-                .iter()
-                .map(|sec| ChartSectionRows {
-                    label: sec.label.clone(),
-                    kind: song::parse_section_tag(&sec.label).kind.name().to_string(),
-                    stanzas: sec
-                        .stanzas
-                        .iter()
-                        .map(|st| {
-                            st.iter()
-                                .map(|l| {
-                                    let (chords, lyrics) = chords::render_chord_rows(l);
-                                    ChartLineRows { chords: chords.trim_end().to_string(), lyrics }
-                                })
-                                .collect()
-                        })
-                        .collect(),
-                })
-                .collect();
+            v.chart = chart_rows(&chart);
         }
         v
     }
@@ -718,6 +711,31 @@ mod tests {
         assert!(lib.open_organization(Some("../x".into())).is_err());
         lib.open_organization(None).unwrap();
         assert_eq!(lib.songs().unwrap().len(), own);
+    }
+
+    #[test]
+    fn following_shows_the_slide_the_next_one_and_then_the_next_song() {
+        let follow = LiveFollow::new();
+        let set = r#"{"type":"setlist","data":{"name":"Sunday","songs":[
+            {"itemId":"i1","title":"Abide With Me","transpose":2,"slides":[
+                {"section":{"type":"other","number":1},"lyrics":""},
+                {"section":{"type":"verse","number":1},"lyrics":"Abide with me"}],
+             "chart":{"version":1,"key":"G","sections":[{"label":"Verse 1","stanzas":[[{"text":"Abide with me","chords":[{"pos":0,"chord":"G"}]}]]}]}},
+            {"itemId":"i2","title":"Be Thou My Vision","slides":[{"section":{"type":"verse","number":1},"lyrics":"Be thou my vision"}],"chart":null}]}}"#;
+        assert!(follow.receive(set.into()));
+        assert!(follow.view().song_title.is_none(), "no slide yet");
+        follow.receive(r#"{"type":"position","data":{"itemIdx":0,"slideIdx":0,"itemId":"i1","blankMode":"none"}}"#.into());
+        let v = follow.view();
+        assert_eq!((v.song_title.as_deref(), v.song_place.as_deref(), v.key.as_deref()), (Some("Abide With Me"), Some("Song 1 of 2"), Some("A")));
+        assert!(v.lyrics.is_empty() && v.section.is_none(), "the blank before the words");
+        assert_eq!(v.next_lyrics.as_deref(), Some("Abide with me"));
+        follow.receive(r#"{"type":"position","data":{"itemIdx":0,"slideIdx":1,"itemId":"i1","blankMode":"none"}}"#.into());
+        let v = follow.view();
+        assert_eq!((v.section.as_deref(), v.lyrics.as_str()), (Some("verse 1"), "Abide with me"));
+        assert_eq!((v.next_lyrics, v.next_song.as_deref()), (None, Some("Be Thou My Vision")));
+        assert_eq!((v.chart[0].stanzas[0][0].chords.as_str(), v.chart_section), ("A", Some(0)));
+        follow.receive(r#"{"type":"idle"}"#.into());
+        assert!(follow.view().idle && follow.view().song_title.is_none());
     }
 
     struct MemoryStore(std::sync::Mutex<Option<String>>);

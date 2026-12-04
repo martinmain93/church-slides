@@ -7,43 +7,43 @@ function song(id: string, title: string, body: string, extra: Partial<LibrarySon
 }
 
 const lib = buildLibraryIndex([
-  song("worthy", "Worthy Is The Lamb", "[Verse 1]\nWorthy is the Lamb who was slain"),
-  song("way", "Way Maker", "[Verse 1]\nYou are here moving in our midst\n\n[Chorus]\nWay maker miracle worker", { uses: 9, lastUsed: 300 }),
-  song("wonder", "Wonder", "[Verse 1]\nI see the light"),
-  song("goodness", "Goodness Of God", "[Verse 1]\nI love You Lord\n\n[Chorus]\nEvery day You have been faithful\nSo I will sing of Your kindness", { lastUsed: 500 }),
-  song("reasons", "10,000 Reasons (Bless The Lord)", "[Chorus]\nBless the Lord O my soul", { lastUsed: 100 }),
-  song("lamb", "Agnus Dei", "[Verse 1]\nAlleluia\nWorthy is the Lamb"),
+  song("watchman", "Watchman Tell Us", "[Verse 1]\nWatchman tell us of the night"),
+  song("way", "Wayfarer's Song", "[Verse 1]\nWe walk the narrow road\n\n[Chorus]\nLantern bright and morning star", { uses: 9, lastUsed: 300 }),
+  song("winter", "Winter Psalm", "[Verse 1]\nSnow upon the hills"),
+  song("harvest", "Harvest Hymn", "[Verse 1]\nWe plough the fields\n\n[Chorus]\nEvery day the rain was faithful\nSo we will sing of all Your kindness", { lastUsed: 500 }),
+  song("hills", "1,000 Hills (Praise The Maker)", "[Chorus]\nPraise the maker of the hills", { lastUsed: 100 }),
+  song("advent", "Advent Hymn", "[Verse 1]\nAlleluia\nThe watchman sings"),
 ]);
 const titles = (q: string) => searchLibrary(lib, q).map((h) => h.song.title);
 
 describe("library search", () => {
   it("one letter: titles starting with it, A–Z", () => {
-    expect(titles("w")).toEqual(["Way Maker", "Wonder", "Worthy Is The Lamb"]);
+    expect(titles("w")).toEqual(["Watchman Tell Us", "Wayfarer's Song", "Winter Psalm"]);
     expect(titles("x")).toEqual([]);
   });
 
   it("ranks title matches above lyrics matches", () => {
-    // "Worthy Is The Lamb" (title) before "Agnus Dei" (lyrics).
-    expect(titles("worthy")).toEqual(["Worthy Is The Lamb", "Agnus Dei"]);
-    expect(searchLibrary(lib, "worthy")[1]!.via).toBe("lyrics");
+    // "Watchman Tell Us" (title) before "Advent Hymn" (lyrics).
+    expect(titles("watchman")).toEqual(["Watchman Tell Us", "Advent Hymn"]);
+    expect(searchLibrary(lib, "watchman")[1]!.via).toBe("lyrics");
   });
 
   it("matches title words in any order, and ignores punctuation", () => {
-    expect(titles("lamb worthy")[0]).toBe("Worthy Is The Lamb");
-    expect(titles("10000")[0]).toBe("10,000 Reasons (Bless The Lord)");
-    expect(titles("bless the")[0]).toBe("10,000 Reasons (Bless The Lord)");
+    expect(titles("us watchman")[0]).toBe("Watchman Tell Us");
+    expect(titles("1000")[0]).toBe("1,000 Hills (Praise The Maker)");
+    expect(titles("praise the")[0]).toBe("1,000 Hills (Praise The Maker)");
   });
 
   it("finds songs by lyrics, and shows the matching line", () => {
-    expect(titles("miracle worker")).toEqual(["Way Maker"]);
-    expect(titles("faithful sing")).toEqual(["Goodness Of God"]);
-    expect(matchingLine(lib.entries[1]!.song, "miracle worker")).toBe("Way maker miracle worker");
+    expect(titles("lantern bright")).toEqual(["Wayfarer's Song"]);
+    expect(titles("faithful sing")).toEqual(["Harvest Hymn"]);
+    expect(matchingLine(lib.entries[1]!.song, "lantern bright")).toBe("Lantern bright and morning star");
     // Words spread over two lines: the line holding most of them.
-    expect(matchingLine(lib.entries[3]!.song, "faithful sing")).toBe("Every day You have been faithful");
+    expect(matchingLine(lib.entries[3]!.song, "faithful sing")).toBe("Every day the rain was faithful");
   });
 
   it("lists recently played songs before anything is typed", () => {
-    expect(recentSongs(lib).map((s) => s.id)).toEqual(["goodness", "way", "reasons"]);
+    expect(recentSongs(lib).map((s) => s.id)).toEqual(["harvest", "way", "hills"]);
   });
 
   // Timings mean something on a known machine, not on a shared cloud runner.

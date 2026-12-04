@@ -260,6 +260,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "ulid",
  "uniffi",
 ]
 

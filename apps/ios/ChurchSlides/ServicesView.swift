@@ -2,6 +2,9 @@ import SwiftUI
 
 struct ServicesView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(NearbyStore.self) private var nearby
+    @State private var showNearby = false
+    @State private var live = false
 
     var body: some View {
         NavigationStack {
@@ -9,6 +12,12 @@ struct ServicesView: View {
             let coming = groups.upcoming
             let rest = groups.past
             List {
+                if LiveNowRow.shows(live: live, store: store, nearby: nearby) {
+                    Section { LiveNowRow(live: $live) }
+                }
+                if store.organizationId != nil, store.syncProblem != nil {
+                    Section { SyncNote() }
+                }
                 if !coming.isEmpty {
                     Section("Coming up") { ForEach(coming, id: \.id) { ServiceRow(service: $0) } }
                 }
@@ -21,14 +30,21 @@ struct ServicesView: View {
                     ContentUnavailableView("No services yet", systemImage: "calendar", description: Text("Services you plan appear here."))
                 }
             }
-            .safeAreaInset(edge: .top) {
-                VStack(spacing: 0) {
-                    LiveNowBar()
-                    SyncNote()
+            // Is the organization's service live? Asked while the list is on screen.
+            .task(id: store.organizationId) {
+                while !Task.isCancelled {
+                    if let org = store.organizationId { live = await store.account.liveNow(orgId: org) } else { live = false }
+                    try? await Task.sleep(for: .seconds(30))
                 }
             }
             .refreshable { await store.sync() }
             .navigationTitle("Services")
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showNearby = true } label: { Label("Nearby", systemImage: "antenna.radiowaves.left.and.right") }
+                }
+            }
+            .sheet(isPresented: $showNearby) { NearbyView() }
             .navigationDestination(for: ServiceRoute.self) { route in
                 switch route {
                 case let .service(id): ServiceView(id: id)
@@ -48,9 +64,6 @@ struct SyncNote: View {
             Text(problem == "offline" ? "Offline. Showing what this device has." : problem == "signed_out" ? "Signed out. Sign in again in Account." : store.syncMessage ?? "Couldn't sync.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(.bar)
         }
     }
 }
@@ -81,6 +94,7 @@ struct ServiceRow: View {
 struct ServiceView: View {
     @Environment(LibraryStore.self) private var store
     let id: String
+    @State private var sending = false
 
     var body: some View {
         let service = store.service(id)
@@ -94,6 +108,14 @@ struct ServiceView: View {
             }
         }
         .navigationTitle(service?.name ?? "Service")
+        .toolbar {
+            if service != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { sending = true } label: { Label("Send to a computer nearby", systemImage: "square.and.arrow.up") }
+                }
+            }
+        }
+        .sheet(isPresented: $sending) { SendServiceView(serviceId: id) }
         .overlay {
             if service == nil {
                 ContentUnavailableView("This service was deleted", systemImage: "calendar")
