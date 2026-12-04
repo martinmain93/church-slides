@@ -9,6 +9,7 @@
 //! - `library_sync`: records and sync with an organization's server.
 
 pub mod charts;
+pub mod chords;
 pub mod db;
 pub mod library_look;
 pub mod library_sync;

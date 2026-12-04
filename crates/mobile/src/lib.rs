@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use church_slides_core::{db::Db, service_list, setlists, song};
+use church_slides_core::{charts, chords, db::Db, service_list, setlists, song};
 
 uniffi::setup_scaffolding!();
 
@@ -54,6 +54,35 @@ pub struct SongSlide {
     /// The first slide of its section.
     pub starts_section: bool,
     pub lyrics: String,
+}
+
+/// One line of a chart: chords over words, as two rows of characters for a
+/// fixed-width font (chords pushed apart so they never run together).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChartLineRows {
+    /// Empty when the line has no chords.
+    pub chords: String,
+    /// Empty for a chords-only line (an intro, a turnaround).
+    pub lyrics: String,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChartSectionRows {
+    /// As the sheet writes it: "Verse 1", "Chorus".
+    pub label: String,
+    /// verse, chorus, bridge… (read from the label, for its colour).
+    pub kind: String,
+    pub stanzas: Vec<Vec<ChartLineRows>>,
+}
+
+/// A song's chord chart in the key it's shown in.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SongChart {
+    /// The key the chart is written in, if known.
+    pub written_key: Option<String>,
+    /// The key it's shown in: the service's, else the written one.
+    pub shown_key: Option<String>,
+    pub sections: Vec<ChartSectionRows>,
 }
 
 /// What a service holds, in order.
@@ -153,6 +182,42 @@ impl Library {
             .collect())
     }
 
+    /// A song's chord chart, moved to `key` (a service's key) when given, or
+    /// None if the song has no chart.
+    pub fn song_chart(&self, id: String, key: Option<String>) -> Result<Option<SongChart>, CoreError> {
+        let Some(row) = charts::get_charts(&self.db, std::slice::from_ref(&id))?.remove(&id) else { return Ok(None) };
+        let Some(mut chart) = chords::parse_stored_chart(Some(&row.chart_json)) else { return Ok(None) };
+        // the key kept beside the chart, when the chart itself has none
+        let written = row.original_key.clone().or_else(|| chart.key.clone());
+        if chart.key.is_none() {
+            chart.key = written.clone();
+        }
+        let key = key.filter(|k| !k.trim().is_empty());
+        let semitones = chords::service_transpose(chart.key.as_deref(), key.as_deref());
+        let shown = chords::transpose_chart(&chart, semitones, key.as_deref().or(chart.key.as_deref()));
+        let sections = shown
+            .sections
+            .iter()
+            .map(|sec| ChartSectionRows {
+                label: sec.label.clone(),
+                kind: song::parse_section_tag(&sec.label).kind.name().to_string(),
+                stanzas: sec
+                    .stanzas
+                    .iter()
+                    .map(|st| {
+                        st.iter()
+                            .map(|l| {
+                                let (chords, lyrics) = chords::render_chord_rows(l);
+                                ChartLineRows { chords: chords.trim_end().to_string(), lyrics }
+                            })
+                            .collect()
+                    })
+                    .collect(),
+            })
+            .collect();
+        Ok(Some(SongChart { written_key: written, shown_key: key.or(shown.key), sections }))
+    }
+
     /// A service with its items, or None if it's gone.
     pub fn service(&self, id: String) -> Result<Option<ServiceDetail>, CoreError> {
         let Some(d) = setlists::get_setlist(&self.db, &id)? else { return Ok(None) };
@@ -207,6 +272,27 @@ mod tests {
         assert!(lib.services().unwrap().is_empty());
         let slides = lib.song_slides(first.id.clone()).unwrap();
         assert!(!slides.is_empty() && slides[0].starts_section);
+    }
+
+    #[test]
+    fn a_chart_comes_in_the_services_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
+        let song = lib.songs().unwrap().remove(0);
+        let json = r#"{"version":1,"key":"G","tempo":null,"time":null,"sections":[{"label":"Verse 1","stanzas":[[{"text":"Abide with me","chords":[{"pos":0,"chord":"G"},{"pos":6,"chord":"D/F#"}]}]]},{"label":"Chorus","stanzas":[[{"text":"","chords":[{"pos":0,"chord":"C"}]}]]}]}"#;
+        lib.db.conn().lock().unwrap().execute(
+            "INSERT INTO song_charts (song_id, chart_json, original_key, updated_at) VALUES (?1, ?2, NULL, 0)",
+            rusqlite::params![song.id, json],
+        ).unwrap();
+        let written = lib.song_chart(song.id.clone(), None).unwrap().unwrap();
+        assert_eq!((written.written_key.as_deref(), written.shown_key.as_deref()), (Some("G"), Some("G")));
+        assert_eq!(written.sections[0].stanzas[0][0].chords, "G     D/F#");
+        let in_a = lib.song_chart(song.id.clone(), Some("A".into())).unwrap().unwrap();
+        assert_eq!(in_a.shown_key.as_deref(), Some("A"));
+        assert_eq!(in_a.sections[0].stanzas[0][0].chords, "A     E/G#");
+        assert_eq!(in_a.sections[0].stanzas[0][0].lyrics, "Abide with me");
+        assert_eq!((in_a.sections[1].kind.as_str(), in_a.sections[1].stanzas[0][0].chords.as_str()), ("chorus", "D"));
+        assert!(lib.song_chart("nope".into(), None).unwrap().is_none());
     }
 
     #[test]
