@@ -1,0 +1,176 @@
+//! Services as every app lists them: coming ones first, soonest at the top;
+//! then past ones, latest first. The same rules as `src/lib/setlistName.ts`
+//! (`groupServices`, `serviceDay`, `isDateName`), held to the shared cases in
+//! `data/fixtures/service_groups.json`.
+//!
+//! Days are `YYYY-MM-DD` in the planner's own time zone. A service made
+//! before services had dates takes its day from its name ("Sunday 22 Nov"),
+//! else it's coming up until it's run, or two weeks old.
+
+use crate::setlists::SetlistRow;
+
+const WEEKDAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const MONTHS: [&str; 12] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAY_MS: i64 = 86_400_000;
+/** How long an undated, never-run service counts as coming up. */
+const UNDATED_FRESH_MS: i64 = 14 * DAY_MS;
+
+/// Days since 1970-01-01 to (year, month 1-12, day). Howard Hinnant's
+/// civil-from-days.
+fn civil(days: i64) -> (i64, u32, u32) {
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    (yoe + era * 400 + i64::from(m <= 2), m, d)
+}
+
+fn iso(y: i64, m: u32, d: u32) -> String {
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// The local day of a moment (ms since 1970), `offset_min` east of UTC.
+fn local_day(ms: i64, offset_min: i32) -> String {
+    let (y, m, d) = civil((ms + i64::from(offset_min) * 60_000).div_euclid(DAY_MS));
+    iso(y, m, d)
+}
+
+fn local_month_year(ms: i64, offset_min: i32) -> (i64, u32) {
+    let (y, m, _) = civil((ms + i64::from(offset_min) * 60_000).div_euclid(DAY_MS));
+    (y, m)
+}
+
+/// Whether `name` is still a date name ("Sunday 6 Dec", perhaps "(2)").
+pub fn is_date_name(name: &str) -> bool {
+    parse_date_name(name).is_some()
+}
+
+/// (day of month, month 1-12) of a date name.
+fn parse_date_name(name: &str) -> Option<(u32, u32)> {
+    let mut parts = name.trim().splitn(4, ' ');
+    let (weekday, day, month) = (parts.next()?, parts.next()?, parts.next()?);
+    if let Some(rest) = parts.next() {
+        let n = rest.strip_prefix('(')?.strip_suffix(')')?;
+        if n.is_empty() || !n.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+    }
+    if !WEEKDAYS.contains(&weekday) || day.is_empty() || day.len() > 2 || !day.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let month = MONTHS.iter().position(|m| *m == month)? as u32 + 1;
+    Some((day.parse().ok()?, month))
+}
+
+/// A real calendar day, else None (31 Feb).
+fn valid_day(y: i64, m: u32, d: u32) -> Option<String> {
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let len = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][(m - 1) as usize];
+    (d >= 1 && d <= len).then(|| iso(y, m, d))
+}
+
+/// A service's day: its date, or the day its name says, in the year near
+/// when it was made.
+pub fn service_day(s: &SetlistRow, offset_min: i32) -> Option<String> {
+    if let Some(d) = s.service_date.as_deref().filter(|d| !d.is_empty()) {
+        return Some(d.to_string());
+    }
+    let (day, month) = parse_date_name(&s.name)?;
+    let (mut year, made_month) = local_month_year(s.created_at, offset_min);
+    // December's service made in January belongs to the year before,
+    // January's made in December to the next.
+    if month as i64 - made_month as i64 > 6 {
+        year -= 1;
+    }
+    if made_month as i64 - month as i64 > 6 {
+        year += 1;
+    }
+    valid_day(year, month, day)
+}
+
+/// Coming services (soonest first) and past ones (latest first). `today` is
+/// `YYYY-MM-DD`, local; `offset_min` is the local offset from UTC, for the
+/// times services were made and run.
+pub fn group_services(services: Vec<SetlistRow>, today: &str, offset_min: i32) -> (Vec<SetlistRow>, Vec<SetlistRow>) {
+    let ran = |s: &SetlistRow| s.last_used_at.map(|t| local_day(t, offset_min));
+    // midday today, as the TypeScript measures "two weeks old"
+    let today_ms = day_ms(today) + 12 * 3_600_000 - i64::from(offset_min) * 60_000;
+    let is_past = |s: &SetlistRow| match service_day(s, offset_min) {
+        Some(day) => day.as_str() < today,
+        None => ran(s).is_some() || today_ms - s.created_at > UNDATED_FRESH_MS,
+    };
+    let (past, mut upcoming): (Vec<_>, Vec<_>) = services.into_iter().partition(is_past);
+    let soon = |s: &SetlistRow| service_day(s, offset_min).unwrap_or_else(|| "9999".into());
+    upcoming.sort_by(|a, b| soon(a).cmp(&soon(b)).then(b.created_at.cmp(&a.created_at)));
+    let day = |s: &SetlistRow| service_day(s, offset_min).or_else(|| ran(s)).unwrap_or_else(|| local_day(s.created_at, offset_min));
+    let mut past = past;
+    past.sort_by(|a, b| day(b).cmp(&day(a)).then(b.created_at.cmp(&a.created_at)));
+    (upcoming, past)
+}
+
+/// Midnight UTC of a `YYYY-MM-DD` day, in ms (days-from-civil).
+fn day_ms(day: &str) -> i64 {
+    let mut it = day.split('-').map(|p| p.parse::<i64>().unwrap_or(0));
+    let (y, m, d) = (it.next().unwrap_or(1970), it.next().unwrap_or(1), it.next().unwrap_or(1));
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (m + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + d - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    (era * 146_097 + doe - 719_468) * DAY_MS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::Value;
+
+    #[test]
+    fn days_round_trip() {
+        for day in ["1970-01-01", "2026-02-28", "2028-02-29", "2026-12-31", "2000-03-01"] {
+            assert_eq!(local_day(day_ms(day), 0), day);
+        }
+        assert_eq!(local_day(day_ms("2026-12-06") + 23 * 3_600_000, -240), "2026-12-06");
+        assert_eq!(local_day(day_ms("2026-12-06") + 23 * 3_600_000, 120), "2026-12-07");
+    }
+
+    #[test]
+    fn date_names() {
+        assert!(is_date_name("Sunday 6 Dec"));
+        assert!(is_date_name(" Sunday 13 Dec (2) "));
+        assert!(!is_date_name("Sunday 6 December"));
+        assert!(!is_date_name("Open Doors Worship 25 Nov"));
+        assert!(!is_date_name("Sunday 123 Dec"));
+    }
+
+    #[test]
+    fn matches_the_apps_on_every_shared_case() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fixtures/service_groups.json");
+        let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        for case in cases {
+            let rows: Vec<SetlistRow> = case["services"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|s| SetlistRow {
+                    id: s["id"].as_str().unwrap().into(),
+                    name: s["name"].as_str().unwrap().into(),
+                    service_date: s["service_date"].as_str().map(Into::into),
+                    created_at: s["created_at"].as_i64().unwrap(),
+                    last_used_at: s["last_used_at"].as_i64(),
+                    song_titles: vec![],
+                    song_count: 0,
+                })
+                .collect();
+            let (up, past) = group_services(rows, case["today"].as_str().unwrap(), 0);
+            let ids = |v: &[SetlistRow]| v.iter().map(|s| Value::from(s.id.clone())).collect::<Vec<_>>();
+            assert_eq!(ids(&up), case["upcoming"].as_array().unwrap().clone(), "{}", case["name"]);
+            assert_eq!(ids(&past), case["past"].as_array().unwrap().clone(), "{}", case["name"]);
+        }
+    }
+}

@@ -213,6 +213,27 @@ not promises.
   worth it once the app exists), Android targets, and the rest of the
   desktop's data code (libraries, accounts) that step 1 needs.
 
+### Step 1, piece 1 as built (2026-12-03): the app's shell
+
+- **`apps/ios`**: SwiftUI, iOS 17+, iPhone and iPad; the Xcode project is
+  generated from `project.yml` by XcodeGen (`scripts/build_mobile_core.sh &&
+  (cd apps/ios && xcodegen)`). It opens the phone's own library, so it works
+  offline from the first launch.
+- **Services**: coming up and past, grouped by the same rule as the web and
+  the slides computer, now in the core (`service_list.rs`; shared cases
+  `data/fixtures/service_groups.json`, which the TypeScript runs too). A
+  service's items, numbered, with their keys.
+- **Songs**: the list, search by title or words, and a song's words by
+  section, coloured as on the slides computer. The song parser is in the core
+  (`song.rs`), held to the engine's golden cases like the Python and
+  TypeScript copies.
+- Checked on the iPhone 17 Pro simulator (iOS 26.5) with a copy of the test
+  organization's library: every screen, search, and the past services'
+  order (fixed to match the web).
+- **Next pieces of step 1:** chords in the service's key (the chord rules
+  into the core), sign-in with organizations and sync, Follow. The phone
+  shows every past service; the web shows the latest few with "Show all".
+
 ### Milestone 1, user story
 
 > As a worship leader with my church's organization, I open Church Slides on
