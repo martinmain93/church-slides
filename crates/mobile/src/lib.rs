@@ -75,14 +75,34 @@ pub struct ChartSectionRows {
     pub stanzas: Vec<Vec<ChartLineRows>>,
 }
 
+/// A key a song can be moved to.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct KeyChoice {
+    /// Spelled as a band writes it (minor for a minor song).
+    pub key: String,
+    /// Semitones from the written key, the nearest way.
+    pub semitones: i32,
+}
+
 /// A song's chord chart in the key it's shown in.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct SongChart {
     /// The key the chart is written in, if known.
     pub written_key: Option<String>,
-    /// The key it's shown in: the service's, else the written one.
+    /// The key the chords are in as shown. None when the written key isn't
+    /// known: the chords can't be moved then.
     pub shown_key: Option<String>,
+    /// Keys to move to, lowest first; empty when the written key isn't known.
+    pub key_choices: Vec<KeyChoice>,
     pub sections: Vec<ChartSectionRows>,
+}
+
+/// The colour family of a key (0 = C … 11 = B; a minor key takes its
+/// relative major's), for the per-key colours every app uses. None if it
+/// can't be read.
+#[uniffi::export]
+pub fn key_family(key: String) -> Option<u8> {
+    chords::key_family(&key)
 }
 
 /// What a service holds, in order.
@@ -115,6 +135,11 @@ pub struct ServiceSummary {
     pub service_date: Option<String>,
     /// Its items' names, in order.
     pub item_names: Vec<String>,
+    /// Beside the name: its date ("Sun 6 Dec", or the year when the name says
+    /// the day), else "used 3 days ago" / "created 1 hr ago"; as on the web.
+    pub date_label: Option<String>,
+    /// The second line: "5 songs · A · B", or "No songs yet".
+    pub items_line: String,
 }
 
 /// Services as every app lists them.
@@ -126,8 +151,14 @@ pub struct ServiceGroups {
     pub past: Vec<ServiceSummary>,
 }
 
-fn service_summary(s: setlists::SetlistRow) -> ServiceSummary {
-    ServiceSummary { id: s.id, name: s.name, service_date: s.service_date, item_names: s.song_titles }
+fn now_ms() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+}
+
+fn service_summary(s: setlists::SetlistRow, offset_min: i32) -> ServiceSummary {
+    let date_label = service_list::row_date(&s, now_ms(), offset_min);
+    let items_line = service_list::row_items(&s);
+    ServiceSummary { id: s.id, name: s.name, service_date: s.service_date, item_names: s.song_titles, date_label, items_line }
 }
 
 /// One library: a SQLite file on the device (the phone's own, or an
@@ -187,14 +218,23 @@ impl Library {
     pub fn song_chart(&self, id: String, key: Option<String>) -> Result<Option<SongChart>, CoreError> {
         let Some(row) = charts::get_charts(&self.db, std::slice::from_ref(&id))?.remove(&id) else { return Ok(None) };
         let Some(mut chart) = chords::parse_stored_chart(Some(&row.chart_json)) else { return Ok(None) };
+        // a chart with no chords placed is only words (`chartHasChords`, as on the web)
+        if !chart.sections.iter().flat_map(|s| &s.stanzas).flatten().any(|l| !l.chords.is_empty()) {
+            return Ok(None);
+        }
         // the key kept beside the chart, when the chart itself has none
         let written = row.original_key.clone().or_else(|| chart.key.clone());
         if chart.key.is_none() {
             chart.key = written.clone();
         }
-        let key = key.filter(|k| !k.trim().is_empty());
+        // Without a written key nothing can move, whatever key is asked for.
+        let key = key.filter(|k| !k.trim().is_empty() && written.is_some());
         let semitones = chords::service_transpose(chart.key.as_deref(), key.as_deref());
         let shown = chords::transpose_chart(&chart, semitones, key.as_deref().or(chart.key.as_deref()));
+        let key_choices = written
+            .as_deref()
+            .map(|w| chords::key_choices(w).into_iter().map(|(key, semitones)| KeyChoice { key, semitones }).collect())
+            .unwrap_or_default();
         let sections = shown
             .sections
             .iter()
@@ -215,7 +255,7 @@ impl Library {
                     .collect(),
             })
             .collect();
-        Ok(Some(SongChart { written_key: written, shown_key: key.or(shown.key), sections }))
+        Ok(Some(SongChart { written_key: written, shown_key: shown.key, key_choices, sections }))
     }
 
     /// A service with its items, or None if it's gone.
@@ -237,7 +277,7 @@ impl Library {
     }
 
     pub fn services(&self) -> Result<Vec<ServiceSummary>, CoreError> {
-        Ok(setlists::list_setlists(&self.db)?.into_iter().map(service_summary).collect())
+        Ok(setlists::list_setlists(&self.db)?.into_iter().map(|s| service_summary(s, 0)).collect())
     }
 
     /// Services, coming and past, as every app lists them. `today` is
@@ -245,8 +285,8 @@ impl Library {
     pub fn services_grouped(&self, today: String, utc_offset_minutes: i32) -> Result<ServiceGroups, CoreError> {
         let (upcoming, past) = service_list::group_services(setlists::list_setlists(&self.db)?, &today, utc_offset_minutes);
         Ok(ServiceGroups {
-            upcoming: upcoming.into_iter().map(service_summary).collect(),
-            past: past.into_iter().map(service_summary).collect(),
+            upcoming: upcoming.into_iter().map(|s| service_summary(s, utc_offset_minutes)).collect(),
+            past: past.into_iter().map(|s| service_summary(s, utc_offset_minutes)).collect(),
         })
     }
 }
@@ -280,10 +320,13 @@ mod tests {
         let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
         let song = lib.songs().unwrap().remove(0);
         let json = r#"{"version":1,"key":"G","tempo":null,"time":null,"sections":[{"label":"Verse 1","stanzas":[[{"text":"Abide with me","chords":[{"pos":0,"chord":"G"},{"pos":6,"chord":"D/F#"}]}]]},{"label":"Chorus","stanzas":[[{"text":"","chords":[{"pos":0,"chord":"C"}]}]]}]}"#;
-        lib.db.conn().lock().unwrap().execute(
-            "INSERT INTO song_charts (song_id, chart_json, original_key, updated_at) VALUES (?1, ?2, NULL, 0)",
-            rusqlite::params![song.id, json],
-        ).unwrap();
+        let put = |id: &str, json: &str, key: Option<&str>| {
+            lib.db.conn().lock().unwrap().execute(
+                "INSERT OR REPLACE INTO song_charts (song_id, chart_json, original_key, updated_at) VALUES (?1, ?2, ?3, 0)",
+                rusqlite::params![id, json, key],
+            ).unwrap();
+        };
+        put(&song.id, json, None);
         let written = lib.song_chart(song.id.clone(), None).unwrap().unwrap();
         assert_eq!((written.written_key.as_deref(), written.shown_key.as_deref()), (Some("G"), Some("G")));
         assert_eq!(written.sections[0].stanzas[0][0].chords, "G     D/F#");
@@ -293,6 +336,25 @@ mod tests {
         assert_eq!(in_a.sections[0].stanzas[0][0].lyrics, "Abide with me");
         assert_eq!((in_a.sections[1].kind.as_str(), in_a.sections[1].stanzas[0][0].chords.as_str()), ("chorus", "D"));
         assert!(lib.song_chart("nope".into(), None).unwrap().is_none());
+        assert_eq!(written.key_choices.len(), 12);
+        assert_eq!(key_family("Em".into()), Some(7));
+
+        // No written key: the chords can't move, and no key is claimed.
+        let unkeyed = json.replace(r#""key":"G""#, r#""key":null"#);
+        put(&song.id, &unkeyed, None);
+        let c = lib.song_chart(song.id.clone(), Some("A".into())).unwrap().unwrap();
+        assert_eq!((c.shown_key, c.key_choices.len()), (None, 0));
+        assert_eq!(c.sections[0].stanzas[0][0].chords, "G     D/F#");
+
+        // A minor song offers minor keys; a major key name moves it to the relative minor.
+        put(&song.id, &json.replace(r#""key":"G""#, r#""key":"Em""#), None);
+        let c = lib.song_chart(song.id.clone(), Some("A".into())).unwrap().unwrap();
+        assert!(c.key_choices.iter().any(|k| k.key == "F#m"));
+        assert_eq!(c.shown_key.as_deref(), Some("F#m"));
+
+        // A chart with no chords placed is only words.
+        put(&song.id, r#"{"key":"G","sections":[{"label":"V","stanzas":[[{"text":"x","chords":[]}]]}]}"#, None);
+        assert!(lib.song_chart(song.id.clone(), None).unwrap().is_none());
     }
 
     #[test]

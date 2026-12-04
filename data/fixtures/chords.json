@@ -13881,5 +13881,541 @@
     "lyrics": "out of order"
    }
   }
+ ],
+ "choices": [
+  {
+   "key": "G",
+   "choices": [
+    {
+     "key": "C",
+     "semitones": 5
+    },
+    {
+     "key": "Db",
+     "semitones": 6
+    },
+    {
+     "key": "D",
+     "semitones": -5
+    },
+    {
+     "key": "Eb",
+     "semitones": -4
+    },
+    {
+     "key": "E",
+     "semitones": -3
+    },
+    {
+     "key": "F",
+     "semitones": -2
+    },
+    {
+     "key": "F#",
+     "semitones": -1
+    },
+    {
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "key": "Ab",
+     "semitones": 1
+    },
+    {
+     "key": "A",
+     "semitones": 2
+    },
+    {
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "key": "B",
+     "semitones": 4
+    }
+   ]
+  },
+  {
+   "key": "Em",
+   "choices": [
+    {
+     "key": "Cm",
+     "semitones": -4
+    },
+    {
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "key": "Dm",
+     "semitones": -2
+    },
+    {
+     "key": "Ebm",
+     "semitones": -1
+    },
+    {
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "key": "Fm",
+     "semitones": 1
+    },
+    {
+     "key": "F#m",
+     "semitones": 2
+    },
+    {
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "key": "G#m",
+     "semitones": 4
+    },
+    {
+     "key": "Am",
+     "semitones": 5
+    },
+    {
+     "key": "Bbm",
+     "semitones": 6
+    },
+    {
+     "key": "Bm",
+     "semitones": -5
+    }
+   ]
+  },
+  {
+   "key": "C#m",
+   "choices": [
+    {
+     "key": "Cm",
+     "semitones": -1
+    },
+    {
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "key": "Dm",
+     "semitones": 1
+    },
+    {
+     "key": "Ebm",
+     "semitones": 2
+    },
+    {
+     "key": "Em",
+     "semitones": 3
+    },
+    {
+     "key": "Fm",
+     "semitones": 4
+    },
+    {
+     "key": "F#m",
+     "semitones": 5
+    },
+    {
+     "key": "Gm",
+     "semitones": 6
+    },
+    {
+     "key": "G#m",
+     "semitones": -5
+    },
+    {
+     "key": "Am",
+     "semitones": -4
+    },
+    {
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "key": "Bm",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "key": "Bb",
+   "choices": [
+    {
+     "key": "C",
+     "semitones": 2
+    },
+    {
+     "key": "Db",
+     "semitones": 3
+    },
+    {
+     "key": "D",
+     "semitones": 4
+    },
+    {
+     "key": "Eb",
+     "semitones": 5
+    },
+    {
+     "key": "E",
+     "semitones": 6
+    },
+    {
+     "key": "F",
+     "semitones": -5
+    },
+    {
+     "key": "F#",
+     "semitones": -4
+    },
+    {
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "key": "Ab",
+     "semitones": -2
+    },
+    {
+     "key": "A",
+     "semitones": -1
+    },
+    {
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "key": "B",
+     "semitones": 1
+    }
+   ]
+  },
+  {
+   "key": "F#",
+   "choices": [
+    {
+     "key": "C",
+     "semitones": 6
+    },
+    {
+     "key": "Db",
+     "semitones": -5
+    },
+    {
+     "key": "D",
+     "semitones": -4
+    },
+    {
+     "key": "Eb",
+     "semitones": -3
+    },
+    {
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "key": "F",
+     "semitones": -1
+    },
+    {
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "key": "Ab",
+     "semitones": 2
+    },
+    {
+     "key": "A",
+     "semitones": 3
+    },
+    {
+     "key": "Bb",
+     "semitones": 4
+    },
+    {
+     "key": "B",
+     "semitones": 5
+    }
+   ]
+  },
+  {
+   "key": "Gb",
+   "choices": [
+    {
+     "key": "C",
+     "semitones": 6
+    },
+    {
+     "key": "Db",
+     "semitones": -5
+    },
+    {
+     "key": "D",
+     "semitones": -4
+    },
+    {
+     "key": "Eb",
+     "semitones": -3
+    },
+    {
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "key": "F",
+     "semitones": -1
+    },
+    {
+     "key": "Gb",
+     "semitones": 0
+    },
+    {
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "key": "Ab",
+     "semitones": 2
+    },
+    {
+     "key": "A",
+     "semitones": 3
+    },
+    {
+     "key": "Bb",
+     "semitones": 4
+    },
+    {
+     "key": "B",
+     "semitones": 5
+    }
+   ]
+  },
+  {
+   "key": "Dm",
+   "choices": [
+    {
+     "key": "Cm",
+     "semitones": -2
+    },
+    {
+     "key": "C#m",
+     "semitones": -1
+    },
+    {
+     "key": "Dm",
+     "semitones": 0
+    },
+    {
+     "key": "Ebm",
+     "semitones": 1
+    },
+    {
+     "key": "Em",
+     "semitones": 2
+    },
+    {
+     "key": "Fm",
+     "semitones": 3
+    },
+    {
+     "key": "F#m",
+     "semitones": 4
+    },
+    {
+     "key": "Gm",
+     "semitones": 5
+    },
+    {
+     "key": "G#m",
+     "semitones": 6
+    },
+    {
+     "key": "Am",
+     "semitones": -5
+    },
+    {
+     "key": "Bbm",
+     "semitones": -4
+    },
+    {
+     "key": "Bm",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "key": "Ab",
+   "choices": [
+    {
+     "key": "C",
+     "semitones": 4
+    },
+    {
+     "key": "Db",
+     "semitones": 5
+    },
+    {
+     "key": "D",
+     "semitones": 6
+    },
+    {
+     "key": "Eb",
+     "semitones": -5
+    },
+    {
+     "key": "E",
+     "semitones": -4
+    },
+    {
+     "key": "F",
+     "semitones": -3
+    },
+    {
+     "key": "F#",
+     "semitones": -2
+    },
+    {
+     "key": "G",
+     "semitones": -1
+    },
+    {
+     "key": "Ab",
+     "semitones": 0
+    },
+    {
+     "key": "A",
+     "semitones": 1
+    },
+    {
+     "key": "Bb",
+     "semitones": 2
+    },
+    {
+     "key": "B",
+     "semitones": 3
+    }
+   ]
+  }
+ ],
+ "families": [
+  {
+   "key": "C",
+   "family": 0
+  },
+  {
+   "key": "G",
+   "family": 7
+  },
+  {
+   "key": "D",
+   "family": 2
+  },
+  {
+   "key": "A",
+   "family": 9
+  },
+  {
+   "key": "E",
+   "family": 4
+  },
+  {
+   "key": "B",
+   "family": 11
+  },
+  {
+   "key": "F#",
+   "family": 6
+  },
+  {
+   "key": "Db",
+   "family": 1
+  },
+  {
+   "key": "Ab",
+   "family": 8
+  },
+  {
+   "key": "Eb",
+   "family": 3
+  },
+  {
+   "key": "Bb",
+   "family": 10
+  },
+  {
+   "key": "F",
+   "family": 5
+  },
+  {
+   "key": "Am",
+   "family": 0
+  },
+  {
+   "key": "Em",
+   "family": 7
+  },
+  {
+   "key": "Bm",
+   "family": 2
+  },
+  {
+   "key": "F#m",
+   "family": 9
+  },
+  {
+   "key": "Dm",
+   "family": 5
+  },
+  {
+   "key": "Gm",
+   "family": 10
+  },
+  {
+   "key": "Cm",
+   "family": 3
+  },
+  {
+   "key": "Gb",
+   "family": 6
+  },
+  {
+   "key": "Ebm",
+   "family": 6
+  },
+  {
+   "key": "C#m",
+   "family": 4
+  },
+  {
+   "key": "nope",
+   "family": null
+  },
+  {
+   "key": "Bbm",
+   "family": 1
+  },
+  {
+   "key": "G#m",
+   "family": 11
+  },
+  {
+   "key": "D/F#",
+   "family": 2
+  },
+  {
+   "key": "",
+   "family": null
+  }
  ]
 }

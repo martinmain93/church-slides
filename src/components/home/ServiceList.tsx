@@ -12,7 +12,9 @@ import type { SetlistRow } from "@/core/library";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useConfirm } from "@/lib/confirm";
-import { groupServices, lastService, rowDate } from "@/lib/setlistName";
+import { groupServices, lastService, serviceRowDate, serviceRowItems } from "@/lib/setlistName";
+
+export { formatRelative } from "@/lib/setlistName";
 import { useToast } from "@/lib/toast";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
 
@@ -237,7 +239,6 @@ function ServiceRowItem({
   onDelete?: () => void;
   action?: ReactNode;
 }) {
-  const titles = sl.song_titles ?? [];
   return (
     <li className="group flex items-center gap-2 pr-3">
       <button
@@ -249,15 +250,11 @@ function ServiceRowItem({
           <div className="flex items-baseline gap-2">
             <span className="truncate font-medium">{sl.name || "Untitled service"}</span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {sl.service_date
-                ? rowDate(sl)
-                : sl.last_used_at
-                  ? `used ${formatRelative(sl.last_used_at)}`
-                  : `created ${formatRelative(sl.created_at)}`}
+              {serviceRowDate(sl)}
             </span>
           </div>
           <div className="truncate text-xs text-muted-foreground">
-            {titles.length === 0 ? "No songs yet" : `${countLabel(sl.song_count ?? titles.length, titles.length)} · ${titles.join(" · ")}`}
+            {serviceRowItems(sl)}
           </div>
         </div>
       </button>
@@ -277,27 +274,4 @@ function ServiceRowItem({
   );
 }
 
-export function formatRelative(unixMs: number): string {
-  const diff = Date.now() - unixMs;
-  const sec = Math.floor(diff / 1000);
-  if (sec < 60) return "just now";
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min} min ago`;
-  const hr = Math.floor(min / 60);
-  if (hr < 24) return `${hr} hr ago`;
-  const day = Math.floor(hr / 24);
-  if (day < 7) return `${day} day${day === 1 ? "" : "s"} ago`;
-  const date = new Date(unixMs);
-  const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(sameYear ? {} : { year: "numeric" }),
-  });
-}
 
-/** "5 songs", or "4 songs + 2 more" when the service has passages or text. */
-function countLabel(songs: number, all: number): string {
-  const label = `${songs} song${songs === 1 ? "" : "s"}`;
-  return all > songs ? `${label} + ${all - songs} more` : label;
-}

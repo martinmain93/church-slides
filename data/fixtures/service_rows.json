@@ -1,0 +1,146 @@
+{
+ "now": 1796299200000,
+ "rows": [
+  {
+   "service": {
+    "name": "Sunday 6 Dec",
+    "service_date": "2026-12-06",
+    "created_at": 1795953600000,
+    "last_used_at": null,
+    "song_titles": [
+     "Abide With Me",
+     "Psalm 23"
+    ],
+    "song_count": 1
+   },
+   "date": null,
+   "items": "1 song + 1 more · Abide With Me · Psalm 23"
+  },
+  {
+   "service": {
+    "name": "Evening prayer",
+    "service_date": "2026-12-06",
+    "created_at": 1795953600000,
+    "last_used_at": null,
+    "song_titles": []
+   },
+   "date": "Sun 6 Dec",
+   "items": "No songs yet"
+  },
+  {
+   "service": {
+    "name": "Sunday 3 Jan",
+    "service_date": "2027-01-03",
+    "created_at": 1796126400000,
+    "last_used_at": null,
+    "song_titles": [
+     "A"
+    ]
+   },
+   "date": "2027",
+   "items": "1 song · A"
+  },
+  {
+   "service": {
+    "name": "Sunday 7 Dec",
+    "service_date": "2025-12-07",
+    "created_at": 1764590400000,
+    "last_used_at": null,
+    "song_titles": [
+     "A",
+     "B"
+    ]
+   },
+   "date": "2025",
+   "items": "2 songs · A · B"
+  },
+  {
+   "service": {
+    "name": "New setlist",
+    "service_date": null,
+    "created_at": 1796295600000,
+    "last_used_at": null,
+    "song_titles": []
+   },
+   "date": "created 1 hr ago",
+   "items": "No songs yet"
+  },
+  {
+   "service": {
+    "name": "New setlist",
+    "service_date": null,
+    "created_at": 1796202000000,
+    "last_used_at": null,
+    "song_titles": [
+     "A"
+    ]
+   },
+   "date": "created 1 day ago",
+   "items": "1 song · A"
+  },
+  {
+   "service": {
+    "name": "Old draft",
+    "service_date": null,
+    "created_at": 1795176000000,
+    "last_used_at": null,
+    "song_titles": [
+     "A",
+     "B",
+     "C"
+    ],
+    "song_count": 3
+   },
+   "date": "created 20 Nov",
+   "items": "3 songs · A · B · C"
+  },
+  {
+   "service": {
+    "name": "Used",
+    "service_date": null,
+    "created_at": 1790856000000,
+    "last_used_at": 1796040000000,
+    "song_titles": [
+     "A"
+    ]
+   },
+   "date": "used 3 days ago",
+   "items": "1 song · A"
+  },
+  {
+   "service": {
+    "name": "Last year",
+    "service_date": null,
+    "created_at": 1748779200000,
+    "last_used_at": 1749384000000,
+    "song_titles": [
+     "A"
+    ]
+   },
+   "date": "used 8 Jun 2025",
+   "items": "1 song · A"
+  },
+  {
+   "service": {
+    "name": "Moments",
+    "service_date": null,
+    "created_at": 1796299170000,
+    "last_used_at": null,
+    "song_titles": []
+   },
+   "date": "created just now",
+   "items": "No songs yet"
+  },
+  {
+   "service": {
+    "name": "Minutes",
+    "service_date": null,
+    "created_at": 1796297700000,
+    "last_used_at": null,
+    "song_titles": []
+   },
+   "date": "created 25 min ago",
+   "items": "No songs yet"
+  }
+ ]
+}

@@ -161,7 +161,8 @@ pub fn memberships(app_data: &Path) -> Vec<Membership> {
 }
 
 /// What else an app forgets when it's signed out (the desktop: its AI key).
-static ON_SIGNED_OUT: std::sync::OnceLock<Box<dyn Fn(&Path) + Send + Sync>> = std::sync::OnceLock::new();
+type Forget = Box<dyn Fn(&Path) + Send + Sync>;
+static ON_SIGNED_OUT: std::sync::OnceLock<Forget> = std::sync::OnceLock::new();
 
 pub fn on_signed_out(forget: impl Fn(&Path) + Send + Sync + 'static) {
     let _ = ON_SIGNED_OUT.set(Box::new(forget));
@@ -484,7 +485,7 @@ pub fn code_from_reply(pending: &PendingSignIn, reply: &str) -> Result<String> {
         bail!("Sign-in failed: {err}");
     }
     let state_ok = get("state").as_deref() == Some(pending.state.as_str());
-    let iss_ok = get("iss").is_none_or(|i| i == pending.info.issuer);
+    let iss_ok = get("iss").map_or(true, |i| i == pending.info.issuer);
     match get("code") {
         Some(code) if state_ok && iss_ok => Ok(code),
         _ => bail!("The sign-in reply didn't match this request; try again"),
