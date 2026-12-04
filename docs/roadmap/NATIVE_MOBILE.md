@@ -238,7 +238,21 @@ not promises.
   to the TypeScript). A song from a service shows its chart in the
   service's key; a key menu tries any other; "Words" shows the words alone.
   Checked: a chart written in B, shown in A and then Bb (flats).
-- **Next pieces of step 1:** sign-in with organizations and sync, Follow. The phone
+- **Reviewer click-through (2026-12-03)**, fixed: no key claimed for a
+  chart with no written key; minor songs offer minor keys; service rows say
+  their date or when they were used or made, and "No songs yet" (as the
+  web); Words is remembered; the key menu names the service's key and marks
+  the written one; key badges in the per-key colours; bigger chart text with
+  the tab bar hidden; "No chords for this song"; search without
+  autocorrect; passages and text slides labelled. The rules behind these
+  (`keyChoices`, `keyFamily`, the row wording) are in the core, held to
+  cases generated from the TypeScript (`data/fixtures/service_rows.json`).
+  Left: why a word search matched (a snippet), and key or chart markers in
+  the song list.
+- **Sign-in** is in the core (`account.rs`, shared with the desktop); the
+  server accepts the phones' own-link redirect.
+- **Next pieces of step 1:** the phone's Account tab with sign-in,
+  organizations and sync; Follow. The phone
   shows every past service; the web shows the latest few with "Show all".
 
 ### Milestone 1, user story

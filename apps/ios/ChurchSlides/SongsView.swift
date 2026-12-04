@@ -19,17 +19,23 @@ struct SongsView: View {
             }
             .overlay {
                 if songs.isEmpty {
-                    ContentUnavailableView.search(text: query)
+                    if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                        ContentUnavailableView("No songs yet", systemImage: "music.note", description: Text("Songs in your library appear here."))
+                    } else {
+                        ContentUnavailableView.search(text: query)
+                    }
                 }
             }
             .searchable(text: $query, prompt: "Title or words")
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
             .navigationTitle("Songs")
             .navigationDestination(for: String.self) { SongView(id: $0) }
         }
     }
 }
 
-/// A song: its chords over the words in the service's key (or any key the
+/// A song: its chords over the words in the service's key (or another key the
 /// person picks), or just the words.
 struct SongView: View {
     @Environment(LibraryStore.self) private var store
@@ -37,10 +43,8 @@ struct SongView: View {
     /// The service's key for this song, if it's opened from a service.
     var key: String? = nil
     @State private var pickedKey: String? = nil
-    @State private var showWords = false
-
-    /// Keys a band picks from (as the slides computer lists them).
-    private static let keys = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+    /// Words only, chosen once for this device (as the web keeps it).
+    @AppStorage("songShowsWords") private var showWords = false
 
     var body: some View {
         let song = store.song(id)
@@ -53,6 +57,9 @@ struct SongView: View {
                 if let chart, !showWords {
                     ChartView(chart: chart)
                 } else {
+                    if chart == nil, song != nil {
+                        Text("No chords for this song").font(.footnote).foregroundStyle(.secondary)
+                    }
                     WordsView(slides: store.slides(id))
                 }
             }
@@ -61,25 +68,29 @@ struct SongView: View {
         }
         .navigationTitle(song?.title ?? "Song")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            if let chart {
+            if let chart, !showWords, let shown = chart.shownKey, !chart.keyChoices.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
-                        Picker("Key", selection: Binding(get: { pickedKey ?? key ?? chart.writtenKey ?? "" }, set: { pickedKey = $0 })) {
-                            ForEach(Self.keys, id: \.self) { Text($0).tag($0) }
+                        if let key { Text("This service: \(key)") }
+                        Picker("Key", selection: Binding(get: { shown }, set: { pickedKey = $0 })) {
+                            ForEach(chart.keyChoices, id: \.key) { choice in
+                                Text(choice.key == chart.writtenKey ? "\(choice.key) (written)" : choice.key).tag(choice.key)
+                            }
                         }
-                        if let written = chart.writtenKey { Text("Written in \(written)") }
                     } label: {
-                        KeyBadge(key: chart.shownKey ?? "Key")
+                        KeyBadge(key: shown)
                     }
-                    .accessibilityLabel("Key \(chart.shownKey ?? "unknown"). Change it")
-                    .disabled(showWords)
+                    .accessibilityLabel("Key \(shown). Change it")
                 }
+            } else if chart == nil || showWords, let key {
+                ToolbarItem(placement: .topBarTrailing) { KeyBadge(key: key) }
+            }
+            if chart != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(showWords ? "Chords" : "Words") { showWords.toggle() }
                 }
-            } else if let key {
-                ToolbarItem(placement: .topBarTrailing) { KeyBadge(key: key) }
             }
         }
         .overlay {
@@ -123,10 +134,10 @@ struct ChartView: View {
                         VStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(stanza.enumerated()), id: \.offset) { _, line in
                                 if !line.chords.isEmpty {
-                                    Text(line.chords).font(.system(.footnote, design: .monospaced).weight(.bold)).foregroundStyle(.tint)
+                                    Text(line.chords).font(.system(.subheadline, design: .monospaced).weight(.bold)).foregroundStyle(.tint)
                                 }
                                 if !line.lyrics.isEmpty {
-                                    Text(line.lyrics).font(.system(.footnote, design: .monospaced))
+                                    Text(line.lyrics).font(.system(.subheadline, design: .monospaced))
                                 }
                             }
                         }
@@ -153,14 +164,30 @@ enum SectionStyle {
     }
 }
 
+/// A song key, in its colour: one hue per major key around the circle of
+/// semitones, a minor key in its relative major's (`keyColor.ts`; every app
+/// uses the same palette).
 struct KeyBadge: View {
     let key: String
+
+    private static let palette: [UInt32] = [
+        0xbb3f3d, 0xa95703, 0x8d6a06, 0x6e7805, 0x1a872b, 0x04836d,
+        0x067f8a, 0x0779a9, 0x4169cc, 0x7957c2, 0x9d49a2, 0xb33f75,
+    ]
+    private static let unknown: UInt32 = 0x5b6270
+
+    private var color: Color {
+        let hex = keyFamily(key: key).map { Self.palette[Int($0)] } ?? Self.unknown
+        return Color(red: Double(hex >> 16 & 0xff) / 255, green: Double(hex >> 8 & 0xff) / 255, blue: Double(hex & 0xff) / 255)
+    }
+
     var body: some View {
         Text(key)
-            .font(.caption.weight(.semibold).monospaced())
-            .padding(.horizontal, 6)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 7)
             .padding(.vertical, 2)
-            .background(.tint.opacity(0.15), in: Capsule())
+            .background(color, in: Capsule())
             .accessibilityLabel("Key \(key)")
     }
 }

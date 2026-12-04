@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { clampTranspose } from "@/lib/band/protocol";
-import { parseChord, transposeKey } from "@/lib/chords/chord";
+import { keyChoices, transposeKey } from "@/lib/chords/chord";
 
 export interface DevicePrefs {
   /** Text scale, 0.7–2. */
@@ -87,15 +87,7 @@ export function ReadingControls({
   );
 }
 
-/** The 12 keys a song can move to, each spelled as a band would write it, with the transpose to get there. */
-export function keyChoices(writtenKey: string): { key: string; semitones: number }[] {
-  const out: { key: string; semitones: number; pc: number }[] = [];
-  for (let t = -5; t <= 6; t++) {
-    const k = transposeKey(writtenKey, t);
-    out.push({ key: k, semitones: t, pc: parseChord(k)?.root ?? 0 });
-  }
-  return out.sort((a, b) => a.pc - b.pc).map(({ key, semitones }) => ({ key, semitones }));
-}
+export { keyChoices } from "@/lib/chords/chord";
 
 /**
  * The key, as a button: drops down the key the song is played in and this

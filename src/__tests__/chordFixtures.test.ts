@@ -7,9 +7,14 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 
-import { chordFixtures } from "../../scripts/chord_fixtures";
+import { chordFixtures, serviceRowFixtures } from "../../scripts/chord_fixtures";
 
 it("the shared chord cases still match the TypeScript rules", () => {
   const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "chords.json"), "utf-8"));
   expect(chordFixtures()).toEqual(stored);
+});
+
+it("the shared service-row cases still match the TypeScript rules", () => {
+  const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "service_rows.json"), "utf-8"));
+  expect(serviceRowFixtures()).toEqual(stored);
 });

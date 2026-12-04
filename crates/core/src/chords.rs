@@ -203,6 +203,31 @@ pub fn service_transpose(chart_key: Option<&str>, song_key: Option<&str>) -> i32
     if up > 6 { up - 12 } else { up }
 }
 
+/// The 12 keys a song can move to, spelled as a band would write them, with
+/// the move to get there (the nearest way, −5 to +6), lowest note first. A
+/// minor song's keys are minor.
+pub fn key_choices(written_key: &str) -> Vec<(String, i32)> {
+    let mut out: Vec<(String, i32, u8)> = (-5..=6)
+        .map(|t| {
+            let k = transpose_key(written_key, t);
+            let pc = parse_chord(&k).map_or(0, |c| c.root);
+            (k, t, pc)
+        })
+        .collect();
+    out.sort_by_key(|(_, _, pc)| *pc);
+    out.into_iter().map(|(k, t, _)| (k, t)).collect()
+}
+
+/// The pitch class (0 = C) of the major key sharing this key's signature
+/// (Em → G), which picks a key's colour; None for a key that can't be read.
+pub fn key_family(key: &str) -> Option<u8> {
+    if key.is_empty() {
+        return None;
+    }
+    let k = parse_chord(key)?;
+    Some(if is_minor_suffix(&k.suffix) { (k.root + 3) % 12 } else { k.root })
+}
+
 // --- Charts ------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -360,6 +385,23 @@ mod tests {
         for c in all["toKey"].as_array().unwrap() {
             assert_eq!(i64::from(semitones_to_key(opt(&c["from"]), opt(&c["to"]))), c["up"].as_i64().unwrap(), "{c}");
             assert_eq!(i64::from(service_transpose(opt(&c["from"]), opt(&c["to"]))), c["service"].as_i64().unwrap(), "{c}");
+        }
+    }
+
+    #[test]
+    fn key_lists_and_families_as_the_typescript_does() {
+        let all = cases();
+        for c in all["choices"].as_array().unwrap() {
+            let want: Vec<(String, i32)> = c["choices"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| (x["key"].as_str().unwrap().to_string(), x["semitones"].as_i64().unwrap() as i32))
+                .collect();
+            assert_eq!(key_choices(c["key"].as_str().unwrap()), want, "{c}");
+        }
+        for c in all["families"].as_array().unwrap() {
+            assert_eq!(key_family(c["key"].as_str().unwrap()).map(i64::from), c["family"].as_i64(), "{c}");
         }
     }
 

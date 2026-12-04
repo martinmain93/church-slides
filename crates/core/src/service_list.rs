@@ -112,6 +112,81 @@ pub fn group_services(services: Vec<SetlistRow>, today: &str, offset_min: i32) -
     (upcoming, past)
 }
 
+/// "Sunday 6 Dec": the name a service on `date` starts with.
+pub fn service_date_name(date: &str) -> String {
+    let days = day_ms(date).div_euclid(DAY_MS);
+    let (_, m, d) = civil(days);
+    format!("{} {d} {}", WEEKDAYS[(days + 4).rem_euclid(7) as usize], MONTHS[(m - 1) as usize])
+}
+
+fn year_of(date: &str) -> i64 {
+    date.get(..4).and_then(|y| y.parse().ok()).unwrap_or(0)
+}
+
+/// "Sun 6 Dec", with the year when it isn't `now`'s.
+fn short_service_date(date: &str, now_year: i64) -> String {
+    let days = day_ms(date).div_euclid(DAY_MS);
+    let (y, m, d) = civil(days);
+    let year = if y == now_year { String::new() } else { format!(" {y}") };
+    format!("{} {d} {}{year}", &WEEKDAYS[(days + 4).rem_euclid(7) as usize][..3], MONTHS[(m - 1) as usize])
+}
+
+/// How long ago, as a list says it: "just now", "25 min ago", "3 days ago",
+/// then the day ("20 Nov", "8 Jun 2025").
+pub fn format_relative(ms: i64, now_ms: i64, offset_min: i32) -> String {
+    let sec = (now_ms - ms).div_euclid(1000);
+    if sec < 60 {
+        return "just now".into();
+    }
+    let min = sec / 60;
+    if min < 60 {
+        return format!("{min} min ago");
+    }
+    let hr = min / 60;
+    if hr < 24 {
+        return format!("{hr} hr ago");
+    }
+    let day = hr / 24;
+    if day < 7 {
+        return format!("{day} day{} ago", if day == 1 { "" } else { "s" });
+    }
+    let (y, m) = local_month_year(ms, offset_min);
+    let d: u32 = local_day(ms, offset_min)[8..].parse().unwrap_or(1);
+    let (now_y, _) = local_month_year(now_ms, offset_min);
+    let year = if y == now_y { String::new() } else { format!(" {y}") };
+    format!("{d} {}{year}", MONTHS[(m - 1) as usize])
+}
+
+/// What a service's row says beside its name: its date (or only the year,
+/// when the name says the rest), else when it was used or made.
+pub fn row_date(s: &SetlistRow, now_ms: i64, offset_min: i32) -> Option<String> {
+    let now_year = local_month_year(now_ms, offset_min).0;
+    if let Some(date) = s.service_date.as_deref().filter(|d| !d.is_empty()) {
+        if is_date_name(&s.name) && s.name.trim().starts_with(&service_date_name(date)) {
+            let y = year_of(date);
+            return (y != now_year).then(|| y.to_string());
+        }
+        return Some(short_service_date(date, now_year));
+    }
+    Some(match s.last_used_at {
+        Some(used) => format!("used {}", format_relative(used, now_ms, offset_min)),
+        None => format!("created {}", format_relative(s.created_at, now_ms, offset_min)),
+    })
+}
+
+/// A service's row's second line: "5 songs · A · B", or "No songs yet".
+pub fn row_items(s: &SetlistRow) -> String {
+    if s.song_titles.is_empty() {
+        return "No songs yet".into();
+    }
+    // `list_setlists` fills `song_count`; the other items are passages and text
+    let all = s.song_titles.len();
+    let songs = s.song_count;
+    let label = format!("{songs} song{}", if songs == 1 { "" } else { "s" });
+    let label = if all > songs { format!("{label} + {} more", all - songs) } else { label };
+    format!("{label} · {}", s.song_titles.join(" · "))
+}
+
 /// Midnight UTC of a `YYYY-MM-DD` day, in ms (days-from-civil).
 fn day_ms(day: &str) -> i64 {
     let mut it = day.split('-').map(|p| p.parse::<i64>().unwrap_or(0));
@@ -146,6 +221,28 @@ mod tests {
         assert!(!is_date_name("Sunday 6 December"));
         assert!(!is_date_name("Open Doors Worship 25 Nov"));
         assert!(!is_date_name("Sunday 123 Dec"));
+    }
+
+    #[test]
+    fn rows_say_what_the_web_says() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fixtures/service_rows.json");
+        let all: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let now = all["now"].as_i64().unwrap();
+        for r in all["rows"].as_array().unwrap() {
+            let s = &r["service"];
+            let titles: Vec<String> = s["song_titles"].as_array().unwrap().iter().map(|t| t.as_str().unwrap().to_string()).collect();
+            let row = SetlistRow {
+                id: "x".into(),
+                name: s["name"].as_str().unwrap().into(),
+                service_date: s["service_date"].as_str().map(Into::into),
+                created_at: s["created_at"].as_i64().unwrap(),
+                last_used_at: s["last_used_at"].as_i64(),
+                song_count: s["song_count"].as_u64().map_or(titles.len(), |n| n as usize),
+                song_titles: titles,
+            };
+            assert_eq!(row_date(&row, now, 0).as_deref(), r["date"].as_str(), "{r}");
+            assert_eq!(row_items(&row), r["items"].as_str().unwrap(), "{r}");
+        }
     }
 
     #[test]

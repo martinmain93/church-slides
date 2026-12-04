@@ -42,8 +42,13 @@ struct ServiceRow: View {
     var body: some View {
         NavigationLink(value: ServiceRoute.service(service.id)) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(service.name)
-                Text(service.itemNames.joined(separator: " · "))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(service.name.isEmpty ? "Untitled service" : service.name).lineLimit(1)
+                    if let date = service.dateLabel {
+                        Text(date).font(.caption).foregroundStyle(.secondary).fixedSize()
+                    }
+                }
+                Text(service.itemsLine)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
@@ -84,7 +89,13 @@ struct ItemRow: View {
             Text(String(format: "%02d", index + 1)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
             Image(systemName: item.kind == "song" ? "music.note" : item.kind == "scripture" ? "book" : "text.alignleft")
                 .foregroundStyle(.secondary).frame(width: 18)
-            Text(item.title.isEmpty ? "Untitled" : item.title)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title.isEmpty ? "Untitled" : item.title)
+                if item.kind != "song" {
+                    // shown on the slides computer; read on the phone later
+                    Text(item.kind == "scripture" ? "Bible passage" : "Text slide").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             Spacer()
             if let key = item.key { KeyBadge(key: key) }
         }

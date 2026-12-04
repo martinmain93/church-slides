@@ -198,3 +198,45 @@ export function lastService<S extends DatedName & { created_at: number; last_use
 export function defaultSetlistName(now: Date = new Date()): string {
   return serviceDateName(nextServiceDate(now));
 }
+
+export function formatRelative(unixMs: number, now: number = Date.now()): string {
+  const diff = now - unixMs;
+  const sec = Math.floor(diff / 1000);
+  if (sec < 60) return "just now";
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min} min ago`;
+  const hr = Math.floor(min / 60);
+  if (hr < 24) return `${hr} hr ago`;
+  const day = Math.floor(hr / 24);
+  if (day < 7) return `${day} day${day === 1 ? "" : "s"} ago`;
+  const date = new Date(unixMs);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(sameYear ? {} : { year: "numeric" }),
+  });
+}
+
+/** "5 songs", or "4 songs + 2 more" when the service has passages or text. */
+function countLabel(songs: number, all: number): string {
+  const label = `${songs} song${songs === 1 ? "" : "s"}`;
+  return all > songs ? `${label} + ${all - songs} more` : label;
+}
+
+/** What a service's row says beside its name: its date (or the year, when
+ * the name says the rest), else when it was used or made. */
+export function serviceRowDate(
+  s: DatedName & { created_at: number; last_used_at: number | null },
+  now: number = Date.now(),
+): string | null {
+  if (s.service_date) return rowDate(s, new Date(now));
+  return s.last_used_at ? `used ${formatRelative(s.last_used_at, now)}` : `created ${formatRelative(s.created_at, now)}`;
+}
+
+/** A service's row's second line: "5 songs · A · B", or "No songs yet". */
+export function serviceRowItems(s: { song_titles?: string[]; song_count?: number }): string {
+  const titles = s.song_titles ?? [];
+  if (titles.length === 0) return "No songs yet";
+  return `${countLabel(s.song_count ?? titles.length, titles.length)} · ${titles.join(" · ")}`;
+}
