@@ -162,7 +162,8 @@ pub fn format_relative(ms: i64, now_ms: i64, offset_min: i32) -> String {
 pub fn row_date(s: &SetlistRow, now_ms: i64, offset_min: i32) -> Option<String> {
     let now_year = local_month_year(now_ms, offset_min).0;
     if let Some(date) = s.service_date.as_deref().filter(|d| !d.is_empty()) {
-        if is_date_name(&s.name) && s.name.trim().starts_with(&service_date_name(date)) {
+        // The name already says the day ("Sunday 6 Dec", "Youth - Sunday 6 Dec").
+        if s.name.contains(&service_date_name(date)) {
             let y = year_of(date);
             return (y != now_year).then(|| y.to_string());
         }

@@ -448,7 +448,8 @@ function TabBar({ route, orgName }: { route: Route; orgName: string }) {
       className={cn(
         "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs",
         "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm",
-        t.on ? "text-foreground lg:bg-muted" : "text-muted-foreground hover:text-foreground",
+        // Selected in the accent, as on the phone; the wide sidebar marks it with a background.
+        t.on ? "text-[hsl(var(--accent-ink))] lg:bg-muted lg:text-foreground" : "text-muted-foreground hover:text-foreground",
       )}
       aria-current={t.on ? "page" : undefined}
     >

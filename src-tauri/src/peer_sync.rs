@@ -131,6 +131,9 @@ struct Inner {
     mdns: Mutex<Option<mdns_sd::ServiceDaemon>>,
     /// The band screens' port once they're on, announced with this computer.
     band_port: Mutex<Option<u16>>,
+    /// A service is live on the band screens (announced so a phone says
+    /// "live" only when it is).
+    band_live: Mutex<bool>,
 }
 
 /// Tauri state. Started once from `setup`.
@@ -156,6 +159,7 @@ impl PeerSync {
             held: Mutex::new(HashMap::new()),
             mdns: Mutex::new(None),
             band_port: Mutex::new(None),
+            band_live: Mutex::new(false),
         }))
     }
 
@@ -206,6 +210,18 @@ impl PeerSync {
     /// Band screens are on at `band_port`: say so in this computer's announcement.
     pub fn announce_band(&self, band_port: u16) {
         *self.0.band_port.lock().unwrap() = Some(band_port);
+        self.reannounce();
+    }
+
+    /// A service started or ended on the band screens.
+    pub fn announce_live(&self, live: bool) {
+        let changed = std::mem::replace(&mut *self.0.band_live.lock().unwrap(), live) != live;
+        if changed {
+            self.reannounce();
+        }
+    }
+
+    fn reannounce(&self) {
         let (Some(port), Some(daemon)) = (*self.0.port.lock().unwrap(), self.0.mdns.lock().unwrap().clone()) else { return };
         match service_info(&self.0, port) {
             Ok(info) => {
@@ -294,11 +310,13 @@ fn service_info(inner: &Inner, port: u16) -> Result<mdns_sd::ServiceInfo> {
     let host = format!("church-slides-{short}.local.");
     // "0" while they're off, so a phone knows not to look (older copies say nothing)
     let band = inner.band_port.lock().unwrap().unwrap_or(0).to_string();
+    let live = if *inner.band_live.lock().unwrap() { "1" } else { "0" };
     let props = [
         ("id", inner.client.me.id.as_str()),
         ("name", inner.client.me.name.as_str()),
         ("protocol", "1"),
         ("band", band.as_str()),
+        ("live", live),
     ];
     Ok(mdns_sd::ServiceInfo::new(SERVICE_TYPE, &instance, &host, "", port, &props[..])?.enable_addr_auto())
 }

@@ -132,7 +132,8 @@ export function shortServiceDate(date: string | null | undefined, now: Date = ne
  * name already says it. */
 export function rowDate(s: DatedName, now: Date = new Date()): string | null {
   if (!s.service_date) return null;
-  if (isDateName(s.name) && s.name.startsWith(serviceDateName(s.service_date))) {
+  // The name already says the day ("Sunday 6 Dec", "Youth – Sunday 6 Dec").
+  if (s.name.includes(serviceDateName(s.service_date))) {
     // Only the year is news.
     const d = fromIsoDate(s.service_date)!;
     return d.getFullYear() === now.getFullYear() ? null : String(d.getFullYear());

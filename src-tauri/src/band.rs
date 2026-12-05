@@ -291,6 +291,9 @@ impl BandServer {
         let msg = json!({ "type": kind, "data": payload });
         *slot.lock().unwrap() = Some(msg.clone());
         let _ = shared.tx.send(msg.to_string());
+        if kind == "position" {
+            announce_live(&shared.app, true);
+        }
         Ok(())
     }
 
@@ -302,6 +305,14 @@ impl BandServer {
         *shared.position.lock().unwrap() = None;
         *shared.jump_hold.lock().unwrap() = None;
         let _ = shared.tx.send(json!({ "type": "idle" }).to_string());
+        announce_live(&shared.app, false);
+    }
+}
+
+/// Phones on the network see whether a service is live (`announce_live` re-announces only on a change).
+fn announce_live(app: &AppHandle, live: bool) {
+    if let Some(peers) = app.try_state::<crate::peer_sync::PeerSync>() {
+        peers.announce_live(live);
     }
 }
 

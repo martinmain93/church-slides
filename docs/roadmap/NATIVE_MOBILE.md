@@ -350,9 +350,6 @@ not promises.
   request and accepting a sent service are the desktop operator's to click,
   so those ends were left to a person; the core's tests cover a service
   landing with mine / theirs / both.
-- **Known limit:** a computer that announces only IPv6 link-local addresses
-  isn't listed (the phone asks for IPv4, the church Wi-Fi's); its address
-  can be typed.
 - **Also fixed on the way** (review of step 1): the screen stays awake
   while following; leaving and reopening Follow can't start two
   connections; a connection that can't be made says so; a song's last slide
@@ -384,6 +381,18 @@ system's.
   "Open the next service", "Follow the service"); songs in Spotlight; a
   light tap on each section change while following; lyrics that scale with
   the text size; a sidebar on iPad. iOS 18 is now the minimum (the tab API).
+- **Second pass** (after a second review): chords are sky on every app (the
+  band screens' colour) and gold is only for what you can tap, so a chorus
+  label or the D key badge never reads as a chord; on the iPhone chart
+  section labels are neutral and a chord wider than its syllable leaves a
+  dash in the word ("a – dore"), and a word is never cut to "…"; a
+  computer announces whether a service is live (`live` in its Bonjour
+  record), so the phone says "Service live" or "Band screen ready"; the
+  phone finds computers by their Bonjour host name, so one announcing only
+  IPv6 is found too (1b's known limit, gone); a stalled lookup is retried;
+  search shows the line that matched; Songs show keys; Account lists your
+  organizations and roles, with Sign out last; a row's date is left out
+  when the name already says it ("D-Sunday 13 Dec", every app).
 - **Not yet:** a Live Activity while following. With the screen locked iOS
   suspends the app's connection, so it would show a stale slide; it needs
   pushed updates from the server (the Apple account, step 4). Chord sheets

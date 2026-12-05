@@ -24,6 +24,8 @@
     --border: 240 5.9% 90%;
     --input: 240 5.9% 90%;
     --ring: 40 85% 45%;
+    /* The gold as text: deep enough to read on white (the iPhone's AccentColor) */
+    --accent-ink: 40 82% 40%;
     --radius: 0.5rem;
   }
 
@@ -47,6 +49,7 @@
     --border: 255 12% 17.5%;
     --input: 255 12% 17.5%;
     --ring: 42 90% 60%;
+    --accent-ink: 42 90% 64%;
   }
 }
 

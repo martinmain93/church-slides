@@ -46,6 +46,8 @@ pub struct NearbyDevice {
     pub base_url: String,
     /// Its band screens, when they're on.
     pub band: Option<BandSocket>,
+    /// Whether a service is live on them; None when the computer doesn't say (older copies).
+    pub live: Option<bool>,
 }
 
 /// A service another device offers.
@@ -92,10 +94,13 @@ impl Nearby {
     /// they're on (`band_port` from its announcement, 0 while they're off;
     /// older computers don't announce it, so the usual port is tried). None
     /// if it doesn't answer.
-    pub async fn look(&self, host: String, port: u16, band_port: Option<u16>) -> Option<NearbyDevice> {
+    /// `live` is what its announcement says about a service being live.
+    pub async fn look(&self, host: String, port: u16, band_port: Option<u16>, live: Option<bool>) -> Option<NearbyDevice> {
         let host_part = if host.contains(':') { format!("[{host}]") } else { host.clone() };
         let base = format!("http://{host_part}:{port}");
-        self.device_at(&host, base, band_port).await.ok()
+        let mut device = self.device_at(&host, base, band_port).await.ok()?;
+        device.live = live.filter(|_| device.band.is_some());
+        Some(device)
     }
 
     /// A device by the address a person typed ("192.168.1.20"), for a
@@ -201,7 +206,7 @@ impl Nearby {
         }
         let port = band_port.unwrap_or(band_link::BAND_PORT);
         let band = if port == 0 { None } else { band_link::band_screens_on(host, port).await.then(|| band_link::computer_socket(host, port).into()) };
-        Ok(NearbyDevice { id: hello.id, name: hello.name, base_url: base, band })
+        Ok(NearbyDevice { id: hello.id, name: hello.name, base_url: base, band, live: None })
     }
 
     fn token(&self, base_url: &str) -> Result<String, CoreError> {

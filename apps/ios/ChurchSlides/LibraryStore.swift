@@ -79,6 +79,7 @@ final class LibraryStore {
                 id: detail.id,
                 name: detail.name,
                 day: detail.serviceDate.map(Self.shortDate),
+                date: detail.serviceDate,
                 songs: detail.items.filter { $0.kind == "song" }.map { NextService.Song(title: $0.title, key: $0.key, keyColor: $0.key.map(KeyBadge.hex)) },
                 otherItems: detail.items.filter { $0.kind != "song" }.count
             )
