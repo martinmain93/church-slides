@@ -34,6 +34,10 @@ pub struct SongSummary {
     pub author: Option<String>,
     /// Its first sung line, to tell it apart in a list (as the web shows).
     pub first_line: Option<String>,
+    /// From a search: the line of words that matched (None when the title did).
+    pub matched_line: Option<String>,
+    /// The key its chart is written in, if it has one.
+    pub key: Option<String>,
     pub updated_at: i64,
 }
 
@@ -392,12 +396,22 @@ impl Library {
     }
 
     pub fn songs(&self) -> Result<Vec<SongSummary>, CoreError> {
-        Ok(self.db.list_songs()?.into_iter().map(summary).collect())
+        Ok(self.with_keys(self.db.list_songs()?.into_iter().map(summary).collect()))
     }
 
-    /// Songs whose title or words match `query`.
+    /// Songs whose title or words match `query`, each with the line that matched.
     pub fn search_songs(&self, query: String) -> Result<Vec<SongSummary>, CoreError> {
-        Ok(self.db.search_songs(&query)?.into_iter().map(summary).collect())
+        let rows = self.db.search_songs(&query)?;
+        let found = rows
+            .into_iter()
+            .map(|row| {
+                let line = matched_line(&row.title, &row.body_text, &query);
+                let mut s = summary(row);
+                s.matched_line = line;
+                s
+            })
+            .collect();
+        Ok(self.with_keys(found))
     }
 
     pub fn song(&self, id: String) -> Result<Option<Song>, CoreError> {
@@ -513,7 +527,42 @@ fn chart_rows(chart: &chords::ChordChart) -> Vec<ChartSectionRows> {
 
 fn summary(s: church_slides_core::db::SongRow) -> SongSummary {
     let first_line = first_line(&s.body_text);
-    SongSummary { id: s.id, title: s.title, author: s.author, first_line, updated_at: s.updated_at }
+    SongSummary { id: s.id, title: s.title, author: s.author, first_line, matched_line: None, key: None, updated_at: s.updated_at }
+}
+
+impl Library {
+    /// Each song's written key, from its chart (one read for the whole list).
+    fn with_keys(&self, mut songs: Vec<SongSummary>) -> Vec<SongSummary> {
+        let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
+        let Ok(mut charts) = charts::get_charts(&self.db, &ids) else { return songs };
+        for s in &mut songs {
+            s.key = charts.remove(&s.id).and_then(|c| c.original_key.or_else(|| chords::parse_stored_chart(Some(&c.chart_json)).and_then(|ch| ch.key)));
+        }
+        songs
+    }
+}
+
+/// The line of a song's words holding the most of the search's words, when
+/// it was found by its words rather than its title (as the web shows it).
+fn matched_line(title: &str, body: &str, query: &str) -> Option<String> {
+    let words: Vec<String> = song::tokenize(query);
+    if words.is_empty() {
+        return None;
+    }
+    let title_words = song::tokenize(title);
+    if words.iter().all(|w| title_words.iter().any(|t| t.starts_with(w.as_str()))) {
+        return None;
+    }
+    body.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('['))
+        .map(|l| {
+            let lw = song::tokenize(l);
+            (words.iter().filter(|w| lw.iter().any(|t| t.starts_with(w.as_str()))).count(), l)
+        })
+        .filter(|(n, _)| *n > 0)
+        .max_by_key(|(n, _)| *n)
+        .map(|(_, l)| l.to_string())
 }
 
 /// A song's first sung line: the first line of its first slide with words.
@@ -664,6 +713,13 @@ impl LiveFollow {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_search_by_words_shows_the_line_that_matched() {
+        assert_eq!(matched_line("Abide With Me", "[V1]\nAbide with me\nFast falls the eventide", "eventide").as_deref(), Some("Fast falls the eventide"));
+        assert_eq!(matched_line("Abide With Me", "[V1]\nAbide with me", "abide"), None, "found by its title");
+        assert_eq!(matched_line("X", "[V1]\nOne line\nThe darkness deepens", "dark deep").as_deref(), Some("The darkness deepens"));
+    }
 
     #[test]
     fn a_new_library_has_the_example_hymns_and_finds_them() {

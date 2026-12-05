@@ -236,7 +236,7 @@ export function PeerSyncButton({
           <Radio className="size-4" />
           Nearby
           {peers.length > 0 && (
-            <span className="ml-1 rounded-full bg-sky-600 px-1.5 text-[10px] font-semibold text-white">{peers.length}</span>
+            <span className="ml-1 rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{peers.length}</span>
           )}
         </Button>
       )}
@@ -315,10 +315,10 @@ export function PeerSyncButton({
               ) : (
                 <ul className="flex flex-col gap-2">
                   {fresh && peers.some((p) => p.id === fresh) && (
-                    <li className="text-xs font-medium text-sky-500">Another operator is on this network.</li>
+                    <li className="text-xs font-medium text-[hsl(var(--accent-ink))]">Another operator is on this network.</li>
                   )}
                   {peers.map((p) => (
-                    <li key={p.id} className={cn("rounded-md border p-3", p.id === fresh ? "border-sky-500" : "border-border")}>
+                    <li key={p.id} className={cn("rounded-md border p-3", p.id === fresh ? "border-primary" : "border-border")}>
                       <div className="flex items-center gap-2 font-medium">
                         <Laptop className="size-4 text-muted-foreground" />
                         {p.name}

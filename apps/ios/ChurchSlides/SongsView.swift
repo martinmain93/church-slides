@@ -36,12 +36,24 @@ struct SongsView: View {
 struct SongRow: View {
     let song: SongSummary
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(song.title)
-            if let line = song.firstLine ?? song.author, !line.isEmpty {
-                Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(song.title)
+                // From a search: the line that matched; else its first line, unless that's the title again.
+                if let line = song.matchedLine ?? SongRow.subtitle(song.firstLine, title: song.title) ?? song.author, !line.isEmpty {
+                    Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
+            Spacer(minLength: 6)
+            if let key = song.key { KeyBadge(key: key) }
         }
+    }
+
+    /// A first line worth showing under a title: not when it only repeats it.
+    static func subtitle(_ line: String?, title: String) -> String? {
+        guard let line else { return nil }
+        let plain = { (s: String) in s.lowercased().filter { $0.isLetter || $0.isNumber } }
+        return plain(line).hasPrefix(plain(title)) || plain(title).hasPrefix(plain(line)) ? nil : line
     }
 }
 
@@ -125,9 +137,8 @@ private struct KeyMenu: View {
     }
 
     private func label(_ key: String) -> String {
-        if key == serviceKey { return "\(key) · this service" }
-        if key == chart.writtenKey { return "\(key) · written" }
-        return key
+        let marks = [key == chart.writtenKey ? "written" : nil, key == serviceKey ? "this service" : nil].compactMap { $0 }
+        return marks.isEmpty ? key : "\(key) · \(marks.joined(separator: ", "))"
     }
 }
 

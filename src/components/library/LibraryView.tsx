@@ -26,6 +26,8 @@ import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context
 import { useNarrow } from "@/lib/useNarrow";
 
 interface Props {
+  /** Title the page "Songs" (as Services is titled). */
+  title?: boolean;
   /** Open a song, or `null` for a new one. */
   onOpenSong: (id: string | null) => void;
   /** Bumped when the library changed elsewhere. */
@@ -54,6 +56,7 @@ const EMPTY: ReadonlySet<string> = new Set();
 let lastQuery = "";
 
 export function LibraryView({
+  title = false,
   onOpenSong,
   reloadKey = 0,
   onAfterImport,
@@ -173,6 +176,7 @@ export function LibraryView({
     <div className={cn("relative flex flex-col", className)} {...tools.dropProps}>
       {tools.extra}
       <header className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-3 sm:gap-3 sm:px-6">
+        {title && <h1 className="mr-2 text-base font-semibold">Songs</h1>}
         <div className="relative min-w-[180px] max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input

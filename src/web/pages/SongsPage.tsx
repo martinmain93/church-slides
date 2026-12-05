@@ -11,6 +11,7 @@ export function SongsPage() {
   useTitle("Songs");
   return (
     <LibraryView
+      title
       onOpenSong={(id) => go(id ? { page: "song", id, key: null } : { page: "edit-song", id: null })}
       emptyHint="No songs yet. Import song files here, or bring in the slides computer's songs from its Settings → Account."
       className="h-full"

@@ -19,6 +19,12 @@ extension Color {
     }
 }
 
+/// Chords, as every app draws them (the band screens' sky: `SongChart`):
+/// gold stays for what you can tap.
+enum ChordStyle {
+    static let color = Color(light: 0x0369a1, dark: 0x38bdf8)
+}
+
 /// Section colours, the slides computer's exactly (`sectionLabelClass`:
 /// Tailwind's 700 shades on light, 400 on dark).
 enum SectionStyle {

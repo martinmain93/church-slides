@@ -29,6 +29,19 @@
   },
   {
    "service": {
+    "name": "D-Sunday 13 Dec",
+    "service_date": "2026-12-13",
+    "created_at": 1795953600000,
+    "last_used_at": null,
+    "song_titles": [
+     "A"
+    ]
+   },
+   "date": null,
+   "items": "1 song · A"
+  },
+  {
+   "service": {
     "name": "Sunday 3 Jan",
     "service_date": "2027-01-03",
     "created_at": 1796126400000,

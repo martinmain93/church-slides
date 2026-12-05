@@ -16,6 +16,10 @@ struct ServicesView: View {
             let undated = groups.upcoming.filter { $0.serviceDate == nil }
             let next = dated.first
             List {
+                // Which library: under the title, where it can't crowd it when the title shrinks.
+                if !store.accountState.organizations.isEmpty {
+                    Section {} header: { LibraryMenu().textCase(nil) }
+                }
                 if LiveNowRow.shows(live: live, store: store, nearby: nearby) {
                     Section { LiveNowRow(live: $live) }
                 }
@@ -50,7 +54,6 @@ struct ServicesView: View {
             .refreshable { await store.sync() }
             .navigationTitle("Services")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { LibraryMenu() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showNearby = true } label: {
                         Label("Nearby", systemImage: "antenna.radiowaves.left.and.right")
@@ -96,12 +99,14 @@ struct LibraryMenu: View {
 /// The next service, first and larger: its day, songs and keys at a glance.
 struct NextServiceCard: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(AppRouter.self) private var router
     let service: ServiceSummary
 
     var body: some View {
         let detail = store.service(service.id)
         let songs = (detail?.items ?? []).filter { $0.kind == "song" }
-        NavigationLink(value: ServiceRoute.service(service.id)) {
+        // The whole card opens it (no chevron in the middle of it).
+        Button { router.servicesPath.append(.service(service.id)) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Text(service.dateLabel.map { "Next · \($0)" } ?? "Next")
                     .font(.caption.weight(.semibold)).foregroundStyle(.tint).textCase(.uppercase)
@@ -125,6 +130,7 @@ struct NextServiceCard: View {
             }
             .padding(.vertical, 6)
         }
+        .buttonStyle(.plain)
     }
 }
 
@@ -230,7 +236,7 @@ struct ItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title.isEmpty ? "Untitled" : item.title)
                 if item.kind == "song" {
-                    if let line = item.firstLine { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    if let line = SongRow.subtitle(item.firstLine, title: item.title) { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 } else {
                     // Shown on the slides computer; an icon tells them from songs.
                     Label(item.kind == "scripture" ? "Bible passage" : "Text slide", systemImage: item.kind == "scripture" ? "book" : "text.alignleft")

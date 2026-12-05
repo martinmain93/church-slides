@@ -61,6 +61,7 @@ export function serviceRowFixtures() {
   const services = [
     row("Sunday 6 Dec", "2026-12-06", at(2026, 11, 29), null, ["Abide With Me", "Psalm 23"], 1),
     row("Evening prayer", "2026-12-06", at(2026, 11, 29), null, []),
+    row("D-Sunday 13 Dec", "2026-12-13", at(2026, 11, 29), null, ["A"]),
     row("Sunday 3 Jan", "2027-01-03", at(2026, 12, 1), null, ["A"]),
     row("Sunday 7 Dec", "2025-12-07", at(2025, 12, 1), null, ["A", "B"]),
     row("New setlist", null, at(2026, 12, 3, 11), null, []),

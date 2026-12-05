@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// One line of a chart: the words in the system font with each chord pinned
 /// over the start of the words it's played on (the core's `segments`). A
@@ -15,15 +16,8 @@ struct ChordLineView: View {
             WordFlow(spacing: 5) {
                 ForEach(Array(Self.words(line.segments).enumerated()), id: \.offset) { _, word in
                     HStack(alignment: .top, spacing: 0) {
-                        ForEach(Array(word.enumerated()), id: \.offset) { _, piece in
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(piece.chord ?? " ")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.tint)
-                                    // a chord wider than its words keeps clear of the next one
-                                    .padding(.trailing, piece.chord == nil ? 0 : 6)
-                                Text(piece.text.isEmpty ? " " : piece.text).font(.body)
-                            }
+                        ForEach(Array(word.enumerated()), id: \.offset) { i, piece in
+                            ChordPiece(piece: piece, joinsNext: i < word.count - 1)
                         }
                     }
                     // A word keeps its full width: the flow wraps before it, never squeezes it to "…".
@@ -62,6 +56,44 @@ struct ChordLineView: View {
     /// Read out as "[G] Abide [D] with me".
     static func spoken(_ segments: [ChordSegment]) -> String {
         segments.map { seg in [seg.chord.map { "\($0)," }, seg.text].compactMap { $0 }.joined(separator: " ") }.joined(separator: " ")
+    }
+}
+
+/// One chord over the words it's played on. A chord wider than its words
+/// takes the room it needs; inside a word that room gets a dash ("a – dore"),
+/// as chord sheets write it, so the word still reads as one.
+private struct ChordPiece: View {
+    let piece: ChordSegment
+    /// The word carries on in the next piece.
+    let joinsNext: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let text = piece.text.isEmpty ? " " : piece.text
+        let chordWidth = piece.chord.map { Self.width($0, .subheadline, bold: true) + 6 } ?? 0
+        let textWidth = Self.width(text, .body, bold: false)
+        let width = max(chordWidth, textWidth)
+        let dash = joinsNext && width - textWidth > 10
+        VStack(alignment: .leading, spacing: 1) {
+            Text(piece.chord ?? " ")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(ChordStyle.color)
+            HStack(spacing: 0) {
+                Text(text).font(.body)
+                if dash {
+                    Text("–").font(.body).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
+            }
+            .frame(width: width, alignment: .leading)
+        }
+        .id(typeSize)
+    }
+
+    /// How wide `text` draws in a text style at the current text size.
+    static func width(_ text: String, _ style: UIFont.TextStyle, bold: Bool) -> CGFloat {
+        var font = UIFont.preferredFont(forTextStyle: style)
+        if bold, let d = font.fontDescriptor.withSymbolicTraits(.traitBold) { font = UIFont(descriptor: d, size: 0) }
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 }
 
@@ -120,9 +152,10 @@ struct ChartSectionsView: View {
             ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
                 VStack(alignment: .leading, spacing: 8) {
                     if !section.label.isEmpty {
+                        // Neutral here, so a section's colour never reads as a chord.
                         Text(section.label)
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(SectionStyle.color(section.kind))
+                            .foregroundStyle(.secondary)
                     }
                     ForEach(Array(section.stanzas.enumerated()), id: \.offset) { _, stanza in
                         VStack(alignment: .leading, spacing: 6) {

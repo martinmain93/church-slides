@@ -28,7 +28,7 @@ struct Entry: TimelineEntry {
 
 struct Provider: TimelineProvider {
     static let sample = NextService(
-        id: "", name: "Sunday 6 Dec", day: "Sun 6 Dec",
+        id: "", name: "Sunday 6 Dec", day: "Sun 6 Dec", date: nil,
         songs: [.init(title: "Abide With Me", key: "D", keyColor: 0x8d6a06), .init(title: "Be Thou My Vision", key: "Eb", keyColor: 0xa95703)],
         otherItems: 1
     )
@@ -65,6 +65,9 @@ struct ThisSundayView: View {
                     Text(next.name).font(.headline).lineLimit(1)
                 }
                 if family == .systemSmall {
+                    if let when = next.when() {
+                        Text(when).font(.subheadline.weight(.medium))
+                    }
                     Spacer(minLength: 0)
                     Text(next.songs.count == 1 ? "1 song" : "\(next.songs.count) songs").font(.subheadline).foregroundStyle(.secondary)
                     HStack(spacing: 3) {

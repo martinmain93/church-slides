@@ -17,6 +17,7 @@ final class NearbyStore {
     private var lastResults: Set<NWBrowser.Result> = []
     private var recheck: Task<Void, Never>?
     private var resolving: Set<String> = []
+    private var resolvers: Set<ServiceResolver> = []
     /// What each found device last announced about its band screens, to notice them turning on or off.
     private var announcedBand: [String: String] = [:]
 
@@ -36,8 +37,8 @@ final class NearbyStore {
             .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 
-    /// The first slides computer with its band screens on.
-    var bandScreen: NearbyDevice? { devices.first { $0.band != nil } }
+    /// The first slides computer with its band screens on, a live one first.
+    var bandScreen: NearbyDevice? { devices.first { $0.band != nil && $0.live == true } ?? devices.first { $0.band != nil } }
 
     /// What the other device's operator sees: "iPhone", or "Martin's iPhone" signed in.
     static func deviceName(personName: String? = nil) -> String {
@@ -98,17 +99,21 @@ final class NearbyStore {
             guard case let .service(name, _, _, _) = result.endpoint else { continue }
             names.insert(name)
             var announced = ""
-            if case let .bonjour(txt) = result.metadata { announced = txt["band"] ?? "" }
+            var live: Bool?
+            if case let .bonjour(txt) = result.metadata {
+                announced = (txt["band"] ?? "") + "/" + (txt["live"] ?? "")
+                live = txt["live"].map { $0 == "1" }
+            }
             // Look (again) when it's new or its band screens turned on or off.
             if resolving.contains(name) || (found[name] != nil && announcedBand[name] == announced) { continue }
             announcedBand[name] = announced
-            let band = UInt16(announced)
+            let band = UInt16(announced.split(separator: "/").first.map(String.init) ?? "")
             resolving.insert(name)
             resolve(result.endpoint) { [weak self] host, port in
                 guard let self else { return }
                 guard let host else { self.resolving.remove(name); return }
                 Task {
-                    let device = await self.nearby.look(host: host, port: port, bandPort: band)
+                    let device = await self.nearby.look(host: host, port: port, bandPort: band, live: live)
                     self.resolving.remove(name)
                     // None: it no longer answers there, so it isn't listed.
                     self.found[name] = device
@@ -121,38 +126,52 @@ final class NearbyStore {
         }
     }
 
-    /// The address and port behind a Bonjour service, IPv4 first (the one
-    /// on the church's Wi-Fi).
+    /// The host name and port behind a Bonjour service ("church-slides-3q3c5j.local"):
+    /// connecting by name lets the system pick IPv4 or IPv6 (a computer may
+    /// announce only one). Answered once: found, or nil after a few seconds.
     private func resolve(_ endpoint: NWEndpoint, then: @escaping @MainActor (String?, UInt16) -> Void) {
-        let params = NWParameters.tcp
-        if let ip = params.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options { ip.version = .v4 }
-        let connection = NWConnection(to: endpoint, using: params)
-        connection.stateUpdateHandler = { state in
-            switch state {
-            case .ready:
-                guard case let .hostPort(host, port)? = connection.currentPath?.remoteEndpoint else {
-                    connection.cancel()
-                    MainActor.assumeIsolated { then(nil, 0) }
-                    return
-                }
-                let address: String
-                switch host {
-                case let .ipv4(a): address = "\(a)"
-                case let .ipv6(a): address = "\(a)"
-                case let .name(n, _): address = n
-                @unknown default: address = "\(host)"
-                }
-                // a link-local address carries its interface ("%en0"): not part of the address
-                let clean = address.split(separator: "%").first.map(String.init) ?? address
-                MainActor.assumeIsolated { then(clean, port.rawValue) }
-                connection.cancel()
-            case .failed, .waiting:
-                connection.cancel()
-                MainActor.assumeIsolated { then(nil, 0) }
-            default:
-                break
-            }
+        guard case let .service(name, type, domain, _) = endpoint else { then(nil, 0); return }
+        let resolver = ServiceResolver(name: name, type: type, domain: domain) { host, port in
+            MainActor.assumeIsolated { then(host, port) }
         }
-        connection.start(queue: .main)
+        resolvers.insert(resolver)
+        resolver.start { [weak self] in self?.resolvers.remove(resolver) }
+    }
+}
+
+/// One Bonjour service's host name and port (NetService: the one API that gives the name).
+private final class ServiceResolver: NSObject, NetServiceDelegate {
+    private let service: NetService
+    private var done: ((String?, UInt16) -> Void)?
+    private var finished: (() -> Void)?
+
+    init(name: String, type: String, domain: String, done: @escaping (String?, UInt16) -> Void) {
+        service = NetService(domain: domain.isEmpty ? "local." : domain, type: type, name: name)
+        self.done = done
+        super.init()
+        service.delegate = self
+    }
+
+    func start(finished: @escaping () -> Void) {
+        self.finished = finished
+        service.resolve(withTimeout: 5)
+    }
+
+    private func answer(_ host: String?, _ port: UInt16) {
+        guard let done else { return }
+        self.done = nil
+        service.stop()
+        done(host, port)
+        finished?()
+    }
+
+    func netServiceDidResolveAddress(_ sender: NetService) {
+        // "church-slides-3q3c5j.local." → without the trailing dot, for a URL
+        let host = sender.hostName.map { $0.hasSuffix(".") ? String($0.dropLast()) : $0 }
+        answer(host, UInt16(clamping: sender.port))
+    }
+
+    func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {
+        answer(nil, 0)
     }
 }

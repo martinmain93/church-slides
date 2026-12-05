@@ -20,11 +20,12 @@ struct NearbyView: View {
                               VStack(alignment: .leading, spacing: 2) {
                                 Text(device.name)
                                 // Two with one name: their addresses tell them apart.
-                                if nearby.devices.filter({ $0.name == device.name }).count > 1 {
-                                    Text(device.baseUrl.replacingOccurrences(of: "http://", with: "")).font(.caption).foregroundStyle(.secondary)
+                                if let place = place(of: device) {
+                                    Text(place).font(.caption).foregroundStyle(.secondary)
                                 }
                                 if device.band != nil {
-                                    Text("Band screen on").font(.caption).foregroundStyle(.green)
+                                    Text(device.live == true ? "Service live" : device.live == false ? "Band screen ready" : "Band screen on")
+                                        .font(.caption).foregroundStyle(device.live == false ? Color.secondary : Color.green)
                                 }
                               }
                             } icon: {
@@ -73,6 +74,17 @@ struct NearbyView: View {
                 }
             }
         }
+    }
+
+    /// Only when two share a name: "at 192.168.1.20" tells them apart (the
+    /// port too, when they're on one computer).
+    private func place(of device: NearbyDevice) -> String? {
+        let twins = nearby.devices.filter { $0.name == device.name }
+        guard twins.count > 1 else { return nil }
+        let address = device.baseUrl.replacingOccurrences(of: "http://", with: "")
+        let host = address.split(separator: ":").dropLast().joined(separator: ":")
+        let sameHost = twins.filter { $0.baseUrl.contains("//\(host):") }.count > 1
+        return "at " + (sameHost ? address : host)
     }
 
     private func add() async {

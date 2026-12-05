@@ -248,7 +248,13 @@ struct LiveNowRow: View {
             if live, let org = store.organizationId {
                 row("A service is live now") { following = LiveConnection(source: .organization(store.account, orgId: org)) }
             } else if let device = nearby.bandScreen, let socket = device.band {
-                row("Band screen on \(device.name)") { following = LiveConnection(source: .bandScreen(socket)) }
+                // Says "live" only when the computer says so; before the service
+                // starts the band can still open it and wait.
+                switch device.live {
+                case true?: row("Service live on \(device.name)") { following = LiveConnection(source: .bandScreen(socket)) }
+                case false?: row("Band screen ready on \(device.name)", live: false, action: "Open") { following = LiveConnection(source: .bandScreen(socket)) }
+                case nil: row("Band screen on \(device.name)") { following = LiveConnection(source: .bandScreen(socket)) }
+                }
             }
         }
         .fullScreenCover(item: $following) { FollowView(connection: $0) }
@@ -259,13 +265,15 @@ struct LiveNowRow: View {
         (live && store.organizationId != nil) || nearby.bandScreen != nil
     }
 
-    private func row(_ text: String, follow: @escaping () -> Void) -> some View {
+    private func row(_ text: String, live: Bool = true, action: String = "Follow", follow: @escaping () -> Void) -> some View {
         Button(action: follow) {
             HStack {
-                Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.green).symbolEffect(.variableColor.iterative)
+                Image(systemName: "dot.radiowaves.left.and.right")
+                    .foregroundStyle(live ? Color.green : Color.secondary)
+                    .symbolEffect(.variableColor.iterative, isActive: live)
                 Text(text).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
-                Text("Follow").fontWeight(.semibold).foregroundStyle(.tint)
+                Text(action).fontWeight(.semibold).foregroundStyle(live ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
             }
             .contentShape(Rectangle())
         }

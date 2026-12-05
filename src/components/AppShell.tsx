@@ -3,7 +3,7 @@ import { AskButton, AssistantProvider } from "@/assistant/Assistant";
 import type { Whereabouts } from "@/assistant/conversation";
 import { desktopAssistant } from "@/lib/desktopAssistant";
 import {
-  Home as HomeIcon,
+  CalendarDays as ServicesIcon,
   Library as LibraryIcon,
   MessageSquare,
   Settings as SettingsIcon,
@@ -341,6 +341,7 @@ function Inner() {
             )}
             {view.kind === "library" && (
               <LibraryView
+                title
                 onOpenSong={(id) => setView({ kind: "editor", songId: id })}
                 reloadKey={reloadKey}
                 onAfterImport={bumpReload}
@@ -455,7 +456,7 @@ function Sidebar({
       <LibrarySwitcher onSwitched={onSelectHome} sync={librarySync} />
       <nav className="flex flex-1 flex-col gap-1 px-2">
         <SidebarLink
-          icon={<HomeIcon className="size-4" />}
+          icon={<ServicesIcon className="size-4" />}
           label="Services"
           active={active === "home"}
           onClick={onSelectHome}

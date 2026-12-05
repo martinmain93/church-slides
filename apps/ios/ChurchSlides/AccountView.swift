@@ -21,29 +21,23 @@ struct AccountView: View {
                                 Text(email).font(.caption).foregroundStyle(.secondary)
                             }
                             if let server = state.otherServer {
-                                Text(server).font(.caption).foregroundStyle(.orange)
+                                Text(server).font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
+                    // Your organizations and your role in each; which library is open is
+                    // chosen at the top of Services (one place to do it).
                     Section {
-                        LibraryRow(name: "This device", detail: "Its own songs and services", selected: store.organizationId == nil) {
-                            store.open(organization: nil)
-                        }
                         ForEach(state.organizations, id: \.id) { org in
-                            LibraryRow(name: org.name, detail: Self.roleName(org.role), selected: store.organizationId == org.id) {
-                                store.open(organization: org.id)
-                            }
+                            LabeledContent(org.name, value: Self.roleName(org.role))
                         }
                     } header: {
-                        Text("Library")
+                        Text("Organizations")
                     } footer: {
                         if state.organizations.isEmpty {
                             Text("You're not in an organization yet. Ask its owner for an invite.")
-                        }
-                    }
-                    Section {
-                        Button("Sign out", role: .destructive) {
-                            Task { await store.signOut() }
+                        } else {
+                            Text("Choose which library you're looking at at the top of Services.")
                         }
                     }
                 } else {
@@ -69,6 +63,14 @@ struct AccountView: View {
                     Link("Terms", destination: URL(string: "https://church-slides.netlify.app/terms.html")!)
                 } footer: {
                     Text("Church Slides \(Self.version)")
+                }
+                // Last, as iOS puts it.
+                if store.accountState.signedIn {
+                    Section {
+                        Button("Sign out", role: .destructive) {
+                            Task { await store.signOut() }
+                        }
+                    }
                 }
             }
             .navigationTitle("Account")
@@ -104,28 +106,5 @@ struct AccountView: View {
         case "set_leader": "Plans services"
         default: "Member"
         }
-    }
-}
-
-private struct LibraryRow: View {
-    let name: String
-    let detail: String
-    let selected: Bool
-    let choose: () -> Void
-
-    var body: some View {
-        Button(action: choose) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name).foregroundStyle(.primary)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if selected { Image(systemName: "checkmark").foregroundStyle(.tint) }
-            }
-        }
-        .buttonStyle(.plain)
-        .contentShape(Rectangle())
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
