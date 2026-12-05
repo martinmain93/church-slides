@@ -143,7 +143,7 @@ export function ServiceBuilder({
   setlistId,
   onClose,
   reloadKey = 0,
-  backLabel = "Home",
+  backLabel = "Services",
   justCreated = false,
   onEditSong,
   openSongLabel = "Edit song",
@@ -809,16 +809,33 @@ export function ServiceBuilder({
           detail!.service_date && (
             <span className="shrink-0 text-sm text-muted-foreground">{shortServiceDate(detail!.service_date)}</span>
           )
-        ) : detail!.service_date || addingDate ? (
+        ) : addingDate ? (
           <Input
             type="date"
             {...dateField}
-            autoFocus={addingDate && !detail!.service_date}
+            onBlur={() => {
+              dateField.onBlur();
+              setAddingDate(false);
+            }}
+            autoFocus
             aria-label="Service date"
             data-testid="service-date"
             title="The day this service is for"
             className="h-9 w-auto shrink-0 text-sm [@media(pointer:coarse)]:h-11"
           />
+        ) : detail!.service_date ? (
+          // The day as people say it ("Sun 6 Dec"); a click opens the date box.
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-9 shrink-0 px-2 text-sm font-normal text-muted-foreground [@media(pointer:coarse)]:h-11"
+            onClick={() => setAddingDate(true)}
+            aria-label="Service date"
+            data-testid="service-date"
+            title="Change the day this service is for"
+          >
+            {shortServiceDate(detail!.service_date)}
+          </Button>
         ) : (
           // Made before services had dates. An empty date box shows today's
           // date greyed out in WebKit, which reads as "this is today".

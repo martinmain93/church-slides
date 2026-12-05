@@ -37,7 +37,7 @@ class FakeWebSocket {
 
 /** Click the Library nav item to leave the default Home view. */
 function gotoLibrary() {
-  fireEvent.click(screen.getByRole("button", { name: /^library$/i }));
+  fireEvent.click(screen.getByRole("button", { name: /^songs$/i }));
 }
 
 describe("App", () => {
@@ -70,12 +70,12 @@ describe("App", () => {
     vi.restoreAllMocks();
   });
 
-  it("lands on Home and exposes Library + Settings nav", async () => {
+  it("lands on Services and exposes Songs + Settings nav", async () => {
     render(<App />);
     // Home heading
-    expect(await screen.findByRole("heading", { name: "Home" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Services", level: 1 })).toBeInTheDocument();
     // Sidebar nav buttons
-    expect(screen.getByRole("button", { name: /^library$/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^songs$/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^settings$/i })).toBeInTheDocument();
   });
 
@@ -88,7 +88,7 @@ describe("App", () => {
       record_services: false,
     } as unknown as tauri.AppSettings);
     render(<App />);
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     expect(screen.queryByRole("list", { name: "Settings pages" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /^settings$/i }));
@@ -116,7 +116,7 @@ describe("App", () => {
     expect(await screen.findByRole("radiogroup", { name: "Colours" })).toBeInTheDocument();
 
     // Leaving settings folds the list away again.
-    fireEvent.click(screen.getByRole("button", { name: /^home$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^services$/i }));
     await waitFor(() =>
       expect(screen.queryByRole("list", { name: "Settings pages" })).toBeNull(),
     );
@@ -125,7 +125,7 @@ describe("App", () => {
   it("an official build offers error reports and usage statistics in Settings", async () => {
     vi.stubEnv("VITE_CHURCH_SLIDES_STATS_URL", "https://stats.example.test");
     render(<App />);
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     fireEvent.click(screen.getByRole("button", { name: /^settings$/i }));
     await screen.findByRole("list", { name: "Settings pages" });
     fireEvent.click(screen.getByRole("button", { name: "Other" }));
@@ -138,17 +138,17 @@ describe("App", () => {
     expect(await screen.findByText(/1 song in your library/i)).toBeInTheDocument();
   });
 
-  it("Library tab renders the seed song", async () => {
+  it("Songs tab renders the seed song", async () => {
     render(<App />);
     // Wait for app to mount
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     gotoLibrary();
     expect(await screen.findByText("Amazing Grace")).toBeInTheDocument();
   });
 
   it("clicking a song row opens the editor and loads its content", async () => {
     render(<App />);
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     gotoLibrary();
     const row = await screen.findByText("Amazing Grace");
     fireEvent.click(row);
@@ -158,9 +158,9 @@ describe("App", () => {
     expect(tauri.getSong).toHaveBeenCalledWith("song_amazing_grace");
   });
 
-  it("clicking 'New song' from Library opens a blank editor", async () => {
+  it("clicking 'New song' from Songs opens a blank editor", async () => {
     render(<App />);
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     gotoLibrary();
     const newBtn = await screen.findByRole("button", { name: /new song/i });
     fireEvent.click(newBtn);
@@ -169,7 +169,7 @@ describe("App", () => {
 
   it("renders the live preview as the user types", async () => {
     render(<App />);
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     gotoLibrary();
     fireEvent.click(await screen.findByRole("button", { name: /new song/i }));
     const textarea = screen.getByPlaceholderText(/\[verse 1\]/);
@@ -184,7 +184,7 @@ describe("App", () => {
   it("shows an error toast on save failure", async () => {
     vi.spyOn(tauri, "createSong").mockRejectedValueOnce(new Error("disk full"));
     render(<App />);
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     gotoLibrary();
     fireEvent.click(await screen.findByRole("button", { name: /new song/i }));
     const titleInput = screen.getByPlaceholderText(/untitled song/i);
@@ -197,7 +197,7 @@ describe("App", () => {
     );
   });
 
-  it("Home -> New service opens the service builder", async () => {
+  it("Services -> New service opens the service builder", async () => {
     vi.spyOn(tauri, "createSetlist").mockResolvedValue("setlist_new");
     vi.spyOn(tauri, "getSetlist").mockResolvedValue({
       id: "setlist_new",
@@ -207,7 +207,7 @@ describe("App", () => {
       items: [],
     });
     render(<App />);
-    await screen.findByRole("heading", { name: "Home" });
+    await screen.findByRole("heading", { name: "Services", level: 1 });
     // Two "New service" buttons render when the list is empty: the section
     // action and the empty-state CTA. Either should work; click the first.
     const buttons = await screen.findAllByRole("button", { name: /new service/i });
@@ -217,7 +217,8 @@ describe("App", () => {
     });
     expect(screen.getByTestId("setlist-workspace")).toBeInTheDocument();
     // Global sidebar is collapsed inside the unified setlist workspace
-    expect(screen.queryByRole("button", { name: /^library$/i })).toBeNull();
+    // (its song picker has its own "Songs" tab, so look for Settings)
+    expect(screen.queryByRole("button", { name: /^settings$/i })).toBeNull();
     // Named for the coming Sunday, so the home list can tell setlists apart.
     expect(tauri.createSetlist).toHaveBeenCalledWith(expect.stringMatching(/^Sunday \d+ \w+$/), expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/));
   });

@@ -135,12 +135,20 @@ struct FollowView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) { Button("Done") { dismiss() } }
                 if connection.view?.chart.isEmpty == false {
+                    // The mode it's in, as on a song.
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(showChords ? "Words" : "Chords") { showChords.toggle() }
+                        Picker("Show", selection: $showChords) {
+                            Text("Words").tag(false)
+                            Text("Chords").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .fixedSize()
                     }
                 }
             }
         }
+        // A light tap as the band moves on, so a player looks down only when it's time.
+        .sensoryFeedback(.selection, trigger: connection.view?.section)
         .onAppear {
             connection.start()
             // The band reads it through the song: don't let the screen sleep.
@@ -173,6 +181,8 @@ private struct SongHeader: View {
 /// The slide up now, as big as fits, and the next one below.
 private struct LiveWords: View {
     let view: LiveView
+    /// Large, and larger still with the phone's text size.
+    @ScaledMetric(relativeTo: .largeTitle) private var lyricSize: CGFloat = 34
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if view.blank {
@@ -186,7 +196,7 @@ private struct LiveWords: View {
                     Text(section.capitalized).font(.subheadline.weight(.semibold)).foregroundStyle(SectionStyle.color(view.sectionKind ?? ""))
                 }
                 Text(view.lyrics)
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: lyricSize, weight: .semibold))
                     .minimumScaleFactor(0.4)
                     .opacity(view.blank ? 0.4 : 1)
             }
@@ -211,34 +221,8 @@ private struct LiveChart: View {
     let view: LiveView
     var body: some View {
         ScrollViewReader { reader in
-            ScrollView([.vertical, .horizontal]) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ForEach(Array(view.chart.enumerated()), id: \.offset) { index, section in
-                        let current = view.chartSection.map { Int($0) == index } ?? false
-                        VStack(alignment: .leading, spacing: 6) {
-                            if !section.label.isEmpty {
-                                Text(section.label).font(.caption.weight(.semibold)).foregroundStyle(SectionStyle.color(section.kind))
-                            }
-                            ForEach(Array(section.stanzas.enumerated()), id: \.offset) { _, stanza in
-                                VStack(alignment: .leading, spacing: 0) {
-                                    ForEach(Array(stanza.enumerated()), id: \.offset) { _, line in
-                                        if !line.chords.isEmpty {
-                                            Text(line.chords).font(.system(.subheadline, design: .monospaced).weight(.bold)).foregroundStyle(.tint)
-                                        }
-                                        if !line.lyrics.isEmpty {
-                                            Text(line.lyrics).font(.system(.subheadline, design: .monospaced))
-                                        }
-                                    }
-                                }
-                                .fixedSize()
-                            }
-                        }
-                        .padding(8)
-                        .background(current ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 8))
-                        .id(index)
-                    }
-                }
-                .padding()
+            ScrollView {
+                ChartSectionsView(sections: view.chart, current: view.chartSection.map(Int.init)).padding()
             }
             .onChange(of: view.chartSection) { _, now in
                 if let now { withAnimation { reader.scrollTo(Int(now), anchor: .top) } }
@@ -278,7 +262,7 @@ struct LiveNowRow: View {
     private func row(_ text: String, follow: @escaping () -> Void) -> some View {
         Button(action: follow) {
             HStack {
-                Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.green)
+                Image(systemName: "dot.radiowaves.left.and.right").foregroundStyle(.green).symbolEffect(.variableColor.iterative)
                 Text(text).foregroundStyle(.primary).lineLimit(1)
                 Spacer()
                 Text("Follow").fontWeight(.semibold).foregroundStyle(.tint)

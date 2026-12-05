@@ -552,7 +552,7 @@ pub fn remote_setlists(db: &Db) -> Result<Vec<RemoteSetlist>> {
     let conn = db.conn().lock().unwrap();
     let mut stmt = conn.prepare(
         "SELECT s.id, s.name, s.last_used_at, s.created_at, \
-            (SELECT COUNT(*) FROM setlist_items i WHERE i.setlist_id = s.id) \
+            (SELECT COUNT(*) FROM setlist_items i WHERE i.setlist_id = s.id), s.service_date \
          FROM setlists s ORDER BY COALESCE(s.last_used_at, s.created_at) DESC",
     )?;
     let rows = stmt
@@ -563,6 +563,7 @@ pub fn remote_setlists(db: &Db) -> Result<Vec<RemoteSetlist>> {
                 last_used_at: r.get(2)?,
                 created_at: r.get(3)?,
                 song_count: r.get::<_, i64>(4)? as usize,
+                service_date: r.get(5)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -582,6 +583,9 @@ pub struct Hello {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RemoteSetlist {
+    /// The day it's for; older copies don't send it.
+    #[serde(default)]
+    pub service_date: Option<String>,
     pub id: String,
     pub name: String,
     pub song_count: usize,

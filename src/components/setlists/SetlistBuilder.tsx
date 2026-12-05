@@ -29,7 +29,7 @@ interface Props {
   onStartService: (setlistId: string, how: StartHow) => void;
   /** Bumped when the library changed elsewhere (e.g. an AI assistant). */
   reloadKey?: number;
-  /** Opened straight from "New setlist". Only then is an untouched, empty
+  /** Opened straight from "New service". Only then is an untouched, empty
    * setlist discarded on the way back — never one that existed before. */
   justCreated?: boolean;
   /** Open a song in the full editor; its back button returns here. */
@@ -56,7 +56,7 @@ export function SetlistBuilder({ onStartService, onEditSong, onOpenSetlist, ...p
     <PlatformProvider platform={platform}>
       <ServiceBuilder
         {...props}
-        backLabel="Home"
+        backLabel="Services"
         onEditSong={onEditSong ? (songId) => onEditSong(songId) : undefined}
         onOpenService={onOpenSetlist ? (id) => onOpenSetlist(id) : undefined}
       />

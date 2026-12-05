@@ -234,7 +234,7 @@ export function PeerSyncButton({
           data-testid="peer-sync-button"
         >
           <Radio className="size-4" />
-          {setlistId ? "Nearby" : "From another computer"}
+          Nearby
           {peers.length > 0 && (
             <span className="ml-1 rounded-full bg-sky-600 px-1.5 text-[10px] font-semibold text-white">{peers.length}</span>
           )}

@@ -496,9 +496,9 @@ async def wait_js(ctx: AppCtx, script: str, timeout: float = 30) -> Any:
 
 
 async def go_home(ctx: AppCtx) -> None:
-    await ctx.js('const P=window.__perf; await P.until(() => P.byText("Home"), 30000); '
-                 'await P.dismissWizard(); P.click(P.byText("Home")); '
-                 'await P.until(() => P.byText("Start from last service") || P.byText("New setlist")); return true;')
+    await ctx.js('const P=window.__perf; await P.until(() => P.byText("Services"), 30000); '
+                 'await P.dismissWizard(); P.click(P.byText("Services")); '
+                 'await P.until(() => P.byText("Start from last service") || P.byText("New service")); return true;')
 
 
 SETLIST = "Sunday 4 Oct"
@@ -547,9 +547,9 @@ async def app_navigate(ctx: AppCtx) -> None:
     per_round = []
     for _ in range(rounds(ctx, 4, 40)):
         times["library"].append(await ctx.timed(
-            'const P=window.__perf; P.click(P.byText("Library")); await P.until(() => P.songRows().length > 20);'))
+            'const P=window.__perf; P.click(P.byText("Songs")); await P.until(() => P.songRows().length > 20);'))
         times["home"].append(await ctx.timed(
-            'const P=window.__perf; P.click(P.byText("Home")); await P.until(() => P.byText("New setlist"));'))
+            'const P=window.__perf; P.click(P.byText("Services")); await P.until(() => P.byText("New service"));'))
         times["setlist"].append(await ctx.timed(_open_setlist_js()))
         times["song editor"].append(await ctx.timed(
             'const P=window.__perf; P.click(document.querySelector("[aria-label=\\"Edit song\\"]")); '
@@ -573,7 +573,7 @@ APP_SEARCHES = [
 @scenario("app.search", "library search: topics, titles, lyrics and filters typed into the box")
 async def app_search(ctx: AppCtx) -> None:
     await go_home(ctx)
-    await ctx.js('const P=window.__perf; P.click(P.byText("Library")); await P.until(() => P.songRows().length > 20); P.watchLag(); return true;')
+    await ctx.js('const P=window.__perf; P.click(P.byText("Songs")); await P.until(() => P.songRows().length > 20); P.watchLag(); return true;')
     ctx.sampler.phase = "search"
     ms, per_round = [], []
     for _ in range(rounds(ctx, 1, 12)):

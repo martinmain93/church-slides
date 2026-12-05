@@ -311,7 +311,7 @@ export function AIStatusPill({ operator = false }: {
 
     if (!status && !startFailure) {
       return (
-        <div className="rounded-full border border-border bg-background/80 px-3 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
+        <div className="rounded-full border border-border bg-background/80 px-3 py-1 text-[11px] text-muted-foreground">
           AI: starting
         </div>
       );
@@ -541,7 +541,7 @@ function Pill({ className, children, title, onClick, busy, offline }: PillProps)
     );
   }
   const classes = cn(
-    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] uppercase tracking-wide",
+    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium",
     className,
   );
   if (!onClick) {

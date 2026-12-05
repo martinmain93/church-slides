@@ -359,6 +359,36 @@ not promises.
   shows the next song; the Services title no longer blurs under the bar;
   lyrics of copyrighted songs removed from three tests.
 
+### Design pass (2026-12-04)
+
+After a design review of all three apps and the site. **System-first on
+iOS, with four brand touches:** the app icon (`apps/ios/icon-source.svg`,
+the mark full-bleed), one accent (the website's gold, deeper on light for
+contrast), the key colours as capsules on every app, and one list of
+section colours (the slides computer's, exactly). Everything else is the
+system's.
+
+- **The same everywhere:** the gold is the accent on the desktop and web too
+  (`globals.css`); the desktop's sidebar says Services and Songs; "Nearby" is
+  the one name for sharing with the devices around; undated services are
+  "Not dated yet", not "Coming up"; the desktop shows a service's day as
+  "Sun 6 Dec".
+- **iPhone:** a "Next" card first on Services; plain-numbered rows with
+  first lines; a library switcher at the top; the chord chart in the system
+  font with chords pinned over their syllables, wrapping between words
+  (`chord_segments` in the core); a Chords / Words switch that shows the
+  mode it's in; the key menu marks the written and the service's key; the
+  set shared as text; Account shows the version and the policy pages.
+- **Native, where it helps:** the This Sunday widget (small to large, from
+  an app-group snapshot); Siri and Shortcuts ("What's in the next service",
+  "Open the next service", "Follow the service"); songs in Spotlight; a
+  light tap on each section change while following; lyrics that scale with
+  the text size; a sidebar on iPad. iOS 18 is now the minimum (the tab API).
+- **Not yet:** a Live Activity while following. With the screen locked iOS
+  suspends the app's connection, so it would show a stale slide; it needs
+  pushed updates from the server (the Apple account, step 4). Chord sheets
+  shared in from Mail need the importer on the server (step 3).
+
 ### Milestone 1, user story
 
 > As a worship leader with my church's organization, I open Church Slides on

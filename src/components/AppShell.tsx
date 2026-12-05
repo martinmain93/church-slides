@@ -68,7 +68,7 @@ type View =
   | { kind: "library" }
   /** `fromSetlist`: opened from a setlist, so back returns there. */
   | { kind: "editor"; songId: string | null; fromSetlist?: string }
-  /** `justCreated`: opened straight from "New setlist", so leaving it empty and
+  /** `justCreated`: opened straight from "New service", so leaving it empty and
    * unnamed discards it. */
   | { kind: "setlist"; id: string; justCreated?: boolean }
   | { kind: "settings"; page: SettingsPageId; developerOpen?: boolean }
@@ -349,7 +349,7 @@ function Inner() {
             {view.kind === "editor" && (
               <SongEditor
                 songId={view.songId}
-                backLabel={view.fromSetlist ? "service" : "Library"}
+                backLabel={view.fromSetlist ? "service" : "Songs"}
                 onClose={() => {
                   setView(view.fromSetlist ? { kind: "setlist", id: view.fromSetlist } : { kind: "library" });
                   bumpReload();
@@ -456,13 +456,13 @@ function Sidebar({
       <nav className="flex flex-1 flex-col gap-1 px-2">
         <SidebarLink
           icon={<HomeIcon className="size-4" />}
-          label="Home"
+          label="Services"
           active={active === "home"}
           onClick={onSelectHome}
         />
         <SidebarLink
           icon={<LibraryIcon className="size-4" />}
-          label="Library"
+          label="Songs"
           active={active === "library"}
           onClick={onSelectLibrary}
         />
