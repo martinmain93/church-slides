@@ -83,7 +83,7 @@ export function HomeScreen({
     <div className="flex h-full flex-col overflow-y-auto" {...dropProps}>
       {importUi}
       <header className="border-b border-border bg-background px-6 py-4">
-        <h1 className="text-base font-semibold">Home</h1>
+        <h1 className="text-base font-semibold">Services</h1>
       </header>
       <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-8">
         <SpeechModelStatus />
@@ -137,7 +137,7 @@ export function HomeScreen({
           }
         />
 
-        <Section title="Library">
+        <Section title="Songs">
           <button
             type="button"
             onClick={onOpenLibrary}
@@ -145,7 +145,7 @@ export function HomeScreen({
           >
             <LibraryIcon className="size-5 text-muted-foreground" />
             <div className="flex-1">
-              <div className="text-sm font-medium">Open library</div>
+              <div className="text-sm font-medium">All songs</div>
               <div className="text-xs text-muted-foreground">
                 {songCount === null
                   ? "Loading…"

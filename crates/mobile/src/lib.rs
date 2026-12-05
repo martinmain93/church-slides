@@ -32,6 +32,8 @@ pub struct SongSummary {
     pub id: String,
     pub title: String,
     pub author: Option<String>,
+    /// Its first sung line, to tell it apart in a list (as the web shows).
+    pub first_line: Option<String>,
     pub updated_at: i64,
 }
 
@@ -67,6 +69,16 @@ pub struct ChartLineRows {
     pub chords: String,
     /// Empty for a chords-only line (an intro, a turnaround).
     pub lyrics: String,
+    /// The same line as pieces of words under their chords, for a
+    /// proportional font: each chord sits over the start of its piece.
+    pub segments: Vec<ChordSegment>,
+}
+
+/// Words with the chord played on them (none before the line's first chord).
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ChordSegment {
+    pub chord: Option<String>,
+    pub text: String,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -119,6 +131,8 @@ pub struct ServiceItem {
     pub song_id: Option<String>,
     /// The key the song is played in for this service, if set.
     pub key: Option<String>,
+    /// A song's first sung line.
+    pub first_line: Option<String>,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -450,7 +464,8 @@ impl Library {
                     (None, Some(c)) => setlists::item_label(c).unwrap_or_default(),
                     (None, None) => String::new(),
                 };
-                ServiceItem { id: it.item.id, kind: it.item.kind, title, song_id: it.item.song_id, key: it.item.song_key }
+                let first_line = it.song.as_ref().and_then(|s| first_line(&s.body_text));
+                ServiceItem { id: it.item.id, kind: it.item.kind, title, song_id: it.item.song_id, key: it.item.song_key, first_line }
             })
             .collect();
         Ok(Some(ServiceDetail { id: d.setlist.id, name: d.setlist.name, service_date: d.setlist.service_date, items }))
@@ -486,7 +501,8 @@ fn chart_rows(chart: &chords::ChordChart) -> Vec<ChartSectionRows> {
                     st.iter()
                         .map(|l| {
                             let (chords, lyrics) = chords::render_chord_rows(l);
-                            ChartLineRows { chords: chords.trim_end().to_string(), lyrics }
+                            let segments = chords::chord_segments(l).into_iter().map(|(chord, text)| ChordSegment { chord, text }).collect();
+                            ChartLineRows { chords: chords.trim_end().to_string(), lyrics, segments }
                         })
                         .collect()
                 })
@@ -496,7 +512,16 @@ fn chart_rows(chart: &chords::ChordChart) -> Vec<ChartSectionRows> {
 }
 
 fn summary(s: church_slides_core::db::SongRow) -> SongSummary {
-    SongSummary { id: s.id, title: s.title, author: s.author, updated_at: s.updated_at }
+    let first_line = first_line(&s.body_text);
+    SongSummary { id: s.id, title: s.title, author: s.author, first_line, updated_at: s.updated_at }
+}
+
+/// A song's first sung line: the first line of its first slide with words.
+fn first_line(body: &str) -> Option<String> {
+    song::parse_song(body)
+        .slides
+        .into_iter()
+        .find_map(|sl| sl.lyrics.lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_string))
 }
 
 #[uniffi::export(async_runtime = "tokio")]

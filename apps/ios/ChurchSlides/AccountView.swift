@@ -64,6 +64,12 @@ struct AccountView: View {
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
                 }
+                Section {
+                    Link("Privacy", destination: URL(string: "https://church-slides.netlify.app/privacy.html")!)
+                    Link("Terms", destination: URL(string: "https://church-slides.netlify.app/terms.html")!)
+                } footer: {
+                    Text("Church Slides \(Self.version)")
+                }
             }
             .navigationTitle("Account")
             .refreshable { await store.refreshAccount() }
@@ -84,6 +90,10 @@ struct AccountView: View {
         } catch {
             self.error = LibraryStore.text(error)
         }
+    }
+
+    static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
     static func roleName(_ role: String) -> String {

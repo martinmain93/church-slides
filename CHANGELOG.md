@@ -10,6 +10,9 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Changed: **one look across the app, the web and the phone**: the website's gold is the accent everywhere, a song's key is the same coloured badge everywhere, the sidebar says **Services** and **Songs** (it said Home and Library), and **Nearby** is one name for sharing with the computers around you.
+- Changed: a service's date reads "Sun 6 Dec"; click it to change the day. Services with no date yet are listed under **Not dated yet** rather than Coming up.
+
 - Changed: **Ask answers about three times sooner**: a question like "tell me about this week's setlist" went from about 20 seconds to about 7.
 - Changed: **Ask's microphone on the web** uses your browser's own speech recognition where it has one (Chrome, Edge, Safari), so the words appear as you speak.
 - Changed: **spoken requests, finding Bible verses and chord suggestions use your organization's AI**, which now runs on DeepInfra, and Ask's microphone uses Cloudflare. Groq is no longer used, and the setting for a Groq key of your own is gone. Without an organization, spoken requests use a model on this computer if one is installed.

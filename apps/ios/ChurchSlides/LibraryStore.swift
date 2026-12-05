@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 /// The open library and the account, for the screens. Reads go straight to
 /// the core (a local SQLite file, fast enough to call from the screens);
@@ -62,10 +63,31 @@ final class LibraryStore {
             syncProblem = nil
             syncMessage = nil
             revision += 1
+            shareOutside()
             Task { await sync() }
         } catch {
             syncMessage = Self.text(error)
         }
+    }
+
+    /// What's seen outside the app follows the open library: the next
+    /// service for the widget and Siri, the songs for Spotlight.
+    func shareOutside() {
+        let groups = serviceGroups()
+        let next = groups.upcoming.first { $0.serviceDate != nil }.flatMap { service($0.id) }.map { detail in
+            NextService(
+                id: detail.id,
+                name: detail.name,
+                day: detail.serviceDate.map(Self.shortDate),
+                songs: detail.items.filter { $0.kind == "song" }.map { NextService.Song(title: $0.title, key: $0.key, keyColor: $0.key.map(KeyBadge.hex)) },
+                otherItems: detail.items.filter { $0.kind != "song" }.count
+            )
+        }
+        if next != NextService.load() {
+            NextService.save(next)
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        Spotlight.index(songs(matching: ""))
     }
 
     // --- Signing in
@@ -101,13 +123,17 @@ final class LibraryStore {
         syncing = false
         syncProblem = result.problem
         syncMessage = result.message
-        if result.changed { revision += 1 }
+        if result.changed {
+            revision += 1
+            shareOutside()
+        }
         if result.problem == "signed_out" { accountState = account.state() }
     }
 
     /// Something was added here (from a device nearby): screens read again.
     func libraryChanged() {
         revision += 1
+        shareOutside()
         Task { await sync() }
     }
 
@@ -143,6 +169,18 @@ final class LibraryStore {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: date)
+    }
+
+    /// "Sun 6 Dec" for a `YYYY-MM-DD` day (as every app says it).
+    static func shortDate(_ iso: String) -> String {
+        let parse = DateFormatter()
+        parse.locale = Locale(identifier: "en_US_POSIX")
+        parse.dateFormat = "yyyy-MM-dd"
+        guard let day = parse.date(from: iso) else { return iso }
+        let show = DateFormatter()
+        show.locale = Locale(identifier: "en_GB")
+        show.dateFormat = "EEE d MMM"
+        return show.string(from: day)
     }
 
     static func text(_ error: Error) -> String {

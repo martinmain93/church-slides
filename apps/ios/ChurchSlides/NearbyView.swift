@@ -16,7 +16,8 @@ struct NearbyView: View {
                 Section {
                     ForEach(nearby.devices, id: \.id) { device in
                         NavigationLink(value: device.id) {
-                            VStack(alignment: .leading, spacing: 2) {
+                            Label {
+                              VStack(alignment: .leading, spacing: 2) {
                                 Text(device.name)
                                 // Two with one name: their addresses tell them apart.
                                 if nearby.devices.filter({ $0.name == device.name }).count > 1 {
@@ -25,6 +26,9 @@ struct NearbyView: View {
                                 if device.band != nil {
                                     Text("Band screen on").font(.caption).foregroundStyle(.green)
                                 }
+                              }
+                            } icon: {
+                                Image(systemName: "laptopcomputer").foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -38,7 +42,7 @@ struct NearbyView: View {
                     Text("On this network")
                 }
                 Section {
-                    DisclosureGroup("Not showing up?") {
+                    DisclosureGroup {
                         HStack {
                             TextField("Its address, like 192.168.1.20", text: $address)
                                 .keyboardType(.numbersAndPunctuation)
@@ -51,7 +55,10 @@ struct NearbyView: View {
                         }
                         if let addError { Text(addError).font(.footnote).foregroundStyle(.red) }
                         Text("The slides computer shows its address under Nearby.").font(.footnote).foregroundStyle(.secondary)
+                    } label: {
+                        Text("Not showing up?")
                     }
+                    .tint(.secondary)
                 }
             }
             .refreshable { nearby.refresh() }
@@ -117,16 +124,16 @@ private struct DeviceView: View {
                         NavigationLink {
                             IncomingView(device: device, serviceId: service.id)
                         } label: {
-                            HStack {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(service.name.isEmpty ? "Untitled service" : service.name)
-                                Spacer()
-                                Text(service.itemCount == 1 ? "1 item" : "\(service.itemCount) items").font(.caption).foregroundStyle(.secondary)
+                                Text([service.serviceDate.map(LibraryStore.shortDate), service.itemCount == 1 ? "1 item" : "\(service.itemCount) items"].compactMap { $0 }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(.secondary)
                             }
                         }
                     }
                 }
             } header: {
-                Text("Get from it")
+                Text("Copy from this computer")
             }
             Section {
                 switch sending {
@@ -142,7 +149,7 @@ private struct DeviceView: View {
                     Label("Sent", systemImage: "checkmark.circle").foregroundStyle(.green)
                 }
             } header: {
-                Text("Send to it")
+                Text("Send to this computer")
             } footer: {
                 Text(copyrightNote)
             }

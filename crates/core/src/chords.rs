@@ -341,10 +341,46 @@ pub fn render_chord_rows(line: &ChartLine) -> (String, String) {
     (chord_row.into_iter().collect(), lyric_row.into_iter().collect())
 }
 
+/// A line as pieces of words, each under the chord played on it: for a
+/// proportional font, where the rows of `render_chord_rows` wouldn't line up.
+/// The first piece has no chord when the line starts before its first chord;
+/// a chord past the end of the words gets an empty piece.
+pub fn chord_segments(line: &ChartLine) -> Vec<(Option<String>, String)> {
+    let text: Vec<char> = line.text.chars().collect();
+    let mut sorted = line.chords.clone();
+    sorted.sort_by_key(|c| c.pos);
+    let mut out = Vec::new();
+    let first = sorted.first().map_or(text.len(), |c| c.pos.min(text.len()));
+    if first > 0 || sorted.is_empty() {
+        out.push((None, text[..first].iter().collect()));
+    }
+    for (i, c) in sorted.iter().enumerate() {
+        let start = c.pos.min(text.len());
+        let end = sorted.get(i + 1).map_or(text.len(), |n| n.pos.min(text.len())).max(start);
+        out.push((Some(c.chord.clone()), text[start..end].iter().collect()));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn splits_a_line_into_words_under_their_chords() {
+        let line = |text: &str, chords: &[(usize, &str)]| ChartLine {
+            text: text.into(),
+            chords: chords.iter().map(|(pos, chord)| PlacedChord { pos: *pos, chord: chord.to_string() }).collect(),
+        };
+        let seg = |v: Vec<(Option<String>, String)>| v.into_iter().map(|(c, t)| (c.unwrap_or_default(), t)).collect::<Vec<_>>();
+        let s = |c: &str, t: &str| (c.to_string(), t.to_string());
+        assert_eq!(seg(chord_segments(&line("Abide with me", &[(0, "G"), (6, "D/F#")]))), [s("G", "Abide "), s("D/F#", "with me")]);
+        assert_eq!(seg(chord_segments(&line("Fast falls", &[(5, "C")]))), [s("", "Fast "), s("C", "falls")]);
+        assert_eq!(seg(chord_segments(&line("", &[(0, "G"), (4, "D")]))), [s("G", ""), s("D", "")]);
+        assert_eq!(seg(chord_segments(&line("Short", &[(9, "C"), (0, "A")]))), [s("A", "Short"), s("C", "")]);
+        assert_eq!(seg(chord_segments(&line("Words only", &[]))), [s("", "Words only")]);
+    }
 
     fn cases() -> Value {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fixtures/chords.json");

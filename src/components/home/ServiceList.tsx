@@ -40,6 +40,8 @@ interface Props {
   onDeleted?: (id: string) => void;
   /** What an empty list says. */
   emptyHint?: string;
+  /** Show "Services" as a heading (the web, whose page has no title of its own). */
+  heading?: boolean;
   /** Bumped when the library changed elsewhere. */
   reloadKey?: number;
 }
@@ -55,6 +57,7 @@ export function ServiceList({
   onLoaded,
   onDeleted,
   emptyHint = "No services yet. Build one from your library.",
+  heading = false,
   reloadKey = 0,
 }: Props) {
   const library = useLibrary();
@@ -132,8 +135,9 @@ export function ServiceList({
 
   return (
     <section className="space-y-3" aria-label="Services">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Services</h2>
+      <div className={`flex flex-wrap items-center gap-2 ${heading ? "justify-between" : "justify-end"}`}>
+        {/* Shown where the page has no title of its own (the web); the slides computer's page says it already. */}
+        <h2 className={heading ? "text-base font-semibold" : "sr-only"}>Services</h2>
         <div className="flex flex-wrap items-center gap-2">
           {headerActions}
           {onCopy && lastHeld && (
@@ -190,13 +194,15 @@ export function ServiceList({
             groups &&
             (
               [
-                ["Coming up", groups.upcoming],
+                // Drafts with no day yet go under their own heading, not "Coming up".
+                ["Coming up", groups.upcoming.filter((s) => s.service_date)],
+                ["Not dated yet", groups.upcoming.filter((s) => !s.service_date)],
                 ["Past", groups.past],
               ] as const
-            ).map(([label, list]) =>
+            ).map(([label, list], _i, all) =>
               list.length === 0 ? null : (
                 <div key={label} className="space-y-1.5" aria-label={label} role="group">
-                  {groups.upcoming.length > 0 && groups.past.length > 0 && <div className="px-1 text-xs text-muted-foreground">{label}</div>}
+                  {all.filter(([, l]) => l.length > 0).length > 1 && <div className="px-1 text-xs text-muted-foreground">{label}</div>}
                   <ul className="divide-y divide-border rounded-lg border border-border bg-card">
                     {list.map((sl) => (
                       <ServiceRowItem

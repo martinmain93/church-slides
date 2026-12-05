@@ -2,20 +2,15 @@ import SwiftUI
 
 struct SongsView: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(AppRouter.self) private var router
     @State private var query = ""
 
     var body: some View {
-        NavigationStack {
+        @Bindable var router = router
+        NavigationStack(path: $router.songsPath) {
             let songs = store.songs(matching: query)
             List(songs, id: \.id) { song in
-                NavigationLink(value: song.id) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(song.title)
-                        if let author = song.author, !author.isEmpty {
-                            Text(author).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                }
+                NavigationLink(value: song.id) { SongRow(song: song) }
             }
             .overlay {
                 if songs.isEmpty {
@@ -36,6 +31,20 @@ struct SongsView: View {
     }
 }
 
+/// A song in a list: its title, and its first line to tell it apart (as on
+/// the web and the slides computer).
+struct SongRow: View {
+    let song: SongSummary
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(song.title)
+            if let line = song.firstLine ?? song.author, !line.isEmpty {
+                Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+}
+
 /// A song: its chords over the words in the service's key (or another key the
 /// person picks), or just the words.
 struct SongView: View {
@@ -51,12 +60,20 @@ struct SongView: View {
         let song = store.song(id)
         let chart = store.chart(id, key: pickedKey ?? key)
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 14) {
+                if chart != nil {
+                    // The mode it's in, not the one it would switch to.
+                    Picker("Show", selection: $showWords) {
+                        Text("Chords").tag(false)
+                        Text("Words").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
                 if let song, let credit = [song.author, song.copyright].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
                     Text(credit).font(.subheadline).foregroundStyle(.secondary)
                 }
                 if let chart, !showWords {
-                    ChartView(chart: chart)
+                    ChartSectionsView(sections: chart.sections)
                 } else {
                     if chart == nil, song != nil {
                         Text("No chords for this song").font(.footnote).foregroundStyle(.secondary)
@@ -73,30 +90,44 @@ struct SongView: View {
         .toolbar {
             if let chart, !showWords, let shown = chart.shownKey, !chart.keyChoices.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        if let key { Text("This service: \(key)") }
-                        Picker("Key", selection: Binding(get: { shown }, set: { pickedKey = $0 })) {
-                            ForEach(chart.keyChoices, id: \.key) { choice in
-                                Text(choice.key == chart.writtenKey ? "\(choice.key) (written)" : choice.key).tag(choice.key)
-                            }
-                        }
-                    } label: {
-                        KeyBadge(key: shown)
-                    }
-                    .accessibilityLabel("Key \(shown). Change it")
+                    KeyMenu(chart: chart, shown: shown, serviceKey: key) { pickedKey = $0 }
                 }
-            } else if chart == nil || showWords, let key {
+            } else if let key {
                 ToolbarItem(placement: .topBarTrailing) { KeyBadge(key: key) }
             }
-            if chart != nil {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(showWords ? "Chords" : "Words") { showWords.toggle() }
-                }
-            }
         }
+        .sensoryFeedback(.selection, trigger: pickedKey)
         .overlay {
             if song == nil { ContentUnavailableView("This song isn't in the library", systemImage: "music.note") }
         }
+    }
+}
+
+/// The key the chords are in, as a badge; tapping it lists the other keys,
+/// marking the one it's written in and the service's.
+private struct KeyMenu: View {
+    let chart: SongChart
+    let shown: String
+    let serviceKey: String?
+    let pick: (String) -> Void
+
+    var body: some View {
+        Menu {
+            Picker("Key", selection: Binding(get: { shown }, set: pick)) {
+                ForEach(chart.keyChoices, id: \.key) { choice in
+                    Text(label(choice.key)).tag(choice.key)
+                }
+            }
+        } label: {
+            KeyBadge(key: shown, large: true)
+        }
+        .accessibilityLabel("Key \(shown). Change it")
+    }
+
+    private func label(_ key: String) -> String {
+        if key == serviceKey { return "\(key) · this service" }
+        if key == chart.writtenKey { return "\(key) · written" }
+        return key
     }
 }
 
@@ -104,91 +135,16 @@ struct SongView: View {
 struct WordsView: View {
     let slides: [SongSlide]
     var body: some View {
-        ForEach(Array(slides.enumerated()), id: \.offset) { _, slide in
-            if slide.startsSection {
-                Text(slide.section.capitalized)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(SectionStyle.color(slide.sectionKind))
-                    .padding(.top, 6)
-            }
-            Text(slide.lyrics).font(.body)
-        }
-    }
-}
-
-/// Chords over the words, as the band reads them: two rows a line, in a
-/// fixed-width font so each chord sits over its syllable. Long lines scroll
-/// sideways rather than wrap, which would split a chord from its word.
-struct ChartView: View {
-    let chart: SongChart
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(chart.sections.enumerated()), id: \.offset) { _, section in
-                    if !section.label.isEmpty {
-                        Text(section.label)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(SectionStyle.color(section.kind))
-                            .padding(.top, 6)
-                    }
-                    ForEach(Array(section.stanzas.enumerated()), id: \.offset) { _, stanza in
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(stanza.enumerated()), id: \.offset) { _, line in
-                                if !line.chords.isEmpty {
-                                    Text(line.chords).font(.system(.subheadline, design: .monospaced).weight(.bold)).foregroundStyle(.tint)
-                                }
-                                if !line.lyrics.isEmpty {
-                                    Text(line.lyrics).font(.system(.subheadline, design: .monospaced))
-                                }
-                            }
-                        }
-                        .fixedSize()
-                        .padding(.bottom, 4)
-                    }
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(slides.enumerated()), id: \.offset) { _, slide in
+                if slide.startsSection {
+                    Text(slide.section.capitalized)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(SectionStyle.color(slide.sectionKind))
+                        .padding(.top, 8)
                 }
+                Text(slide.lyrics).font(.body)
             }
         }
-    }
-}
-
-/// Section colours, matching the slides computer's (`sectionLabelClass`).
-enum SectionStyle {
-    static func color(_ kind: String) -> Color {
-        switch kind {
-        case "chorus": .orange
-        case "bridge": .purple
-        case "pre-chorus": .teal
-        case "tag", "outro": .green
-        case "intro", "instrumental": .pink
-        default: .secondary
-        }
-    }
-}
-
-/// A song key, in its colour: one hue per major key around the circle of
-/// semitones, a minor key in its relative major's (`keyColor.ts`; every app
-/// uses the same palette).
-struct KeyBadge: View {
-    let key: String
-
-    private static let palette: [UInt32] = [
-        0xbb3f3d, 0xa95703, 0x8d6a06, 0x6e7805, 0x1a872b, 0x04836d,
-        0x067f8a, 0x0779a9, 0x4169cc, 0x7957c2, 0x9d49a2, 0xb33f75,
-    ]
-    private static let unknown: UInt32 = 0x5b6270
-
-    private var color: Color {
-        let hex = keyFamily(key: key).map { Self.palette[Int($0)] } ?? Self.unknown
-        return Color(red: Double(hex >> 16 & 0xff) / 255, green: Double(hex >> 8 & 0xff) / 255, blue: Double(hex & 0xff) / 255)
-    }
-
-    var body: some View {
-        Text(key)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 2)
-            .background(color, in: Capsule())
-            .accessibilityLabel("Key \(key)")
     }
 }

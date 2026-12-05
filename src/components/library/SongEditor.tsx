@@ -98,7 +98,7 @@ type SaveState = "idle" | "saving" | "saved" | "error";
  *  brought in still shows. */
 const TIME_SIGNATURES = ["4/4", "3/4", "6/8", "12/8", "2/4", "2/2", "5/4", "9/8"];
 
-export function SongEditor({ songId, onClose, backLabel = "Library", onCreated, onUnsavedChange, className = "h-full" }: Props) {
+export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, onUnsavedChange, className = "h-full" }: Props) {
   const library = useLibrary();
   const platform = usePlatform();
   // A role that can't change songs (an organization's set leader) reads them here.
