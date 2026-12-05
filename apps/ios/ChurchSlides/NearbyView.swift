@@ -232,39 +232,43 @@ private struct IncomingView: View {
     var body: some View {
         List {
             if let plan {
+                let differing = plan.songs.filter { $0.kind == "differs" }
                 Section {
-                    ForEach(plan.songs, id: \.refId) { song in
-                        HStack {
-                            Text(song.title)
-                            Spacer()
-                            switch song.kind {
-                            case "new": Text("New").font(.caption).foregroundStyle(.green)
-                            case "same": Text("Already here").font(.caption).foregroundStyle(.secondary)
-                            default:
-                                Picker("", selection: Binding(get: { choices[song.refId] ?? "" }, set: { choices[song.refId] = $0 })) {
-                                    Text("Choose").tag("")
-                                    Text("Keep mine").tag("mine")
-                                    Text("Use theirs").tag("theirs")
-                                    Text("Keep both").tag("both")
+                    Text(summary(plan)).foregroundStyle(.secondary)
+                } header: {
+                    Text(plan.isLibrary ? "From \(device.name)" : plan.name)
+                }
+                // A service is short: every song. A whole library: only the songs to choose for.
+                let shown = plan.isLibrary ? differing : plan.songs
+                if !shown.isEmpty {
+                    Section {
+                        if differing.count > 3 {
+                            Menu("Choose for all \(differing.count)") {
+                                ForEach(Self.answers.dropFirst(), id: \.tag) { answer in
+                                    Button(answer.label) { for song in differing { choices[song.refId] = answer.tag } }
                                 }
-                                .labelsHidden()
-                                .pickerStyle(.menu)
                             }
                         }
-                    }
-                } header: {
-                    Text(plan.isLibrary ? "\(plan.songs.count) songs" : "\(plan.name) · \(plan.itemCount == 1 ? "1 item" : "\(plan.itemCount) items")")
-                } footer: {
-                    if plan.songs.contains(where: { $0.kind == "differs" }) {
-                        Text("Your library has these with different words. Choose which to keep.")
-                    }
-                }
-                Section {
-                    if let added {
-                        Label(addedText(added), systemImage: "checkmark.circle").foregroundStyle(.green)
-                    } else {
-                        Button(plan.isLibrary ? "Add the songs to \(store.libraryName)" : "Add to \(store.libraryName)") { Task { await add() } }
-                            .disabled(adding || plan.songs.contains { $0.kind == "differs" && (choices[$0.refId] ?? "").isEmpty })
+                        ForEach(shown, id: \.refId) { song in
+                            HStack {
+                                Text(song.title)
+                                Spacer()
+                                switch song.kind {
+                                case "new": Text("New").font(.caption).foregroundStyle(.green)
+                                case "same": Text("Already here").font(.caption).foregroundStyle(.secondary)
+                                default:
+                                    Picker("", selection: Binding(get: { choices[song.refId] ?? "" }, set: { choices[song.refId] = $0 })) {
+                                        ForEach(Self.answers, id: \.tag) { Text($0.label).tag($0.tag) }
+                                    }
+                                    .labelsHidden()
+                                    .pickerStyle(.menu)
+                                }
+                            }
+                        }
+                    } footer: {
+                        if !differing.isEmpty {
+                            Text("Your library has these with different words. Choose which to keep.")
+                        }
                     }
                 }
             } else if error == nil {
@@ -274,9 +278,43 @@ private struct IncomingView: View {
                 Section { Text(error).foregroundStyle(.red) }
             }
         }
+        // Always in reach, however long the list.
+        .safeAreaInset(edge: .bottom) {
+            if let plan {
+                Group {
+                    if let added {
+                        Label(addedText(added), systemImage: "checkmark.circle").foregroundStyle(.green)
+                            .frame(maxWidth: .infinity)
+                    } else {
+                        Button { Task { await add() } } label: {
+                            Text(plan.isLibrary ? "Add the songs to \(store.libraryName)" : "Add to \(store.libraryName)").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .disabled(adding || plan.songs.contains { $0.kind == "differs" && (choices[$0.refId] ?? "").isEmpty })
+                    }
+                }
+                .padding()
+                .background(.bar)
+            }
+        }
         .navigationTitle(serviceId == nil ? "Their library" : "Their service")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }
+    }
+
+    private static let answers: [(tag: String, label: String)] = [("", "Choose"), ("mine", "Keep mine"), ("theirs", "Use theirs"), ("both", "Keep both")]
+
+    /// "12 new · 40 already here · 3 to choose".
+    private func summary(_ plan: IncomingPlan) -> String {
+        let count = { (kind: String) in plan.songs.filter { $0.kind == kind }.count }
+        var parts: [String] = []
+        if !plan.isLibrary { parts.append(plan.itemCount == 1 ? "1 item" : "\(plan.itemCount) items") }
+        let new = count("new"), same = count("same"), differs = count("differs")
+        if new > 0 { parts.append(new == 1 ? "1 new song" : "\(new) new songs") }
+        if same > 0 { parts.append("\(same) already here") }
+        if differs > 0 { parts.append("\(differs) to choose") }
+        return parts.isEmpty ? "No songs" : parts.joined(separator: " · ")
     }
 
     private func load() async {
