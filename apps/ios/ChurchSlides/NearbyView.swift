@@ -18,6 +18,10 @@ struct NearbyView: View {
                         NavigationLink(value: device.id) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(device.name)
+                                // Two with one name: their addresses tell them apart.
+                                if nearby.devices.filter({ $0.name == device.name }).count > 1 {
+                                    Text(device.baseUrl.replacingOccurrences(of: "http://", with: "")).font(.caption).foregroundStyle(.secondary)
+                                }
                                 if device.band != nil {
                                     Text("Band screen on").font(.caption).foregroundStyle(.green)
                                 }

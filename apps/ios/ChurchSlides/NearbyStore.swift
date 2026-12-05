@@ -14,6 +14,8 @@ final class NearbyStore {
     private(set) var found: [String: NearbyDevice] = [:]
     private(set) var typed: [NearbyDevice] = []
     private var browser: NWBrowser?
+    private var lastResults: Set<NWBrowser.Result> = []
+    private var recheck: Task<Void, Never>?
     private var resolving: Set<String> = []
     /// What each found device last announced about its band screens, to notice them turning on or off.
     private var announcedBand: [String: String] = [:]
@@ -46,17 +48,32 @@ final class NearbyStore {
 
     func start() {
         guard browser == nil else { return }
+        // Look at each device again: one may have restarted on another port
+        // or address while the app was away (what's listed stays meanwhile).
+        announcedBand.removeAll()
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_churchslides._tcp", domain: nil), using: NWParameters())
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             MainActor.assumeIsolated { self?.update(results) }
         }
         browser.start(queue: .main)
         self.browser = browser
+        // A computer that restarts keeps its name but may come back on another
+        // port, and its band screens may come on: check each one again now and then.
+        recheck = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                guard let self, !Task.isCancelled else { return }
+                self.announcedBand.removeAll()
+                self.update(self.lastResults)
+            }
+        }
     }
 
     func stop() {
         browser?.cancel()
         browser = nil
+        recheck?.cancel()
+        recheck = nil
         resolving.removeAll()
     }
 
@@ -75,6 +92,7 @@ final class NearbyStore {
     }
 
     private func update(_ results: Set<NWBrowser.Result>) {
+        lastResults = results
         var names = Set<String>()
         for result in results {
             guard case let .service(name, _, _, _) = result.endpoint else { continue }
@@ -92,7 +110,8 @@ final class NearbyStore {
                 Task {
                     let device = await self.nearby.look(host: host, port: port, bandPort: band)
                     self.resolving.remove(name)
-                    if let device { self.found[name] = device }
+                    // None: it no longer answers there, so it isn't listed.
+                    self.found[name] = device
                 }
             }
         }
