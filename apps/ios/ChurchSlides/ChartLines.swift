@@ -17,7 +17,8 @@ struct ChordLineView: View {
                 ForEach(Array(Self.words(line.segments).enumerated()), id: \.offset) { _, word in
                     HStack(alignment: .top, spacing: 0) {
                         ForEach(Array(word.enumerated()), id: \.offset) { i, piece in
-                            ChordPiece(piece: piece, joinsNext: i < word.count - 1)
+                            // A dash only where more of the word follows (not before a chord past the words).
+                            ChordPiece(piece: piece, joinsNext: i < word.count - 1 && !word[i + 1].text.isEmpty)
                         }
                     }
                     // A word keeps its full width: the flow wraps before it, never squeezes it to "…".
@@ -73,15 +74,17 @@ private struct ChordPiece: View {
         let chordWidth = piece.chord.map { Self.width($0, .subheadline, bold: true) + 6 } ?? 0
         let textWidth = Self.width(text, .body, bold: false)
         let width = max(chordWidth, textWidth)
-        let dash = joinsNext && width - textWidth > 10
+        // Any real gap inside a word gets a dash, so "Je – sus" never reads as two words.
+        let dash = joinsNext && width - textWidth > 3
         VStack(alignment: .leading, spacing: 1) {
             Text(piece.chord ?? " ")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(ChordStyle.color)
-            HStack(spacing: 0) {
-                Text(text).font(.body)
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                // The syllable keeps its full width; only the room left over takes the dash.
+                Text(text).font(.body).fixedSize()
                 if dash {
-                    Text("–").font(.body).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    Text("–").font(.body).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: .infinity)
                 }
             }
             .frame(width: width, alignment: .leading)
