@@ -76,7 +76,7 @@ function useAudioChosen(): boolean {
 }
 
 const PILL =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[10px] uppercase tracking-wide transition-colors";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition-colors";
 
 export function AiReadyPill({ className }: { className?: string }) {
   const enabled = useAiEnabled();

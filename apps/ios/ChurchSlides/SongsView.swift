@@ -61,6 +61,14 @@ struct SongView: View {
         let chart = store.chart(id, key: pickedKey ?? key)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if chart != nil {
+                    // The mode it's in, not the one it would switch to.
+                    Picker("Show", selection: $showWords) {
+                        Text("Chords").tag(false)
+                        Text("Words").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                }
                 if let song, let credit = [song.author, song.copyright].compactMap({ $0 }).first(where: { !$0.isEmpty }) {
                     Text(credit).font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -80,17 +88,6 @@ struct SongView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            if chart != nil {
-                // The mode it's in, not the one it would switch to.
-                ToolbarItem(placement: .principal) {
-                    Picker("Show", selection: $showWords) {
-                        Text("Chords").tag(false)
-                        Text("Words").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .fixedSize()
-                }
-            }
             if let chart, !showWords, let shown = chart.shownKey, !chart.keyChoices.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     KeyMenu(chart: chart, shown: shown, serviceKey: key) { pickedKey = $0 }

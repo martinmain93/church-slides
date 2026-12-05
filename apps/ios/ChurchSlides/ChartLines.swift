@@ -26,6 +26,8 @@ struct ChordLineView: View {
                             }
                         }
                     }
+                    // A word keeps its full width: the flow wraps before it, never squeezes it to "…".
+                    .fixedSize()
                 }
             }
             .accessibilityElement(children: .ignore)
