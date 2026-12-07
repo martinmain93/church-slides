@@ -19,6 +19,7 @@ pub mod library_look;
 pub mod library_sync;
 pub mod live;
 pub mod peer;
+pub mod roles;
 pub mod references;
 pub mod scriptures;
 pub mod seed_hymns;

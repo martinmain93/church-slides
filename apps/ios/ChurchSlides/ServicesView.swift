@@ -60,6 +60,9 @@ struct ServicesView: View {
                             .symbolEffect(.variableColor.iterative, isActive: nearby.bandScreen != nil)
                     }
                 }
+                if store.permissions.editServices {
+                    ToolbarItem(placement: .topBarTrailing) { NewServiceMenu() }
+                }
             }
             .sheet(isPresented: $showNearby) { NearbyView() }
             .navigationDestination(for: ServiceRoute.self) { route in
@@ -153,7 +156,9 @@ enum ServiceRoute: Hashable {
 }
 
 struct ServiceRow: View {
+    @Environment(LibraryStore.self) private var store
     let service: ServiceSummary
+    @State private var confirming = false
     var body: some View {
         NavigationLink(value: ServiceRoute.service(service.id)) {
             VStack(alignment: .leading, spacing: 2) {
@@ -167,46 +172,19 @@ struct ServiceRow: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
-    }
-}
-
-struct ServiceView: View {
-    @Environment(LibraryStore.self) private var store
-    let id: String
-    @State private var sending = false
-
-    var body: some View {
-        let service = store.service(id)
-        List {
-            ForEach(Array((service?.items ?? []).enumerated()), id: \.element.id) { index, item in
-                if let songId = item.songId {
-                    NavigationLink(value: ServiceRoute.song(songId, key: item.key)) { ItemRow(index: index, item: item) }
-                } else {
-                    ItemRow(index: index, item: item)
-                }
+        .swipeActions {
+            if store.permissions.editServices {
+                // One with songs asks first; an empty one just goes.
+                Button(role: service.itemNames.isEmpty ? .destructive : nil) {
+                    if service.itemNames.isEmpty { store.change { try $0.deleteService(id: service.id) } } else { confirming = true }
+                } label: { Label("Delete", systemImage: "trash") }
+                .tint(.red)
             }
         }
-        .navigationTitle(service?.name ?? "Service")
-        .toolbar {
-            if let service {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        // The set as text, for the band's group chat.
-                        ShareLink(item: Self.shareText(service)) { Label("Share the songs", systemImage: "text.alignleft") }
-                        Button { sending = true } label: { Label("Send to a computer nearby", systemImage: "laptopcomputer") }
-                    } label: {
-                        Label("Share", systemImage: "square.and.arrow.up")
-                    }
-                }
-            }
-        }
-        .sheet(isPresented: $sending) { SendServiceView(serviceId: id) }
-        .overlay {
-            if service == nil {
-                ContentUnavailableView("This service was deleted", systemImage: "calendar")
-            } else if service?.items.isEmpty == true {
-                ContentUnavailableView("Nothing in this service yet", systemImage: "calendar")
-            }
+        .confirmationDialog("Delete \"\(service.name)\"?", isPresented: $confirming, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) { store.change { try $0.deleteService(id: service.id) } }
+        } message: {
+            Text("It goes from every device. Its songs stay in the library.")
         }
     }
 }
@@ -230,6 +208,8 @@ extension ServiceView {
 struct ItemRow: View {
     let index: Int
     let item: ServiceItem
+    /// Off where the key is its own control beside the row.
+    var showsKey = true
     var body: some View {
         HStack(spacing: 12) {
             Text("\(index + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 18, alignment: .trailing)
@@ -244,7 +224,7 @@ struct ItemRow: View {
                 }
             }
             Spacer()
-            if let key = item.key { KeyBadge(key: key) }
+            if showsKey, let key = item.key { KeyBadge(key: key) }
         }
     }
 }

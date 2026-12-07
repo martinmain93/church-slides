@@ -131,6 +131,35 @@ final class LibraryStore {
         if result.problem == "signed_out" { accountState = account.state() }
     }
 
+    // --- Planning (step 2): changes to the open library
+
+    /// What the person may change here: everything in this device's own
+    /// library; in an organization's, what their role allows.
+    var permissions: Permissions {
+        let role = organizationId.flatMap { id in accountState.organizations.first { $0.id == id }?.role }
+        return permissionsFor(role: organizationId == nil ? nil : (role ?? "member"))
+    }
+
+    /// Run a change; on success the screens read again and it syncs, on
+    /// failure the message is returned for the screen to show.
+    @discardableResult
+    func change<T>(_ work: (Library) throws -> T) -> Result<T, Error> {
+        guard let library else { return .failure(CoreError.Failed(message: "The library isn't open.")) }
+        do {
+            let value = try work(library)
+            libraryChanged()
+            return .success(value)
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// Today here, and the offset from UTC: what the naming rules need.
+    var today: (String, Int32) {
+        let now = Date()
+        return (Self.isoDay(now), Int32(TimeZone.current.secondsFromGMT(for: now) / 60))
+    }
+
     /// Something was added here (from a device nearby): screens read again.
     func libraryChanged() {
         revision += 1

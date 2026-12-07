@@ -398,6 +398,56 @@ system's.
   pushed updates from the server (the Apple account, step 4). Chord sheets
   shared in from Mail need the importer on the server (step 3).
 
+### Step 2, user story (2026-12-07)
+
+> As a worship leader, I plan Sunday on my phone: I start the service (it's
+> named for the coming Sunday), add songs from our library, drag them into
+> order, set each song's key, add a reading or a line of text, and fix a
+> typo in a song's words. The slides computer and the band have it the next
+> time they look.
+
+**Done when**, in the simulator, signed in to an organization (changes
+syncing to the web and the slides computer) and in this device's own
+library:
+- **Services:** a new service (the first free Sunday, named after it, as
+  every app does), or a copy of the last one; rename and change its day (a
+  date name follows the day); delete it, with a question if it has songs.
+- **A service's items:** add songs (search the library, the same search as
+  Songs), drag to reorder, swipe to remove, set a song's key for this
+  service (the key menu as on a song).
+- **Readings and text slides:** a Bible passage by reference, from the
+  Bibles the organization has; a text slide.
+- **Songs:** a new song or a change to one: title, words in the song format,
+  slide order, credits; chords placed by tapping a word.
+- **Roles:** what someone can't change, they don't see a control for
+  (`rolePermissions`: set leaders plan services, operators and up edit songs).
+
+**Pieces:** (1) services and their songs, (2) readings and text slides,
+(3) the song editor, (4) chords by tapping a word. The rules each piece
+needs move into the core with shared fixtures, as before.
+
+### Step 2, piece 1 as built (2026-12-07): services and their songs
+
+- **Rules in the core:** naming and dating a new or copied service
+  (`service_list.rs`: `next_service_date`, `new_service`, `copied_service`,
+  `name_for_date`, `last_service`), checked against the interface's own
+  answers in `data/fixtures/service_naming.json`. Roles are
+  `crates/core/src/roles.rs`, a copy of `src/core/roles.ts`.
+- **Calls for the phone** (`crates/mobile/src/planning.rs`): new service,
+  copy the last one, rename, set the day, delete, add a song, remove,
+  reorder, set a song's key. Each is an ordinary library write, so the
+  sync triggers carry it to every device.
+- **iPhone:** "+" on Services makes a service for the first free Sunday
+  (held, it offers "Copy <last service>") and opens it. A service has a
+  Day picker, Add songs (the library's search, a tick on songs already
+  in), touch-and-hold to drag, swipe to remove, and a key badge per song
+  that opens the key menu. Rename is under More. Swipe a service in the
+  list to delete it; one with songs asks first. People without the role
+  see none of these controls.
+- **Checked:** a new service in the organization's library, three songs
+  added, one dragged to the top and set to A, all showing on the web app;
+  then deleted from the phone.
+
 ### Milestone 1, user story
 
 > As a worship leader with my church's organization, I open Church Slides on
