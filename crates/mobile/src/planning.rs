@@ -3,8 +3,8 @@
 //! same as every app's); writes to an organization's library are synced by
 //! its triggers like any other change.
 
-
-use church_slides_core::{roles, service_list, setlists};
+use church_slides_core::bible_books::{self, CheckedReference};
+use church_slides_core::{roles, service_items, service_list, setlists};
 
 use crate::{CoreError, Library};
 
@@ -20,6 +20,31 @@ pub struct Permissions {
 pub fn permissions_for(role: Option<String>) -> Permissions {
     let p = role.as_deref().map_or(roles::ALL, roles::role_permissions);
     Permissions { edit_songs: p.edit_songs, edit_services: p.edit_services }
+}
+
+/// A typed Bible reference, tidied ("ps 23" -> "Psalm 23"), or what's
+/// wrong with it in one line. One of the two is set.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct ReferenceCheck {
+    pub reference: Option<String>,
+    pub problem: Option<String>,
+}
+
+#[uniffi::export]
+pub fn check_reference(typed: String) -> ReferenceCheck {
+    match bible_books::check_reference(&typed) {
+        CheckedReference::Reference(r) => ReferenceCheck { reference: Some(r), problem: None },
+        CheckedReference::Problem(p) => ReferenceCheck { reference: None, problem: Some(p) },
+    }
+}
+
+/// A reading saved to the library (a creed, a liturgy): added to a service
+/// as a text item.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Reading {
+    pub id: String,
+    pub title: String,
+    pub first_line: Option<String>,
 }
 
 fn failed(message: &str) -> CoreError {
@@ -90,6 +115,44 @@ impl Library {
         Ok(setlists::reorder_setlist(&self.db, &service_id, &item_ids)?)
     }
 
+    /// Add a Bible passage at the end of a service, by the reference typed;
+    /// the slides computer fills in its verses. The new item's id, or the
+    /// problem with the reference.
+    pub fn add_passage(&self, service_id: String, typed: String) -> Result<String, CoreError> {
+        match bible_books::check_reference(&typed) {
+            CheckedReference::Reference(r) => {
+                let content = service_items::scripture_item(&r);
+                Ok(setlists::add_service_item(&self.db, &service_id, "scripture", &content, None, None)?)
+            }
+            CheckedReference::Problem(p) => Err(failed(&p)),
+        }
+    }
+
+    /// Add a text slide at the end of a service: its title as the slide.
+    pub fn add_text(&self, service_id: String, title: String) -> Result<String, CoreError> {
+        let (content, slides) = service_items::text_item(&title, None);
+        Ok(setlists::add_service_item(&self.db, &service_id, "text", &content, Some(&slides), None)?)
+    }
+
+    /// The library's saved readings whose title or words hold `query`.
+    pub fn readings(&self, query: String) -> Result<Vec<Reading>, CoreError> {
+        let q = query.trim().to_lowercase();
+        Ok(setlists::list_readings(&self.db)?
+            .into_iter()
+            .filter(|r| q.is_empty() || r.title.to_lowercase().contains(&q) || r.body_text.to_lowercase().contains(&q))
+            .map(|r| Reading { first_line: crate::first_line(&r.body_text), id: r.id, title: r.title })
+            .collect())
+    }
+
+    /// Add a saved reading at the end of a service, as a text item.
+    pub fn add_reading(&self, service_id: String, reading_id: String) -> Result<String, CoreError> {
+        let Some(r) = setlists::list_readings(&self.db)?.into_iter().find(|r| r.id == reading_id) else {
+            return Err(failed("This reading was deleted."));
+        };
+        let (content, slides) = service_items::text_item(&r.title, Some(&r.body_text));
+        Ok(setlists::add_service_item(&self.db, &service_id, "text", &content, Some(&slides), None)?)
+    }
+
     /// Play a song in `key` for this service, or None for its written key.
     pub fn set_service_key(&self, service_id: String, item_id: String, key: Option<String>) -> Result<(), CoreError> {
         Ok(setlists::set_setlist_item_key(&self.db, &service_id, &item_id, key.as_deref())?)
@@ -135,6 +198,19 @@ mod tests {
         let copy = lib.copy_last_service("2026-12-24".into(), 0).unwrap().unwrap();
         let c = lib.service(copy).unwrap().unwrap();
         assert_eq!((c.name.as_str(), c.service_date.as_deref(), c.items.len()), ("Carols (2)", Some("2026-12-31"), 1));
+
+        // A passage by what was typed, tidied; a text slide; a saved reading.
+        assert!(lib.add_passage(id.clone(), "Hezekiah 4".into()).is_err());
+        lib.add_passage(id.clone(), "ps 23".into()).unwrap();
+        lib.add_text(id.clone(), "Notices".into()).unwrap();
+        setlists::save_reading(&lib.db, "Apostles' Creed", "I believe in God\n\nthe Father almighty").unwrap();
+        let creed = lib.readings("father".into()).unwrap();
+        assert_eq!(creed.len(), 1);
+        assert!(lib.readings("nothing like it".into()).unwrap().is_empty());
+        lib.add_reading(id.clone(), creed[0].id.clone()).unwrap();
+        let items = lib.service(id.clone()).unwrap().unwrap().items;
+        let added: Vec<_> = items[1..].iter().map(|i| (i.kind.as_str(), i.title.as_str())).collect();
+        assert_eq!(added, [("scripture", "Psalm 23"), ("text", "Notices"), ("text", "Apostles' Creed")]);
 
         lib.delete_service(second.clone()).unwrap();
         assert!(lib.service(second).unwrap().is_none());

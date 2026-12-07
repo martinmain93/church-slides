@@ -109,6 +109,21 @@
   },
   {
    "service": {
+    "name": "Readings only",
+    "service_date": "2026-12-20",
+    "created_at": 1796126400000,
+    "last_used_at": null,
+    "song_titles": [
+     "Psalm 23",
+     "Notices"
+    ],
+    "song_count": 0
+   },
+   "date": "Sun 20 Dec",
+   "items": "2 items · Psalm 23 · Notices"
+  },
+  {
+   "service": {
     "name": "Used",
     "service_date": null,
     "created_at": 1790856000000,

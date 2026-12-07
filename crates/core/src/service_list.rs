@@ -177,7 +177,8 @@ pub fn row_date(s: &SetlistRow, now_ms: i64, offset_min: i32) -> Option<String> 
     })
 }
 
-/// A service's row's second line: "5 songs · A · B", or "No songs yet".
+/// A service's row's second line: "5 songs · A · B", "2 items · Psalm 23 ·
+/// Notices" with no songs, or "No songs yet".
 pub fn row_items(s: &SetlistRow) -> String {
     if s.song_titles.is_empty() {
         return "No songs yet".into();
@@ -185,6 +186,9 @@ pub fn row_items(s: &SetlistRow) -> String {
     // `list_setlists` fills `song_count`; the other items are passages and text
     let all = s.song_titles.len();
     let songs = s.song_count;
+    if songs == 0 {
+        return format!("{all} item{} · {}", if all == 1 { "" } else { "s" }, s.song_titles.join(" · "));
+    }
     let label = format!("{songs} song{}", if songs == 1 { "" } else { "s" });
     let label = if all > songs { format!("{label} + {} more", all - songs) } else { label };
     format!("{label} · {}", s.song_titles.join(" · "))

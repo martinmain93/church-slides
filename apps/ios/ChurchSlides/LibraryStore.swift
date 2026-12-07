@@ -182,6 +182,9 @@ final class LibraryStore {
     func chart(_ id: String, key: String?) -> SongChart? { _ = revision; return try? library?.songChart(id: id, key: key) ?? nil }
     func service(_ id: String) -> ServiceDetail? { _ = revision; return try? library?.service(id: id) ?? nil }
 
+    /// Readings saved to the library whose title or words hold `query`.
+    func readings(matching query: String) -> [Reading] { _ = revision; return (try? library?.readings(query: query)) ?? [] }
+
     /// Coming and past services, grouped by the core's rule (as on the web
     /// and the slides computer).
     func serviceGroups(now: Date = Date()) -> ServiceGroups {

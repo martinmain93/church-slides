@@ -12,6 +12,7 @@ refuses to release a version that has no entry here.
 
 - Changed: **one look across the app, the web and the phone**: the website's gold is the accent everywhere, a song's key is the same coloured badge everywhere, the sidebar says **Services** and **Songs** (it said Home and Library), and **Nearby** is one name for sharing with the computers around you.
 - Changed: a service's date reads "Sun 6 Dec"; click it to change the day. Services with no date yet are listed under **Not dated yet** rather than Coming up.
+- Changed: a service with only readings or text slides says **2 items** in the list, not "0 songs + 2 more".
 
 - Changed: **Ask answers about three times sooner**: a question like "tell me about this week's setlist" went from about 20 seconds to about 7.
 - Changed: **Ask's microphone on the web** uses your browser's own speech recognition where it has one (Chrome, Edge, Safari), so the words appear as you speak.
