@@ -15,7 +15,7 @@ import { keyChoices, keyPrefersFlats, parseChord, semitonesToKey, transposeChord
 import { keyFamily } from "../src/lib/chords/keyColor";
 import { normalizeTitle } from "../src/lib/chords/import/plan";
 import { normalizeBody, planSetlistSync } from "../src/lib/peerSync/plan";
-import { serviceRowDate, serviceRowItems } from "../src/lib/setlistName";
+import { copiedService, lastService, nameForDate, newService, nextServiceDate, serviceRowDate, serviceRowItems, uniqueName } from "../src/lib/setlistName";
 import type { BundleSong, SetlistBundle, SongRow } from "../src/lib/tauri";
 
 export function chordFixtures() {
@@ -75,6 +75,41 @@ export function serviceRowFixtures() {
   return { now, rows: services.map((s) => ({ service: s, date: serviceRowDate(s, now), items: serviceRowItems(s) })) };
 }
 
+/** Naming and dating a new or copied service (data/fixtures/service_naming.json). */
+export function serviceNamingFixtures() {
+  const row = (id: string, name: string, service_date: string | null, created_at: number, last_used_at: number | null = null) =>
+    ({ id, name, service_date, created_at, last_used_at });
+  const now = at(2026, 12, 3); // a Thursday
+  const services = [
+    row("a", "Sunday 6 Dec", "2026-12-06", at(2026, 11, 29)),
+    row("b", "Sunday 13 Dec", null, at(2026, 11, 30)),
+    row("c", "Evening prayer", "2026-11-29", at(2026, 11, 20), at(2026, 11, 29)),
+    row("d", "Sunday 29 Nov", "2026-11-29", at(2026, 11, 22), at(2026, 11, 29)),
+    row("e", "Youth night", null, at(2026, 10, 1)),
+  ];
+  // Middays, so the day is the same in any time zone the cases are made in.
+  const days = [at(2026, 12, 3), at(2026, 12, 6), at(2026, 12, 7), at(2026, 12, 31), at(2027, 1, 2)];
+  return {
+    now,
+    today: "2026-12-03",
+    services,
+    next: days.map((d) => ({ today: new Date(d).toISOString().slice(0, 10), next: nextServiceDate(new Date(d)) })),
+    unique: [
+      { base: "Sunday 6 Dec", taken: ["sunday 6 dec", "Sunday 6 Dec (2)"], out: uniqueName("Sunday 6 Dec", ["sunday 6 dec", "Sunday 6 Dec (2)"]) },
+      { base: "New", taken: [" Other "], out: uniqueName("New", [" Other "]) },
+    ],
+    created: newService(services, new Date(now)),
+    copies: services.map((s) => ({ source: s.id, copy: copiedService(s, services, new Date(now)) })),
+    renamed: [
+      { name: "Sunday 6 Dec", date: "2026-12-20", out: nameForDate("Sunday 6 Dec", "2026-12-20", services.map((s) => s.name)) },
+      { name: "Sunday 6 Dec (2)", date: "2026-12-13", out: nameForDate("Sunday 6 Dec (2)", "2026-12-13", services.map((s) => s.name)) },
+      { name: "Carols", date: "2026-12-20", out: nameForDate("Carols", "2026-12-20", []) },
+    ],
+    last: lastService(services, "2026-12-03")?.id ?? null,
+    lastOnTheDay: lastService(services, "2026-12-06")?.id ?? null,
+  };
+}
+
 /** How songs from another device are matched to this library (data/fixtures/peer_plan.json). */
 export function peerPlanFixtures() {
   const titles = [
@@ -117,6 +152,7 @@ if (process.argv[1]?.endsWith("chord_fixtures.ts")) {
   writeFileSync(out, JSON.stringify(chordFixtures(), null, 1) + "\n");
   const rows = path.join(path.dirname(out), "service_rows.json");
   writeFileSync(rows, JSON.stringify(serviceRowFixtures(), null, 1) + "\n");
+  writeFileSync(path.join(path.dirname(out), "service_naming.json"), JSON.stringify(serviceNamingFixtures(), null, 1) + "\n");
   const peer = path.join(path.dirname(out), "peer_plan.json");
   writeFileSync(peer, JSON.stringify(peerPlanFixtures(), null, 1) + "\n");
   console.log(`wrote ${out}, ${rows} and ${peer}`);

@@ -1,0 +1,140 @@
+{
+ "now": 1796299200000,
+ "today": "2026-12-03",
+ "services": [
+  {
+   "id": "a",
+   "name": "Sunday 6 Dec",
+   "service_date": "2026-12-06",
+   "created_at": 1795953600000,
+   "last_used_at": null
+  },
+  {
+   "id": "b",
+   "name": "Sunday 13 Dec",
+   "service_date": null,
+   "created_at": 1796040000000,
+   "last_used_at": null
+  },
+  {
+   "id": "c",
+   "name": "Evening prayer",
+   "service_date": "2026-11-29",
+   "created_at": 1795176000000,
+   "last_used_at": 1795953600000
+  },
+  {
+   "id": "d",
+   "name": "Sunday 29 Nov",
+   "service_date": "2026-11-29",
+   "created_at": 1795348800000,
+   "last_used_at": 1795953600000
+  },
+  {
+   "id": "e",
+   "name": "Youth night",
+   "service_date": null,
+   "created_at": 1790856000000,
+   "last_used_at": null
+  }
+ ],
+ "next": [
+  {
+   "today": "2026-12-03",
+   "next": "2026-12-06"
+  },
+  {
+   "today": "2026-12-06",
+   "next": "2026-12-06"
+  },
+  {
+   "today": "2026-12-07",
+   "next": "2026-12-13"
+  },
+  {
+   "today": "2026-12-31",
+   "next": "2027-01-03"
+  },
+  {
+   "today": "2027-01-02",
+   "next": "2027-01-03"
+  }
+ ],
+ "unique": [
+  {
+   "base": "Sunday 6 Dec",
+   "taken": [
+    "sunday 6 dec",
+    "Sunday 6 Dec (2)"
+   ],
+   "out": "Sunday 6 Dec (3)"
+  },
+  {
+   "base": "New",
+   "taken": [
+    " Other "
+   ],
+   "out": "New"
+  }
+ ],
+ "created": {
+  "date": "2026-12-20",
+  "name": "Sunday 20 Dec"
+ },
+ "copies": [
+  {
+   "source": "a",
+   "copy": {
+    "date": "2026-12-20",
+    "name": "Sunday 20 Dec"
+   }
+  },
+  {
+   "source": "b",
+   "copy": {
+    "date": "2026-12-20",
+    "name": "Sunday 20 Dec"
+   }
+  },
+  {
+   "source": "c",
+   "copy": {
+    "date": "2026-12-20",
+    "name": "Evening prayer (2)"
+   }
+  },
+  {
+   "source": "d",
+   "copy": {
+    "date": "2026-12-20",
+    "name": "Sunday 20 Dec"
+   }
+  },
+  {
+   "source": "e",
+   "copy": {
+    "date": "2026-12-20",
+    "name": "Youth night (2)"
+   }
+  }
+ ],
+ "renamed": [
+  {
+   "name": "Sunday 6 Dec",
+   "date": "2026-12-20",
+   "out": "Sunday 20 Dec"
+  },
+  {
+   "name": "Sunday 6 Dec (2)",
+   "date": "2026-12-13",
+   "out": "Sunday 13 Dec (2)"
+  },
+  {
+   "name": "Carols",
+   "date": "2026-12-20",
+   "out": "Carols"
+  }
+ ],
+ "last": "d",
+ "lastOnTheDay": "a"
+}

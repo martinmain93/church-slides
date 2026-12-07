@@ -1,5 +1,7 @@
 //! Services as every app lists them: coming ones first, soonest at the top;
-//! then past ones, latest first. The same rules as `src/lib/setlistName.ts`
+//! then past ones, latest first. And how a new or copied service is named
+//! and dated (`newService`, `copiedService`, `nameForDate`; the shared cases
+//! in `data/fixtures/service_naming.json`). The same rules as `src/lib/setlistName.ts`
 //! (`groupServices`, `serviceDay`, `isDateName`), held to the shared cases in
 //! `data/fixtures/service_groups.json`.
 //!
@@ -188,6 +190,73 @@ pub fn row_items(s: &SetlistRow) -> String {
     format!("{label} · {}", s.song_titles.join(" · "))
 }
 
+fn add_days(day: &str, n: i64) -> String {
+    let (y, m, d) = civil(day_ms(day).div_euclid(DAY_MS) + n);
+    iso(y, m, d)
+}
+
+/// The coming Sunday, or today when it's Sunday (`today` is `YYYY-MM-DD`).
+pub fn next_service_date(today: &str) -> String {
+    let weekday = (day_ms(today).div_euclid(DAY_MS) + 4).rem_euclid(7);
+    add_days(today, (7 - weekday) % 7)
+}
+
+/// `base`, or `base (2)`, `base (3)`… whichever isn't taken (ignoring case).
+pub fn unique_name(base: &str, taken: &[String]) -> String {
+    let names: std::collections::HashSet<String> = taken.iter().map(|n| n.trim().to_lowercase()).collect();
+    if !names.contains(&base.to_lowercase()) {
+        return base.to_string();
+    }
+    (2..).map(|n| format!("{base} ({n})")).find(|next| !names.contains(&next.to_lowercase())).unwrap_or_default()
+}
+
+/// `from`, or the same weekday a week later, and so on: the first day no
+/// service in `existing` is on.
+pub fn free_date(existing: &[SetlistRow], from: &str, offset_min: i32) -> String {
+    let taken: std::collections::HashSet<String> = existing.iter().filter_map(|s| service_day(s, offset_min)).collect();
+    let mut d = from.to_string();
+    while taken.contains(&d) {
+        d = add_days(&d, 7);
+    }
+    d
+}
+
+fn names(existing: &[SetlistRow]) -> Vec<String> {
+    existing.iter().map(|s| s.name.clone()).collect()
+}
+
+/// A new service: the first free Sunday from today, named after it. (name, date)
+pub fn new_service(existing: &[SetlistRow], today: &str, offset_min: i32) -> (String, String) {
+    let date = free_date(existing, &next_service_date(today), offset_min);
+    (unique_name(&service_date_name(&date), &names(existing)), date)
+}
+
+/// A copy of `source`: the week after it (or the next free Sunday when that's
+/// past or taken), named after its date unless it was named by hand. (name, date)
+pub fn copied_service(source: &SetlistRow, existing: &[SetlistRow], today: &str, offset_min: i32) -> (String, String) {
+    let soonest = next_service_date(today);
+    let week_after = source.service_date.as_deref().filter(|d| !d.is_empty()).map_or_else(|| soonest.clone(), |d| add_days(d, 7));
+    let date = free_date(existing, if week_after >= soonest { &week_after } else { &soonest }, offset_min);
+    let base = if is_date_name(&source.name) || source.name.trim().is_empty() { service_date_name(&date) } else { source.name.trim().to_string() };
+    (unique_name(&base, &names(existing)), date)
+}
+
+/// The name a service gets when its date changes: a date name follows the
+/// new date; a name someone typed stays.
+pub fn name_for_date(name: &str, new_date: &str, taken: &[String]) -> String {
+    if is_date_name(name) {
+        unique_name(&service_date_name(new_date), taken)
+    } else {
+        name.to_string()
+    }
+}
+
+/// The service to copy for "Copy last service": today's, else the latest past one.
+pub fn last_service(services: &[SetlistRow], today: &str, offset_min: i32) -> Option<SetlistRow> {
+    let (upcoming, past) = group_services(services.to_vec(), today, offset_min);
+    upcoming.into_iter().find(|s| s.service_date.as_deref() == Some(today)).or_else(|| past.into_iter().next())
+}
+
 /// Midnight UTC of a `YYYY-MM-DD` day, in ms (days-from-civil).
 fn day_ms(day: &str) -> i64 {
     let mut it = day.split('-').map(|p| p.parse::<i64>().unwrap_or(0));
@@ -270,5 +339,34 @@ mod tests {
             assert_eq!(ids(&up), case["upcoming"].as_array().unwrap().clone(), "{}", case["name"]);
             assert_eq!(ids(&past), case["past"].as_array().unwrap().clone(), "{}", case["name"]);
         }
+    }
+
+    #[test]
+    fn names_and_dates_new_and_copied_services_as_the_interface_does() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fixtures/service_naming.json");
+        let f: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let services: Vec<SetlistRow> = serde_json::from_value(f["services"].clone()).unwrap();
+        let today = f["today"].as_str().unwrap();
+        for c in f["next"].as_array().unwrap() {
+            assert_eq!(next_service_date(c["today"].as_str().unwrap()), c["next"], "{c}");
+        }
+        for c in f["unique"].as_array().unwrap() {
+            let taken: Vec<String> = c["taken"].as_array().unwrap().iter().map(|t| t.as_str().unwrap().into()).collect();
+            assert_eq!(unique_name(c["base"].as_str().unwrap(), &taken), c["out"]);
+        }
+        let (name, date) = new_service(&services, today, 0);
+        assert_eq!((name.as_str(), date.as_str()), (f["created"]["name"].as_str().unwrap(), f["created"]["date"].as_str().unwrap()));
+        for c in f["copies"].as_array().unwrap() {
+            let source = services.iter().find(|s| s.id == c["source"]).unwrap();
+            let (name, date) = copied_service(source, &services, today, 0);
+            assert_eq!((name.as_str(), date.as_str()), (c["copy"]["name"].as_str().unwrap(), c["copy"]["date"].as_str().unwrap()), "{c}");
+        }
+        let taken = names(&services);
+        for c in f["renamed"].as_array().unwrap() {
+            let t: &[String] = if c["name"] == "Carols" { &[] } else { &taken };
+            assert_eq!(name_for_date(c["name"].as_str().unwrap(), c["date"].as_str().unwrap(), t), c["out"]);
+        }
+        assert_eq!(last_service(&services, today, 0).map(|s| s.id), f["last"].as_str().map(Into::into));
+        assert_eq!(last_service(&services, "2026-12-06", 0).map(|s| s.id), f["lastOnTheDay"].as_str().map(Into::into));
     }
 }

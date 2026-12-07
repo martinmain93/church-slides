@@ -11,7 +11,9 @@ use church_slides_core::{account, charts, chords, db::Db, library_sync, live, se
 uniffi::setup_scaffolding!();
 
 mod nearby;
+mod planning;
 pub use nearby::*;
+pub use planning::*;
 
 /// What went wrong, in words the app can show.
 #[derive(Debug, thiserror::Error, uniffi::Error)]

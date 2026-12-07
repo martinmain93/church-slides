@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 
-import { chordFixtures, peerPlanFixtures, serviceRowFixtures } from "../../scripts/chord_fixtures";
+import { chordFixtures, peerPlanFixtures, serviceNamingFixtures, serviceRowFixtures } from "../../scripts/chord_fixtures";
 
 it("the shared chord cases still match the TypeScript rules", () => {
   const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "chords.json"), "utf-8"));
@@ -22,4 +22,9 @@ it("the shared service-row cases still match the TypeScript rules", () => {
 it("the shared Nearby matching cases still match the TypeScript rules", () => {
   const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "peer_plan.json"), "utf-8"));
   expect(peerPlanFixtures()).toEqual(stored);
+});
+
+it("the shared service-naming cases still match the TypeScript rules", () => {
+  const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "service_naming.json"), "utf-8"));
+  expect(serviceNamingFixtures()).toEqual(stored);
 });
