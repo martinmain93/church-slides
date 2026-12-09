@@ -51,6 +51,20 @@ targets:
             CFBundleURLSchemes: [churchslides]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: Church Slides uses the microphone so you can speak a request to Ask. The words appear for you to check before they're sent.
+        NSSpeechRecognitionUsageDescription: Church Slides turns what you say to Ask into words on this device, so you can check them before they're sent.
+        NSCameraUsageDescription: Church Slides uses the camera so you can photograph a song list for Ask.
+        NSPhotoLibraryUsageDescription: Church Slides uses a photo you choose so Ask can read a song list.
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Chord sheet
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.plain-text, public.pdf, app.churchslides.chordpro]
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: app.churchslides.chordpro
+            UTTypeDescription: ChordPro song
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [cho, chopro, pro, chordpro, onsong]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
     settings:
@@ -86,3 +100,20 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
+  PlanningUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [PlanningUITests]
+    dependencies:
+      - target: ChurchSlides
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: ChurchSlides
+schemes:
+  ChurchSlides:
+    build:
+      targets:
+        ChurchSlides: all
+    test:
+      targets: [PlanningUITests]

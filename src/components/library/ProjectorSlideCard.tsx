@@ -8,6 +8,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Copy, GripVertical, MoreHorizontal, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
 
+import { isSongPaste } from "@/lib/arrangeLyrics";
 import { sectionLabel, sectionLabelClass, type ParsedSection, type SectionType } from "@/lib/parseSong";
 import type { SongSuggestion } from "@/lib/chords/suggestions";
 import { stageThumbnailStyle } from "@/components/presentation/StageSurface";
@@ -46,6 +47,7 @@ export function ProjectorSlideCard({
   onSplit,
   splitMidLine = true,
   onDelete,
+  onPasteSong,
 }: {
   slide: { id: string; section: ParsedSection; lyrics: string };
   look: DisplayLook;
@@ -67,6 +69,8 @@ export function ProjectorSlideCard({
   /** Whether a split may cut one long line (not in a song with chords). */
   splitMidLine?: boolean;
   onDelete: () => void;
+  /** Paste of a whole song, while this is the only slide. */
+  onPasteSong?: (text: string) => void;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: slide.id,
@@ -240,6 +244,28 @@ export function ProjectorSlideCard({
             onChange={(e) => {
               onChangeDraft(e.target.value);
               growToFit(e.target);
+            }}
+            onPaste={(e) => {
+              if (!onPasteSong) return;
+              const pasted = e.clipboardData.getData("text/plain");
+              const el = e.currentTarget;
+              const start = el.selectionStart ?? 0;
+              const end = el.selectionEnd ?? 0;
+              // An empty box, or the whole box selected, is the pasted song.
+              // A paste into words already there keeps those words.
+              const replacing = el.value.trim() === "" || (start === 0 && end === el.value.length);
+              let before = replacing ? "" : el.value.slice(0, start);
+              let after = replacing ? "" : el.value.slice(end);
+              // A song pasted onto a line that is already there starts on its own line.
+              if (!replacing && isSongPaste(pasted)) {
+                if (before.length > 0 && !before.endsWith("\n")) before += "\n";
+                if (after.length > 0 && !pasted.endsWith("\n") && !after.startsWith("\n")) after = `\n${after}`;
+              }
+              const next = replacing ? pasted : before + pasted + after;
+              if (!isSongPaste(next)) return;
+              e.preventDefault();
+              onPasteSong(next);
+              onStopEdit();
             }}
             onBlur={onStopEdit}
             onKeyDown={(e) => {

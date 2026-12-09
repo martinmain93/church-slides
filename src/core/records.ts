@@ -186,6 +186,97 @@ export function canonical(v: unknown): string {
 
 export const sameValue = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
 
+const nil = (v: unknown): unknown => (v === undefined ? null : v);
+
+function asItems(v: unknown): Record<string, unknown>[] | null {
+  if (v == null) return null;
+  if (!Array.isArray(v)) return null;
+  return v.filter(
+    (i): i is Record<string, unknown> => !!i && typeof i === "object" && !Array.isArray(i) && typeof (i as { id?: unknown }).id === "string",
+  );
+}
+
+function mergeFields(base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
+    const b = nil(base[k]);
+    const m = nil(mine[k]);
+    const t = nil(theirs[k]);
+    const chosen = sameValue(m, t) ? m : sameValue(m, b) ? t : sameValue(t, b) ? m : t;
+    if (chosen !== null) out[k] = chosen;
+  }
+  return out;
+}
+
+/**
+ * One item both sides still have, or that only one side added. An item
+ * either side removed stays removed. `null` means the item is gone.
+ */
+function mergeOne(
+  base: Record<string, unknown> | undefined,
+  mine: Record<string, unknown> | undefined,
+  theirs: Record<string, unknown> | undefined,
+): Record<string, unknown> | null {
+  if (!mine && !theirs) return null;
+  // A removal on either side sticks, even over an edit, as on the phone and
+  // the slides computer. An item only one side added stays.
+  if (!theirs) return base ? null : mine!;
+  if (!mine) return base ? null : theirs;
+  return mergeFields(base ?? { id: mine!.id }, mine!, theirs!);
+}
+
+/**
+ * A service's items after two devices edited the same list. `null` means the
+ * list was removed. Items match on `id`. When both sides only appended, the
+ * other's additions stay first and this side's follow. Positions are rewritten
+ * to that order.
+ */
+export function mergeSetlistItems(base: unknown, mine: unknown, theirs: unknown): Record<string, unknown>[] | null {
+  const b = asItems(base) ?? [];
+  const m = asItems(mine);
+  const t = asItems(theirs);
+  if (m === null && t === null) return null;
+  if (m === null && sameValue(asItems(base), t)) return null;
+  if (t === null && sameValue(asItems(base), m)) return null;
+  const mineList = m ?? [];
+  const theirList = t ?? [];
+  const baseBy = new Map(b.map((i) => [String(i.id), i]));
+  const mineBy = new Map(mineList.map((i) => [String(i.id), i]));
+  const theirBy = new Map(theirList.map((i) => [String(i.id), i]));
+  const kept = new Map<string, Record<string, unknown>>();
+  for (const id of new Set([...baseBy.keys(), ...mineBy.keys(), ...theirBy.keys()])) {
+    const item = mergeOne(baseBy.get(id), mineBy.get(id), theirBy.get(id));
+    if (item) kept.set(id, item);
+  }
+  const baseKept = b.map((i) => String(i.id)).filter((id) => kept.has(id));
+  const mineIds = mineList.map((i) => String(i.id)).filter((id) => kept.has(id));
+  const theirIds = theirList.map((i) => String(i.id)).filter((id) => kept.has(id));
+  const prefixed = (ids: string[]) => baseKept.every((id, i) => ids[i] === id);
+  let order: string[];
+  if (prefixed(mineIds) && prefixed(theirIds)) {
+    order = [...theirIds, ...mineIds.filter((id) => !theirIds.includes(id))];
+  } else {
+    order = [...theirIds];
+    mineIds.forEach((id, i) => {
+      if (order.includes(id)) return;
+      // After the item it followed here; first if it led the list here.
+      let at = i === 0 ? 0 : order.length;
+      for (let j = i - 1; j >= 0; j--) {
+        const prev = order.indexOf(mineIds[j]!);
+        if (prev >= 0) {
+          at = prev + 1;
+          break;
+        }
+        if (j === 0) at = 0;
+      }
+      order.splice(at, 0, id);
+    });
+    for (const id of kept.keys()) if (!order.includes(id)) order.push(id);
+  }
+  const out = order.map((id, position) => ({ ...kept.get(id)!, position }));
+  return out.length ? out : null;
+}
+
 /** A record after a push's `set` (null removes a field). */
 export function applySet(base: Fields, set: Fields): Fields {
   const out = { ...base };

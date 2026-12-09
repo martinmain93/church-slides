@@ -25,6 +25,8 @@ export interface SyncStatus {
 
 const PUSH_AFTER_MS = 800;
 const PULL_EVERY_MS = 60_000;
+/** How many times one round will pull and send a stale service list again. */
+const STALE_RETRIES = 4;
 
 export function refusalText(r: Refusal, orgName: string): string {
   switch (r.code) {
@@ -173,6 +175,7 @@ export class LibrarySync {
   /** Send what's waiting. Returns the last refusal, in words. */
   private async push(): Promise<string | null> {
     let message: string | null = null;
+    let staleRounds = 0;
     for (let i = 0; i < 20; i++) {
       const batch = this.store.nextPush();
       if (batch.length === 0) break;
@@ -181,16 +184,26 @@ export class LibrarySync {
         results =
           (await this.api<{ results: PushResult[] }>("POST", `${this.org}/sync/push`, { device: this.store.device, changes: batch })).results ?? [];
       } catch (err) {
-        // The role can't push at all (a member, or demoted meanwhile): every
-        // change is refused, as it would be one by one.
-        if (!(err instanceof ApiError && err.status === 403)) throw err;
+        // A member, or someone demoted meanwhile: the whole request is refused
+        // before anything is written. Roll it back the same way as a change
+        // refused one by one. Any other failure (offline, a 500, a 403 that
+        // isn't this) stays waiting and is sent again later.
+        if (!(err instanceof ApiError && err.status === 403 && err.code === "forbidden")) throw err;
         results = batch.map((c) => ({ op: c.op, status: "refused" as const, code: "forbidden", message: err.message }));
       }
+      const stale = results.some((r) => r.status === "refused" && r.code === "stale");
       const { refused } = await this.store.afterPush(batch, results);
       if (refused.length) {
         message = refusalText(refused[refused.length - 1]!, this.orgName);
         this.changed();
       }
+      if (!stale) continue;
+      // The change is still waiting. Pull the other device's list (which
+      // rebases ours onto it) and send again. The server doesn't remember a
+      // stale op, so this retry — same op, new base — is applied once.
+      staleRounds++;
+      if (staleRounds >= STALE_RETRIES) break;
+      await this.pull();
     }
     return message;
   }

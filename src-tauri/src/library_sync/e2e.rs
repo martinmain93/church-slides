@@ -247,3 +247,72 @@ async fn a_service_planned_on_the_web() {
     assert_eq!(c.sync(&org).await, None);
     assert_eq!(super::local::waiting(&c.db.conn().lock().unwrap()).unwrap(), 0);
 }
+
+/// Two devices each add a song before the second has pulled. Both songs stay.
+/// Needs the local server (`pnpm dev:test-sign-in` in church-slides-server).
+#[tokio::test]
+#[ignore = "needs the server running locally: see the module comment"]
+async fn two_devices_appending_keep_both_items() {
+    assert!(
+        account::server_url().starts_with("http://localhost"),
+        "set CHURCH_SLIDES_SERVER=http://localhost:8787"
+    );
+    let first = tempfile::tempdir().unwrap();
+    account::sign_in(first.path(), None, |url| {
+        let url = url.to_string();
+        tokio::spawn(async move {
+            let _ = reqwest::Client::new().get(url).send().await;
+        });
+        Ok(())
+    })
+    .await
+    .unwrap();
+    let made = account::api(
+        first.path(),
+        "POST",
+        "/orgs",
+        Some(json!({ "name": "Append test" })),
+    )
+    .await
+    .unwrap();
+    let org = made
+        .pointer("/org/id")
+        .and_then(Value::as_str)
+        .unwrap()
+        .to_string();
+
+    let a = Computer::new(&org, Some(first.path()));
+    let b = Computer::new(&org, Some(first.path()));
+    let hymn = |title: &str| song(title, &format!("[Verse 1]\n{title}"));
+    let s1 = a.db.create_song(hymn("Morning Hymn")).unwrap();
+    let s2 = a.db.create_song(hymn("Second Hymn")).unwrap();
+    let s3 = a.db.create_song(hymn("Third Hymn")).unwrap();
+    let list = setlists::create_setlist(&a.db, "Sunday", None).unwrap();
+    setlists::add_setlist_item(&a.db, &list, &s1).unwrap();
+    assert_eq!(a.sync(&org).await, None);
+    b.sync(&org).await;
+
+    setlists::add_setlist_item(&a.db, &list, &s2).unwrap();
+    setlists::add_setlist_item(&b.db, &list, &s3).unwrap();
+    assert_eq!(a.sync(&org).await, None);
+    assert_eq!(b.sync(&org).await, None);
+    a.sync(&org).await;
+
+    for c in [&a, &b] {
+        let ids: Vec<String> = setlists::get_setlist(&c.db, &list)
+            .unwrap()
+            .unwrap()
+            .items
+            .into_iter()
+            .filter_map(|i| i.item.song_id)
+            .collect();
+        assert!(
+            ids.contains(&s1) && ids.contains(&s2) && ids.contains(&s3),
+            "{ids:?}"
+        );
+        assert_eq!(
+            super::local::waiting(&c.db.conn().lock().unwrap()).unwrap(),
+            0
+        );
+    }
+}

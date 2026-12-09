@@ -14,11 +14,16 @@ final class LibraryStore {
     private(set) var accountState: AccountState
     /// The organization whose library is open, or nil for this device's own.
     private(set) var organizationId: String?
+    /// Ask is on for this organization. False until we know, and false when the plan doesn't include it.
+    private(set) var askAvailable = false
+    /// The organization whose plan was last checked for Ask.
+    private var askChecked: String?
     private(set) var revision = 0
     /// A sync problem worth a line on screen ("offline", "signed_out"…), or nil.
     private(set) var syncProblem: String?
     private(set) var syncMessage: String?
     private(set) var syncing = false
+    @ObservationIgnored private var syncAgain = false
 
     private static let openKey = "openOrganization"
 
@@ -33,16 +38,17 @@ final class LibraryStore {
         let server: String? = nil
         #endif
         account = Account(appData: dir.path, store: KeychainStore(), server: server)
-        accountState = account.state()
+        let state = account.state()
+        accountState = state
         do {
             let lib = try Library.open(path: dir.appendingPathComponent("library.db").path)
-            library = lib
-            openError = nil
             let remembered = UserDefaults.standard.string(forKey: Self.openKey)
-            if let org = remembered, accountState.organizations.contains(where: { $0.id == org }) {
-                try? lib.openOrganization(orgId: org)
+            if let org = remembered, state.organizations.contains(where: { $0.id == org }) {
+                try lib.openOrganization(orgId: org)
                 organizationId = org
             }
+            library = lib
+            openError = nil
         } catch {
             library = nil
             openError = Self.text(error)
@@ -58,6 +64,7 @@ final class LibraryStore {
         guard let library else { return }
         do {
             try library.openOrganization(orgId: organization)
+            if organizationId != organization { askAvailable = false }
             organizationId = organization
             UserDefaults.standard.set(organization, forKey: Self.openKey)
             syncProblem = nil
@@ -72,7 +79,7 @@ final class LibraryStore {
 
     /// What's seen outside the app follows the open library: the next
     /// service for the widget and Siri, the songs for Spotlight.
-    func shareOutside() {
+    func shareOutside(songsChanged: Bool = true) {
         let groups = serviceGroups()
         let next = groups.upcoming.first { $0.serviceDate != nil }.flatMap { service($0.id) }.map { detail in
             NextService(
@@ -80,7 +87,10 @@ final class LibraryStore {
                 name: detail.name,
                 day: detail.serviceDate.map(Self.shortDate),
                 date: detail.serviceDate,
-                songs: detail.items.filter { $0.kind == "song" }.map { NextService.Song(title: $0.title, key: $0.key, keyColor: $0.key.map(KeyBadge.hex)) },
+                songs: detail.items.filter { $0.kind == "song" }.map {
+                    let key = $0.key ?? $0.writtenKey
+                    return NextService.Song(title: $0.title, key: key, keyColor: key.map(KeyBadge.hex))
+                },
                 otherItems: detail.items.filter { $0.kind != "song" }.count
             )
         }
@@ -88,7 +98,7 @@ final class LibraryStore {
             NextService.save(next)
             WidgetCenter.shared.reloadAllTimelines()
         }
-        Spotlight.index(songs(matching: ""))
+        if songsChanged, let library { Spotlight.schedule(library) }
     }
 
     // --- Signing in
@@ -108,6 +118,23 @@ final class LibraryStore {
         open(organization: nil)
     }
 
+    /// Whether this organization includes Ask. A network problem keeps the last answer.
+    func refreshAsk() async {
+        guard let org = organizationId, permissions.editServices else {
+            askAvailable = false
+            return
+        }
+        do {
+            let key = try await account.assistantKey(orgId: org)
+            guard organizationId == org else { return }
+            askAvailable = key != nil
+            askChecked = org
+        } catch {
+            // Offline: keep the last answer. A newly opened organization stays
+            // without Ask until its plan can be checked.
+        }
+    }
+
     func refreshAccount() async {
         accountState = await account.refresh()
         if let org = organizationId, !accountState.organizations.contains(where: { $0.id == org }) {
@@ -118,17 +145,26 @@ final class LibraryStore {
     /// Bring the open organization's library up to date (nothing for this
     /// device's own). Quiet unless something needs saying.
     func sync() async {
-        guard let library, organizationId != nil, !syncing else { return }
+        guard let library, organizationId != nil else { return }
+        if syncing { syncAgain = true; return }
         syncing = true
-        let result = await library.sync(account: account)
-        syncing = false
-        syncProblem = result.problem
-        syncMessage = result.message
-        if result.changed {
-            revision += 1
-            shareOutside()
-        }
-        if result.problem == "signed_out" { accountState = account.state() }
+        defer { syncing = false }
+        repeat {
+            syncAgain = false
+            guard let org = organizationId else { return }
+            let result = await library.sync(account: account)
+            guard org == organizationId else { continue }
+            syncProblem = result.problem
+            syncMessage = result.message
+            if result.changed {
+                revision += 1
+                shareOutside()
+            }
+            if result.problem == "signed_out" { accountState = account.state() }
+            if result.problem == "refused" { await refreshAccount() }
+            // Opened offline: check the plan for Ask once the server answers.
+            if result.problem == nil, askChecked != organizationId { await refreshAsk() }
+        } while syncAgain
     }
 
     // --- Planning (step 2): changes to the open library
@@ -143,11 +179,14 @@ final class LibraryStore {
     /// Run a change; on success the screens read again and it syncs, on
     /// failure the message is returned for the screen to show.
     @discardableResult
-    func change<T>(_ work: (Library) throws -> T) -> Result<T, Error> {
+    func change<T>(_ work: (Library) throws -> T, songEdit: Bool = false) -> Result<T, Error> {
+        guard songEdit ? permissions.editSongs : permissions.editServices else {
+            return .failure(CoreError.Failed(message: "Your role can’t make that change."))
+        }
         guard let library else { return .failure(CoreError.Failed(message: "The library isn't open.")) }
         do {
             let value = try work(library)
-            libraryChanged()
+            libraryChanged(songsChanged: songEdit)
             return .success(value)
         } catch {
             return .failure(error)
@@ -160,10 +199,15 @@ final class LibraryStore {
         return (Self.isoDay(now), Int32(TimeZone.current.secondsFromGMT(for: now) / 60))
     }
 
+    func lastServiceName(today: String, offset: Int32) -> String? {
+        _ = revision
+        return try? library?.lastServiceName(today: today, utcOffsetMinutes: offset)
+    }
+
     /// Something was added here (from a device nearby): screens read again.
-    func libraryChanged() {
+    func libraryChanged(songsChanged: Bool = true) {
         revision += 1
-        shareOutside()
+        shareOutside(songsChanged: songsChanged)
         Task { await sync() }
     }
 
@@ -183,7 +227,10 @@ final class LibraryStore {
     func service(_ id: String) -> ServiceDetail? { _ = revision; return try? library?.service(id: id) ?? nil }
 
     /// Readings saved to the library whose title or words hold `query`.
-    func readings(matching query: String) -> [Reading] { _ = revision; return (try? library?.readings(query: query)) ?? [] }
+    func readings(matching query: String, in serviceId: String) -> [Reading] {
+        _ = revision
+        return (try? library?.readings(serviceId: serviceId, query: query)) ?? []
+    }
 
     /// Coming and past services, grouped by the core's rule (as on the web
     /// and the slides computer).

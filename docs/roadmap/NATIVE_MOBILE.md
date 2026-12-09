@@ -184,7 +184,7 @@ Each step is its own user story, approved before it's built.
 | 1 | **iPhone and iPad: read and follow** | The phone's own library and, signed in, organizations; Services and Songs (search, a song's slides and chords in any key), offline after the first sync, Follow a live service. In the simulator. | 2–3 weeks |
 | 1b | **Band screen and sharing on the network** (built 2026-12-04) | Join a slides computer's band screen (QR opens the app; services found on the network, with a notification); share a setlist or library with a desktop or phone. No account needed. | 2–3 weeks |
 | 2 | **Planning** | Build and reorder services, keys per service, readings and text slides, the song editor (words, order, credits; chords by tapping a word). The product's rules ported into the core with shared fixtures. | 3–4 weeks |
-| 3 | **Ask on the phone** | Ask's loop on the server; camera, microphone, photos; share sheet in (a chord sheet into the library, via the server's importer). | 2 weeks |
+| 3 | **Ask on the phone** (built 2026-12-09) | Ask's loop on the server; camera, microphone, photos; a shared text chord sheet goes into Ask so it can add the song. | 2 weeks |
 | 4 | **On a real iPhone** | Apple Developer account, signing, TestFlight for the pilot churches; Sign in with Apple; privacy labels. | 1 week |
 | 5 | **Stage microphone** | After measuring that it helps: phone capture, network audio input on the desktop, privacy page. | 2–3 weeks |
 | 6 | **Display screen** | Full-screen slides from the live set, the iPad on a projector. | 1–2 weeks |
@@ -395,8 +395,9 @@ system's.
   when the name already says it ("D-Sunday 13 Dec", every app).
 - **Not yet:** a Live Activity while following. With the screen locked iOS
   suspends the app's connection, so it would show a stale slide; it needs
-  pushed updates from the server (the Apple account, step 4). Chord sheets
-  shared in from Mail need the importer on the server (step 3).
+  pushed updates from the server (the Apple account, step 4). A text chord
+  sheet shared in from Mail is read on the phone and handed to Ask (step 3);
+  a PDF still isn't parsed.
 
 ### Step 2, user story (2026-12-07)
 
@@ -438,7 +439,8 @@ needs move into the core with shared fixtures, as before.
   reorder, set a song's key. Each is an ordinary library write, so the
   sync triggers carry it to every device.
 - **iPhone:** "+" on Services makes a service for the first free Sunday
-  (held, it offers "Copy <last service>") and opens it. A service has a
+  and opens it. When there's a previous service to copy, "+" offers
+  both choices. A service has a
   Day picker, Add songs (the library's search, a tick on songs already
   in), touch-and-hold to drag, swipe to remove, and a key badge per song
   that opens the key menu. Rename is under More. Swipe a service in the
@@ -471,6 +473,33 @@ needs move into the core with shared fixtures, as before.
 - **Checked:** a text slide, two passages and a saved reading (saved from
   the web) added on the phone in the organization's library, showing on the
   web as items made there do; then the service was deleted.
+
+### Step 2, pieces 3 and 4: songs and chords
+
+- **Songs:** New song and Edit song open a draft. Save writes the words,
+  order, credits and chart together; Cancel leaves the library alone.
+  The Words view follows the saved slide order, including repeated choruses.
+  A set leader can plan a service, but only operators and up can edit
+  organization songs.
+- **Chords:** Tap Chords, then a word to enter, replace or remove its chord.
+  Placements belong to the band's chart, not to the projected words or a
+  service's key. Both the chart and the rest of the draft stay local until
+  Save; organization changes use the existing library sync.
+- **Checked:** two libraries connected to the local test organization
+  exchanged a song, its slash chord, credits and repeated section order,
+  and received its deletion. `data/fixtures/slide_order.json` keeps the
+  phone's order rules in step with the web and slides computer.
+
+### Step 3, as built (2026-12-09): Ask
+
+Ask is a tab when you're signed into an organization and can plan services.
+It uses the same server tools as Ask on the web. Type a request, speak one
+(the phone turns it into words for you to check), or add a photo of a list.
+A text chord sheet shared into the app lands in the box; Ask adds the song
+through those tools, keeping the sheet's words. The server has no importer
+of its own, so a shared PDF is left as a note rather than parsed. Deletes
+ask before they happen. The tab says so when the organization's plan doesn't
+include Ask.
 
 ### Milestone 1, user story
 

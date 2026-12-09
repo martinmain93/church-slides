@@ -11,21 +11,28 @@
 //! - `library_sync`: records and sync with an organization's server.
 
 pub mod account;
+pub mod arrange_lyrics;
 pub mod band_link;
 pub mod bible_books;
 pub mod charts;
+pub mod chord_edit;
+pub mod chord_palette;
 pub mod chords;
 pub mod db;
 pub mod library_look;
 pub mod library_sync;
 pub mod live;
 pub mod peer;
-pub mod roles;
+pub mod plan_edit;
 pub mod references;
+pub mod roles;
 pub mod scriptures;
 pub mod seed_hymns;
+pub mod service_copy;
 pub mod service_items;
 pub mod service_list;
 pub mod services;
 pub mod setlists;
 pub mod song;
+pub mod song_edit;
+pub mod song_edit_order;

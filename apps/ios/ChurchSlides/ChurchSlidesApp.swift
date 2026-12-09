@@ -40,10 +40,23 @@ struct RootView: View {
             TabView(selection: $router.tab) {
                 Tab("Services", systemImage: "calendar", value: AppRouter.Tab.services) { ServicesView() }
                 Tab("Songs", systemImage: "music.note.list", value: AppRouter.Tab.songs) { SongsView() }
+                if store.askAvailable {
+                    Tab("Ask", systemImage: "sparkles", value: AppRouter.Tab.ask) { AskView() }
+                }
                 Tab("Account", systemImage: "person.crop.circle", value: AppRouter.Tab.account) { AccountView() }
             }
             // A sidebar on iPad, tabs on iPhone.
             .tabViewStyle(.sidebarAdaptable)
+            // Routes identify records inside one library, not across them.
+            .onChange(of: store.organizationId) {
+                router.servicesPath.removeAll()
+                router.songsPath.removeAll()
+            }
+            // Again when the role changes: only those who plan services have Ask.
+            .task(id: "\(store.organizationId ?? "")|\(store.permissions.editServices)") { await store.refreshAsk() }
+            .onChange(of: store.askAvailable) {
+                if !store.askAvailable, router.tab == .ask { router.tab = .services }
+            }
             // An organization's library keeps up with everyone else's devices:
             // on opening, on coming back to the app, and every minute meanwhile.
             .task {
@@ -59,7 +72,14 @@ struct RootView: View {
                 if now == .active { nearby.start() } else if now == .background { nearby.stop() }
             }
             .onAppear { nearby.start() }
-            .onOpenURL { router.open($0) }
+            .onOpenURL { url in
+                if url.isFileURL {
+                    router.sharedSheet = sharedSheetText(url)
+                    if store.askAvailable { router.tab = .ask }
+                } else {
+                    router.open(url)
+                }
+            }
             .onContinueUserActivity(CSSearchableItemActionType) { activity in
                 if let id = Spotlight.songId(activity) { router.open(AppRouter.songURL(id)) }
             }
@@ -71,6 +91,24 @@ struct RootView: View {
             }
             .fullScreenCover(item: $following) { FollowView(connection: $0) }
         }
+    }
+
+    /// A chord sheet shared in. Text goes into Ask's box. A PDF can't be read here.
+    private func sharedSheetText(_ url: URL) -> String {
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let name = url.lastPathComponent
+        if url.pathExtension.lowercased() == "pdf" {
+            return "A PDF named \(name) was shared. The phone can't read a PDF sheet. Paste the words, or share a text chord sheet."
+        }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        if size > 500_000 {
+            return "\(name) is too big to add here."
+        }
+        guard let text = try? String(contentsOf: url, encoding: .utf8), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "Couldn't read \(name). Share a text chord sheet."
+        }
+        return "Add this chord sheet to the library, keeping every word exactly as it is.\n\n\(text)"
     }
 
     private func followWhatsLive() async {

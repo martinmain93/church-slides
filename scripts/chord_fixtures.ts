@@ -1,6 +1,6 @@
 /**
  * Shared cases (data/fixtures/chords.json, service_rows.json, peer_plan.json,
- * service_naming.json, service_items.json): the
+ * service_naming.json, service_items.json, slide_order.json): the
  * chord rules', the services list's and Nearby's matching of incoming songs: what the
  * TypeScript rules (src/lib/chords) answer, which the Rust core
  * (crates/core/src/chords.rs) must answer too. src/__tests__/chordFixtures.test.ts
@@ -20,6 +20,8 @@ import { copiedService, lastService, nameForDate, newService, nextServiceDate, s
 import type { BundleSong, SetlistBundle, SongRow } from "../src/lib/tauri";
 import { checkReference } from "../src/core/bibleBooks";
 import { readingSlides, textSlides } from "../src/lib/serviceItemContent";
+import { parseSong } from "../src/lib/parseSong";
+import { formatSlideOrder, parseSlideOrder, resolveSlideSequence } from "../src/lib/slideSequence";
 
 export function chordFixtures() {
   const symbols = ["G", "Em7", "D/F#", "Bb", "F#m7b5", "Csus4", "G(add9)", "(Am)", "C/E", "G#m7/D#m", "Ebmaj7", "Bm", "Dsus2/F#", "C♯m", "B♭", "Gmaj7", "A2", "E7(#9)", "N.C.", "Hello", "A)", "Be"];
@@ -53,8 +55,16 @@ export function chordFixtures() {
   return { transpose, parse, flats, keyShift, toKey, rows, choices, families };
 }
 
-/** Midday UTC, so the local day is the same in any zone within 11 hours. */
+/** The Rust fixture clock is UTC. Give the web rules the same wall clock in
+ * their own (local) zone rather than assuming UTC noon is always the same day. */
 const at = (y: number, m: number, d: number, h = 12) => Date.UTC(y, m - 1, d, h);
+function localClock(ms: number): Date {
+  const d = new Date(ms);
+  return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds());
+}
+function localService<T extends { created_at: number; last_used_at: number | null }>(s: T): T {
+  return { ...s, created_at: +localClock(s.created_at), last_used_at: s.last_used_at === null ? null : +localClock(s.last_used_at) };
+}
 
 /** Service rows' wording (data/fixtures/service_rows.json), as the web lists them. */
 export function serviceRowFixtures() {
@@ -76,7 +86,7 @@ export function serviceRowFixtures() {
     row("Moments", null, now - 30_000, null, []),
     row("Minutes", null, now - 25 * 60_000, null, []),
   ];
-  return { now, rows: services.map((s) => ({ service: s, date: serviceRowDate(s, now), items: serviceRowItems(s) })) };
+  return { now, rows: services.map((s) => ({ service: s, date: serviceRowDate(localService(s), +localClock(now)), items: serviceRowItems(s) })) };
 }
 
 /** Naming and dating a new or copied service (data/fixtures/service_naming.json). */
@@ -91,26 +101,26 @@ export function serviceNamingFixtures() {
     row("d", "Sunday 29 Nov", "2026-11-29", at(2026, 11, 22), at(2026, 11, 29)),
     row("e", "Youth night", null, at(2026, 10, 1)),
   ];
-  // Middays, so the day is the same in any time zone the cases are made in.
+  const local = services.map(localService);
   const days = [at(2026, 12, 3), at(2026, 12, 6), at(2026, 12, 7), at(2026, 12, 31), at(2027, 1, 2)];
   return {
     now,
     today: "2026-12-03",
     services,
-    next: days.map((d) => ({ today: new Date(d).toISOString().slice(0, 10), next: nextServiceDate(new Date(d)) })),
+    next: days.map((d) => ({ today: new Date(d).toISOString().slice(0, 10), next: nextServiceDate(localClock(d)) })),
     unique: [
       { base: "Sunday 6 Dec", taken: ["sunday 6 dec", "Sunday 6 Dec (2)"], out: uniqueName("Sunday 6 Dec", ["sunday 6 dec", "Sunday 6 Dec (2)"]) },
       { base: "New", taken: [" Other "], out: uniqueName("New", [" Other "]) },
     ],
-    created: newService(services, new Date(now)),
-    copies: services.map((s) => ({ source: s.id, copy: copiedService(s, services, new Date(now)) })),
+    created: newService(local, localClock(now)),
+    copies: local.map((s) => ({ source: s.id, copy: copiedService(s, local, localClock(now)) })),
     renamed: [
       { name: "Sunday 6 Dec", date: "2026-12-20", out: nameForDate("Sunday 6 Dec", "2026-12-20", services.map((s) => s.name)) },
       { name: "Sunday 6 Dec (2)", date: "2026-12-13", out: nameForDate("Sunday 6 Dec (2)", "2026-12-13", services.map((s) => s.name)) },
       { name: "Carols", date: "2026-12-20", out: nameForDate("Carols", "2026-12-20", []) },
     ],
-    last: lastService(services, "2026-12-03")?.id ?? null,
-    lastOnTheDay: lastService(services, "2026-12-06")?.id ?? null,
+    last: lastService(local, "2026-12-03")?.id ?? null,
+    lastOnTheDay: lastService(local, "2026-12-06")?.id ?? null,
   };
 }
 
@@ -130,6 +140,64 @@ export function serviceItemFixtures() {
     references: typed.map((t) => ({ typed: t, checked: checkReference(t) })),
     text: [[], ["Welcome"], ["Notices", "Coffee after"]].map((lines) => ({ lines, slides: JSON.parse(textSlides(lines)) })),
     readings: bodies.map((body) => ({ body, slides: JSON.parse(readingSlides(body)) })),
+  };
+}
+
+/** Sung order (data/fixtures/slide_order.json): the same answers as
+ * `src/lib/slideSequence.ts`, which the Rust core is held to. */
+export function slideOrderFixtures() {
+  const song = [
+    "[verse 1]",
+    "Verse one slide one",
+    "",
+    "[verse 1]",
+    "Verse one slide two",
+    "",
+    "[chorus]",
+    "Chorus line",
+    "",
+    "[verse 2]",
+    "Verse two line",
+    "",
+    "[bridge]",
+    "Bridge line",
+  ].join("\n");
+  const twice = "[Chorus]\nC one\n\nC two\n\n[Verse 1]\nV one\n\n[Chorus]\nC one\n\nC two";
+  const cafe = "[Café2]\nBonjour\n\n[Verse 1]\nAmazing grace";
+  const orders = [null, "", "   ", "V1, C, V2, B", "V1  C ,, V2", "Pre-Chorus 2", "Ending", "instrumental", "Café2", "V\u2014"];
+  const slide = (body: string, order: string | null) => ({
+    body,
+    order,
+    slides: resolveSlideSequence(body, order).map((sl) => ({
+      type: sl.section.type,
+      number: sl.section.number,
+      order_in_song: sl.order_in_song,
+      order_in_section: sl.order_in_section,
+      lyrics: sl.lyrics,
+    })),
+  });
+  return {
+    parsed: orders.map((spec) => ({ spec, sections: parseSlideOrder(spec) })),
+    formatted: [
+      parseSlideOrder("V1, C, V2, B"),
+      parseSlideOrder("V1, V2, V3, C, B"),
+      parseSlideOrder("C1, C2"),
+      parseSlideOrder("C, C"),
+      parseSlideOrder("P2"),
+      parseSlideOrder("instrumental"),
+      parseSong(song).section_order,
+    ].map((sections) => ({ sections, spec: formatSlideOrder(sections) })),
+    sequences: [
+      slide(song, null),
+      slide(song, ""),
+      slide(song, "V1"),
+      slide(song, "C, V2, C"),
+      slide(song, "C, V9, B"),
+      slide(song, "C, C"),
+      slide(twice, null),
+      slide(twice, "C"),
+      slide(cafe, "V1, Café2"),
+    ],
   };
 }
 
@@ -177,6 +245,7 @@ if (process.argv[1]?.endsWith("chord_fixtures.ts")) {
   writeFileSync(rows, JSON.stringify(serviceRowFixtures(), null, 1) + "\n");
   writeFileSync(path.join(path.dirname(out), "service_naming.json"), JSON.stringify(serviceNamingFixtures(), null, 1) + "\n");
   writeFileSync(path.join(path.dirname(out), "service_items.json"), JSON.stringify(serviceItemFixtures(), null, 1) + "\n");
+  writeFileSync(path.join(path.dirname(out), "slide_order.json"), JSON.stringify(slideOrderFixtures(), null, 1) + "\n");
   const peer = path.join(path.dirname(out), "peer_plan.json");
   writeFileSync(peer, JSON.stringify(peerPlanFixtures(), null, 1) + "\n");
   console.log(`wrote ${out}, ${rows} and ${peer}`);

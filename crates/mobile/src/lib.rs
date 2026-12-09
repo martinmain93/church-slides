@@ -6,14 +6,21 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use church_slides_core::{account, charts, chords, db::Db, library_sync, live, service_list, setlists, song};
+use church_slides_core::{
+    account, charts, chords, db::Db, library_sync, live, service_items, service_list, setlists,
+    song, song_edit_order,
+};
 
 uniffi::setup_scaffolding!();
 
+mod chord_edit;
 mod nearby;
 mod planning;
+mod song_edit;
+pub use chord_edit::*;
 pub use nearby::*;
 pub use planning::*;
+pub use song_edit::*;
 
 /// What went wrong, in words the app can show.
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -24,7 +31,9 @@ pub enum CoreError {
 
 impl From<anyhow::Error> for CoreError {
     fn from(e: anyhow::Error) -> Self {
-        CoreError::Failed { message: format!("{e:#}") }
+        CoreError::Failed {
+            message: format!("{e:#}"),
+        }
     }
 }
 
@@ -126,6 +135,19 @@ pub fn key_family(key: String) -> Option<u8> {
     chords::key_family(&key)
 }
 
+/// A key can be noted for the band even when the song has no chord chart.
+#[uniffi::export]
+pub fn service_key_choices(written_key: Option<String>) -> Vec<String> {
+    let key = written_key
+        .as_deref()
+        .filter(|k| setlists::is_key_name(k))
+        .unwrap_or("C");
+    chords::key_choices(key)
+        .into_iter()
+        .map(|(k, _)| k)
+        .collect()
+}
+
 /// What a service holds, in order.
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct ServiceItem {
@@ -137,6 +159,8 @@ pub struct ServiceItem {
     pub song_id: Option<String>,
     /// The key the song is played in for this service, if set.
     pub key: Option<String>,
+    /// The chart's key, including a key-only chart with no chords placed yet.
+    pub written_key: Option<String>,
     /// A song's first sung line.
     pub first_line: Option<String>,
 }
@@ -175,13 +199,23 @@ pub struct ServiceGroups {
 }
 
 fn now_ms() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 fn service_summary(s: setlists::SetlistRow, offset_min: i32) -> ServiceSummary {
     let date_label = service_list::row_date(&s, now_ms(), offset_min);
     let items_line = service_list::row_items(&s);
-    ServiceSummary { id: s.id, name: s.name, service_date: s.service_date, item_names: s.song_titles, date_label, items_line }
+    let service_date = service_list::service_day(&s, offset_min);
+    ServiceSummary {
+        id: s.id,
+        name: s.name,
+        service_date,
+        item_names: s.song_titles,
+        date_label,
+        items_line,
+    }
 }
 
 // --- Signing in ------------------------------------------------------------------
@@ -201,7 +235,11 @@ impl account::SecretStore for Store {
         Ok(self.0.get())
     }
     fn set(&self, secret: &str) -> anyhow::Result<()> {
-        if self.0.set(secret.to_string()) { Ok(()) } else { anyhow::bail!("Couldn't keep the sign-in on this device") }
+        if self.0.set(secret.to_string()) {
+            Ok(())
+        } else {
+            anyhow::bail!("Couldn't keep the sign-in on this device")
+        }
     }
     fn delete(&self) -> anyhow::Result<()> {
         self.0.delete();
@@ -236,7 +274,11 @@ fn account_state(st: account::AccountStatus) -> AccountState {
         organizations: st
             .memberships
             .into_iter()
-            .map(|m| Organization { id: m.org_id, name: m.org_name, role: m.role })
+            .map(|m| Organization {
+                id: m.org_id,
+                name: m.org_name,
+                role: m.role,
+            })
             .collect(),
         other_server: (!st.server_is_default).then_some(st.server),
     }
@@ -274,12 +316,17 @@ impl Account {
         }
         account::set_secret_store(Box::new(Store(store)));
         account::set_app_client(account::AppClient {
-            metadata_document: test_server.is_none().then(|| "https://app.churchslides.app/oauth/ios-client.json".into()),
+            metadata_document: test_server
+                .is_none()
+                .then(|| "https://app.churchslides.app/oauth/ios-client.json".into()),
             name: "Church Slides for iPhone and iPad".into(),
             redirect_uri: SIGN_IN_LINK.into(),
             application_type: "native".into(),
         });
-        Arc::new(Self { app_data: app_data.into(), pending: std::sync::Mutex::new(None) })
+        Arc::new(Self {
+            app_data: app_data.into(),
+            pending: std::sync::Mutex::new(None),
+        })
     }
 
     /// As last known on this device (no network).
@@ -290,23 +337,39 @@ impl Account {
     /// Check with the server: name and organizations, or signed out
     /// elsewhere. Offline, it's as last known.
     pub async fn refresh(&self) -> AccountState {
-        account_state(account::refresh_status(&self.app_data).await.unwrap_or_else(|_| account::status(&self.app_data)))
+        account_state(
+            account::refresh_status(&self.app_data)
+                .await
+                .unwrap_or_else(|_| account::status(&self.app_data)),
+        )
     }
 
     /// Start signing in: open `url` in the sign-in sheet, which ends when the
     /// server sends it to `callback_scheme`.
     pub async fn begin_sign_in(&self, invite: Option<String>) -> Result<SignInStart, CoreError> {
         let pending = account::begin_sign_in(SIGN_IN_LINK, invite.as_deref()).await?;
-        let start = SignInStart { url: pending.url.clone(), callback_scheme: "app.churchslides.mobile".into() };
+        let start = SignInStart {
+            url: pending.url.clone(),
+            callback_scheme: "app.churchslides.mobile".into(),
+        };
         *self.pending.lock().unwrap() = Some(pending);
         Ok(start)
     }
 
     /// Finish with the address the sign-in sheet ended on.
     pub async fn finish_sign_in(&self, reply: String) -> Result<AccountState, CoreError> {
-        let pending = self.pending.lock().unwrap().take().ok_or_else(|| CoreError::Failed { message: "Start signing in again.".into() })?;
+        let pending = self
+            .pending
+            .lock()
+            .unwrap()
+            .take()
+            .ok_or_else(|| CoreError::Failed {
+                message: "Start signing in again.".into(),
+            })?;
         let code = account::code_from_reply(&pending, &reply)?;
-        Ok(account_state(account::finish_sign_in(&self.app_data, &pending, &code).await?))
+        Ok(account_state(
+            account::finish_sign_in(&self.app_data, &pending, &code).await?,
+        ))
     }
 
     /// Whether the organization's service is live right now.
@@ -321,13 +384,170 @@ impl Account {
     /// Where to connect to follow the service: a one-use address, good for
     /// two minutes (ask again for every connection).
     pub async fn live_ticket(&self, org_id: String) -> Result<String, CoreError> {
-        let v = account::api(&self.app_data, "POST", &format!("/orgs/{org_id}/live/member-ticket"), None).await?;
-        v.get("url").and_then(serde_json::Value::as_str).map(str::to_string).ok_or_else(|| CoreError::Failed { message: "The server didn't say where to follow.".into() })
+        let v = account::api(
+            &self.app_data,
+            "POST",
+            &format!("/orgs/{org_id}/live/member-ticket"),
+            None,
+        )
+        .await?;
+        v.get("url")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+            .ok_or_else(|| CoreError::Failed {
+                message: "The server didn't say where to follow.".into(),
+            })
     }
 
     pub async fn sign_out(&self) -> AccountState {
-        account_state(account::sign_out(&self.app_data).await.unwrap_or_else(|_| account::status(&self.app_data)))
+        account_state(
+            account::sign_out(&self.app_data)
+                .await
+                .unwrap_or_else(|_| account::status(&self.app_data)),
+        )
     }
+
+    /// A key for Ask, or none when this organization or role doesn't include it.
+    pub async fn assistant_key(&self, org_id: String) -> Result<Option<AiKey>, CoreError> {
+        match account::api(&self.app_data, "POST", &format!("/orgs/{org_id}/ai/key"), None).await {
+            Ok(v) => {
+                if !agent_allowed(&v) {
+                    return Ok(None);
+                }
+                let key = v.get("key").and_then(|k| k.as_str()).unwrap_or("");
+                let base = v.get("baseUrl").and_then(|k| k.as_str()).unwrap_or("");
+                if key.is_empty() || base.is_empty() {
+                    return Ok(None);
+                }
+                Ok(Some(AiKey {
+                    key: key.to_string(),
+                    base_url: base.to_string(),
+                    expires_at: v.get("expiresAt").and_then(|n| n.as_i64()).unwrap_or(0),
+                }))
+            }
+            Err(e) if refused_plan(&e) => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// The tools Ask may use on this organization's library, and the notes that go with them.
+    pub async fn assistant_tools(&self, org_id: String) -> Result<AssistantTools, CoreError> {
+        let v = account::api(&self.app_data, "GET", &format!("/orgs/{org_id}/assistant/tools"), None).await?;
+        let tools = v
+            .get("tools")
+            .and_then(|t| t.as_array())
+            .map(|list| {
+                list.iter()
+                    .filter_map(|t| {
+                        let name = t.get("name")?.as_str()?.to_string();
+                        Some(AssistantTool {
+                            name,
+                            title: t.get("title").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                            description: t.get("description").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+                            input_schema_json: t.get("inputSchema").map(|s| s.to_string()).unwrap_or_else(|| "{}".into()),
+                            destructive: t
+                                .pointer("/annotations/destructiveHint")
+                                .and_then(|b| b.as_bool())
+                                .unwrap_or(false),
+                            read_only: t
+                                .pointer("/annotations/readOnlyHint")
+                                .and_then(|b| b.as_bool())
+                                .unwrap_or(false),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        Ok(AssistantTools {
+            tools,
+            instructions: v.get("instructions").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+        })
+    }
+
+    /// Run one Ask tool. A refusal is text for the model, not a failed call.
+    pub async fn assistant_call(
+        &self,
+        org_id: String,
+        name: String,
+        arguments_json: String,
+    ) -> Result<AssistantResult, CoreError> {
+        let args = match tool_arguments(&arguments_json) {
+            Ok(args) => args,
+            Err(text) => {
+                return Ok(AssistantResult {
+                    text: text.to_string(),
+                    is_error: true,
+                })
+            }
+        };
+        let body = serde_json::json!({ "name": name, "arguments": args });
+        let v = account::api(
+            &self.app_data,
+            "POST",
+            &format!("/orgs/{org_id}/assistant/call"),
+            Some(body),
+        )
+        .await?;
+        Ok(AssistantResult {
+            text: v.get("text").and_then(|s| s.as_str()).unwrap_or("").to_string(),
+            is_error: v.get("isError").and_then(|b| b.as_bool()).unwrap_or(false),
+        })
+    }
+}
+
+/// A short-lived key for the organization's AI gateway.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AiKey {
+    pub key: String,
+    pub base_url: String,
+    pub expires_at: i64,
+}
+
+/// One thing Ask can do, as the server describes it.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AssistantTool {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub input_schema_json: String,
+    pub destructive: bool,
+    pub read_only: bool,
+}
+
+/// The tools, and the notes that go with them.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AssistantTools {
+    pub tools: Vec<AssistantTool>,
+    pub instructions: String,
+}
+
+/// What one tool answered.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct AssistantResult {
+    pub text: String,
+    pub is_error: bool,
+}
+
+/// Ask only when the key lists `agent`. A missing list is not a yes.
+fn agent_allowed(value: &serde_json::Value) -> bool {
+    value
+        .get("features")
+        .and_then(|f| f.as_array())
+        .is_some_and(|list| list.iter().any(|x| x.as_str() == Some("agent")))
+}
+
+/// Tool arguments must be a JSON object. Anything else is refused, not run as `{}`.
+fn tool_arguments(raw: &str) -> Result<serde_json::Value, &'static str> {
+    match serde_json::from_str::<serde_json::Value>(raw) {
+        Ok(v) if v.is_object() => Ok(v),
+        _ => Err("the arguments weren't valid JSON. Try again."),
+    }
+}
+
+/// 402 and 403 mean Ask isn't on this plan or for this role: not a failure to show.
+fn refused_plan(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<account::ServerRefused>()
+        .is_some_and(|r| r.status == 402 || r.status == 403)
 }
 
 /// The server, reached with this device's sign-in.
@@ -341,7 +561,9 @@ impl library_sync::Server for PhoneServer<'_> {
         method: &'a str,
         path: &'a str,
         body: Option<serde_json::Value>,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<serde_json::Value>> + Send + 'a>> {
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = anyhow::Result<serde_json::Value>> + Send + 'a>,
+    > {
         Box::pin(account::api(self.app_data, method, path, body))
     }
 }
@@ -373,7 +595,9 @@ impl Library {
     /// public-domain example hymns, as on the desktop.
     #[uniffi::constructor]
     pub fn open(path: String) -> Result<Arc<Self>, CoreError> {
-        Ok(Arc::new(Self { db: Arc::new(Db::open(Path::new(&path))?) }))
+        Ok(Arc::new(Self {
+            db: Arc::new(Db::open(Path::new(&path))?),
+        }))
     }
 
     /// Open an organization's library (made on first use, then filled by
@@ -382,12 +606,24 @@ impl Library {
         let home = self.db.home_path().to_path_buf();
         let path = match org_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
             None => home,
-            Some(id) if id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') => {
-                let dir = home.parent().unwrap_or(std::path::Path::new(".")).join("orgs").join(id);
+            Some(id)
+                if id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') =>
+            {
+                let dir = home
+                    .parent()
+                    .unwrap_or(std::path::Path::new("."))
+                    .join("orgs")
+                    .join(id);
                 std::fs::create_dir_all(&dir).map_err(anyhow::Error::from)?;
                 dir.join("library.db")
             }
-            Some(_) => return Err(CoreError::Failed { message: "That isn't an organization.".into() }),
+            Some(_) => {
+                return Err(CoreError::Failed {
+                    message: "That isn't an organization.".into(),
+                })
+            }
         };
         Ok(self.db.switch_to(&path)?)
     }
@@ -428,28 +664,46 @@ impl Library {
         }))
     }
 
-    /// A song's slides, in the order its words are written.
+    /// A song's slides in the order it's sung: its Order, or each section
+    /// once as written when it has none.
     pub fn song_slides(&self, id: String) -> Result<Vec<SongSlide>, CoreError> {
-        let Some(s) = self.db.get_song(&id)? else { return Ok(Vec::new()) };
-        Ok(song::parse_song(&s.body_text)
-            .slides
-            .into_iter()
-            .map(|sl| SongSlide {
-                section: sl.section.label(),
-                section_kind: sl.section.kind.name().to_string(),
-                starts_section: sl.order_in_section == 0,
-                lyrics: sl.lyrics,
-            })
-            .collect())
+        let Some(s) = self.db.get_song(&id)? else {
+            return Ok(Vec::new());
+        };
+        Ok(
+            song_edit_order::resolve_slides(&s.body_text, s.slide_order.as_deref())
+                .into_iter()
+                .map(|sl| SongSlide {
+                    section: sl.section.label(),
+                    section_kind: sl.section.kind.name().to_string(),
+                    starts_section: sl.order_in_section == 0,
+                    lyrics: sl.lyrics,
+                })
+                .collect(),
+        )
     }
 
     /// A song's chord chart, moved to `key` (a service's key) when given, or
     /// None if the song has no chart.
-    pub fn song_chart(&self, id: String, key: Option<String>) -> Result<Option<SongChart>, CoreError> {
-        let Some(row) = charts::get_charts(&self.db, std::slice::from_ref(&id))?.remove(&id) else { return Ok(None) };
-        let Some(mut chart) = chords::parse_stored_chart(Some(&row.chart_json)) else { return Ok(None) };
+    pub fn song_chart(
+        &self,
+        id: String,
+        key: Option<String>,
+    ) -> Result<Option<SongChart>, CoreError> {
+        let Some(row) = charts::get_charts(&self.db, std::slice::from_ref(&id))?.remove(&id) else {
+            return Ok(None);
+        };
+        let Some(mut chart) = chords::parse_stored_chart(Some(&row.chart_json)) else {
+            return Ok(None);
+        };
         // a chart with no chords placed is only words (`chartHasChords`, as on the web)
-        if !chart.sections.iter().flat_map(|s| &s.stanzas).flatten().any(|l| !l.chords.is_empty()) {
+        if !chart
+            .sections
+            .iter()
+            .flat_map(|s| &s.stanzas)
+            .flatten()
+            .any(|l| !l.chords.is_empty())
+        {
             return Ok(None);
         }
         // the key kept beside the chart, when the chart itself has none
@@ -460,17 +714,31 @@ impl Library {
         // Without a written key nothing can move, whatever key is asked for.
         let key = key.filter(|k| !k.trim().is_empty() && written.is_some());
         let semitones = chords::service_transpose(chart.key.as_deref(), key.as_deref());
-        let shown = chords::transpose_chart(&chart, semitones, key.as_deref().or(chart.key.as_deref()));
+        let shown =
+            chords::transpose_chart(&chart, semitones, key.as_deref().or(chart.key.as_deref()));
         let key_choices = written
             .as_deref()
-            .map(|w| chords::key_choices(w).into_iter().map(|(key, semitones)| KeyChoice { key, semitones }).collect())
+            .map(|w| {
+                chords::key_choices(w)
+                    .into_iter()
+                    .map(|(key, semitones)| KeyChoice { key, semitones })
+                    .collect()
+            })
             .unwrap_or_default();
-        Ok(Some(SongChart { written_key: written, sections: chart_rows(&shown), shown_key: shown.key, key_choices }))
+        Ok(Some(SongChart {
+            written_key: written,
+            sections: chart_rows(&shown),
+            shown_key: shown.key,
+            key_choices,
+        }))
     }
 
     /// A service with its items, or None if it's gone.
     pub fn service(&self, id: String) -> Result<Option<ServiceDetail>, CoreError> {
-        let Some(d) = setlists::get_setlist(&self.db, &id)? else { return Ok(None) };
+        let Some(d) = setlists::get_setlist(&self.db, &id)? else {
+            return Ok(None);
+        };
+        let keys = charts::service_chart_keys(&self.db, &id)?;
         let items = d
             .items
             .into_iter()
@@ -480,24 +748,63 @@ impl Library {
                     (None, Some(c)) => setlists::item_label(c).unwrap_or_default(),
                     (None, None) => String::new(),
                 };
-                let first_line = it.song.as_ref().and_then(|s| first_line(&s.body_text));
-                ServiceItem { id: it.item.id, kind: it.item.kind, title, song_id: it.item.song_id, key: it.item.song_key, first_line }
+                let first_line = if it.item.kind == "text" {
+                    service_items::text_first_line(it.item.slides_override.as_deref())
+                } else {
+                    it.song.as_ref().and_then(|s| first_line(&s.body_text))
+                };
+                let written_key = it
+                    .item
+                    .song_id
+                    .as_ref()
+                    .and_then(|id| keys.get(id).cloned().flatten());
+                ServiceItem {
+                    id: it.item.id,
+                    kind: it.item.kind,
+                    title,
+                    song_id: it.item.song_id,
+                    key: it.item.song_key,
+                    written_key,
+                    first_line,
+                }
             })
             .collect();
-        Ok(Some(ServiceDetail { id: d.setlist.id, name: d.setlist.name, service_date: d.setlist.service_date, items }))
+        Ok(Some(ServiceDetail {
+            id: d.setlist.id,
+            name: d.setlist.name,
+            service_date: d.setlist.service_date,
+            items,
+        }))
     }
 
     pub fn services(&self) -> Result<Vec<ServiceSummary>, CoreError> {
-        Ok(setlists::list_setlists(&self.db)?.into_iter().map(|s| service_summary(s, 0)).collect())
+        Ok(setlists::list_setlists(&self.db)?
+            .into_iter()
+            .map(|s| service_summary(s, 0))
+            .collect())
     }
 
     /// Services, coming and past, as every app lists them. `today` is
     /// `YYYY-MM-DD` on this device; `utc_offset_minutes` its offset from UTC.
-    pub fn services_grouped(&self, today: String, utc_offset_minutes: i32) -> Result<ServiceGroups, CoreError> {
-        let (upcoming, past) = service_list::group_services(setlists::list_setlists(&self.db)?, &today, utc_offset_minutes);
+    pub fn services_grouped(
+        &self,
+        today: String,
+        utc_offset_minutes: i32,
+    ) -> Result<ServiceGroups, CoreError> {
+        let (upcoming, past) = service_list::group_services(
+            setlists::list_setlists(&self.db)?,
+            &today,
+            utc_offset_minutes,
+        );
         Ok(ServiceGroups {
-            upcoming: upcoming.into_iter().map(|s| service_summary(s, utc_offset_minutes)).collect(),
-            past: past.into_iter().map(|s| service_summary(s, utc_offset_minutes)).collect(),
+            upcoming: upcoming
+                .into_iter()
+                .map(|s| service_summary(s, utc_offset_minutes))
+                .collect(),
+            past: past
+                .into_iter()
+                .map(|s| service_summary(s, utc_offset_minutes))
+                .collect(),
         })
     }
 }
@@ -517,8 +824,15 @@ fn chart_rows(chart: &chords::ChordChart) -> Vec<ChartSectionRows> {
                     st.iter()
                         .map(|l| {
                             let (chords, lyrics) = chords::render_chord_rows(l);
-                            let segments = chords::chord_segments(l).into_iter().map(|(chord, text)| ChordSegment { chord, text }).collect();
-                            ChartLineRows { chords: chords.trim_end().to_string(), lyrics, segments }
+                            let segments = chords::chord_segments(l)
+                                .into_iter()
+                                .map(|(chord, text)| ChordSegment { chord, text })
+                                .collect();
+                            ChartLineRows {
+                                chords: chords.trim_end().to_string(),
+                                lyrics,
+                                segments,
+                            }
                         })
                         .collect()
                 })
@@ -529,16 +843,25 @@ fn chart_rows(chart: &chords::ChordChart) -> Vec<ChartSectionRows> {
 
 fn summary(s: church_slides_core::db::SongRow) -> SongSummary {
     let first_line = first_line(&s.body_text);
-    SongSummary { id: s.id, title: s.title, author: s.author, first_line, matched_line: None, key: None, updated_at: s.updated_at }
+    SongSummary {
+        id: s.id,
+        title: s.title,
+        author: s.author,
+        first_line,
+        matched_line: None,
+        key: None,
+        updated_at: s.updated_at,
+    }
 }
 
 impl Library {
     /// Each song's written key, from its chart (one read for the whole list).
     fn with_keys(&self, mut songs: Vec<SongSummary>) -> Vec<SongSummary> {
-        let ids: Vec<String> = songs.iter().map(|s| s.id.clone()).collect();
-        let Ok(mut charts) = charts::get_charts(&self.db, &ids) else { return songs };
+        let Ok(mut keys) = charts::list_chart_keys(&self.db) else {
+            return songs;
+        };
         for s in &mut songs {
-            s.key = charts.remove(&s.id).and_then(|c| c.original_key.or_else(|| chords::parse_stored_chart(Some(&c.chart_json)).and_then(|ch| ch.key)));
+            s.key = keys.remove(&s.id).flatten();
         }
         songs
     }
@@ -552,7 +875,10 @@ fn matched_line(title: &str, body: &str, query: &str) -> Option<String> {
         return None;
     }
     let title_words = song::tokenize(title);
-    if words.iter().all(|w| title_words.iter().any(|t| t.starts_with(w.as_str()))) {
+    if words
+        .iter()
+        .all(|w| title_words.iter().any(|t| t.starts_with(w.as_str())))
+    {
         return None;
     }
     body.lines()
@@ -560,7 +886,13 @@ fn matched_line(title: &str, body: &str, query: &str) -> Option<String> {
         .filter(|l| !l.is_empty() && !l.starts_with('['))
         .map(|l| {
             let lw = song::tokenize(l);
-            (words.iter().filter(|w| lw.iter().any(|t| t.starts_with(w.as_str()))).count(), l)
+            (
+                words
+                    .iter()
+                    .filter(|w| lw.iter().any(|t| t.starts_with(w.as_str())))
+                    .count(),
+                l,
+            )
         })
         .filter(|(n, _)| *n > 0)
         .max_by_key(|(n, _)| *n)
@@ -569,10 +901,13 @@ fn matched_line(title: &str, body: &str, query: &str) -> Option<String> {
 
 /// A song's first sung line: the first line of its first slide with words.
 fn first_line(body: &str) -> Option<String> {
-    song::parse_song(body)
-        .slides
-        .into_iter()
-        .find_map(|sl| sl.lyrics.lines().map(str::trim).find(|l| !l.is_empty()).map(str::to_string))
+    song::parse_song(body).slides.into_iter().find_map(|sl| {
+        sl.lyrics
+            .lines()
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .map(str::to_string)
+    })
 }
 
 #[uniffi::export(async_runtime = "tokio")]
@@ -581,15 +916,25 @@ impl Library {
     /// bring everyone else's down. Nothing to do for the device's own.
     pub async fn sync(&self, account: Arc<Account>) -> SyncResult {
         let Some(org) = self.open_organization_id() else {
-            return SyncResult { changed: false, problem: None, message: None };
+            return SyncResult {
+                changed: false,
+                problem: None,
+                message: None,
+            };
         };
         let changed = std::sync::atomic::AtomicBool::new(false);
         let mark = || changed.store(true, std::sync::atomic::Ordering::Relaxed);
-        let server = PhoneServer { app_data: &account.app_data };
+        let server = PhoneServer {
+            app_data: &account.app_data,
+        };
         let result = library_sync::cycle(&self.db, &org, &server, &mark).await;
         let changed = changed.load(std::sync::atomic::Ordering::Relaxed);
         match result {
-            Ok(None) => SyncResult { changed, problem: None, message: None },
+            Ok(None) => SyncResult {
+                changed,
+                problem: None,
+                message: None,
+            },
             Ok(Some((code, text))) => SyncResult {
                 changed,
                 problem: Some("refused".into()),
@@ -600,10 +945,15 @@ impl Library {
                     _ => format!("Couldn't save a change: {text}"),
                 }),
             },
-            Err(e) if e.is::<account::SignedOut>() => SyncResult { changed, problem: Some("signed_out".into()), message: Some(e.to_string()) },
+            Err(e) if e.is::<account::SignedOut>() => SyncResult {
+                changed,
+                problem: Some("signed_out".into()),
+                message: Some(e.to_string()),
+            },
             Err(e) => {
                 let text = format!("{e:#}");
-                let offline = text.contains("Couldn't reach") || text.contains("error sending request");
+                let offline =
+                    text.contains("Couldn't reach") || text.contains("error sending request");
                 SyncResult {
                     changed,
                     problem: Some(if offline { "offline" } else { "error" }.into()),
@@ -683,8 +1033,14 @@ impl LiveFollow {
             chart: Vec::new(),
             chart_section: None,
         };
-        let Some((idx, song)) = room.current_song() else { return v };
-        let slide_idx = room.position.as_ref().map_or(0, |p| p.slide_idx).min(song.slides.len().saturating_sub(1));
+        let Some((idx, song)) = room.current_song() else {
+            return v;
+        };
+        let slide_idx = room
+            .position
+            .as_ref()
+            .map_or(0, |p| p.slide_idx)
+            .min(song.slides.len().saturating_sub(1));
         v.song_title = Some(song.title.clone());
         v.song_author = song.author.clone();
         v.song_place = Some(format!("Song {} of {}", idx + 1, room.songs.len()));
@@ -718,9 +1074,24 @@ mod tests {
 
     #[test]
     fn a_search_by_words_shows_the_line_that_matched() {
-        assert_eq!(matched_line("Abide With Me", "[V1]\nAbide with me\nFast falls the eventide", "eventide").as_deref(), Some("Fast falls the eventide"));
-        assert_eq!(matched_line("Abide With Me", "[V1]\nAbide with me", "abide"), None, "found by its title");
-        assert_eq!(matched_line("X", "[V1]\nOne line\nThe darkness deepens", "dark deep").as_deref(), Some("The darkness deepens"));
+        assert_eq!(
+            matched_line(
+                "Abide With Me",
+                "[V1]\nAbide with me\nFast falls the eventide",
+                "eventide"
+            )
+            .as_deref(),
+            Some("Fast falls the eventide")
+        );
+        assert_eq!(
+            matched_line("Abide With Me", "[V1]\nAbide with me", "abide"),
+            None,
+            "found by its title"
+        );
+        assert_eq!(
+            matched_line("X", "[V1]\nOne line\nThe darkness deepens", "dark deep").as_deref(),
+            Some("The darkness deepens")
+        );
     }
 
     #[test]
@@ -732,7 +1103,10 @@ mod tests {
         let first = &songs[0];
         let found = lib.search_songs(first.title.clone()).unwrap();
         assert!(found.iter().any(|s| s.id == first.id));
-        assert_eq!(lib.song(first.id.clone()).unwrap().unwrap().title, first.title);
+        assert_eq!(
+            lib.song(first.id.clone()).unwrap().unwrap().title,
+            first.title
+        );
         assert!(lib.services().unwrap().is_empty());
         let slides = lib.song_slides(first.id.clone()).unwrap();
         assert!(!slides.is_empty() && slides[0].starts_section);
@@ -752,13 +1126,25 @@ mod tests {
         };
         put(&song.id, json, None);
         let written = lib.song_chart(song.id.clone(), None).unwrap().unwrap();
-        assert_eq!((written.written_key.as_deref(), written.shown_key.as_deref()), (Some("G"), Some("G")));
+        assert_eq!(
+            (written.written_key.as_deref(), written.shown_key.as_deref()),
+            (Some("G"), Some("G"))
+        );
         assert_eq!(written.sections[0].stanzas[0][0].chords, "G     D/F#");
-        let in_a = lib.song_chart(song.id.clone(), Some("A".into())).unwrap().unwrap();
+        let in_a = lib
+            .song_chart(song.id.clone(), Some("A".into()))
+            .unwrap()
+            .unwrap();
         assert_eq!(in_a.shown_key.as_deref(), Some("A"));
         assert_eq!(in_a.sections[0].stanzas[0][0].chords, "A     E/G#");
         assert_eq!(in_a.sections[0].stanzas[0][0].lyrics, "Abide with me");
-        assert_eq!((in_a.sections[1].kind.as_str(), in_a.sections[1].stanzas[0][0].chords.as_str()), ("chorus", "D"));
+        assert_eq!(
+            (
+                in_a.sections[1].kind.as_str(),
+                in_a.sections[1].stanzas[0][0].chords.as_str()
+            ),
+            ("chorus", "D")
+        );
         assert!(lib.song_chart("nope".into(), None).unwrap().is_none());
         assert_eq!(written.key_choices.len(), 12);
         assert_eq!(key_family("Em".into()), Some(7));
@@ -766,18 +1152,32 @@ mod tests {
         // No written key: the chords can't move, and no key is claimed.
         let unkeyed = json.replace(r#""key":"G""#, r#""key":null"#);
         put(&song.id, &unkeyed, None);
-        let c = lib.song_chart(song.id.clone(), Some("A".into())).unwrap().unwrap();
+        let c = lib
+            .song_chart(song.id.clone(), Some("A".into()))
+            .unwrap()
+            .unwrap();
         assert_eq!((c.shown_key, c.key_choices.len()), (None, 0));
         assert_eq!(c.sections[0].stanzas[0][0].chords, "G     D/F#");
 
         // A minor song offers minor keys; a major key name moves it to the relative minor.
-        put(&song.id, &json.replace(r#""key":"G""#, r#""key":"Em""#), None);
-        let c = lib.song_chart(song.id.clone(), Some("A".into())).unwrap().unwrap();
+        put(
+            &song.id,
+            &json.replace(r#""key":"G""#, r#""key":"Em""#),
+            None,
+        );
+        let c = lib
+            .song_chart(song.id.clone(), Some("A".into()))
+            .unwrap()
+            .unwrap();
         assert!(c.key_choices.iter().any(|k| k.key == "F#m"));
         assert_eq!(c.shown_key.as_deref(), Some("F#m"));
 
         // A chart with no chords placed is only words.
-        put(&song.id, r#"{"key":"G","sections":[{"label":"V","stanzas":[[{"text":"x","chords":[]}]]}]}"#, None);
+        put(
+            &song.id,
+            r#"{"key":"G","sections":[{"label":"V","stanzas":[[{"text":"x","chords":[]}]]}]}"#,
+            None,
+        );
         assert!(lib.song_chart(song.id.clone(), None).unwrap().is_none());
     }
 
@@ -789,7 +1189,10 @@ mod tests {
         let own = lib.songs().unwrap().len();
         lib.open_organization(Some("org-1".into())).unwrap();
         assert_eq!(lib.open_organization_id().as_deref(), Some("org-1"));
-        assert!(lib.songs().unwrap().is_empty(), "an organization's copy starts empty, filled by syncing");
+        assert!(
+            lib.songs().unwrap().is_empty(),
+            "an organization's copy starts empty, filled by syncing"
+        );
         assert!(dir.path().join("orgs/org-1/library.db").exists());
         assert!(lib.open_organization(Some("../x".into())).is_err());
         lib.open_organization(None).unwrap();
@@ -809,14 +1212,33 @@ mod tests {
         assert!(follow.view().song_title.is_none(), "no slide yet");
         follow.receive(r#"{"type":"position","data":{"itemIdx":0,"slideIdx":0,"itemId":"i1","blankMode":"none"}}"#.into());
         let v = follow.view();
-        assert_eq!((v.song_title.as_deref(), v.song_place.as_deref(), v.key.as_deref()), (Some("Abide With Me"), Some("Song 1 of 2"), Some("A")));
-        assert!(v.lyrics.is_empty() && v.section.is_none(), "the blank before the words");
+        assert_eq!(
+            (
+                v.song_title.as_deref(),
+                v.song_place.as_deref(),
+                v.key.as_deref()
+            ),
+            (Some("Abide With Me"), Some("Song 1 of 2"), Some("A"))
+        );
+        assert!(
+            v.lyrics.is_empty() && v.section.is_none(),
+            "the blank before the words"
+        );
         assert_eq!(v.next_lyrics.as_deref(), Some("Abide with me"));
         follow.receive(r#"{"type":"position","data":{"itemIdx":0,"slideIdx":1,"itemId":"i1","blankMode":"none"}}"#.into());
         let v = follow.view();
-        assert_eq!((v.section.as_deref(), v.lyrics.as_str()), (Some("verse 1"), "Abide with me"));
-        assert_eq!((v.next_lyrics, v.next_song.as_deref()), (None, Some("Be Thou My Vision")));
-        assert_eq!((v.chart[0].stanzas[0][0].chords.as_str(), v.chart_section), ("A", Some(0)));
+        assert_eq!(
+            (v.section.as_deref(), v.lyrics.as_str()),
+            (Some("verse 1"), "Abide with me")
+        );
+        assert_eq!(
+            (v.next_lyrics, v.next_song.as_deref()),
+            (None, Some("Be Thou My Vision"))
+        );
+        assert_eq!(
+            (v.chart[0].stanzas[0][0].chords.as_str(), v.chart_section),
+            ("A", Some(0))
+        );
         follow.receive(r#"{"type":"idle"}"#.into());
         assert!(follow.view().idle && follow.view().song_title.is_none());
     }
@@ -843,33 +1265,109 @@ mod tests {
     async fn signs_in_and_syncs_an_organization_against_a_local_server() {
         let server = std::env::var("CHURCH_SLIDES_SERVER").expect("set CHURCH_SLIDES_SERVER");
         let dir = tempfile::tempdir().unwrap();
-        let account = Account::new(dir.path().to_string_lossy().into(), Arc::new(MemoryStore(Default::default())), Some(server));
+        let account = Account::new(
+            dir.path().to_string_lossy().into(),
+            Arc::new(MemoryStore(Default::default())),
+            Some(server),
+        );
         assert!(!account.state().signed_in);
         let start = account.begin_sign_in(None).await.unwrap();
         // The sign-in sheet: follow the server until it sends us to our own link.
-        let http = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
         let mut at = start.url.clone();
         let reply = loop {
             let res = http.get(&at).send().await.unwrap();
-            let to = res.headers().get("location").expect("a redirect").to_str().unwrap().to_string();
+            let to = res
+                .headers()
+                .get("location")
+                .expect("a redirect")
+                .to_str()
+                .unwrap()
+                .to_string();
             if to.starts_with(&start.callback_scheme) {
                 break to;
             }
-            at = if to.starts_with("http") { to } else { format!("{}{to}", url_origin(&at)) };
+            at = if to.starts_with("http") {
+                to
+            } else {
+                format!("{}{to}", url_origin(&at))
+            };
         };
         let state = account.finish_sign_in(reply).await.unwrap();
         assert!(state.signed_in && !state.organizations.is_empty());
-        let org = state.organizations.iter().find(|o| o.name.starts_with("E2E Chapel")).expect("a test organization");
+        let org = state
+            .organizations
+            .iter()
+            .find(|o| o.name.starts_with("E2E Chapel"))
+            .expect("a test organization");
 
         let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
         lib.open_organization(Some(org.id.clone())).unwrap();
         let first = lib.sync(account.clone()).await;
         assert_eq!(first.problem, None, "{:?}", first.message);
-        assert!(first.changed && !lib.songs().unwrap().is_empty(), "the organization's songs came down");
+        assert!(
+            first.changed && !lib.songs().unwrap().is_empty(),
+            "the organization's songs came down"
+        );
         let again = lib.sync(account.clone()).await;
         assert!(!again.changed && again.problem.is_none());
+
+        // A phone writes the same song record (including the chart) the web
+        // and the slides computer read. Use only a newly created test song.
+        let empty = EditableSong {
+            id: None,
+            title: String::new(),
+            body_text: String::new(),
+            slide_order: String::new(),
+            author: String::new(),
+            copyright: String::new(),
+            ccli: String::new(),
+            chart_json: None,
+        };
+        let mut draft = empty.clone();
+        draft.title = "Phone sync check".into();
+        draft.body_text = "[Verse 1]\nCarry the lantern\n[Chorus]\nLight the road".into();
+        draft.slide_order = "C, V1, C".into();
+        draft.author = "River Team".into();
+        // The chart text as the editor would send it, including a chord this
+        // sync check doesn't have to place.
+        draft.chart_json = Some(
+            r#"{"version":1,"key":"D","tempo":null,"time":null,"sections":[{"label":"Verse 1","stanzas":[[{"text":"Carry the lantern","chords":[{"pos":0,"chord":"D/F#"}]}]]]}]}"#
+                .into(),
+        );
+        let id = lib.save_edited_song(empty, draft.clone()).unwrap();
+        assert!(lib.sync(account.clone()).await.problem.is_none());
+        let other_dir = tempfile::tempdir().unwrap();
+        let other =
+            Library::open(other_dir.path().join("library.db").to_string_lossy().into()).unwrap();
+        other.open_organization(Some(org.id.clone())).unwrap();
+        assert!(other.sync(account.clone()).await.problem.is_none());
+        let received = other.editable_song(id.clone()).unwrap();
+        assert_eq!(received.body_text, draft.body_text);
+        assert_eq!(received.chart_json, draft.chart_json);
+        assert_eq!(received.slide_order, draft.slide_order);
+        assert_eq!(received.author, draft.author);
+        assert_eq!(
+            other
+                .song_slides(id.clone())
+                .unwrap()
+                .first()
+                .unwrap()
+                .lyrics,
+            "Light the road"
+        );
+        lib.db.delete_song(&id).unwrap();
+        assert!(lib.sync(account.clone()).await.problem.is_none());
+        assert!(other.sync(account.clone()).await.problem.is_none());
+        assert!(other.song(id).unwrap().is_none());
         assert!(!account.sign_out().await.signed_in);
-        assert_eq!(lib.sync(account).await.problem.as_deref(), Some("signed_out"));
+        assert_eq!(
+            lib.sync(account).await.problem.as_deref(),
+            Some("signed_out")
+        );
     }
 
     fn url_origin(url: &str) -> String {
@@ -885,11 +1383,39 @@ mod tests {
         let song = lib.songs().unwrap().remove(0);
         let id = setlists::create_setlist(&lib.db, "Sunday", Some("2026-12-06")).unwrap();
         let item = setlists::add_setlist_item(&lib.db, &id, &song.id).unwrap();
+        let keys = service_key_choices(None);
+        assert_eq!(keys.len(), 12);
+        assert!(keys.contains(&"A".into()));
+        // A chart that supplies a key but no chord placements still has a
+        // written key; planning doesn't have to load/render the full chart.
+        lib.db.conn().lock().unwrap().execute(
+            "INSERT INTO song_charts(song_id,chart_json,original_key,updated_at) VALUES(?1,?2,NULL,0)",
+            rusqlite::params![song.id, r#"{"version":1,"key":"Em","sections":[]}"#],
+        ).unwrap();
         setlists::set_setlist_item_key(&lib.db, &id, &item, Some("G")).unwrap();
         let s = lib.service(id).unwrap().unwrap();
-        assert_eq!((s.name.as_str(), s.service_date.as_deref()), ("Sunday", Some("2026-12-06")));
+        assert_eq!(
+            (s.name.as_str(), s.service_date.as_deref()),
+            ("Sunday", Some("2026-12-06"))
+        );
         assert_eq!(s.items.len(), 1);
-        assert_eq!((s.items[0].title.as_str(), s.items[0].key.as_deref()), (song.title.as_str(), Some("G")));
+        assert_eq!(s.items[0].written_key.as_deref(), Some("Em"));
+        assert_eq!(
+            (s.items[0].title.as_str(), s.items[0].key.as_deref()),
+            (song.title.as_str(), Some("G"))
+        );
         assert!(lib.service("nope".into()).unwrap().is_none());
+    }
+
+    #[test]
+    fn ask_needs_the_agent_feature_and_real_arguments() {
+        assert!(agent_allowed(&serde_json::json!({"features": ["agent", "chart"]})));
+        assert!(!agent_allowed(&serde_json::json!({"features": ["chart"]})));
+        assert!(!agent_allowed(&serde_json::json!({})));
+        assert!(!agent_allowed(&serde_json::json!({"features": "agent"})));
+        assert!(tool_arguments(r#"{"id":"song"}"#).is_ok());
+        assert!(tool_arguments("").is_err());
+        assert!(tool_arguments("[1]").is_err());
+        assert!(tool_arguments("nope").is_err());
     }
 }

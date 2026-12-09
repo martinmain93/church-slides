@@ -10,13 +10,61 @@ final class AppRouter {
     /// One for the app: Siri's intents reach it too.
     static let shared = AppRouter()
 
-    enum Tab: Hashable { case services, songs, account }
+    enum Tab: Hashable { case services, songs, ask, account }
 
     var tab: Tab = .services
     var servicesPath: [ServiceRoute] = []
     var songsPath: [String] = []
     /// Asked to follow whatever is live (the organization's service, or a band screen nearby).
     var followRequested = false
+    /// Text of a chord sheet shared into the app, waiting in Ask's box.
+    var sharedSheet: String?
+    /// The service on screen, when one is open.
+    var openServiceId: String? {
+        for route in servicesPath.reversed() {
+            if case .service(let id) = route { return id }
+        }
+        return nil
+    }
+
+    /// A service this phone just made and has not left yet. A second tap
+    /// while one is in flight, or while that service is still open, does nothing.
+    private(set) var createInFlight = false
+    private(set) var heldServiceId: String?
+    /// Set only for a brand-new empty service, so leaving it can drop it.
+    /// A copy is held too, but it isn't a draft.
+    private(set) var freshDraft: FreshDraft?
+
+    /// True when this tap may create. False when one is already underway
+    /// or its service is still on screen: the tap is ignored.
+    func beginCreate() -> Bool {
+        if createInFlight || heldServiceId != nil { return false }
+        createInFlight = true
+        return true
+    }
+
+    func createOpened(id: String, draft: FreshDraft?) {
+        createInFlight = false
+        heldServiceId = id
+        freshDraft = draft
+    }
+
+    func createFailed() {
+        createInFlight = false
+    }
+
+    /// The draft, when its service has actually left the path (back, a link,
+    /// a cleared stack). Nil while it's still there, and nil for a copy.
+    /// Either way the hold ends once the service is gone.
+    func freshDraftLeft(_ path: [ServiceRoute]) -> FreshDraft? {
+        guard let held = heldServiceId else { return nil }
+        if path.contains(.service(held)) { return nil }
+        let draft = freshDraft
+        heldServiceId = nil
+        createInFlight = false
+        freshDraft = nil
+        return draft
+    }
 
     static let scheme = "churchslides"
 
@@ -44,4 +92,13 @@ final class AppRouter {
             break
         }
     }
+}
+
+/// A service just created here, still empty, with the name and day it had.
+/// Leaving it deletes it only when the library still has exactly that.
+struct FreshDraft: Equatable {
+    var id: String
+    var name: String
+    var date: String
+    var organizationId: String?
 }

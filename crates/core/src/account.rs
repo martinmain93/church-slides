@@ -152,7 +152,15 @@ pub fn status(app_data: &Path) -> AccountStatus {
             server: cfg.server.clone(),
             server_is_default: cfg.server == DEFAULT_SERVER,
         },
-        _ => AccountStatus { signed_in: false, user_id: None, email: None, display_name: None, memberships: vec![], server, server_is_default },
+        _ => AccountStatus {
+            signed_in: false,
+            user_id: None,
+            email: None,
+            display_name: None,
+            memberships: vec![],
+            server,
+            server_is_default,
+        },
     }
 }
 
@@ -205,7 +213,10 @@ static NO_STORE_SECRET: Mutex<Option<String>> = Mutex::new(None);
 #[cfg(not(test))]
 impl SecretStore for NoStore {
     fn get(&self) -> Result<Option<String>> {
-        Ok(NO_STORE_SECRET.lock().unwrap_or_else(|e| e.into_inner()).clone())
+        Ok(NO_STORE_SECRET
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone())
     }
     fn set(&self, secret: &str) -> Result<()> {
         *NO_STORE_SECRET.lock().unwrap_or_else(|e| e.into_inner()) = Some(secret.to_string());
@@ -291,7 +302,9 @@ static ACCESS: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 // --- Talking to the server --------------------------------------------------------
 
 fn client() -> Result<reqwest::Client> {
-    Ok(reqwest::Client::builder().timeout(Duration::from_secs(20)).build()?)
+    Ok(reqwest::Client::builder()
+        .timeout(Duration::from_secs(20))
+        .build()?)
 }
 
 fn b64url(bytes: &[u8]) -> String {
@@ -333,13 +346,19 @@ async fn discover(server: &str) -> Result<ServerInfo> {
         .context("This server doesn't speak the Church Slides protocol")?
         .json()
         .await?;
-    let auth = disc.get("auth").ok_or_else(|| anyhow!("This server has no sign-in"))?;
+    let auth = disc
+        .get("auth")
+        .ok_or_else(|| anyhow!("This server has no sign-in"))?;
     let issuer = str_field(auth, "issuer").ok_or_else(|| anyhow!("Discovery has no issuer"))?;
-    let resource = str_field(auth, "resource").ok_or_else(|| anyhow!("Discovery has no resource"))?;
+    let resource =
+        str_field(auth, "resource").ok_or_else(|| anyhow!("Discovery has no resource"))?;
     let api = str_field(&disc, "api").unwrap_or_else(|| "/v1".into());
 
     let meta: Value = http
-        .get(format!("{}/.well-known/oauth-authorization-server", issuer.trim_end_matches('/')))
+        .get(format!(
+            "{}/.well-known/oauth-authorization-server",
+            issuer.trim_end_matches('/')
+        ))
         .send()
         .await?
         .error_for_status()?
@@ -348,14 +367,21 @@ async fn discover(server: &str) -> Result<ServerInfo> {
     if str_field(&meta, "issuer").as_deref() != Some(issuer.as_str()) {
         bail!("The sign-in server's metadata names a different issuer");
     }
-    let authorization_endpoint = str_field(&meta, "authorization_endpoint").ok_or_else(|| anyhow!("No authorization endpoint"))?;
-    let token_endpoint = str_field(&meta, "token_endpoint").ok_or_else(|| anyhow!("No token endpoint"))?;
+    let authorization_endpoint = str_field(&meta, "authorization_endpoint")
+        .ok_or_else(|| anyhow!("No authorization endpoint"))?;
+    let token_endpoint =
+        str_field(&meta, "token_endpoint").ok_or_else(|| anyhow!("No token endpoint"))?;
     let revocation_endpoint = str_field(&meta, "revocation_endpoint");
 
     let me = app_client();
     // A local test server can't fetch our published document: it registers us.
-    let can_read_document = meta.get("client_id_metadata_document_supported").and_then(Value::as_bool) == Some(true);
-    let client_id = if let (true, Some(document)) = (can_read_document, me.metadata_document.clone()) {
+    let can_read_document = meta
+        .get("client_id_metadata_document_supported")
+        .and_then(Value::as_bool)
+        == Some(true);
+    let client_id = if let (true, Some(document)) =
+        (can_read_document, me.metadata_document.clone())
+    {
         document
     } else if let Some(reg) = str_field(&meta, "registration_endpoint") {
         let resp: Value = http
@@ -374,12 +400,21 @@ async fn discover(server: &str) -> Result<ServerInfo> {
             .context("The server refused to register this app")?
             .json()
             .await?;
-        str_field(&resp, "client_id").ok_or_else(|| anyhow!("Registration returned no client id"))?
+        str_field(&resp, "client_id")
+            .ok_or_else(|| anyhow!("Registration returned no client id"))?
     } else {
         bail!("This server can't sign in this app (no client metadata documents or registration)");
     };
 
-    Ok(ServerInfo { api, issuer, resource, authorization_endpoint, token_endpoint, revocation_endpoint, client_id })
+    Ok(ServerInfo {
+        api,
+        issuer,
+        resource,
+        authorization_endpoint,
+        token_endpoint,
+        revocation_endpoint,
+        client_id,
+    })
 }
 
 const DONE_PAGE: &str = "Signed in. You can close this tab and go back to Church Slides.";
@@ -387,7 +422,11 @@ const FAILED_PAGE: &str = "Sign-in didn't complete. Go back to Church Slides and
 
 /// Wait for the browser's one request to the loopback address; return the
 /// authorization code once `state` (and `iss`, when sent) check out.
-async fn await_code(listener: tokio::net::TcpListener, state: &str, issuer: &str) -> Result<String> {
+async fn await_code(
+    listener: tokio::net::TcpListener,
+    state: &str,
+    issuer: &str,
+) -> Result<String> {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     loop {
         let (mut sock, _) = listener.accept().await?;
@@ -397,14 +436,25 @@ async fn await_code(listener: tokio::net::TcpListener, state: &str, issuer: &str
         let path = request.split_whitespace().nth(1).unwrap_or("/");
         let parsed = url::Url::parse(&format!("http://127.0.0.1{path}"))?;
         if parsed.path() != "/callback" {
-            sock.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n").await.ok();
+            sock.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n")
+                .await
+                .ok();
             continue;
         }
-        let get = |k: &str| parsed.query_pairs().find(|(q, _)| q == k).map(|(_, v)| v.into_owned());
+        let get = |k: &str| {
+            parsed
+                .query_pairs()
+                .find(|(q, _)| q == k)
+                .map(|(_, v)| v.into_owned())
+        };
         let state_ok = get("state").as_deref() == Some(state);
         let iss_ok = get("iss").map_or(true, |i| i == issuer);
         let code = get("code").filter(|_| state_ok && iss_ok);
-        let page = if code.is_some() { DONE_PAGE } else { FAILED_PAGE };
+        let page = if code.is_some() {
+            DONE_PAGE
+        } else {
+            FAILED_PAGE
+        };
         let body = format!(
             "<!doctype html><meta charset=utf-8><title>Church Slides</title><p style=\"font:16px system-ui;margin:3em\">{page}</p>"
         );
@@ -430,8 +480,12 @@ async fn await_code(listener: tokio::net::TcpListener, state: &str, issuer: &str
 }
 
 fn remember_access(resp: &Value) -> Result<String> {
-    let access = str_field(resp, "access_token").ok_or_else(|| anyhow!("The server didn't return a token"))?;
-    let ttl = resp.get("expires_in").and_then(Value::as_u64).unwrap_or(300);
+    let access = str_field(resp, "access_token")
+        .ok_or_else(|| anyhow!("The server didn't return a token"))?;
+    let ttl = resp
+        .get("expires_in")
+        .and_then(Value::as_u64)
+        .unwrap_or(300);
     // Refresh a little early rather than send a token that expires in flight.
     let until = Instant::now() + Duration::from_secs(ttl.saturating_sub(30).max(1));
     *ACCESS.lock().unwrap_or_else(|e| e.into_inner()) = Some((access.clone(), until));
@@ -472,14 +526,26 @@ pub async fn begin_sign_in(redirect: &str, invite: Option<&str>) -> Result<Pendi
     if let Some(invite) = invite.map(str::trim).filter(|i| !i.is_empty()) {
         url.query_pairs_mut().append_pair("invite", invite);
     }
-    Ok(PendingSignIn { url: url.to_string(), redirect: redirect.to_string(), state, verifier, server, info })
+    Ok(PendingSignIn {
+        url: url.to_string(),
+        redirect: redirect.to_string(),
+        state,
+        verifier,
+        server,
+        info,
+    })
 }
 
 /// The code in the address sign-in came back to, once its `state` and `iss`
 /// match this sign-in (else an error a person can read).
 pub fn code_from_reply(pending: &PendingSignIn, reply: &str) -> Result<String> {
     let parsed = url::Url::parse(reply).context("The sign-in reply wasn't an address")?;
-    let get = |k: &str| parsed.query_pairs().find(|(q, _)| q == k).map(|(_, v)| v.into_owned());
+    let get = |k: &str| {
+        parsed
+            .query_pairs()
+            .find(|(q, _)| q == k)
+            .map(|(_, v)| v.into_owned())
+    };
     if let Some(err) = get("error") {
         if err == "access_denied" {
             bail!("Sign-in was cancelled");
@@ -496,7 +562,11 @@ pub fn code_from_reply(pending: &PendingSignIn, reply: &str) -> Result<String> {
 
 /// Finish signing in with the authorization code: get the tokens, keep the
 /// refresh token, and remember who signed in.
-pub async fn finish_sign_in(app_data: &Path, pending: &PendingSignIn, code: &str) -> Result<AccountStatus> {
+pub async fn finish_sign_in(
+    app_data: &Path,
+    pending: &PendingSignIn,
+    code: &str,
+) -> Result<AccountStatus> {
     let info = &pending.info;
     let resp = client()?
         .post(&info.token_endpoint)
@@ -511,11 +581,20 @@ pub async fn finish_sign_in(app_data: &Path, pending: &PendingSignIn, code: &str
         .send()
         .await?;
     let status = resp.status();
-    let tokens: Value = resp.json().await.with_context(|| format!("The server replied {status}"))?;
+    let tokens: Value = resp
+        .json()
+        .await
+        .with_context(|| format!("The server replied {status}"))?;
     if !status.is_success() {
-        bail!("The server refused the sign-in: {}", str_field(&tokens, "error_description").or(str_field(&tokens, "error")).unwrap_or_default());
+        bail!(
+            "The server refused the sign-in: {}",
+            str_field(&tokens, "error_description")
+                .or(str_field(&tokens, "error"))
+                .unwrap_or_default()
+        );
     }
-    let refresh = str_field(&tokens, "refresh_token").ok_or_else(|| anyhow!("The server didn't return a refresh token"))?;
+    let refresh = str_field(&tokens, "refresh_token")
+        .ok_or_else(|| anyhow!("The server didn't return a refresh token"))?;
     let access = remember_access(&tokens)?;
     secrets().set(&refresh)?;
 
@@ -541,14 +620,26 @@ pub async fn finish_sign_in(app_data: &Path, pending: &PendingSignIn, code: &str
 /// Sign in through the system browser, the reply coming to a loopback
 /// address (the desktop). `open_browser` opens the page (a scripted client in
 /// tests). With an `invite`, see `begin_sign_in`.
-pub async fn sign_in(app_data: &Path, invite: Option<&str>, open_browser: impl FnOnce(&str) -> Result<()>) -> Result<AccountStatus> {
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.context("Couldn't listen for the sign-in reply")?;
-    let redirect = format!("http://127.0.0.1:{}/callback", listener.local_addr()?.port());
+pub async fn sign_in(
+    app_data: &Path,
+    invite: Option<&str>,
+    open_browser: impl FnOnce(&str) -> Result<()>,
+) -> Result<AccountStatus> {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .context("Couldn't listen for the sign-in reply")?;
+    let redirect = format!(
+        "http://127.0.0.1:{}/callback",
+        listener.local_addr()?.port()
+    );
     let pending = begin_sign_in(&redirect, invite).await?;
     open_browser(&pending.url)?;
-    let code = tokio::time::timeout(Duration::from_secs(300), await_code(listener, &pending.state, &pending.info.issuer))
-        .await
-        .map_err(|_| anyhow!("Sign-in timed out"))??;
+    let code = tokio::time::timeout(
+        Duration::from_secs(300),
+        await_code(listener, &pending.state, &pending.info.issuer),
+    )
+    .await
+    .map_err(|_| anyhow!("Sign-in timed out"))??;
     finish_sign_in(app_data, &pending, &code).await
 }
 
@@ -565,7 +656,11 @@ fn status_of(cfg: &AccountConfig) -> AccountStatus {
 }
 
 async fn fetch_me(cfg: &AccountConfig, access: &str) -> Result<Value> {
-    let resp = client()?.get(format!("{}{}/me", cfg.server, cfg.api)).bearer_auth(access).send().await?;
+    let resp = client()?
+        .get(format!("{}{}/me", cfg.server, cfg.api))
+        .bearer_auth(access)
+        .send()
+        .await?;
     if resp.status() == reqwest::StatusCode::UNAUTHORIZED {
         return Err(SignedOut.into());
     }
@@ -573,11 +668,18 @@ async fn fetch_me(cfg: &AccountConfig, access: &str) -> Result<Value> {
 }
 
 fn apply_me(cfg: &mut AccountConfig, me: &Value) -> Result<()> {
-    let user = me.get("user").ok_or_else(|| anyhow!("The server didn't say who signed in"))?;
+    let user = me
+        .get("user")
+        .ok_or_else(|| anyhow!("The server didn't say who signed in"))?;
     cfg.user_id = str_field(user, "id").unwrap_or_default();
     cfg.email = str_field(user, "email").unwrap_or_default();
     cfg.display_name = str_field(user, "displayName");
-    cfg.memberships = serde_json::from_value(me.get("memberships").cloned().unwrap_or(Value::Array(vec![]))).unwrap_or_default();
+    cfg.memberships = serde_json::from_value(
+        me.get("memberships")
+            .cloned()
+            .unwrap_or(Value::Array(vec![])),
+    )
+    .unwrap_or_default();
     Ok(())
 }
 
@@ -596,6 +698,9 @@ impl std::error::Error for SignedOut {}
 #[derive(Debug)]
 pub struct ServerRefused {
     pub status: u16,
+    /// The protocol's `error.code` (`forbidden`, `rate_limited`, …), when
+    /// the body had one. A role denial is status 403 and code `forbidden`.
+    pub code: Option<String>,
     pub message: String,
 }
 impl std::fmt::Display for ServerRefused {
@@ -656,7 +761,9 @@ async fn access_token(app_data: &Path, cfg: &AccountConfig) -> Result<String> {
 /// Check the sign-in with the server and pick up name and organization
 /// changes. Offline, it leaves things as they are.
 pub async fn refresh_status(app_data: &Path) -> Result<AccountStatus> {
-    let Some(mut cfg) = load(app_data) else { return Ok(status(app_data)) };
+    let Some(mut cfg) = load(app_data) else {
+        return Ok(status(app_data));
+    };
     let result = async {
         let access = access_token(app_data, &cfg).await?;
         fetch_me(&cfg, &access).await
@@ -694,7 +801,9 @@ pub async fn api(app_data: &Path, method: &str, path: &str, body: Option<Value>)
     let cfg = load(app_data).ok_or(SignedOut)?;
     for attempt in 0..2 {
         let access = access_token(app_data, &cfg).await?;
-        let mut req = client()?.request(method.clone(), format!("{}{}{}", cfg.server, cfg.api, path)).bearer_auth(access);
+        let mut req = client()?
+            .request(method.clone(), format!("{}{}{}", cfg.server, cfg.api, path))
+            .bearer_auth(access);
         if let Some(b) = &body {
             req = req.json(b);
         }
@@ -707,11 +816,23 @@ pub async fn api(app_data: &Path, method: &str, path: &str, body: Option<Value>)
             continue;
         }
         let text = resp.text().await.unwrap_or_default();
-        let value: Value = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::Null) };
+        let value: Value = if text.is_empty() {
+            Value::Null
+        } else {
+            serde_json::from_str(&text).unwrap_or(Value::Null)
+        };
         if !status.is_success() {
-            let message = value.pointer("/error/message").and_then(Value::as_str).map(String::from);
+            let message = value
+                .pointer("/error/message")
+                .and_then(Value::as_str)
+                .map(String::from);
+            let code = value
+                .pointer("/error/code")
+                .and_then(Value::as_str)
+                .map(String::from);
             return Err(ServerRefused {
                 status: status.as_u16(),
+                code,
                 message: message.unwrap_or_else(|| format!("The server replied {status}")),
             }
             .into());
@@ -728,7 +849,11 @@ pub async fn sign_out(app_data: &Path) -> Result<AccountStatus> {
             let _ = client()?
                 .post(endpoint)
                 .timeout(Duration::from_secs(5))
-                .form(&[("token", refresh.as_str()), ("token_type_hint", "refresh_token"), ("client_id", cfg.client_id.as_str())])
+                .form(&[
+                    ("token", refresh.as_str()),
+                    ("token_type_hint", "refresh_token"),
+                    ("client_id", cfg.client_id.as_str()),
+                ])
                 .send()
                 .await;
         }
@@ -786,7 +911,11 @@ mod tests {
     async fn fake_server(cimd: bool) -> (String, S) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://127.0.0.1:{}", listener.local_addr().unwrap().port());
-        let state: S = Arc::new(StdMutex::new(Fake { base: base.clone(), cimd, ..Default::default() }));
+        let state: S = Arc::new(StdMutex::new(Fake {
+            base: base.clone(),
+            cimd,
+            ..Default::default()
+        }));
         let app = Router::new()
             .route(
                 "/.well-known/church-slides",
@@ -904,7 +1033,10 @@ mod tests {
     fn browser(url: &str) -> Result<()> {
         let url = url.to_string();
         tokio::spawn(async move {
-            let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::limited(3)).build().unwrap();
+            let c = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::limited(3))
+                .build()
+                .unwrap();
             let _ = c.get(url).send().await;
         });
         Ok(())
@@ -930,7 +1062,10 @@ mod tests {
         assert_eq!(st.email.as_deref(), Some("ada@example.org"));
         assert_eq!(st.memberships[0].org_name, "Grace Chapel");
         assert!(!st.server_is_default);
-        assert!(fake.lock().unwrap().registered.is_empty(), "no registration when the server reads metadata documents");
+        assert!(
+            fake.lock().unwrap().registered.is_empty(),
+            "no registration when the server reads metadata documents"
+        );
 
         // "Restart": the access token in memory is gone; the keychain and
         // account.json remain, and a refresh brings the session back.
@@ -944,7 +1079,10 @@ mod tests {
         refresh_status(dir.path()).await.unwrap();
         assert!(status(dir.path()).signed_in);
         // macOS may prompt on each keychain access: one read per launch.
-        assert_eq!(TEST_READS.load(std::sync::atomic::Ordering::SeqCst) - reads, 1);
+        assert_eq!(
+            TEST_READS.load(std::sync::atomic::Ordering::SeqCst) - reads,
+            1
+        );
 
         let st = sign_out(dir.path()).await.unwrap();
         assert!(!st.signed_in);
@@ -960,8 +1098,17 @@ mod tests {
         let (base, fake) = fake_server(true).await;
         std::env::set_var("CHURCH_SLIDES_SERVER", &base);
         let dir = tempfile::tempdir().unwrap();
-        sign_in(dir.path(), Some("  https://api.example/join/csi_abc  "), browser).await.unwrap();
-        assert_eq!(fake.lock().unwrap().invite.as_deref(), Some("https://api.example/join/csi_abc"));
+        sign_in(
+            dir.path(),
+            Some("  https://api.example/join/csi_abc  "),
+            browser,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            fake.lock().unwrap().invite.as_deref(),
+            Some("https://api.example/join/csi_abc")
+        );
     }
 
     #[tokio::test]
@@ -977,14 +1124,35 @@ mod tests {
         // A token the server no longer accepts, though it hasn't expired:
         // refreshed and retried once.
         *ACCESS.lock().unwrap() = Some(("stale".into(), Instant::now() + Duration::from_secs(600)));
-        let created = api(dir.path(), "POST", "/orgs", Some(json!({ "name": "Grace" }))).await.unwrap();
+        let created = api(
+            dir.path(),
+            "POST",
+            "/orgs",
+            Some(json!({ "name": "Grace" })),
+        )
+        .await
+        .unwrap();
         assert_eq!(created["org"]["name"], "Grace");
 
-        let err = api(dir.path(), "DELETE", "/orgs/o1", None).await.unwrap_err();
-        assert_eq!(err.to_string(), "Your role in this organization doesn't allow that.");
+        let err = api(dir.path(), "DELETE", "/orgs/o1", None)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "Your role in this organization doesn't allow that."
+        );
+        let refused = err.downcast_ref::<ServerRefused>().unwrap();
+        assert_eq!(
+            (refused.status, refused.code.as_deref()),
+            (403, Some("forbidden"))
+        );
 
-        assert!(api(dir.path(), "GET", "https://elsewhere.example/x", None).await.is_err());
-        assert!(api(dir.path(), "GET", "/../oauth/token", None).await.is_err());
+        assert!(api(dir.path(), "GET", "https://elsewhere.example/x", None)
+            .await
+            .is_err());
+        assert!(api(dir.path(), "GET", "/../oauth/token", None)
+            .await
+            .is_err());
         assert!(api(dir.path(), "PUT", "/orgs", None).await.is_err());
     }
 
@@ -1062,14 +1230,24 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let link = "app.churchslides.mobile:/oauth/callback";
         let pending = begin_sign_in(link, None).await.unwrap();
-        assert!(pending.url.contains("redirect_uri=app.churchslides.mobile%3A%2Foauth%2Fcallback"));
+        assert!(pending
+            .url
+            .contains("redirect_uri=app.churchslides.mobile%3A%2Foauth%2Fcallback"));
         // The sign-in sheet hands back the address the server sent it to.
-        let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        let c = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
         let back = c.get(&pending.url).send().await.unwrap();
         let reply = back.headers()["location"].to_str().unwrap().to_string();
         assert!(reply.starts_with(link));
         assert!(code_from_reply(&pending, &reply.replace("state=", "state=x")).is_err());
-        assert_eq!(code_from_reply(&pending, &format!("{link}?error=access_denied")).unwrap_err().to_string(), "Sign-in was cancelled");
+        assert_eq!(
+            code_from_reply(&pending, &format!("{link}?error=access_denied"))
+                .unwrap_err()
+                .to_string(),
+            "Sign-in was cancelled"
+        );
         let code = code_from_reply(&pending, &reply).unwrap();
         let st = finish_sign_in(dir.path(), &pending, &code).await.unwrap();
         assert!(st.signed_in);
@@ -1082,15 +1260,28 @@ mod tests {
         rt.block_on(async {
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
-            let wait = tokio::spawn(async move { await_code(listener, "right-state", "https://issuer").await });
-            let _ = reqwest::get(format!("http://127.0.0.1:{port}/callback?code=c&state=wrong-state")).await;
+            let wait =
+                tokio::spawn(
+                    async move { await_code(listener, "right-state", "https://issuer").await },
+                );
+            let _ = reqwest::get(format!(
+                "http://127.0.0.1:{port}/callback?code=c&state=wrong-state"
+            ))
+            .await;
             assert!(wait.await.unwrap().is_err());
 
             let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let port = listener.local_addr().unwrap().port();
-            let wait = tokio::spawn(async move { await_code(listener, "s", "https://issuer").await });
-            let _ = reqwest::get(format!("http://127.0.0.1:{port}/callback?code=c&state=s&iss=https://evil")).await;
-            assert!(wait.await.unwrap().is_err(), "a reply from another issuer is refused (mix-up attack)");
+            let wait =
+                tokio::spawn(async move { await_code(listener, "s", "https://issuer").await });
+            let _ = reqwest::get(format!(
+                "http://127.0.0.1:{port}/callback?code=c&state=s&iss=https://evil"
+            ))
+            .await;
+            assert!(
+                wait.await.unwrap().is_err(),
+                "a reply from another issuer is refused (mix-up attack)"
+            );
         });
     }
 }

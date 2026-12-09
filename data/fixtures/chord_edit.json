@@ -1,0 +1,612 @@
+{
+ "lines": [
+  {
+   "name": "sections and repeated words, no chart yet",
+   "body": "[Verse 1]\nAmazing grace how sweet\n\nStill the verse\n\n[Chorus]\nHoly, holy, holy",
+   "chart": null,
+   "out": [
+    {
+     "section": "verse 1",
+     "words": [
+      {
+       "text": "Amazing",
+       "chords": ""
+      },
+      {
+       "text": "grace",
+       "chords": ""
+      },
+      {
+       "text": "how",
+       "chords": ""
+      },
+      {
+       "text": "sweet",
+       "chords": ""
+      }
+     ]
+    },
+    {
+     "section": "",
+     "words": [
+      {
+       "text": "Still",
+       "chords": ""
+      },
+      {
+       "text": "the",
+       "chords": ""
+      },
+      {
+       "text": "verse",
+       "chords": ""
+      }
+     ]
+    },
+    {
+     "section": "chorus",
+     "words": [
+      {
+       "text": "Holy,",
+       "chords": ""
+      },
+      {
+       "text": "holy,",
+       "chords": ""
+      },
+      {
+       "text": "holy",
+       "chords": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "chords on words, trailing and instrumental stay off the words",
+   "body": "[Verse 1]\nAmazing grace how sweet",
+   "chart": "{\"version\":1,\"key\":\"D\",\"tempo\":72,\"time\":\"6/8\",\"source\":\"onsong\",\"publisher\":\"hymnal\",\"sections\":[{\"label\":\"Intro\",\"note\":\"soft\",\"stanzas\":[[{\"text\":\"\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":4,\"chord\":\"D\"}],\"extra\":true}]]},{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace how sweet\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":3,\"chord\":\"D/F#\",\"hold\":\"z\"},{\"pos\":8,\"chord\":\"C\"},{\"pos\":40,\"chord\":\"Em\"}]}]]}]}",
+   "out": [
+    {
+     "section": "verse 1",
+     "words": [
+      {
+       "text": "Amazing",
+       "chords": "G D/F#"
+      },
+      {
+       "text": "grace",
+       "chords": "C"
+      },
+      {
+       "text": "how",
+       "chords": ""
+      },
+      {
+       "text": "sweet",
+       "chords": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "an edited word still shows the chord",
+   "body": "[Verse 1]\nAmazing mercy how sweet the sound",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse\",\"stanzas\":[[{\"text\":\"Amazing grace how sweet the sound\",\"chords\":[{\"pos\":8,\"chord\":\"C\"}]}]]}]}",
+   "out": [
+    {
+     "section": "verse 1",
+     "words": [
+      {
+       "text": "Amazing",
+       "chords": ""
+      },
+      {
+       "text": "mercy",
+       "chords": "C"
+      },
+      {
+       "text": "how",
+       "chords": ""
+      },
+      {
+       "text": "sweet",
+       "chords": ""
+      },
+      {
+       "text": "the",
+       "chords": ""
+      },
+      {
+       "text": "sound",
+       "chords": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a word taken out doesn't move the chords after it",
+   "body": "[Verse 1]\nO holy night stars are brightly shining",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":7,\"chord\":\"C\"},{\"pos\":27,\"chord\":\"D\"}]}]]}]}",
+   "out": [
+    {
+     "section": "verse 1",
+     "words": [
+      {
+       "text": "O",
+       "chords": "G"
+      },
+      {
+       "text": "holy",
+       "chords": ""
+      },
+      {
+       "text": "night",
+       "chords": "C"
+      },
+      {
+       "text": "stars",
+       "chords": ""
+      },
+      {
+       "text": "are",
+       "chords": ""
+      },
+      {
+       "text": "brightly",
+       "chords": "D"
+      },
+      {
+       "text": "shining",
+       "chords": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a word put in doesn't move the chords after it",
+   "body": "[Verse 1]\nO holy night the stars are so brightly shining",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":7,\"chord\":\"C\"},{\"pos\":27,\"chord\":\"D\"}]}]]}]}",
+   "out": [
+    {
+     "section": "verse 1",
+     "words": [
+      {
+       "text": "O",
+       "chords": "G"
+      },
+      {
+       "text": "holy",
+       "chords": ""
+      },
+      {
+       "text": "night",
+       "chords": "C"
+      },
+      {
+       "text": "the",
+       "chords": ""
+      },
+      {
+       "text": "stars",
+       "chords": ""
+      },
+      {
+       "text": "are",
+       "chords": ""
+      },
+      {
+       "text": "so",
+       "chords": ""
+      },
+      {
+       "text": "brightly",
+       "chords": "D"
+      },
+      {
+       "text": "shining",
+       "chords": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a chart that breaks the line differently",
+   "body": "[Verse 1]\nAmazing grace how sweet",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]},{\"text\":\"how sweet\",\"chords\":[{\"pos\":0,\"chord\":\"C\"}]}]]}]}",
+   "out": [
+    {
+     "section": "verse 1",
+     "words": [
+      {
+       "text": "Amazing",
+       "chords": "G"
+      },
+      {
+       "text": "grace",
+       "chords": ""
+      },
+      {
+       "text": "how",
+       "chords": "C"
+      },
+      {
+       "text": "sweet",
+       "chords": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "each copy of a chorus keeps its own chords",
+   "body": "[Chorus]\nHoly holy\n\n[Verse 1]\nOther words live here\n\n[Chorus]\nHoly holy",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Chorus\",\"stanzas\":[[{\"text\":\"Holy holy\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]}]]},{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Other words live here\",\"chords\":[{\"pos\":0,\"chord\":\"D\"}]}]]},{\"label\":\"Chorus\",\"stanzas\":[[{\"text\":\"Holy holy\",\"chords\":[{\"pos\":0,\"chord\":\"C\"}]}]]}]}",
+   "out": [
+    {
+     "section": "chorus",
+     "words": [
+      {
+       "text": "Holy",
+       "chords": "G"
+      },
+      {
+       "text": "holy",
+       "chords": ""
+      }
+     ]
+    },
+    {
+     "section": "verse 1",
+     "words": [
+      {
+       "text": "Other",
+       "chords": "D"
+      },
+      {
+       "text": "words",
+       "chords": ""
+      },
+      {
+       "text": "live",
+       "chords": ""
+      },
+      {
+       "text": "here",
+       "chords": ""
+      }
+     ]
+    },
+    {
+     "section": "",
+     "words": [
+      {
+       "text": "Holy",
+       "chords": "C"
+      },
+      {
+       "text": "holy",
+       "chords": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "a newer chart is refused",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":2,\"key\":\"G\",\"sections\":[]}",
+   "error": "This chart was saved by a newer version of Church Slides, so it can't be edited here."
+  },
+  {
+   "name": "a chart that isn't JSON is refused",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{",
+   "error": "This chart couldn't be read."
+  }
+ ],
+ "place": [
+  {
+   "name": "first chord leaves the key unset",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": null,
+   "line": 0,
+   "word": 0,
+   "symbols": "G",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]}]]}]}",
+   "exact": true
+  },
+  {
+   "name": "several chords and a slash chord",
+   "body": "[Verse 1]\nAlleluia",
+   "chart": null,
+   "line": 0,
+   "word": 0,
+   "symbols": "A A2sus",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Alleluia\",\"chords\":[{\"pos\":0,\"chord\":\"A\"},{\"pos\":0,\"chord\":\"A2sus\"}]}]]}]}",
+   "exact": true
+  },
+  {
+   "name": "a slash chord on the next word",
+   "body": "[Verse 1]\nAlleluia praise",
+   "chart": null,
+   "line": 0,
+   "word": 1,
+   "symbols": "D/F#",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Alleluia praise\",\"chords\":[{\"pos\":9,\"chord\":\"D/F#\"}]}]]}]}",
+   "exact": true
+  },
+  {
+   "name": "a second chord on the line",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]}]]}]}",
+   "line": 0,
+   "word": 1,
+   "symbols": "C",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":8,\"chord\":\"C\"}]}]]}]}"
+  },
+  {
+   "name": "replacing the chord on a word",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]}]]}]}",
+   "line": 0,
+   "word": 0,
+   "symbols": "D",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"D\"}]}]]}]}"
+  },
+  {
+   "name": "clearing one word leaves the other",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":8,\"chord\":\"C\"}]}]]}]}",
+   "line": 0,
+   "word": 0,
+   "symbols": "",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":8,\"chord\":\"C\"}]}]]}]}"
+  },
+  {
+   "name": "clearing the last chord keeps the key, tempo and time",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":1,\"key\":\"D\",\"tempo\":90,\"time\":\"3/4\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]}]]}]}",
+   "line": 0,
+   "word": 0,
+   "symbols": "",
+   "out": "{\"version\":1,\"key\":\"D\",\"tempo\":90,\"time\":\"3/4\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[]}]]}]}"
+  },
+  {
+   "name": "clearing when there is no chart",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": null,
+   "line": 0,
+   "word": 0,
+   "symbols": "",
+   "out": null
+  },
+  {
+   "name": "a tap leaves the intro, the syllable, the trailing chord and unknown fields",
+   "body": "[Verse 1]\nAmazing grace how sweet",
+   "chart": "{\"version\":1,\"key\":\"D\",\"tempo\":72,\"time\":\"6/8\",\"source\":\"onsong\",\"publisher\":\"hymnal\",\"sections\":[{\"label\":\"Intro\",\"note\":\"soft\",\"stanzas\":[[{\"text\":\"\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":4,\"chord\":\"D\"}],\"extra\":true}]]},{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace how sweet\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":3,\"chord\":\"D/F#\",\"hold\":\"z\"},{\"pos\":8,\"chord\":\"C\"},{\"pos\":40,\"chord\":\"Em\"}]}]]}]}",
+   "line": 0,
+   "word": 3,
+   "symbols": "A",
+   "out": "{\"version\":1,\"key\":\"D\",\"tempo\":72,\"time\":\"6/8\",\"source\":\"onsong\",\"publisher\":\"hymnal\",\"sections\":[{\"label\":\"Intro\",\"note\":\"soft\",\"stanzas\":[[{\"text\":\"\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":4,\"chord\":\"D\"}],\"extra\":true}]]},{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace how sweet\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":3,\"chord\":\"D/F#\",\"hold\":\"z\"},{\"pos\":8,\"chord\":\"C\"},{\"pos\":18,\"chord\":\"A\"},{\"pos\":40,\"chord\":\"Em\"}]}]]}]}"
+  },
+  {
+   "name": "a newer chart is not rewritten",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":2,\"sections\":[]}",
+   "line": 0,
+   "word": 0,
+   "symbols": "G",
+   "error": "This chart was saved by a newer version of Church Slides, so it can't be edited here."
+  },
+  {
+   "name": "what was typed isn't a chord",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": null,
+   "line": 0,
+   "word": 0,
+   "symbols": "Hello",
+   "error": "\"Hello\" isn't a chord. Try one like G, Em7, or 4."
+  },
+  {
+   "name": "a half-typed slash chord isn't a chord",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": null,
+   "line": 0,
+   "word": 0,
+   "symbols": "G/",
+   "error": "\"G/\" isn't a chord. Try one like G, Em7, or 4."
+  },
+  {
+   "name": "one bad chord in a pair",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": null,
+   "line": 0,
+   "word": 0,
+   "symbols": "G Hello",
+   "error": "\"Hello\" isn't a chord. Try one like G, Em7, or 4."
+  },
+  {
+   "name": "lowercase and a slash bass are stored as written chords",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": null,
+   "line": 0,
+   "word": 1,
+   "symbols": "em7 d/f#",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":8,\"chord\":\"Em7\"},{\"pos\":8,\"chord\":\"D/F#\"}]}]]}]}",
+   "exact": true
+  },
+  {
+   "name": "the middle holy, not the first",
+   "body": "[Chorus]\nHoly holy holy",
+   "chart": null,
+   "line": 0,
+   "word": 1,
+   "symbols": "G",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Chorus\",\"stanzas\":[[{\"text\":\"Holy holy holy\",\"chords\":[{\"pos\":5,\"chord\":\"G\"}]}]]}]}",
+   "exact": true
+  },
+  {
+   "name": "an edited word is updated in the chart",
+   "body": "[Verse 1]\nAmazing mercy how sweet the sound",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse\",\"stanzas\":[[{\"text\":\"Amazing grace how sweet the sound\",\"chords\":[{\"pos\":8,\"chord\":\"C\"}]}]]}]}",
+   "line": 0,
+   "word": 1,
+   "symbols": "D",
+   "out": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse\",\"stanzas\":[[{\"text\":\"Amazing mercy how sweet the sound\",\"chords\":[{\"pos\":8,\"chord\":\"D\"}]}]]}]}"
+  },
+  {
+   "name": "a chord lands on the chart's own line",
+   "body": "[Verse 1]\nAmazing grace how sweet",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]},{\"text\":\"how sweet\",\"chords\":[{\"pos\":0,\"chord\":\"C\"}]}]]}]}",
+   "line": 0,
+   "word": 3,
+   "symbols": "D",
+   "out": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]},{\"text\":\"how sweet\",\"chords\":[{\"pos\":0,\"chord\":\"C\"},{\"pos\":4,\"chord\":\"D\"}]}]]}]}"
+  },
+  {
+   "name": "after a word was taken out, a chord goes on the word tapped",
+   "body": "[Verse 1]\nO holy night stars are brightly shining",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":7,\"chord\":\"C\"},{\"pos\":27,\"chord\":\"D\"}]}]]}]}",
+   "line": 0,
+   "word": 1,
+   "symbols": "D",
+   "out": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":2,\"chord\":\"D\"},{\"pos\":7,\"chord\":\"C\"},{\"pos\":27,\"chord\":\"D\"}]}]]}]}"
+  },
+  {
+   "name": "a word put in since gets its own place in the chart",
+   "body": "[Verse 1]\nO holy night the stars are so brightly shining",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":7,\"chord\":\"C\"},{\"pos\":27,\"chord\":\"D\"}]}]]}]}",
+   "line": 0,
+   "word": 6,
+   "symbols": "Em",
+   "out": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars are so brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":7,\"chord\":\"C\"},{\"pos\":27,\"chord\":\"Em\"},{\"pos\":30,\"chord\":\"D\"}]}]]}]}"
+  },
+  {
+   "name": "a word put in at the start goes before the first",
+   "body": "[Verse 1]\nSee O holy night the stars are brightly shining",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"G\"},{\"pos\":7,\"chord\":\"C\"},{\"pos\":27,\"chord\":\"D\"}]}]]}]}",
+   "line": 0,
+   "word": 0,
+   "symbols": "A",
+   "out": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"See O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"A\"},{\"pos\":4,\"chord\":\"G\"},{\"pos\":11,\"chord\":\"C\"},{\"pos\":31,\"chord\":\"D\"}]}]]}]}"
+  },
+  {
+   "name": "the column counts UTF-16, so the emoji takes two",
+   "body": "[Verse 1]\n🎵 God is here",
+   "chart": null,
+   "line": 0,
+   "word": 0,
+   "symbols": "G",
+   "out": "{\"version\":1,\"key\":null,\"tempo\":null,\"time\":null,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"🎵 God is here\",\"chords\":[{\"pos\":3,\"chord\":\"G\"}]}]]}]}",
+   "exact": true
+  },
+  {
+   "name": "an empty chart keeps its tempo and leaves the key unset",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":1,\"tempo\":90,\"time\":\"3/4\",\"sections\":[]}",
+   "line": 0,
+   "word": 0,
+   "symbols": "G",
+   "out": "{\"version\":1,\"tempo\":90,\"time\":\"3/4\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]}]]}]}"
+  },
+  {
+   "name": "a chart that already has chords keeps a missing key",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":1,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"C\"}]}]]}]}",
+   "line": 0,
+   "word": 1,
+   "symbols": "G",
+   "out": "{\"version\":1,\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"C\"},{\"pos\":8,\"chord\":\"G\"}]}]]}]}"
+  },
+  {
+   "name": "a repeat mark can't hold a chord",
+   "body": "[Verse 1]\nAmazing (x2)",
+   "chart": null,
+   "line": 0,
+   "word": 1,
+   "symbols": "G",
+   "error": "A repeat mark can't hold a chord."
+  },
+  {
+   "name": "that word isn't there",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": null,
+   "line": 4,
+   "word": 0,
+   "symbols": "G",
+   "error": "That word isn't in this song."
+  },
+  {
+   "name": "clearing the last chord still keeps a source with no key",
+   "body": "[Verse 1]\nAmazing grace",
+   "chart": "{\"version\":1,\"source\":\"onsong\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]}]]}]}",
+   "line": 0,
+   "word": 0,
+   "symbols": "",
+   "out": "{\"version\":1,\"source\":\"onsong\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"Amazing grace\",\"chords\":[]}]]}]}"
+  }
+ ],
+ "rows": [
+  {
+   "name": "plain words",
+   "line": {
+    "text": "Amazing grace",
+    "chords": [
+     {
+      "pos": 0,
+      "chord": "G"
+     },
+     {
+      "pos": 8,
+      "chord": "C"
+     }
+    ]
+   },
+   "rows": {
+    "chords": "G       C",
+    "lyrics": "Amazing grace"
+   },
+   "segments": [
+    {
+     "chord": "G",
+     "text": "Amazing "
+    },
+    {
+     "chord": "C",
+     "text": "grace"
+    }
+   ]
+  },
+  {
+   "name": "emoji is two columns",
+   "line": {
+    "text": "🎵Hi",
+    "chords": [
+     {
+      "pos": 2,
+      "chord": "G"
+     }
+    ]
+   },
+   "rows": {
+    "chords": "  G",
+    "lyrics": "🎵Hi"
+   },
+   "segments": [
+    {
+     "chord": null,
+     "text": "🎵"
+    },
+    {
+     "chord": "G",
+     "text": "Hi"
+    }
+   ]
+  }
+ ]
+}

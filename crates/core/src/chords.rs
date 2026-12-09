@@ -5,21 +5,29 @@
 //!
 //! Permissive about a chord's quality (`Gmaj7`, `G2`, `G(add9)` are carried
 //! through as written) and strict about its root, which is all that moving
-//! key touches. Positions in a line are characters (as the TypeScript counts
-//! them for any lyric outside the rarest scripts).
+//! key touches. Positions in a line are UTF-16 code units, which is how
+//! TypeScript counts every string (an emoji is two).
 
 use serde::{Deserialize, Serialize};
 
-const SHARP_NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-const FLAT_NAMES: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
-const MAJOR_KEY_NAMES: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-const MINOR_KEY_NAMES: [&str; 12] = ["Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm"];
+const SHARP_NAMES: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
+const FLAT_NAMES: [&str; 12] = [
+    "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B",
+];
+const MAJOR_KEY_NAMES: [&str; 12] = [
+    "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+];
+const MINOR_KEY_NAMES: [&str; 12] = [
+    "Cm", "C#m", "Dm", "Ebm", "Em", "Fm", "F#m", "Gm", "G#m", "Am", "Bbm", "Bm",
+];
 const FLAT_MAJOR_PCS: [u8; 5] = [5, 10, 3, 8, 1];
 const FLAT_MINOR_PCS: [u8; 6] = [2, 7, 0, 5, 10, 3];
 /// The pieces a chord's quality is made of.
 const SUFFIX_TOKENS: [&str; 25] = [
-    "maj", "ma", "min", "dim", "aug", "sus", "add", "no", "alt", "omit", "m", "M", "°", "ø", "+", "-", "Δ", "^", "#", "b", "♯", "♭",
-    "(", ")", ",",
+    "maj", "ma", "min", "dim", "aug", "sus", "add", "no", "alt", "omit", "m", "M", "°", "ø", "+",
+    "-", "Δ", "^", "#", "b", "♯", "♭", "(", ")", ",",
 ];
 
 #[derive(Debug, Clone, PartialEq)]
@@ -113,16 +121,36 @@ pub fn parse_chord(symbol: &str) -> Option<Chord> {
     if opens != closes {
         return None;
     }
-    Some(Chord { root, suffix: suffix.iter().collect(), bass, root_text, bass_suffix })
+    Some(Chord {
+        root,
+        suffix: suffix.iter().collect(),
+        bass,
+        root_text,
+        bass_suffix,
+    })
 }
 
 fn is_minor_suffix(suffix: &str) -> bool {
-    (suffix.starts_with('m') && !suffix.starts_with("maj")) || suffix.starts_with("min") || suffix.starts_with('-')
+    (suffix.starts_with('m') && !suffix.starts_with("maj"))
+        || suffix.starts_with("min")
+        || suffix.starts_with('-')
+}
+
+/// Whether moving a chart from one key to the other transposes it. Between a
+/// major and a minor key it doesn't: that corrects the key's name (a sheet
+/// marked G that is really in E minor), and the chords stay as written.
+pub fn keys_transpose(from: &str, to: &str) -> bool {
+    match (parse_chord(from), parse_chord(to)) {
+        (Some(a), Some(b)) => is_minor_suffix(&a.suffix) == is_minor_suffix(&b.suffix),
+        _ => true,
+    }
 }
 
 /// Should chords in this key be spelled with flats?
 pub fn key_prefers_flats(key: Option<&str>) -> bool {
-    let Some(k) = key.and_then(parse_chord) else { return false };
+    let Some(k) = key.and_then(parse_chord) else {
+        return false;
+    };
     if k.root_text.ends_with('b') {
         return true;
     }
@@ -142,12 +170,19 @@ fn wrap12(n: i32) -> usize {
 
 /// The conventional name of the key `semitones` above `key` (G +3 → Bb).
 pub fn transpose_key(key: &str, semitones: i32) -> String {
-    let Some(k) = parse_chord(key) else { return key.to_string() };
+    let Some(k) = parse_chord(key) else {
+        return key.to_string();
+    };
     if semitones % 12 == 0 {
         return key.to_string();
     }
     let pc = wrap12(i32::from(k.root) + semitones);
-    if is_minor_suffix(&k.suffix) { MINOR_KEY_NAMES[pc] } else { MAJOR_KEY_NAMES[pc] }.to_string()
+    if is_minor_suffix(&k.suffix) {
+        MINOR_KEY_NAMES[pc]
+    } else {
+        MAJOR_KEY_NAMES[pc]
+    }
+    .to_string()
 }
 
 /// Move one chord symbol. `target_key` decides sharps or flats; without it
@@ -155,9 +190,14 @@ pub fn transpose_key(key: &str, semitones: i32) -> String {
 /// as it was.
 pub fn transpose_chord(symbol: &str, semitones: i32, target_key: Option<&str>) -> String {
     if symbol.len() >= 2 && symbol.starts_with('(') && symbol.ends_with(')') {
-        return format!("({})", transpose_chord(&symbol[1..symbol.len() - 1], semitones, target_key));
+        return format!(
+            "({})",
+            transpose_chord(&symbol[1..symbol.len() - 1], semitones, target_key)
+        );
     }
-    let Some(c) = parse_chord(symbol) else { return symbol.to_string() };
+    let Some(c) = parse_chord(symbol) else {
+        return symbol.to_string();
+    };
     if semitones.rem_euclid(12) == 0 {
         return symbol.to_string();
     }
@@ -177,6 +217,174 @@ pub fn transpose_chord(symbol: &str, semitones: i32, target_key: Option<&str>) -
 }
 
 /// The major key's tonic for a key (a minor key's relative major).
+/// "1", "6m", "4sus", "b7", "1/3". A letter chord is not one.
+pub fn is_number_token(symbol: &str) -> bool {
+    number_parts(symbol).is_some()
+}
+
+/// A number chord spelled in `key` (`4` in G is C). None when it is not a number.
+pub fn spell_number_chord(symbol: &str, key: &str) -> Option<String> {
+    let parsed = parse_chord(key)?;
+    let parts = number_parts(symbol)?;
+    let minor = is_minor_suffix(&parsed.suffix);
+    let names = if key_prefers_flats(Some(key)) { &FLAT_NAMES } else { &SHARP_NAMES };
+    let tonic = i32::from(parsed.root);
+    let root = names[degree_pc(parts.degree, parts.accidental, tonic, minor) as usize];
+    let mut suffix = parts.quality;
+    if parts.accidental == '\0' && suffix.is_empty() {
+        suffix = default_quality(parts.degree, minor).into();
+    }
+    if suffix == "M" || suffix == "maj" {
+        suffix.clear();
+    }
+    let mut out = format!("{root}{suffix}");
+    if let Some(bass) = parts.bass {
+        let bass_name = names[degree_pc(bass.0, bass.1, tonic, minor) as usize];
+        out.push('/');
+        out.push_str(bass_name);
+    }
+    if parts.wrapped {
+        out = format!("({out})");
+    }
+    Some(out)
+}
+
+/// A letter chord as a Nashville number in `key`. Anything else, or a missing key, is unchanged.
+pub fn chord_to_number(symbol: &str, key: &str) -> String {
+    let Some(c) = parse_chord(symbol.trim()) else {
+        return symbol.to_string();
+    };
+    let Some(parsed) = parse_chord(key) else {
+        return symbol.to_string();
+    };
+    let minor = is_minor_suffix(&parsed.suffix);
+    let flats = key_prefers_flats(Some(key));
+    let tonic = i32::from(parsed.root);
+    let degree = |pc: u8| -> String { degree_name((i32::from(pc) - tonic).rem_euclid(12) as usize, minor, flats) };
+    let root = degree(c.root);
+    let bass = c.bass.map(|b| format!("/{}{}", degree(b), c.bass_suffix)).unwrap_or_default();
+    let suffix = if root.len() == 1 && root.chars().all(|ch| ch.is_ascii_digit()) {
+        let deg = root.chars().next().and_then(|ch| ch.to_digit(10)).unwrap_or(0);
+        let def = default_quality(deg, minor);
+        if c.suffix == def {
+            String::new()
+        } else if c.suffix.is_empty() && !def.is_empty() {
+            "M".into()
+        } else {
+            c.suffix.clone()
+        }
+    } else {
+        c.suffix.clone()
+    };
+    format!("{root}{suffix}{bass}")
+}
+
+struct NumberParts {
+    accidental: char,
+    degree: u32,
+    quality: String,
+    bass: Option<(u32, char)>,
+    wrapped: bool,
+}
+
+fn degree_pc(degree: u32, accidental: char, tonic: i32, minor: bool) -> u8 {
+    let major = [0, 0, 2, 4, 5, 7, 9, 11];
+    let minor_steps = [0, 0, 2, 3, 5, 7, 8, 10];
+    let mut offset = (if minor { minor_steps } else { major })[degree as usize];
+    if accidental == 'b' || accidental == '♭' {
+        offset -= 1;
+    }
+    if accidental == '#' || accidental == '♯' {
+        offset += 1;
+    }
+    (tonic + offset).rem_euclid(12) as u8
+}
+
+fn default_quality(degree: u32, minor: bool) -> &'static str {
+    if minor {
+        match degree {
+            1 => "m",
+            2 => "dim",
+            4 | 5 => "m",
+            _ => "",
+        }
+    } else {
+        match degree {
+            2 | 3 | 6 => "m",
+            7 => "dim",
+            _ => "",
+        }
+    }
+}
+
+fn degree_name(rel: usize, minor: bool, flats: bool) -> String {
+    let major = [0, 2, 4, 5, 7, 9, 11];
+    let minor_steps = [0, 2, 3, 5, 7, 8, 10];
+    let steps = if minor { &minor_steps } else { &major };
+    if let Some(at) = steps.iter().position(|s| *s == rel as i32) {
+        return (at + 1).to_string();
+    }
+    let sharp: [&str; 12] = if minor {
+        ["1", "#1", "2", "3", "#3", "4", "#4", "5", "6", "#6", "7", "#7"]
+    } else {
+        ["1", "#1", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"]
+    };
+    let flat: [&str; 12] = if minor {
+        ["1", "b2", "2", "3", "b4", "4", "b5", "5", "6", "b7", "7", "#7"]
+    } else {
+        ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"]
+    };
+    (if flats { flat } else { sharp })[rel].to_string()
+}
+
+fn number_parts(symbol: &str) -> Option<NumberParts> {
+    let trimmed = symbol.trim();
+    let (body, wrapped) = match trimmed.strip_prefix('(').and_then(|r| r.strip_suffix(')')) {
+        Some(inner) => (inner, true),
+        None => (trimmed, false),
+    };
+    let mut chars = body.chars().peekable();
+    let accidental = match chars.peek() {
+        Some('b' | '#' | '♭' | '♯') => chars.next().unwrap_or('\0'),
+        _ => '\0',
+    };
+    let degree = chars.next().and_then(|c| c.to_digit(10))?;
+    if !(1..=7).contains(&degree) {
+        return None;
+    }
+    let rest: String = chars.collect();
+    let (quality, bass_raw) = match rest.split_once('/') {
+        Some((q, b)) => (q.to_string(), Some(b)),
+        None => (rest, None),
+    };
+    if !number_quality(&quality) {
+        return None;
+    }
+    let bass = match bass_raw {
+        None => None,
+        Some(b) => {
+            let mut bchars = b.chars().peekable();
+            let bacc = match bchars.peek() {
+                Some('b' | '#' | '♭' | '♯') => bchars.next().unwrap_or('\0'),
+                _ => '\0',
+            };
+            let bdeg = bchars.next().and_then(|c| c.to_digit(10))?;
+            if !(1..=7).contains(&bdeg) || bchars.next().is_some() {
+                return None;
+            }
+            Some((bdeg, bacc))
+        }
+    };
+    Some(NumberParts { accidental, degree, quality, bass, wrapped })
+}
+
+fn number_quality(quality: &str) -> bool {
+    quality.chars().all(|c| {
+        c.is_ascii_alphanumeric()
+            || matches!(c, '#' | 'b' | '♭' | '♯' | '(' | ')' | ',' | '+' | '-' | '°' | 'ø' | 'Δ' | '^')
+    })
+}
+
 pub fn major_tonic_pitch_class(key: Option<&str>) -> u8 {
     match key.and_then(parse_chord) {
         None => 7,
@@ -190,7 +398,8 @@ pub fn major_tonic_pitch_class(key: Option<&str>) -> u8 {
 pub fn semitones_to_key(from: Option<&str>, to: Option<&str>) -> i32 {
     match (from, to) {
         (Some(f), Some(t)) if parse_chord(f).is_some() && parse_chord(t).is_some() => {
-            (i32::from(major_tonic_pitch_class(to)) - i32::from(major_tonic_pitch_class(from))).rem_euclid(12)
+            (i32::from(major_tonic_pitch_class(to)) - i32::from(major_tonic_pitch_class(from)))
+                .rem_euclid(12)
         }
         _ => 0,
     }
@@ -200,7 +409,11 @@ pub fn semitones_to_key(from: Option<&str>, to: Option<&str>) -> i32 {
 /// G → E is −3).
 pub fn service_transpose(chart_key: Option<&str>, song_key: Option<&str>) -> i32 {
     let up = semitones_to_key(chart_key, song_key);
-    if up > 6 { up - 12 } else { up }
+    if up > 6 {
+        up - 12
+    } else {
+        up
+    }
 }
 
 /// The 12 keys a song can move to, spelled as a band would write them, with
@@ -225,7 +438,11 @@ pub fn key_family(key: &str) -> Option<u8> {
         return None;
     }
     let k = parse_chord(key)?;
-    Some(if is_minor_suffix(&k.suffix) { (k.root + 3) % 12 } else { k.root })
+    Some(if is_minor_suffix(&k.suffix) {
+        (k.root + 3) % 12
+    } else {
+        k.root
+    })
 }
 
 // --- Charts ------------------------------------------------------------------
@@ -278,12 +495,18 @@ pub fn parse_stored_chart(json: Option<&str>) -> Option<ChordChart> {
                     .filter_map(|p| {
                         let pos = p.get("pos")?.as_f64()?;
                         let chord = p.get("chord")?.as_str()?;
-                        (pos >= 0.0).then(|| PlacedChord { pos: pos as usize, chord: chord.to_string() })
+                        (pos >= 0.0).then(|| PlacedChord {
+                            pos: pos as usize,
+                            chord: chord.to_string(),
+                        })
                     })
                     .collect()
             })
             .unwrap_or_default();
-        Some(ChartLine { text: s(o.get("text")).unwrap_or_default(), chords })
+        Some(ChartLine {
+            text: s(o.get("text")).unwrap_or_default(),
+            chords,
+        })
     };
     let sections = sections
         .iter()
@@ -293,11 +516,21 @@ pub fn parse_stored_chart(json: Option<&str>) -> Option<ChordChart> {
             stanzas: sec
                 .get("stanzas")
                 .and_then(Value::as_array)
-                .map(|sts| sts.iter().filter_map(Value::as_array).map(|st| st.iter().filter_map(line).collect()).collect())
+                .map(|sts| {
+                    sts.iter()
+                        .filter_map(Value::as_array)
+                        .map(|st| st.iter().filter_map(line).collect())
+                        .collect()
+                })
                 .unwrap_or_default(),
         })
         .collect();
-    Some(ChordChart { key: s(v.get("key")), tempo: v.get("tempo").and_then(Value::as_f64), time: s(v.get("time")), sections })
+    Some(ChordChart {
+        key: s(v.get("key")),
+        tempo: v.get("tempo").and_then(Value::as_f64),
+        time: s(v.get("time")),
+        sections,
+    })
 }
 
 /// Every chord in a chart moved by `semitones`, spelled for `target_key`.
@@ -306,7 +539,12 @@ pub fn transpose_chart(chart: &ChordChart, semitones: i32, target_key: Option<&s
         return chart.clone();
     }
     let mut out = chart.clone();
-    for line in out.sections.iter_mut().flat_map(|s| s.stanzas.iter_mut()).flat_map(|st| st.iter_mut()) {
+    for line in out
+        .sections
+        .iter_mut()
+        .flat_map(|s| s.stanzas.iter_mut())
+        .flat_map(|st| st.iter_mut())
+    {
         for c in &mut line.chords {
             c.chord = transpose_chord(&c.chord, semitones, target_key);
         }
@@ -315,12 +553,53 @@ pub fn transpose_chart(chart: &ChordChart, semitones: i32, target_key: Option<&s
     out
 }
 
+pub(crate) fn utf16_len(s: &str) -> usize {
+    s.encode_utf16().count()
+}
+
+pub(crate) fn utf16_units(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+pub(crate) fn from_utf16(units: &[u16]) -> String {
+    String::from_utf16_lossy(units)
+}
+
+fn high_surrogate(u: u16) -> bool {
+    (0xD800..=0xDBFF).contains(&u)
+}
+
+fn low_surrogate(u: u16) -> bool {
+    (0xDC00..=0xDFFF).contains(&u)
+}
+
+/// A UTF-16 index that isn't halfway through a character.
+pub(crate) fn snap_utf16(units: &[u16], index: usize) -> usize {
+    let i = index.min(units.len());
+    if i > 0 && i < units.len() && low_surrogate(units[i]) && high_surrogate(units[i - 1]) {
+        i - 1
+    } else {
+        i
+    }
+}
+
+pub(crate) fn replace_utf16(s: &str, start: usize, end: usize, replacement: &str) -> String {
+    let units = utf16_units(s);
+    let a = snap_utf16(&units, start);
+    let b = snap_utf16(&units, end.max(start)).max(a);
+    let mut out = from_utf16(&units[..a]);
+    out.push_str(replacement);
+    out.push_str(&from_utf16(&units[b..]));
+    out
+}
+
 /// Chords laid over the words as two rows of characters (for a monospace
 /// font). A chord that would run into the one before is pushed right, and the
 /// words padded to stay under it, as a musician would pencil it in.
+/// Columns are UTF-16 code units, the same count TypeScript uses.
 pub fn render_chord_rows(line: &ChartLine) -> (String, String) {
-    let mut chord_row: Vec<char> = Vec::new();
-    let mut lyric_row: Vec<char> = line.text.chars().collect();
+    let mut chord_row: Vec<u16> = Vec::new();
+    let mut lyric_row: Vec<u16> = line.text.encode_utf16().collect();
     let mut shift = 0usize;
     let mut sorted = line.chords.clone();
     sorted.sort_by_key(|c| c.pos);
@@ -328,36 +607,45 @@ pub fn render_chord_rows(line: &ChartLine) -> (String, String) {
         let mut col = c.pos + shift;
         if !chord_row.is_empty() && col < chord_row.len() + 1 {
             let push = chord_row.len() + 1 - col;
-            let at = (c.pos + shift).min(lyric_row.len());
-            lyric_row.splice(at..at, std::iter::repeat(' ').take(push));
+            let at = snap_utf16(&lyric_row, (c.pos + shift).min(lyric_row.len()));
+            lyric_row.splice(at..at, std::iter::repeat(u16::from(b' ')).take(push));
             shift += push;
             col += push;
         }
         while chord_row.len() < col {
-            chord_row.push(' ');
+            chord_row.push(u16::from(b' '));
         }
-        chord_row.extend(c.chord.chars());
+        chord_row.extend(c.chord.encode_utf16());
     }
-    (chord_row.into_iter().collect(), lyric_row.into_iter().collect())
+    (from_utf16(&chord_row), from_utf16(&lyric_row))
 }
 
 /// A line as pieces of words, each under the chord played on it: for a
 /// proportional font, where the rows of `render_chord_rows` wouldn't line up.
 /// The first piece has no chord when the line starts before its first chord;
-/// a chord past the end of the words gets an empty piece.
+/// a chord past the end of the words gets an empty piece. Offsets are UTF-16
+/// code units.
 pub fn chord_segments(line: &ChartLine) -> Vec<(Option<String>, String)> {
-    let text: Vec<char> = line.text.chars().collect();
+    let text: Vec<u16> = line.text.encode_utf16().collect();
     let mut sorted = line.chords.clone();
     sorted.sort_by_key(|c| c.pos);
+    let piece = |start: usize, end: usize| {
+        let a = snap_utf16(&text, start.min(text.len()));
+        let b = snap_utf16(&text, end.min(text.len())).max(a);
+        from_utf16(&text[a..b])
+    };
     let mut out = Vec::new();
     let first = sorted.first().map_or(text.len(), |c| c.pos.min(text.len()));
     if first > 0 || sorted.is_empty() {
-        out.push((None, text[..first].iter().collect()));
+        out.push((None, piece(0, first)));
     }
     for (i, c) in sorted.iter().enumerate() {
         let start = c.pos.min(text.len());
-        let end = sorted.get(i + 1).map_or(text.len(), |n| n.pos.min(text.len())).max(start);
-        out.push((Some(c.chord.clone()), text[start..end].iter().collect()));
+        let end = sorted
+            .get(i + 1)
+            .map_or(text.len(), |n| n.pos.min(text.len()))
+            .max(start);
+        out.push((Some(c.chord.clone()), piece(start, end)));
     }
     out
 }
@@ -368,22 +656,65 @@ mod tests {
     use serde_json::Value;
 
     #[test]
+    fn a_number_becomes_the_letter_in_the_key() {
+        assert_eq!(spell_number_chord("1", "G").as_deref(), Some("G"));
+        assert_eq!(spell_number_chord("4", "G").as_deref(), Some("C"));
+        assert_eq!(spell_number_chord("4sus", "C").as_deref(), Some("Fsus"));
+        assert_eq!(chord_to_number("Fsus", "C"), "4sus");
+        assert_eq!(spell_number_chord("1", "Am").as_deref(), Some("Am"));
+        assert_eq!(spell_number_chord("2M", "C").as_deref(), Some("D"));
+        assert_eq!(chord_to_number("D", "C"), "2M");
+        assert_eq!(chord_to_number("Dm", "C"), "2");
+    }
+
+    #[test]
     fn splits_a_line_into_words_under_their_chords() {
         let line = |text: &str, chords: &[(usize, &str)]| ChartLine {
             text: text.into(),
-            chords: chords.iter().map(|(pos, chord)| PlacedChord { pos: *pos, chord: chord.to_string() }).collect(),
+            chords: chords
+                .iter()
+                .map(|(pos, chord)| PlacedChord {
+                    pos: *pos,
+                    chord: chord.to_string(),
+                })
+                .collect(),
         };
-        let seg = |v: Vec<(Option<String>, String)>| v.into_iter().map(|(c, t)| (c.unwrap_or_default(), t)).collect::<Vec<_>>();
+        let seg = |v: Vec<(Option<String>, String)>| {
+            v.into_iter()
+                .map(|(c, t)| (c.unwrap_or_default(), t))
+                .collect::<Vec<_>>()
+        };
         let s = |c: &str, t: &str| (c.to_string(), t.to_string());
-        assert_eq!(seg(chord_segments(&line("Abide with me", &[(0, "G"), (6, "D/F#")]))), [s("G", "Abide "), s("D/F#", "with me")]);
-        assert_eq!(seg(chord_segments(&line("Fast falls", &[(5, "C")]))), [s("", "Fast "), s("C", "falls")]);
-        assert_eq!(seg(chord_segments(&line("", &[(0, "G"), (4, "D")]))), [s("G", ""), s("D", "")]);
-        assert_eq!(seg(chord_segments(&line("Short", &[(9, "C"), (0, "A")]))), [s("A", "Short"), s("C", "")]);
-        assert_eq!(seg(chord_segments(&line("Words only", &[]))), [s("", "Words only")]);
+        assert_eq!(
+            seg(chord_segments(&line(
+                "Abide with me",
+                &[(0, "G"), (6, "D/F#")]
+            ))),
+            [s("G", "Abide "), s("D/F#", "with me")]
+        );
+        assert_eq!(
+            seg(chord_segments(&line("Fast falls", &[(5, "C")]))),
+            [s("", "Fast "), s("C", "falls")]
+        );
+        assert_eq!(
+            seg(chord_segments(&line("", &[(0, "G"), (4, "D")]))),
+            [s("G", ""), s("D", "")]
+        );
+        assert_eq!(
+            seg(chord_segments(&line("Short", &[(9, "C"), (0, "A")]))),
+            [s("A", "Short"), s("C", "")]
+        );
+        assert_eq!(
+            seg(chord_segments(&line("Words only", &[]))),
+            [s("", "Words only")]
+        );
     }
 
     fn cases() -> Value {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/fixtures/chords.json");
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../data/fixtures/chords.json"
+        );
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     }
 
@@ -394,7 +725,11 @@ mod tests {
     #[test]
     fn recognises_chords_as_the_typescript_does() {
         for c in cases()["parse"].as_array().unwrap() {
-            assert_eq!(parse_chord(c["symbol"].as_str().unwrap()).is_some(), c["chord"].as_bool().unwrap(), "{c}");
+            assert_eq!(
+                parse_chord(c["symbol"].as_str().unwrap()).is_some(),
+                c["chord"].as_bool().unwrap(),
+                "{c}"
+            );
         }
     }
 
@@ -404,7 +739,11 @@ mod tests {
         let list = all["transpose"].as_array().unwrap();
         assert!(list.len() > 1000);
         for c in list {
-            let got = transpose_chord(c["symbol"].as_str().unwrap(), c["semitones"].as_i64().unwrap() as i32, opt(&c["key"]));
+            let got = transpose_chord(
+                c["symbol"].as_str().unwrap(),
+                c["semitones"].as_i64().unwrap() as i32,
+                opt(&c["key"]),
+            );
             assert_eq!(got, c["out"].as_str().unwrap(), "{c}");
         }
     }
@@ -413,14 +752,33 @@ mod tests {
     fn keys_as_the_typescript_does() {
         let all = cases();
         for c in all["flats"].as_array().unwrap() {
-            assert_eq!(key_prefers_flats(opt(&c["key"])), c["flats"].as_bool().unwrap(), "{c}");
+            assert_eq!(
+                key_prefers_flats(opt(&c["key"])),
+                c["flats"].as_bool().unwrap(),
+                "{c}"
+            );
         }
         for c in all["keyShift"].as_array().unwrap() {
-            assert_eq!(transpose_key(c["key"].as_str().unwrap(), c["semitones"].as_i64().unwrap() as i32), c["out"].as_str().unwrap(), "{c}");
+            assert_eq!(
+                transpose_key(
+                    c["key"].as_str().unwrap(),
+                    c["semitones"].as_i64().unwrap() as i32
+                ),
+                c["out"].as_str().unwrap(),
+                "{c}"
+            );
         }
         for c in all["toKey"].as_array().unwrap() {
-            assert_eq!(i64::from(semitones_to_key(opt(&c["from"]), opt(&c["to"]))), c["up"].as_i64().unwrap(), "{c}");
-            assert_eq!(i64::from(service_transpose(opt(&c["from"]), opt(&c["to"]))), c["service"].as_i64().unwrap(), "{c}");
+            assert_eq!(
+                i64::from(semitones_to_key(opt(&c["from"]), opt(&c["to"]))),
+                c["up"].as_i64().unwrap(),
+                "{c}"
+            );
+            assert_eq!(
+                i64::from(service_transpose(opt(&c["from"]), opt(&c["to"]))),
+                c["service"].as_i64().unwrap(),
+                "{c}"
+            );
         }
     }
 
@@ -432,12 +790,21 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .map(|x| (x["key"].as_str().unwrap().to_string(), x["semitones"].as_i64().unwrap() as i32))
+                .map(|x| {
+                    (
+                        x["key"].as_str().unwrap().to_string(),
+                        x["semitones"].as_i64().unwrap() as i32,
+                    )
+                })
                 .collect();
             assert_eq!(key_choices(c["key"].as_str().unwrap()), want, "{c}");
         }
         for c in all["families"].as_array().unwrap() {
-            assert_eq!(key_family(c["key"].as_str().unwrap()).map(i64::from), c["family"].as_i64(), "{c}");
+            assert_eq!(
+                key_family(c["key"].as_str().unwrap()).map(i64::from),
+                c["family"].as_i64(),
+                "{c}"
+            );
         }
     }
 
@@ -458,12 +825,46 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(chart.sections.len(), 2);
-        assert_eq!(chart.sections[0], ChartSection { label: String::new(), stanzas: vec![] });
-        assert_eq!(chart.sections[1].stanzas, vec![vec![ChartLine { text: "Amazing".into(), chords: vec![PlacedChord { pos: 0, chord: "G".into() }] }]]);
+        assert_eq!(
+            chart.sections[0],
+            ChartSection {
+                label: String::new(),
+                stanzas: vec![]
+            }
+        );
+        assert_eq!(
+            chart.sections[1].stanzas,
+            vec![vec![ChartLine {
+                text: "Amazing".into(),
+                chords: vec![PlacedChord {
+                    pos: 0,
+                    chord: "G".into()
+                }]
+            }]]
+        );
         assert!(parse_stored_chart(Some(r#"{"sections":"no"}"#)).is_none());
         assert!(parse_stored_chart(Some("not json")).is_none());
         let moved = transpose_chart(&chart, 3, Some("Bb"));
         assert_eq!(moved.key.as_deref(), Some("Bb"));
         assert_eq!(moved.sections[1].stanzas[0][0].chords[0].chord, "Bb");
+    }
+
+    #[test]
+    fn chord_columns_count_utf16_like_javascript() {
+        // 🎵 is one character and two UTF-16 code units, so the H is column 2.
+        let line = ChartLine {
+            text: "\u{1F3B5}Hi".into(),
+            chords: vec![PlacedChord {
+                pos: 2,
+                chord: "G".into(),
+            }],
+        };
+        let (chords, lyrics) = render_chord_rows(&line);
+        assert_eq!(chords, "  G");
+        assert_eq!(lyrics, "🎵Hi");
+        assert_eq!(
+            chord_segments(&line),
+            vec![(None, "🎵".into()), (Some("G".into()), "Hi".into())]
+        );
     }
 }

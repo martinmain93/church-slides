@@ -19,8 +19,8 @@ import {
   chordToNashville,
   isChordLine,
   isChordToken,
+  isNashvilleToken,
   keyPrefersFlats,
-  majorTonicPitchClass,
   parseChord,
   parseNashvilleChord,
   respellChord,
@@ -152,7 +152,7 @@ export function toChordText(body: string, chart: ChordChart | null): string {
 /** Split chord text back into the plain body and a chart (null if no chords). */
 export function fromChordText(
   text: string,
-  keep: Pick<ChordChart, "key" | "tempo" | "time"> | null,
+  keep: (Pick<ChordChart, "key" | "tempo" | "time"> & Pick<ChordChart, "notation">) | null,
 ): { body: string; chart: ChordChart | null } {
   const lines = text.split("\n");
   // Drop chord-only lines, and headers of sections that held only those.
@@ -188,7 +188,14 @@ export function fromChordText(
     .join("\n");
   const [song] = parseTextChart(normalizedForParse, "", { bodyOnly: true });
   const chart = song && chartHasChords(song.chart)
-    ? { ...song.chart, version: CHART_VERSION, key: keep?.key ?? song.chart.key, tempo: keep?.tempo ?? null, time: keep?.time ?? null }
+    ? {
+        ...song.chart,
+        version: CHART_VERSION,
+        key: keep?.key ?? song.chart.key,
+        tempo: keep?.tempo ?? null,
+        time: keep?.time ?? null,
+        notation: keep?.notation ?? null,
+      }
     : null;
   return { body, chart };
 }
@@ -213,6 +220,7 @@ export function setWordChordInBody(
   wordEnd: number,
   chordPos: number,
   nextChord: string | null,
+  slideIndex?: number,
 ): { chordText: string; chart: ChordChart | null } {
   const lines = body.split("\n");
   const stanzas = extractStanzas(lines);
@@ -230,25 +238,30 @@ export function setWordChordInBody(
     });
   });
 
-  // Update every stanza in `body` whose lyrics match `slideLyrics` (typically 1).
+  // One slide only. The same words written out twice keep their own chords.
   const trimmedTarget = slideLyrics.trim();
-  stanzas.forEach((st, si) => {
-    if (stanzaLyrics[si]!.lyrics.trim() !== trimmedTarget) return;
+  const target =
+    slideIndex !== undefined && stanzaLyrics[slideIndex]?.lyrics.trim() === trimmedTarget
+      ? slideIndex
+      : stanzas.findIndex((_, si) => stanzaLyrics[si]!.lyrics.trim() === trimmedTarget);
+  if (target >= 0) {
+    const st = stanzas[target]!;
     const targetLineIdx = st[lineIdxInSlide];
-    if (targetLineIdx === undefined) return;
-    const current = (above.get(targetLineIdx) ?? []).filter(
-      (c) => c.pos < wordStart || c.pos >= wordEnd,
-    );
-    const clean = nextChord?.trim() ?? "";
-    if (clean) {
-      const chordTokens = clean.split(/\s+/).filter(Boolean);
-      for (const tok of chordTokens) {
-        current.push({ pos: chordPos, chord: tok });
+    if (targetLineIdx !== undefined) {
+      const current = (above.get(targetLineIdx) ?? []).filter(
+        (c) => c.pos < wordStart || c.pos >= wordEnd,
+      );
+      const clean = nextChord?.trim() ?? "";
+      if (clean) {
+        const chordTokens = clean.split(/\s+/).filter(Boolean);
+        for (const tok of chordTokens) {
+          current.push({ pos: chordPos, chord: tok });
+        }
+        current.sort((a, b) => a.pos - b.pos);
       }
-      current.sort((a, b) => a.pos - b.pos);
+      above.set(targetLineIdx, current);
     }
-    above.set(targetLineIdx, current);
-  });
+  }
 
   return buildUpdatedChartAndText(lines, stanzas, aligned, above, chart);
 }
@@ -258,7 +271,7 @@ function buildUpdatedChartAndText(
   stanzas: number[][],
   aligned: ReturnType<typeof alignSlides> | null,
   above: Map<number, PlacedChord[]>,
-  keep: Pick<ChordChart, "key" | "tempo" | "time"> | null,
+  keep: (Pick<ChordChart, "key" | "tempo" | "time"> & Pick<ChordChart, "notation">) | null,
 ): { chordText: string; chart: ChordChart | null } {
   // Build inline-bracketed text `[G]Al[Gsus2]le[C]luia` for `parseTextChart` so exact
   // character offsets inside words are preserved even when chords are wider than syllables!
@@ -317,6 +330,7 @@ function buildUpdatedChartAndText(
           key: keep?.key ?? song.chart.key,
           tempo: keep?.tempo ?? null,
           time: keep?.time ?? null,
+          notation: keep?.notation ?? null,
         }
       : null;
   const body = lines.join("\n");
@@ -340,6 +354,7 @@ export function moveChordInBody(
   toLineIdx: number,
   toPos: number,
   chordSymbol: string,
+  slideIndex?: number,
 ): { chordText: string; chart: ChordChart | null } {
   const lines = body.split("\n");
   const stanzas = extractStanzas(lines);
@@ -358,11 +373,15 @@ export function moveChordInBody(
   });
 
   const trimmedTarget = slideLyrics.trim();
-  stanzas.forEach((st, si) => {
-    if (stanzaLyrics[si]!.lyrics.trim() !== trimmedTarget) return;
+  const target =
+    slideIndex !== undefined && stanzaLyrics[slideIndex]?.lyrics.trim() === trimmedTarget
+      ? slideIndex
+      : stanzas.findIndex((_, si) => stanzaLyrics[si]!.lyrics.trim() === trimmedTarget);
+  if (target >= 0 && stanzaLyrics[target]!.lyrics.trim() === trimmedTarget) {
+    const st = stanzas[target]!;
     const srcLine = st[fromLineIdx];
     const dstLine = st[toLineIdx];
-    if (srcLine === undefined || dstLine === undefined) return;
+    if (srcLine !== undefined && dstLine !== undefined) {
     const srcChords = [...(above.get(srcLine) ?? [])];
     const movingTokens = chordSymbol.trim().split(/\s+/).filter(Boolean);
     for (const sym of movingTokens) {
@@ -384,7 +403,8 @@ export function moveChordInBody(
     }
     dstChords.sort((a, b) => a.pos - b.pos);
     above.set(dstLine, dstChords);
-  });
+    }
+  }
 
   return buildUpdatedChartAndText(lines, stanzas, aligned, above, chart);
 }
@@ -483,13 +503,69 @@ export function resolveChordInput(
   return resolveSingleChordToken(trimmed, key, preferFlats);
 }
 
+/** Letter chords become numbers in the chart's key, and the key is cleared. */
+export function chartToNumbers(chart: ChordChart): ChordChart {
+  const key = chart.key && parseChord(chart.key) ? chart.key : null;
+  const spell = (symbol: string) =>
+    symbol
+      .split(/\s+/)
+      .map((part) => (key && parseChord(part) ? chordToNashville(part, key) : part))
+      .join(" ");
+  return {
+    ...chart,
+    key: null,
+    notation: "numbers",
+    sections: chart.sections.map((section) => ({
+      ...section,
+      stanzas: section.stanzas.map((stanza) =>
+        stanza.map((line) => ({
+          ...line,
+          chords: line.chords.map((placed) => ({ ...placed, chord: spell(placed.chord) })),
+        })),
+      ),
+    })),
+  };
+}
+
+/** Number tokens ("1", "6m") become letter chords in `key`. Letter chords stay. */
+export function resolveNumberChart(chart: ChordChart, key: string): ChordChart {
+  const spell = (symbol: string) =>
+    symbol
+      .split(/\s+/)
+      .map((part) => parseNashvilleChord(part, key) ?? part)
+      .join(" ");
+  return {
+    ...chart,
+    key,
+    sections: chart.sections.map((section) => ({
+      ...section,
+      stanzas: section.stanzas.map((stanza) =>
+        stanza.map((line) => ({
+          ...line,
+          chords: line.chords.map((placed) => ({ ...placed, chord: spell(placed.chord) })),
+        })),
+      ),
+    })),
+  };
+}
+
 function resolveSingleChordToken(
   trimmed: string,
   key: string | null | undefined,
   preferFlats?: boolean,
 ): string {
-  const effectiveKey = key && parseChord(key) ? key : "G";
-  const nashville = parseNashvilleChord(trimmed, effectiveKey, preferFlats);
+  // No key: a number stays a number. Guessing G would store the wrong letter.
+  if (!(key && parseChord(key))) {
+    if (isNashvilleToken(trimmed)) return trimmed;
+    const normalized = trimmed.replace(/^([a-g])([#b♯♭]?)/, (_, r: string, acc: string) =>
+      r.toUpperCase() + acc.replace("♯", "#").replace("♭", "b"),
+    );
+    if (parseChord(normalized)) {
+      return preferFlats !== undefined ? respellChord(normalized, preferFlats) : normalized;
+    }
+    return trimmed;
+  }
+  const nashville = parseNashvilleChord(trimmed, key, preferFlats);
   if (nashville) return nashville;
 
   // Normalize lowercase roots like "em7" -> "Em7" or "f#m" -> "F#m"
@@ -518,20 +594,17 @@ export function transposeChartAndText(
   if (!toParsed) {
     return { chordText: toChordText(body, { ...chart, key: targetKey }), chart: { ...chart, key: targetKey } };
   }
-  // Use the roots directly (or major tonics when both are major/minor) so G -> A is +2 semitones.
-  const fromParsed = parseChord(fromKey)!;
-  const fromIsMinor = /^(m(?!aj)|min|-)/.test(fromParsed.suffix);
-  const toIsMinor = /^(m(?!aj)|min|-)/.test(toParsed.suffix);
-  const delta =
-    fromIsMinor === toIsMinor
-      ? (semitonesBetween(fromParsed.rootText, toParsed.rootText) ?? 0)
-      : (((majorTonicPitchClass(targetKey) ?? toParsed.root) -
-          (majorTonicPitchClass(fromKey) ?? fromParsed.root) +
-          12) %
-        12);
-
   const effectiveFlats = preferFlats ?? keyPrefersFlats(targetKey);
   const nextKey = respellChord(targetKey, effectiveFlats);
+  const move = (symbol: string) =>
+    symbol
+      .split(/\s+/)
+      .map((part) => {
+        if (!parseChord(part)) return parseNashvilleChord(part, nextKey, effectiveFlats) ?? part;
+        const number = chordToNashville(part, fromKey);
+        return parseNashvilleChord(number, nextKey, effectiveFlats) ?? part;
+      })
+      .join(" ");
   const nextChart: ChordChart = {
     ...chart,
     key: nextKey,
@@ -540,10 +613,7 @@ export function transposeChartAndText(
       stanzas: sec.stanzas.map((stanza) =>
         stanza.map((line) => ({
           ...line,
-          chords: line.chords.map((c) => ({
-            ...c,
-            chord: respellChord(transposeChord(c.chord, delta, nextKey), effectiveFlats),
-          })),
+          chords: line.chords.map((c) => ({ ...c, chord: move(c.chord) })),
         })),
       ),
     })),

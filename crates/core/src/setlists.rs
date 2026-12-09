@@ -110,7 +110,7 @@ pub fn list_setlists(db: &Arc<Db>) -> Result<Vec<SetlistRow>> {
     let mut title_stmt = conn.prepare(
         "SELECT i.setlist_id, s.title, i.content FROM setlist_items i \
          LEFT JOIN songs s ON s.id = i.song_id \
-         ORDER BY i.setlist_id, i.position",
+         ORDER BY i.setlist_id, i.position, i.id",
     )?;
     let mut titles: std::collections::HashMap<String, Vec<String>> = Default::default();
     let mut songs: std::collections::HashMap<String, usize> = Default::default();
@@ -140,7 +140,9 @@ pub fn get_setlist(db: &Arc<Db>, id: &str) -> Result<Option<SetlistDetail>> {
     let conn = db.conn().lock().unwrap();
 
     let setlist = match conn
-        .prepare("SELECT id, name, created_at, last_used_at, service_date FROM setlists WHERE id = ?1")?
+        .prepare(
+            "SELECT id, name, created_at, last_used_at, service_date FROM setlists WHERE id = ?1",
+        )?
         .query_row(params![id], map_setlist_row)
     {
         Ok(s) => s,
@@ -156,7 +158,7 @@ pub fn get_setlist(db: &Arc<Db>, id: &str) -> Result<Option<SetlistDetail>> {
          FROM setlist_items i \
          LEFT JOIN songs s ON s.id = i.song_id \
          WHERE i.setlist_id = ?1 \
-         ORDER BY i.position",
+         ORDER BY i.position, i.id",
     )?;
 
     let items = item_stmt
@@ -197,10 +199,7 @@ pub fn get_setlist(db: &Arc<Db>, id: &str) -> Result<Option<SetlistDetail>> {
 
 pub fn create_setlist(db: &Arc<Db>, name: &str, service_date: Option<&str>) -> Result<String> {
     let service_date = checked_date(service_date)?;
-    let id = format!(
-        "setlist_{}",
-        ulid::Ulid::new().to_string().to_lowercase()
-    );
+    let id = format!("setlist_{}", ulid::Ulid::new().to_string().to_lowercase());
     let now = unix_ms();
     let conn = db.conn().lock().unwrap();
     conn.execute(
@@ -214,7 +213,18 @@ pub fn create_setlist(db: &Arc<Db>, name: &str, service_date: Option<&str>) -> R
 pub fn checked_date(date: Option<&str>) -> Result<Option<&str>> {
     match date {
         None | Some("") => Ok(None),
-        Some(d) if d.len() == 10 && d.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }) => Ok(Some(d)),
+        Some(d)
+            if d.len() == 10
+                && d.bytes().enumerate().all(|(i, b)| {
+                    if i == 4 || i == 7 {
+                        b == b'-'
+                    } else {
+                        b.is_ascii_digit()
+                    }
+                }) =>
+        {
+            Ok(Some(d))
+        }
         Some(d) => Err(anyhow!("not a date: {d}")),
     }
 }
@@ -244,10 +254,63 @@ pub fn update_setlist_name(db: &Arc<Db>, id: &str, name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Date-named services follow their new day. Read and write under the same
+/// transaction, so sync can't observe half a change or overwrite a rename.
+pub fn reschedule_setlist(db: &Arc<Db>, id: &str, date: &str) -> Result<()> {
+    let date =
+        checked_date(Some(date))?.ok_or_else(|| anyhow!("Choose a day for this service."))?;
+    let mut conn = db.conn().lock().unwrap();
+    let tx = conn.transaction()?;
+    let old: String = tx
+        .query_row("SELECT name FROM setlists WHERE id=?1", [id], |r| r.get(0))
+        .context("This service was deleted.")?;
+    let mut query = tx.prepare("SELECT name FROM setlists WHERE id != ?1")?;
+    let taken = query
+        .query_map([id], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    drop(query);
+    let name = crate::service_list::name_for_date(&old, date, &taken);
+    tx.execute(
+        "UPDATE setlists SET name=?2, service_date=?3 WHERE id=?1",
+        params![id, name, date],
+    )?;
+    Ok(tx.commit()?)
+}
+
 pub fn delete_setlist(db: &Arc<Db>, id: &str) -> Result<()> {
     let conn = db.conn().lock().unwrap();
     conn.execute("DELETE FROM setlists WHERE id = ?1", params![id])?;
     Ok(())
+}
+
+/// Delete a service only when it is still the empty draft that was just
+/// created: same name, same day, nothing in it. One transaction, so a song
+/// or a rename that lands at the same moment is kept. False when it was
+/// left as it is (already gone, or no longer that draft).
+pub fn delete_setlist_if_unchanged(db: &Arc<Db>, id: &str, name: &str, date: &str) -> Result<bool> {
+    let mut conn = db.conn().lock().unwrap();
+    let tx = conn.transaction()?;
+    let found = tx.query_row(
+        "SELECT name, service_date FROM setlists WHERE id = ?1",
+        [id],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)),
+    );
+    let (stored_name, stored_date) = match found {
+        Ok(row) => row,
+        Err(rusqlite::Error::QueryReturnedNoRows) => return Ok(false),
+        Err(err) => return Err(err.into()),
+    };
+    let items: i64 = tx.query_row(
+        "SELECT COUNT(*) FROM setlist_items WHERE setlist_id = ?1",
+        [id],
+        |row| row.get(0),
+    )?;
+    if stored_name != name || stored_date.as_deref() != Some(date) || items != 0 {
+        return Ok(false);
+    }
+    tx.execute("DELETE FROM setlists WHERE id = ?1", [id])?;
+    tx.commit()?;
+    Ok(true)
 }
 
 pub fn mark_setlist_used(db: &Arc<Db>, id: &str) -> Result<()> {
@@ -263,38 +326,35 @@ pub fn mark_setlist_used(db: &Arc<Db>, id: &str) -> Result<()> {
 
 pub fn add_setlist_item(db: &Arc<Db>, setlist_id: &str, song_id: &str) -> Result<String> {
     // Verify both rows exist before inserting (clearer error than FK).
-    let conn = db.conn().lock().unwrap();
-    conn.query_row(
+    let mut conn = db.conn().lock().unwrap();
+    let tx = conn.transaction()?;
+    tx.query_row(
         "SELECT 1 FROM setlists WHERE id = ?1",
         params![setlist_id],
         |_| Ok(()),
     )
     .map_err(|_| anyhow!("no setlist with id {setlist_id}"))?;
-    conn.query_row(
+    tx.query_row(
         "SELECT 1 FROM songs WHERE id = ?1",
         params![song_id],
         |_| Ok(()),
     )
     .map_err(|_| anyhow!("no song with id {song_id}"))?;
 
-    let next_pos: i64 = conn
-        .query_row(
-            "SELECT COALESCE(MAX(position), -1) + 1 \
+    let next_pos: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(position), -1) + 1 \
              FROM setlist_items WHERE setlist_id = ?1",
-            params![setlist_id],
-            |row| row.get(0),
-        )
-        .unwrap_or(0);
-    let item_id = format!(
-        "item_{}",
-        ulid::Ulid::new().to_string().to_lowercase()
-    );
-    conn.execute(
+        params![setlist_id],
+        |row| row.get(0),
+    )?;
+    let item_id = format!("item_{}", ulid::Ulid::new().to_string().to_lowercase());
+    tx.execute(
         "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position) \
          VALUES (?1, ?2, 'song', ?3, ?4)",
         params![item_id, setlist_id, song_id, next_pos],
     )?;
-    crate::services::record_song_added(&conn, setlist_id, song_id, unix_ms())?;
+    crate::services::record_song_added(&tx, setlist_id, song_id, unix_ms())?;
+    tx.commit()?;
     Ok(item_id)
 }
 
@@ -314,8 +374,12 @@ pub fn add_service_item(
     serde_json::from_str::<serde_json::Value>(content).context("item content is not JSON")?;
     let mut conn = db.conn().lock().unwrap();
     let tx = conn.transaction()?;
-    tx.query_row("SELECT 1 FROM setlists WHERE id = ?1", params![setlist_id], |_| Ok(()))
-        .map_err(|_| anyhow!("no setlist with id {setlist_id}"))?;
+    tx.query_row(
+        "SELECT 1 FROM setlists WHERE id = ?1",
+        params![setlist_id],
+        |_| Ok(()),
+    )
+    .map_err(|_| anyhow!("no setlist with id {setlist_id}"))?;
 
     let after: Option<i64> = match after_item_id {
         Some(after) => Some(
@@ -369,29 +433,48 @@ pub fn set_setlist_item_content(
         params![item_id, setlist_id, content],
     )?;
     if n == 0 {
-        return Err(anyhow!("no scripture or text item {item_id} in setlist {setlist_id}"));
+        return Err(anyhow!(
+            "no scripture or text item {item_id} in setlist {setlist_id}"
+        ));
     }
     Ok(())
 }
 
 /// "Start from last service": a new setlist holding a copy of another's
 /// items — songs, readings and every per-service edit — in the same order.
-pub fn duplicate_setlist(db: &Arc<Db>, source_id: &str, name: &str, service_date: Option<&str>) -> Result<String> {
+pub fn duplicate_setlist(
+    db: &Arc<Db>,
+    source_id: &str,
+    name: &str,
+    service_date: Option<&str>,
+) -> Result<String> {
     let service_date = checked_date(service_date)?;
     let mut conn = db.conn().lock().unwrap();
     let tx = conn.transaction()?;
-    tx.query_row("SELECT 1 FROM setlists WHERE id = ?1", params![source_id], |_| Ok(()))
-        .map_err(|_| anyhow!("no setlist with id {source_id}"))?;
+    tx.query_row(
+        "SELECT 1 FROM setlists WHERE id = ?1",
+        params![source_id],
+        |_| Ok(()),
+    )
+    .map_err(|_| anyhow!("no setlist with id {source_id}"))?;
     let id = format!("setlist_{}", ulid::Ulid::new().to_string().to_lowercase());
     tx.execute(
         "INSERT INTO setlists (id, name, created_at, service_date) VALUES (?1, ?2, ?3, ?4)",
         params![id, name, unix_ms(), service_date],
     )?;
-    type CopiedItem = (String, Option<String>, i64, Option<String>, Option<String>, Option<String>, Option<String>);
+    type CopiedItem = (
+        String,
+        Option<String>,
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+    );
     let items: Vec<CopiedItem> = tx
         .prepare(
             "SELECT kind, song_id, position, slides_override, content, look, song_key FROM setlist_items \
-             WHERE setlist_id = ?1 ORDER BY position",
+             WHERE setlist_id = ?1 ORDER BY position, id",
         )?
         .query_map(params![source_id], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
@@ -479,21 +562,138 @@ pub fn delete_reading(db: &Arc<Db>, id: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn remove_setlist_item(
-    db: &Arc<Db>,
-    setlist_id: &str,
-    item_id: &str,
-) -> Result<()> {
+pub fn remove_setlist_item(db: &Arc<Db>, setlist_id: &str, item_id: &str) -> Result<()> {
     let conn = db.conn().lock().unwrap();
     let n = conn.execute(
         "DELETE FROM setlist_items WHERE id = ?1 AND setlist_id = ?2",
         params![item_id, setlist_id],
     )?;
     if n == 0 {
-        return Err(anyhow!(
-            "no item with id {item_id} in setlist {setlist_id}"
-        ));
+        return Err(anyhow!("no item with id {item_id} in setlist {setlist_id}"));
     }
+    Ok(())
+}
+
+/// One service item, as it was, so Undo can put that same row back.
+#[derive(Debug, Clone)]
+pub struct HeldItem {
+    pub id: String,
+    pub kind: String,
+    pub song_id: Option<String>,
+    pub slides_override: Option<String>,
+    pub content: Option<String>,
+    pub look: Option<String>,
+    pub song_key: Option<String>,
+}
+
+fn read_items(tx: &rusqlite::Transaction<'_>, setlist_id: &str) -> Result<Vec<HeldItem>> {
+    let mut stmt = tx.prepare(
+        "SELECT id, kind, song_id, slides_override, content, look, song_key \
+         FROM setlist_items WHERE setlist_id = ?1 ORDER BY position, id",
+    )?;
+    let rows = stmt
+        .query_map([setlist_id], |row| {
+            Ok(HeldItem {
+                id: row.get(0)?,
+                kind: row.get(1)?,
+                song_id: row.get(2)?,
+                slides_override: row.get(3)?,
+                content: row.get(4)?,
+                look: row.get(5)?,
+                song_key: row.get(6)?,
+            })
+        })?
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(rows)
+}
+
+/// Remove these items and return them in service order, with every column
+/// Undo needs. All of them, or none: a missing id removes nothing.
+pub fn take_setlist_items(
+    db: &Arc<Db>,
+    setlist_id: &str,
+    item_ids: &[String],
+) -> Result<Vec<HeldItem>> {
+    if item_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut conn = db.conn().lock().unwrap();
+    let tx = conn.transaction()?;
+    let rows = read_items(&tx, setlist_id)?;
+    let wanted: std::collections::HashSet<&str> = item_ids.iter().map(String::as_str).collect();
+    if wanted.len() != item_ids.len() {
+        return Err(anyhow!("The same item appears twice."));
+    }
+    let taken: Vec<HeldItem> = rows
+        .into_iter()
+        .filter(|item| wanted.contains(item.id.as_str()))
+        .collect();
+    if taken.len() != wanted.len() {
+        return Err(anyhow!("That item isn't in this service."));
+    }
+    for item in &taken {
+        tx.execute(
+            "DELETE FROM setlist_items WHERE id = ?1 AND setlist_id = ?2",
+            params![item.id, setlist_id],
+        )?;
+    }
+    tx.commit()?;
+    Ok(taken)
+}
+
+/// Put items back with their own ids, slides, words, look and key, in the
+/// order they had among whatever is in the service now. `before` is the
+/// id order from before they were removed.
+pub fn restore_setlist_items(
+    db: &Arc<Db>,
+    setlist_id: &str,
+    items: &[HeldItem],
+    before: &[String],
+) -> Result<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let mut conn = db.conn().lock().unwrap();
+    let tx = conn.transaction()?;
+    tx.query_row("SELECT 1 FROM setlists WHERE id = ?1", [setlist_id], |_| {
+        Ok(())
+    })
+    .map_err(|_| anyhow!("This service was deleted."))?;
+    let current = read_items(&tx, setlist_id)?;
+    let now: Vec<String> = current.iter().map(|item| item.id.clone()).collect();
+    let removed: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
+    let order = crate::plan_edit::restore_order(before, &removed, &now);
+    let mut placed: std::collections::HashSet<&str> = now.iter().map(String::as_str).collect();
+    for item in items {
+        if !placed.insert(item.id.as_str()) {
+            continue;
+        }
+        tx.execute(
+            "INSERT INTO setlist_items \
+                (id, setlist_id, kind, song_id, position, slides_override, content, look, song_key) \
+             VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8)",
+            params![
+                item.id,
+                setlist_id,
+                item.kind,
+                item.song_id,
+                item.slides_override,
+                item.content,
+                item.look,
+                item.song_key
+            ],
+        )?;
+    }
+    for (index, id) in order.iter().enumerate() {
+        let n = tx.execute(
+            "UPDATE setlist_items SET position = ?1 WHERE id = ?2 AND setlist_id = ?3",
+            params![index as i64, id, setlist_id],
+        )?;
+        if n == 0 {
+            return Err(anyhow!("item {id} does not belong to setlist {setlist_id}"));
+        }
+    }
+    tx.commit()?;
     Ok(())
 }
 
@@ -530,7 +730,9 @@ pub fn set_setlist_item_key(
     let key = key.map(str::trim).filter(|k| !k.is_empty());
     if let Some(k) = key {
         if !is_key_name(k) {
-            return Err(anyhow!("\"{k}\" isn't a key — use a name like G, Bb, F# or Em"));
+            return Err(anyhow!(
+                "\"{k}\" isn't a key — use a name like G, Bb, F# or Em"
+            ));
         }
     }
     let conn = db.conn().lock().unwrap();
@@ -539,7 +741,9 @@ pub fn set_setlist_item_key(
         params![item_id, setlist_id, key],
     )?;
     if n == 0 {
-        return Err(anyhow!("no song item with id {item_id} in setlist {setlist_id}"));
+        return Err(anyhow!(
+            "no song item with id {item_id} in setlist {setlist_id}"
+        ));
     }
     Ok(())
 }
@@ -547,7 +751,9 @@ pub fn set_setlist_item_key(
 /// "C", "Bb", "F#", "Ebm", "C#m": a key name the band screens can transpose to.
 pub fn is_key_name(k: &str) -> bool {
     let mut chars = k.chars();
-    let Some(root) = chars.next() else { return false };
+    let Some(root) = chars.next() else {
+        return false;
+    };
     if !('A'..='G').contains(&root) {
         return false;
     }
@@ -570,42 +776,35 @@ pub fn set_setlist_item_slides(
         params![item_id, setlist_id, slides_override],
     )?;
     if n == 0 {
-        return Err(anyhow!(
-            "no item with id {item_id} in setlist {setlist_id}"
-        ));
+        return Err(anyhow!("no item with id {item_id} in setlist {setlist_id}"));
     }
     Ok(())
 }
 
-/// Atomically rewrite item positions in `item_ids` order. Items not in the
-/// list (e.g. concurrently added) keep their existing position and end up
-/// at the tail by virtue of being numbered after the last position assigned
-/// here (max(item_ids.len() - 1, existing position)).
-pub fn reorder_setlist(
-    db: &Arc<Db>,
-    setlist_id: &str,
-    item_ids: &[String],
-) -> Result<()> {
+/// Atomically reorder the items. Keep any that arrived while the person
+/// was dragging, in their relative order, after the ones they saw.
+pub fn reorder_setlist(db: &Arc<Db>, setlist_id: &str, item_ids: &[String]) -> Result<()> {
     let mut conn = db.conn().lock().unwrap();
     let tx = conn.transaction()?;
 
-    // Verify each item belongs to this setlist before mutating anything.
-    for id in item_ids {
-        let count: i64 = tx
-            .query_row(
-                "SELECT COUNT(*) FROM setlist_items WHERE id = ?1 AND setlist_id = ?2",
-                params![id, setlist_id],
-                |row| row.get(0),
-            )
-            .unwrap_or(0);
-        if count == 0 {
-            return Err(anyhow!(
-                "item {id} does not belong to setlist {setlist_id}"
-            ));
-        }
+    let mut stmt =
+        tx.prepare("SELECT id FROM setlist_items WHERE setlist_id=?1 ORDER BY position, id")?;
+    let current = stmt
+        .query_map([setlist_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?;
+    drop(stmt);
+    let seen: std::collections::HashSet<_> = item_ids.iter().collect();
+    if seen.len() != item_ids.len() {
+        return Err(anyhow!("The same item appears twice in the order."));
     }
-
-    for (i, id) in item_ids.iter().enumerate() {
+    if let Some(id) = item_ids.iter().find(|id| !current.contains(id)) {
+        return Err(anyhow!("item {id} does not belong to setlist {setlist_id}"));
+    }
+    for (i, id) in item_ids
+        .iter()
+        .chain(current.iter().filter(|id| !seen.contains(id)))
+        .enumerate()
+    {
         tx.execute(
             "UPDATE setlist_items SET position = ?1 WHERE id = ?2",
             params![i as i64, id],
@@ -679,14 +878,42 @@ mod tests {
     fn a_service_keeps_its_date_and_refuses_a_malformed_one() {
         let (_d, db) = fresh();
         let id = create_setlist(&db, "Sunday 29 Nov", Some("2026-11-29")).unwrap();
-        assert_eq!(get_setlist(&db, &id).unwrap().unwrap().setlist.service_date.as_deref(), Some("2026-11-29"));
+        assert_eq!(
+            get_setlist(&db, &id)
+                .unwrap()
+                .unwrap()
+                .setlist
+                .service_date
+                .as_deref(),
+            Some("2026-11-29")
+        );
         update_setlist_date(&db, &id, Some("2026-12-06")).unwrap();
         let copy = duplicate_setlist(&db, &id, "Sunday 13 Dec", Some("2026-12-13")).unwrap();
-        assert_eq!(list_setlists(&db).unwrap().iter().find(|s| s.id == id).unwrap().service_date.as_deref(), Some("2026-12-06"));
-        assert_eq!(get_setlist(&db, &copy).unwrap().unwrap().setlist.service_date.as_deref(), Some("2026-12-13"));
+        assert_eq!(
+            list_setlists(&db)
+                .unwrap()
+                .iter()
+                .find(|s| s.id == id)
+                .unwrap()
+                .service_date
+                .as_deref(),
+            Some("2026-12-06")
+        );
+        assert_eq!(
+            get_setlist(&db, &copy)
+                .unwrap()
+                .unwrap()
+                .setlist
+                .service_date
+                .as_deref(),
+            Some("2026-12-13")
+        );
         assert!(update_setlist_date(&db, &id, Some("6 Dec")).is_err());
         update_setlist_date(&db, &id, None).unwrap();
-        assert_eq!(get_setlist(&db, &id).unwrap().unwrap().setlist.service_date, None);
+        assert_eq!(
+            get_setlist(&db, &id).unwrap().unwrap().setlist.service_date,
+            None
+        );
     }
 
     #[test]
@@ -772,6 +999,26 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_add_during_a_live_service_can_be_retried() {
+        let (_d, db) = fresh();
+        let song = make_song(&db, "One song");
+        let list = create_setlist(&db, "Sunday", None).unwrap();
+        mark_setlist_used(&db, &list).unwrap();
+        db.conn().lock().unwrap().execute_batch(
+            "CREATE TEMP TRIGGER fail_log BEFORE INSERT ON service_songs BEGIN SELECT RAISE(ABORT, 'log failed'); END"
+        ).unwrap();
+        assert!(add_setlist_item(&db, &list, &song).is_err());
+        assert!(get_setlist(&db, &list).unwrap().unwrap().items.is_empty());
+        db.conn()
+            .lock()
+            .unwrap()
+            .execute_batch("DROP TRIGGER fail_log")
+            .unwrap();
+        add_setlist_item(&db, &list, &song).unwrap();
+        assert_eq!(get_setlist(&db, &list).unwrap().unwrap().items.len(), 1);
+    }
+
+    #[test]
     fn reorder_swaps_positions() {
         let (_d, db) = fresh();
         let song_a = make_song(&db, "Alpha");
@@ -804,6 +1051,27 @@ mod tests {
         // Try to reorder sl2 with an item from sl1.
         let err = reorder_setlist(&db, &sl2, &[item_in_sl1]).unwrap_err();
         assert!(err.to_string().contains("does not belong"));
+    }
+
+    #[test]
+    fn a_reorder_keeps_an_unseen_item_without_tied_positions() {
+        let (_d, db) = fresh();
+        let song = make_song(&db, "One song");
+        let list = create_setlist(&db, "Sunday", None).unwrap();
+        let a = add_setlist_item(&db, &list, &song).unwrap();
+        let b = add_setlist_item(&db, &list, &song).unwrap();
+        let new =
+            add_service_item(&db, &list, "text", r#"{"title":"Notices"}"#, None, Some(&a)).unwrap();
+        assert!(reorder_setlist(&db, &list, &[a.clone(), a.clone()]).is_err());
+        reorder_setlist(&db, &list, &[b.clone(), a.clone()]).unwrap();
+        let order: Vec<_> = get_setlist(&db, &list)
+            .unwrap()
+            .unwrap()
+            .items
+            .into_iter()
+            .map(|r| (r.item.id, r.item.position))
+            .collect();
+        assert_eq!(order, [(b, 0), (a, 1), (new, 2)]);
     }
 
     #[test]
@@ -873,10 +1141,21 @@ mod tests {
         let item = add_setlist_item(&db, &setlist_id, &song).unwrap();
         set_setlist_item_key(&db, &setlist_id, &item, Some("Bb")).unwrap();
         let copy = duplicate_setlist(&db, &setlist_id, "Copy", None).unwrap();
-        assert_eq!(get_setlist(&db, &copy).unwrap().unwrap().items[0].item.song_key.as_deref(), Some("Bb"));
+        assert_eq!(
+            get_setlist(&db, &copy).unwrap().unwrap().items[0]
+                .item
+                .song_key
+                .as_deref(),
+            Some("Bb")
+        );
 
         set_setlist_item_key(&db, &setlist_id, &item, None).unwrap();
-        assert_eq!(get_setlist(&db, &setlist_id).unwrap().unwrap().items[0].item.song_key, None);
+        assert_eq!(
+            get_setlist(&db, &setlist_id).unwrap().unwrap().items[0]
+                .item
+                .song_key,
+            None
+        );
         assert!(set_setlist_item_key(&db, &setlist_id, &item, Some("H")).is_err());
         assert!(set_setlist_item_key(&db, &setlist_id, &item, Some("Bbb")).is_err());
         assert!(set_setlist_item_key(&db, &setlist_id, "nope", Some("G")).is_err());
@@ -927,21 +1206,32 @@ mod tests {
         let a = add_setlist_item(&db, &sl, &song).unwrap();
         let b = add_setlist_item(&db, &sl, &song).unwrap();
         let reading = add_service_item(
-            &db, &sl, "scripture", r#"{"reference":"John 3:16"}"#, None, Some(&a),
+            &db,
+            &sl,
+            "scripture",
+            r#"{"reference":"John 3:16"}"#,
+            None,
+            Some(&a),
         )
         .unwrap();
-        let end = add_service_item(&db, &sl, "text", r#"{"title":"Welcome"}"#, Some("[]"), None)
-            .unwrap();
+        let end =
+            add_service_item(&db, &sl, "text", r#"{"title":"Welcome"}"#, Some("[]"), None).unwrap();
 
         let detail = get_setlist(&db, &sl).unwrap().unwrap();
         let ids: Vec<&str> = detail.items.iter().map(|i| i.item.id.as_str()).collect();
-        assert_eq!(ids, vec![a.as_str(), reading.as_str(), b.as_str(), end.as_str()]);
+        assert_eq!(
+            ids,
+            vec![a.as_str(), reading.as_str(), b.as_str(), end.as_str()]
+        );
         let positions: Vec<i64> = detail.items.iter().map(|i| i.item.position).collect();
         assert_eq!(positions, vec![0, 1, 2, 3]);
         let r = &detail.items[1];
         assert_eq!(r.item.kind, "scripture");
         assert!(r.song.is_none());
-        assert_eq!(r.item.content.as_deref(), Some(r#"{"reference":"John 3:16"}"#));
+        assert_eq!(
+            r.item.content.as_deref(),
+            Some(r#"{"reference":"John 3:16"}"#)
+        );
         assert_eq!(detail.items[3].item.slides_override.as_deref(), Some("[]"));
     }
 
@@ -964,7 +1254,10 @@ mod tests {
         set_setlist_item_content(&db, &sl, &t, r#"{"title":"B"}"#).unwrap();
         assert!(set_setlist_item_content(&db, &sl, &s, r#"{"title":"B"}"#).is_err());
         let detail = get_setlist(&db, &sl).unwrap().unwrap();
-        assert_eq!(detail.items[1].item.content.as_deref(), Some(r#"{"title":"B"}"#));
+        assert_eq!(
+            detail.items[1].item.content.as_deref(),
+            Some(r#"{"title":"B"}"#)
+        );
     }
 
     #[test]
@@ -973,10 +1266,21 @@ mod tests {
         let song = make_song(&db, "Alpha");
         let sl = create_setlist(&db, "Sunday", None).unwrap();
         add_setlist_item(&db, &sl, &song).unwrap();
-        add_service_item(&db, &sl, "scripture", r#"{"reference":"Psalm 23"}"#, None, None).unwrap();
+        add_service_item(
+            &db,
+            &sl,
+            "scripture",
+            r#"{"reference":"Psalm 23"}"#,
+            None,
+            None,
+        )
+        .unwrap();
         add_service_item(&db, &sl, "text", r#"{"title":"Announcements"}"#, None, None).unwrap();
         let all = list_setlists(&db).unwrap();
-        assert_eq!(all[0].song_titles, vec!["Alpha", "Psalm 23", "Announcements"]);
+        assert_eq!(
+            all[0].song_titles,
+            vec!["Alpha", "Psalm 23", "Announcements"]
+        );
         assert_eq!(all[0].song_count, 1);
     }
 

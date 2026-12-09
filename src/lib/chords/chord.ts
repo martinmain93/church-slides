@@ -92,7 +92,14 @@ export function isChordToken(token: string): boolean {
   // "F(/G)": a bass note that's optional.
   const optionalBass = /^(.+)\(\/(.+)\)$/.exec(t);
   if (optionalBass) return parseChord(optionalBass[1]!) !== null && parseChord(optionalBass[2]!) !== null;
-  return parseChord(t) !== null;
+  return parseChord(t) !== null || isNashvilleToken(t);
+}
+
+/** "1", "6m", "4sus", "b7", "1/3": a number chord, with or without a key. */
+export function isNashvilleToken(token: string): boolean {
+  const trimmed = token.trim();
+  const wrapped = /^\((.*)\)$/.exec(trimmed);
+  return NASHVILLE_RE.test(wrapped ? wrapped[1]! : trimmed);
 }
 
 /**
@@ -245,15 +252,49 @@ export function respellChord(symbol: string, preferFlats: boolean): string {
 
 // --- Nashville Number System (1..7) ------------------------------------------
 
-const DEGREE_OFFSETS: Record<number, number> = {
-  1: 0,
-  2: 2,
-  3: 4,
-  4: 5,
-  5: 7,
-  6: 9,
-  7: 11,
-};
+const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
+const MINOR_STEPS = [0, 2, 3, 5, 7, 8, 10];
+
+/** Whether moving a chart between these keys transposes it. Between a major
+ * and a minor key it doesn't: that corrects the key's name (a sheet marked G
+ * that is really in E minor), and the chords stay as written. */
+export function keysTranspose(from: string, to: string): boolean {
+  const a = keyScale(from);
+  const b = keyScale(to);
+  return !a || !b || a.minor === b.minor;
+}
+
+function keyScale(key: string | null | undefined): { root: number; minor: boolean } | null {
+  if (!key) return null;
+  const k = parseChord(key);
+  if (!k) return null;
+  return { root: k.root, minor: isMinorSuffix(k.suffix) };
+}
+
+function defaultQuality(degree: number, minor: boolean): string {
+  if (minor) {
+    if (degree === 1) return "m";
+    if (degree === 2) return "dim";
+    if (degree === 4 || degree === 5) return "m";
+    return "";
+  }
+  if (degree === 2 || degree === 3 || degree === 6) return "m";
+  if (degree === 7) return "dim";
+  return "";
+}
+
+function degreeName(rel: number, minor: boolean, flats: boolean): string {
+  const steps = minor ? MINOR_STEPS : MAJOR_STEPS;
+  const at = steps.indexOf(rel);
+  if (at >= 0) return String(at + 1);
+  const sharp = minor
+    ? ["1", "#1", "2", "3", "#3", "4", "#4", "5", "6", "#6", "7", "#7"]
+    : ["1", "#1", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"];
+  const flat = minor
+    ? ["1", "b2", "2", "3", "b4", "4", "b5", "5", "6", "b7", "7", "#7"]
+    : ["1", "b2", "2", "b3", "3", "4", "b5", "5", "b6", "6", "b7", "7"];
+  return (flats ? flat : sharp)[rel] ?? "1";
+}
 
 const NASHVILLE_RE =
   /^([b#♭♯]?)([1-7])((?:maj|ma|min|dim|aug|sus|add|no|alt|omit|m|M|°|ø|\+|-|Δ|\^|\d|#|b|♯|♭|\(|\)|,)*)(?:\/([b#♭♯]?)([1-7]))?$/;
@@ -297,37 +338,24 @@ export function parseNashvilleChord(
   if (!m) return null;
   const [, acc, degStr, rawSuffix, bassAcc, bassDegStr] = m;
   const deg = Number(degStr);
-  let offset = DEGREE_OFFSETS[deg]!;
+  const scale = keyScale(key) ?? { root: 7, minor: false };
+  let offset = (scale.minor ? MINOR_STEPS : MAJOR_STEPS)[deg - 1]!;
   if (acc === "b" || acc === "♭") offset -= 1;
   if (acc === "#" || acc === "♯") offset += 1;
 
-  const tonicPc = majorTonicPitchClass(key);
+  const tonicPc = scale.root;
   const flats = preferFlats ?? keyPrefersFlats(key || "G");
   const names = flats ? FLAT_NAMES : SHARP_NAMES;
   const rootName = names[((tonicPc + offset) % 12 + 12) % 12]!;
 
-  // Diatonic default qualities when no explicit quality is given on a natural scale degree:
-  // 2, 3, 6 are minor by default; 7 is diminished by default; 1, 4, 5 (and flat/sharp degrees) are major.
   let suffix = rawSuffix ?? "";
-  if (!acc) {
-    if (deg === 2 || deg === 3 || deg === 6) {
-      if (suffix === "") {
-        suffix = "m";
-      } else if (/^7$/.test(suffix)) {
-        suffix = "m7";
-      } else if (/^(?:M|maj)$/.test(suffix)) {
-        suffix = "";
-      }
-    } else if (deg === 7 && suffix === "") {
-      suffix = "dim";
-    }
-  }
-  if (/^(M|maj)$/.test(suffix)) suffix = "";
+  if (!acc && suffix === "") suffix = defaultQuality(deg, scale.minor);
+  if (/^(?:M|maj)$/.test(suffix)) suffix = "";
 
   let bassPart = "";
   if (bassDegStr) {
     const bassDeg = Number(bassDegStr);
-    let bassOffset = DEGREE_OFFSETS[bassDeg]!;
+    let bassOffset = (scale.minor ? MINOR_STEPS : MAJOR_STEPS)[bassDeg - 1]!;
     if (bassAcc === "b" || bassAcc === "♭") bassOffset -= 1;
     if (bassAcc === "#" || bassAcc === "♯") bassOffset += 1;
     const bassName = names[((tonicPc + bassOffset) % 12 + 12) % 12]!;
@@ -349,46 +377,22 @@ export function chordToNashville(
   if (wrapped) return `(${chordToNashville(wrapped[1]!, key)})`;
   const c = parseChord(symbol);
   if (!c) return symbol;
+  const scale = keyScale(key);
+  if (!scale) return symbol;
 
-  const tonicPc = majorTonicPitchClass(key);
-  const preferFlats = keyPrefersFlats(key || "G");
-
-  const pcToDegree = (pc: number): string => {
-    const rel = (((pc - tonicPc) % 12) + 12) % 12;
-    const mapSharp: Record<number, string> = {
-      0: "1",
-      1: "#1",
-      2: "2",
-      3: "b3",
-      4: "3",
-      5: "4",
-      6: "#4",
-      7: "5",
-      8: "b6",
-      9: "6",
-      10: "b7",
-      11: "7",
-    };
-    const mapFlat: Record<number, string> = {
-      0: "1",
-      1: "b2",
-      2: "2",
-      3: "b3",
-      4: "3",
-      5: "4",
-      6: "b5",
-      7: "5",
-      8: "b6",
-      9: "6",
-      10: "b7",
-      11: "7",
-    };
-    return (preferFlats ? mapFlat : mapSharp)[rel] ?? "1";
-  };
-
-  const rootDeg = pcToDegree(c.root);
-  const bassPart = c.bass != null ? `/${pcToDegree(c.bass)}${c.bassSuffix ?? ""}` : "";
-  return `${rootDeg}${c.suffix}${bassPart}`;
+  const preferFlats = keyPrefersFlats(key);
+  const rel = (((c.root - scale.root) % 12) + 12) % 12;
+  const rootDeg = degreeName(rel, scale.minor, preferFlats);
+  const bassPart = c.bass != null
+    ? `/${degreeName((((c.bass - scale.root) % 12) + 12) % 12, scale.minor, preferFlats)}${c.bassSuffix ?? ""}`
+    : "";
+  let suffix = c.suffix;
+  if (/^[1-7]$/.test(rootDeg)) {
+    const def = defaultQuality(Number(rootDeg), scale.minor);
+    if (suffix === def) suffix = "";
+    else if (suffix === "" && def !== "") suffix = "M";
+  }
+  return `${rootDeg}${suffix}${bassPart}`;
 }
 
 // --- Syllable segmentation ---------------------------------------------------

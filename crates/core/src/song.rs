@@ -101,12 +101,25 @@ fn alias(key: &str) -> Option<SectionType> {
 /// "Pre-Chorus", "chorus".
 pub fn parse_section_tag(raw: &str) -> Section {
     let text = raw.trim().to_lowercase();
-    // a trailing number, after optional spaces
-    let digits_at = text.trim_end().rfind(|c: char| !c.is_ascii_digit()).map_or(0, |i| i + 1);
-    let (body, digits) = text.trim_end().split_at(digits_at);
-    let number = digits.parse::<u32>().ok().filter(|_| !digits.is_empty()).unwrap_or(1).max(1);
+    // The character before a trailing number may be more than one byte ("Café2").
+    // A byte offset one past its start is inside the character, and splitting there panics.
+    let digits_at = text
+        .char_indices()
+        .rev()
+        .find(|(_, c)| !c.is_ascii_digit())
+        .map(|(i, c)| i + c.len_utf8())
+        .unwrap_or(0);
+    let (body, digits) = text.split_at(digits_at);
+    let number = digits
+        .parse::<u32>()
+        .ok()
+        .filter(|_| !digits.is_empty())
+        .unwrap_or(1)
+        .max(1);
     let key: String = body.trim().chars().filter(|c| !c.is_whitespace()).collect();
-    let kind = alias(&key).or_else(|| alias(&key.replace('-', ""))).unwrap_or(SectionType::Other);
+    let kind = alias(&key)
+        .or_else(|| alias(&key.replace('-', "")))
+        .unwrap_or(SectionType::Other);
     Section { kind, number }
 }
 
@@ -118,7 +131,9 @@ pub fn tokenize(lyrics: &str) -> Vec<String> {
     let text = normalize_quotes(lyrics).to_lowercase();
     let mut out = Vec::new();
     for raw in text.split_whitespace() {
-        let mut w: &str = raw.trim_start_matches(|c| PUNCT.contains(c)).trim_end_matches(|c| PUNCT.contains(c));
+        let mut w: &str = raw
+            .trim_start_matches(|c| PUNCT.contains(c))
+            .trim_end_matches(|c| PUNCT.contains(c));
         loop {
             let before = w;
             w = w.strip_prefix('"').unwrap_or(w);
@@ -151,8 +166,13 @@ fn section_tag(line: &str) -> Option<&str> {
 /// A song's words into slides: a `[Section]` line starts a section, a blank
 /// line starts a new slide.
 pub fn parse_song(body: &str) -> ParsedSong {
-    let normalized = normalize_quotes(body).replace("\r\n", "\n").replace('\r', "\n");
-    let mut current = Section { kind: SectionType::Other, number: 1 };
+    let normalized = normalize_quotes(body)
+        .replace("\r\n", "\n")
+        .replace('\r', "\n");
+    let mut current = Section {
+        kind: SectionType::Other,
+        number: 1,
+    };
     let mut raw: Vec<(Section, String)> = Vec::new();
     let mut order: Vec<Section> = Vec::new();
     let mut buffer: Vec<&str> = Vec::new();
@@ -162,7 +182,11 @@ pub fn parse_song(body: &str) -> ParsedSong {
         if buffer.is_empty() {
             return;
         }
-        let text = buffer.iter().map(|l| l.trim_end()).collect::<Vec<_>>().join("\n");
+        let text = buffer
+            .iter()
+            .map(|l| l.trim_end())
+            .collect::<Vec<_>>()
+            .join("\n");
         let text = text.trim();
         if !text.is_empty() {
             raw.push((section, text.to_string()));
@@ -200,10 +224,19 @@ pub fn parse_song(body: &str) -> ParsedSong {
             let n = counts.entry(section).or_insert(0usize);
             let order_in_section = *n;
             *n += 1;
-            Slide { section, order_in_song: i, order_in_section, words: tokenize(&lyrics), lyrics }
+            Slide {
+                section,
+                order_in_song: i,
+                order_in_section,
+                words: tokenize(&lyrics),
+                lyrics,
+            }
         })
         .collect();
-    ParsedSong { slides, section_order: order }
+    ParsedSong {
+        slides,
+        section_order: order,
+    }
 }
 
 #[cfg(test)]
@@ -216,7 +249,10 @@ mod tests {
         let read = |name: &str| -> Vec<Value> {
             serde_json::from_str(&std::fs::read_to_string(format!("{dir}{name}")).unwrap()).unwrap()
         };
-        (read("parser_cases.json"), read("parser_cases.expected.json"))
+        (
+            read("parser_cases.json"),
+            read("parser_cases.expected.json"),
+        )
     }
 
     #[test]
@@ -225,7 +261,10 @@ mod tests {
         assert!(!cases.is_empty());
         for case in &cases {
             let name = case["name"].as_str().unwrap();
-            let want = expected.iter().find(|e| e["name"] == name).unwrap_or_else(|| panic!("no expected output for {name}"));
+            let want = expected
+                .iter()
+                .find(|e| e["name"] == name)
+                .unwrap_or_else(|| panic!("no expected output for {name}"));
             let got = serde_json::to_value(parse_song(case["body"].as_str().unwrap())).unwrap();
             assert_eq!(got["slides"], want["slides"], "slides of {name}");
             if let Some(order) = want.get("section_order") {
@@ -236,13 +275,79 @@ mod tests {
 
     #[test]
     fn reads_section_tags_and_labels_them() {
-        assert_eq!(parse_section_tag("V2"), Section { kind: SectionType::Verse, number: 2 });
-        assert_eq!(parse_section_tag(" Pre-Chorus "), Section { kind: SectionType::PreChorus, number: 1 });
-        assert_eq!(parse_section_tag("pre chorus 3"), Section { kind: SectionType::PreChorus, number: 3 });
-        assert_eq!(parse_section_tag("Ending"), Section { kind: SectionType::Outro, number: 1 });
-        assert_eq!(parse_section_tag("Vamp"), Section { kind: SectionType::Other, number: 1 });
+        assert_eq!(
+            parse_section_tag("V2"),
+            Section {
+                kind: SectionType::Verse,
+                number: 2
+            }
+        );
+        assert_eq!(
+            parse_section_tag(" Pre-Chorus "),
+            Section {
+                kind: SectionType::PreChorus,
+                number: 1
+            }
+        );
+        assert_eq!(
+            parse_section_tag("pre chorus 3"),
+            Section {
+                kind: SectionType::PreChorus,
+                number: 3
+            }
+        );
+        assert_eq!(
+            parse_section_tag("Ending"),
+            Section {
+                kind: SectionType::Outro,
+                number: 1
+            }
+        );
+        assert_eq!(
+            parse_section_tag("Vamp"),
+            Section {
+                kind: SectionType::Other,
+                number: 1
+            }
+        );
         assert_eq!(parse_section_tag("Verse 1").label(), "verse 1");
         assert_eq!(parse_section_tag("Chorus").label(), "chorus");
         assert_eq!(parse_section_tag("Pre-Chorus 2").label(), "pre chorus 2");
+    }
+
+    #[test]
+    fn a_non_ascii_section_name_parses() {
+        assert_eq!(
+            parse_section_tag("Caf\u{00e9}"),
+            Section {
+                kind: SectionType::Other,
+                number: 1
+            }
+        );
+        assert_eq!(
+            parse_section_tag("Caf\u{00e9}2"),
+            Section {
+                kind: SectionType::Other,
+                number: 2
+            }
+        );
+        assert_eq!(
+            parse_section_tag("V\u{2014}"),
+            Section {
+                kind: SectionType::Other,
+                number: 1
+            }
+        );
+        let parsed = parse_song("[Caf\u{00e9}]\nBonjour\n\n[Verse 2]\nAmazing grace");
+        assert_eq!(parsed.slides.len(), 2);
+        assert_eq!(parsed.slides[0].section.kind, SectionType::Other);
+        assert_eq!(parsed.slides[0].lyrics, "Bonjour");
+        assert_eq!(
+            parsed.slides[1].section,
+            Section {
+                kind: SectionType::Verse,
+                number: 2
+            }
+        );
     }
 }

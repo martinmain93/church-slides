@@ -1,0 +1,72 @@
+[
+  {
+    "name": "hymn verses",
+    "input": "Amazing grace how sweet the sound\nThat saved a wretch like me\nI once was lost but now am found\nWas blind but now I see\n\n'Twas grace that taught my heart to fear\nAnd grace my fears relieved\nHow precious did that grace appear\nThe hour I first believed",
+    "body": "[Verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\nI once was lost but now am found\nWas blind but now I see\n\n[Verse 2]\n'Twas grace that taught my heart to fear\nAnd grace my fears relieved\n\nHow precious did that grace appear\nThe hour I first believed",
+    "slideOrder": "",
+    "changed": true
+  },
+  {
+    "name": "repeated chorus and bridge",
+    "input": "Morning light across the water\nCalls the boats in from the bay\nEvery lantern on the harbour\nBurns until the break of day\n\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you\n\nEvening wind along the headland\nTurns the grasses toward the sea\nEvery window on the hillside\nKeeps a little light for me\n\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you\n\nHold the light and do not fear\nDawn is nearer than it seems\n\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you",
+    "body": "[Verse 1]\nMorning light across the water\nCalls the boats in from the bay\n\nEvery lantern on the harbour\nBurns until the break of day\n\n[Chorus]\nWe will sing until the morning\nWe will sing the whole night through\n\nWe will sing until the morning\nFinds us singing still with you\n\n[Verse 2]\nEvening wind along the headland\nTurns the grasses toward the sea\n\nEvery window on the hillside\nKeeps a little light for me\n\n[Bridge]\nHold the light and do not fear\nDawn is nearer than it seems",
+    "slideOrder": "V1, C, V2, C, B, C",
+    "changed": true
+  },
+  {
+    "name": "no blank lines",
+    "input": "Morning light across the water\nCalls the boats in from the bay\nEvery lantern on the harbour\nBurns until the break of day\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you\nEvening wind along the headland\nTurns the grasses toward the sea\nEvery window on the hillside\nKeeps a little light for me\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you\nHold the light and do not fear\nDawn is nearer than it seems\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you",
+    "body": "[Verse 1]\nMorning light across the water\nCalls the boats in from the bay\n\nEvery lantern on the harbour\nBurns until the break of day\n\n[Chorus]\nWe will sing until the morning\nWe will sing the whole night through\n\nWe will sing until the morning\nFinds us singing still with you\n\n[Verse 2]\nEvening wind along the headland\nTurns the grasses toward the sea\n\nEvery window on the hillside\nKeeps a little light for me\n\n[Bridge]\nHold the light and do not fear\nDawn is nearer than it seems",
+    "slideOrder": "V1, C, V2, C, B, C",
+    "changed": true
+  },
+  {
+    "name": "labels",
+    "input": "Verse 1\nMorning light across the water\nCalls the boats in from the bay\nEvery lantern on the harbour\nBurns until the break of day\n\nChorus\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you\n\nVerse 2\nEvening wind along the headland\nTurns the grasses toward the sea\nEvery window on the hillside\nKeeps a little light for me\n\nChorus\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you\n\nBridge\nHold the light and do not fear\nDawn is nearer than it seems\n\nChorus\nWe will sing until the morning\nWe will sing the whole night through\nWe will sing until the morning\nFinds us singing still with you",
+    "body": "[Verse 1]\nMorning light across the water\nCalls the boats in from the bay\n\nEvery lantern on the harbour\nBurns until the break of day\n\n[Chorus]\nWe will sing until the morning\nWe will sing the whole night through\n\nWe will sing until the morning\nFinds us singing still with you\n\n[Verse 2]\nEvening wind along the headland\nTurns the grasses toward the sea\n\nEvery window on the hillside\nKeeps a little light for me\n\n[Bridge]\nHold the light and do not fear\nDawn is nearer than it seems",
+    "slideOrder": "V1, C, V2, C, B, C",
+    "changed": true
+  },
+  {
+    "name": "already slides",
+    "input": "[verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\nI once was lost but now am found\nWas blind but now I see\n",
+    "body": "[verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\nI once was lost but now am found\nWas blind but now I see\n",
+    "slideOrder": "",
+    "changed": false
+  },
+  {
+    "name": "chord chart",
+    "input": "[Verse 1]\nG        C        G\nAmazing grace how sweet the sound\n      D\nThat saved a wretch like me\n",
+    "body": "[Verse 1]\nG        C        G\nAmazing grace how sweet the sound\n      D\nThat saved a wretch like me\n",
+    "slideOrder": "",
+    "changed": false
+  },
+  {
+    "name": "refrain",
+    "input": "The boats go out before the sun\nThe nets are on the foam\nAnd every light along the quay\nIs calling someone home\nBring them home, the water knows\nBring them home again\n\nThe evening wind is in the sails\nThe harbour bells are slow\nThe hillside keeps a little light\nTo mark the way we've known\nBring them home, the water knows\nBring them home again",
+    "body": "[Verse 1]\nThe boats go out before the sun\nThe nets are on the foam\n\nAnd every light along the quay\nIs calling someone home\n\n[Chorus]\nBring them home, the water knows\nBring them home again\n\n[Verse 2]\nThe evening wind is in the sails\nThe harbour bells are slow\n\nThe hillside keeps a little light\nTo mark the way we've known",
+    "slideOrder": "V1, C, V2, C",
+    "changed": true
+  },
+  {
+    "name": "pre-chorus",
+    "input": "Morning light across the water\nCalls the boats in from the bay\nEvery lantern on the harbour\nBurns until the break of day\n\nLift your voice, the water hears\n\nWe will sing until the morning\nWe will sing the whole night through\n\nEvening wind along the headland\nTurns the grasses toward the sea\nEvery window on the hillside\nKeeps a little light for me\n\nLift your voice, the water hears\n\nWe will sing until the morning\nWe will sing the whole night through",
+    "body": "[Verse 1]\nMorning light across the water\nCalls the boats in from the bay\n\nEvery lantern on the harbour\nBurns until the break of day\n\n[Pre-Chorus]\nLift your voice, the water hears\n\n[Chorus]\nWe will sing until the morning\nWe will sing the whole night through\n\n[Verse 2]\nEvening wind along the headland\nTurns the grasses toward the sea\n\nEvery window on the hillside\nKeeps a little light for me",
+    "slideOrder": "V1, P, C, V2, P, C",
+    "changed": true
+  },
+  {
+    "name": "two lines",
+    "input": "Hello there\nmy friend",
+    "body": "[Verse 1]\nHello there\nmy friend",
+    "slideOrder": "",
+    "changed": true
+  },
+  {
+    "name": "empty",
+    "input": "   \n",
+    "body": "   \n",
+    "slideOrder": "",
+    "changed": false
+  }
+]

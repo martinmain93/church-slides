@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   applySet,
   changedFields,
+  mergeSetlistItems,
   readingFromRecord,
   readingToFields,
   recordProblems,
@@ -64,6 +65,27 @@ describe("changes to push", () => {
     const now = { title: "B", body_text: "x", future_field: 2 };
     expect(changedFields("song", now, before)).toEqual({ title: "B", ccli: null });
     expect(applySet(before, { title: "B", ccli: null })).toEqual({ title: "B", body_text: "x", future_field: 1 });
+  });
+
+  it("two appended service lists keep both additions, and a removal is not put back", () => {
+    const item = (id: string, position: number) => ({ id, kind: "text", position, content: `{"title":"${id}"}` });
+    const ids = (v: unknown) => (Array.isArray(v) ? v.map((i) => (i as { id: string }).id) : v);
+    const base = [item("a", 0)];
+    expect(ids(mergeSetlistItems(base, [...base, item("c", 1)], [...base, item("b", 1)]))).toEqual(["a", "b", "c"]);
+    expect(ids(mergeSetlistItems(base, [...base, item("c", 1)], null))).toEqual(["c"]);
+    expect(ids(mergeSetlistItems(base, null, [...base, item("b", 1)]))).toEqual(["b"]);
+    expect(mergeSetlistItems(base, null, base)).toBeNull();
+  });
+
+  it("a removal sticks when the other side only moved or renumbered the item", () => {
+    const item = (id: string, position: number) => ({ id, kind: "text", position, content: `{"title":"${id}"}` });
+    const ids = (v: unknown) => (Array.isArray(v) ? v.map((i) => (i as { id: string }).id) : v);
+    const base = [item("a", 0), item("b", 1), item("c", 2)];
+    // Here b was removed; there a reading went in at the top, renumbering b.
+    const there = [item("r", 0), item("a", 1), item("b", 2), item("c", 3)];
+    expect(ids(mergeSetlistItems(base, [item("a", 0), item("c", 1)], there))).toEqual(["r", "a", "c"]);
+    // And the other way round.
+    expect(ids(mergeSetlistItems(base, there, [item("a", 0), item("c", 1)]))).toEqual(["r", "a", "c"]);
   });
 
   it("a setlist edited on a phone keeps the song's chords untouched", () => {

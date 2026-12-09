@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, it } from "vitest";
 
-import { chordFixtures, peerPlanFixtures, serviceItemFixtures, serviceNamingFixtures, serviceRowFixtures } from "../../scripts/chord_fixtures";
+import { chordFixtures, peerPlanFixtures, serviceItemFixtures, serviceNamingFixtures, serviceRowFixtures, slideOrderFixtures } from "../../scripts/chord_fixtures";
 
 it("the shared chord cases still match the TypeScript rules", () => {
   const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "chords.json"), "utf-8"));
@@ -32,4 +32,9 @@ it("the shared service-naming cases still match the TypeScript rules", () => {
 it("the shared Bible-reference and text-slide cases still match the TypeScript rules", () => {
   const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "service_items.json"), "utf-8"));
   expect(serviceItemFixtures()).toEqual(stored);
+});
+
+it("the shared slide-order cases still match the TypeScript rules", () => {
+  const stored = JSON.parse(readFileSync(path.join(__dirname, "..", "..", "data", "fixtures", "slide_order.json"), "utf-8"));
+  expect(slideOrderFixtures()).toEqual(stored);
 });

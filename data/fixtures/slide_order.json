@@ -1,0 +1,482 @@
+{
+ "parsed": [
+  {
+   "spec": null,
+   "sections": []
+  },
+  {
+   "spec": "",
+   "sections": []
+  },
+  {
+   "spec": "   ",
+   "sections": []
+  },
+  {
+   "spec": "V1, C, V2, B",
+   "sections": [
+    {
+     "type": "verse",
+     "number": 1
+    },
+    {
+     "type": "chorus",
+     "number": 1
+    },
+    {
+     "type": "verse",
+     "number": 2
+    },
+    {
+     "type": "bridge",
+     "number": 1
+    }
+   ]
+  },
+  {
+   "spec": "V1  C ,, V2",
+   "sections": [
+    {
+     "type": "verse",
+     "number": 1
+    },
+    {
+     "type": "chorus",
+     "number": 1
+    },
+    {
+     "type": "verse",
+     "number": 2
+    }
+   ]
+  },
+  {
+   "spec": "Pre-Chorus 2",
+   "sections": [
+    {
+     "type": "pre-chorus",
+     "number": 1
+    },
+    {
+     "type": "other",
+     "number": 2
+    }
+   ]
+  },
+  {
+   "spec": "Ending",
+   "sections": [
+    {
+     "type": "outro",
+     "number": 1
+    }
+   ]
+  },
+  {
+   "spec": "instrumental",
+   "sections": [
+    {
+     "type": "instrumental",
+     "number": 1
+    }
+   ]
+  },
+  {
+   "spec": "Café2",
+   "sections": [
+    {
+     "type": "other",
+     "number": 2
+    }
+   ]
+  },
+  {
+   "spec": "V—",
+   "sections": [
+    {
+     "type": "other",
+     "number": 1
+    }
+   ]
+  }
+ ],
+ "formatted": [
+  {
+   "sections": [
+    {
+     "type": "verse",
+     "number": 1
+    },
+    {
+     "type": "chorus",
+     "number": 1
+    },
+    {
+     "type": "verse",
+     "number": 2
+    },
+    {
+     "type": "bridge",
+     "number": 1
+    }
+   ],
+   "spec": "V1, C, V2, B"
+  },
+  {
+   "sections": [
+    {
+     "type": "verse",
+     "number": 1
+    },
+    {
+     "type": "verse",
+     "number": 2
+    },
+    {
+     "type": "verse",
+     "number": 3
+    },
+    {
+     "type": "chorus",
+     "number": 1
+    },
+    {
+     "type": "bridge",
+     "number": 1
+    }
+   ],
+   "spec": "V1, V2, V3, C, B"
+  },
+  {
+   "sections": [
+    {
+     "type": "chorus",
+     "number": 1
+    },
+    {
+     "type": "chorus",
+     "number": 2
+    }
+   ],
+   "spec": "C1, C2"
+  },
+  {
+   "sections": [
+    {
+     "type": "chorus",
+     "number": 1
+    },
+    {
+     "type": "chorus",
+     "number": 1
+    }
+   ],
+   "spec": "C1, C1"
+  },
+  {
+   "sections": [
+    {
+     "type": "pre-chorus",
+     "number": 2
+    }
+   ],
+   "spec": "P2"
+  },
+  {
+   "sections": [
+    {
+     "type": "instrumental",
+     "number": 1
+    }
+   ],
+   "spec": "Inst"
+  },
+  {
+   "sections": [
+    {
+     "type": "verse",
+     "number": 1
+    },
+    {
+     "type": "chorus",
+     "number": 1
+    },
+    {
+     "type": "verse",
+     "number": 2
+    },
+    {
+     "type": "bridge",
+     "number": 1
+    }
+   ],
+   "spec": "V1, C, V2, B"
+  }
+ ],
+ "sequences": [
+  {
+   "body": "[verse 1]\nVerse one slide one\n\n[verse 1]\nVerse one slide two\n\n[chorus]\nChorus line\n\n[verse 2]\nVerse two line\n\n[bridge]\nBridge line",
+   "order": null,
+   "slides": [
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "Verse one slide one"
+    },
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 1,
+     "order_in_section": 1,
+     "lyrics": "Verse one slide two"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 2,
+     "order_in_section": 0,
+     "lyrics": "Chorus line"
+    },
+    {
+     "type": "verse",
+     "number": 2,
+     "order_in_song": 3,
+     "order_in_section": 0,
+     "lyrics": "Verse two line"
+    },
+    {
+     "type": "bridge",
+     "number": 1,
+     "order_in_song": 4,
+     "order_in_section": 0,
+     "lyrics": "Bridge line"
+    }
+   ]
+  },
+  {
+   "body": "[verse 1]\nVerse one slide one\n\n[verse 1]\nVerse one slide two\n\n[chorus]\nChorus line\n\n[verse 2]\nVerse two line\n\n[bridge]\nBridge line",
+   "order": "",
+   "slides": [
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "Verse one slide one"
+    },
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 1,
+     "order_in_section": 1,
+     "lyrics": "Verse one slide two"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 2,
+     "order_in_section": 0,
+     "lyrics": "Chorus line"
+    },
+    {
+     "type": "verse",
+     "number": 2,
+     "order_in_song": 3,
+     "order_in_section": 0,
+     "lyrics": "Verse two line"
+    },
+    {
+     "type": "bridge",
+     "number": 1,
+     "order_in_song": 4,
+     "order_in_section": 0,
+     "lyrics": "Bridge line"
+    }
+   ]
+  },
+  {
+   "body": "[verse 1]\nVerse one slide one\n\n[verse 1]\nVerse one slide two\n\n[chorus]\nChorus line\n\n[verse 2]\nVerse two line\n\n[bridge]\nBridge line",
+   "order": "V1",
+   "slides": [
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "Verse one slide one"
+    },
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 1,
+     "order_in_section": 1,
+     "lyrics": "Verse one slide two"
+    }
+   ]
+  },
+  {
+   "body": "[verse 1]\nVerse one slide one\n\n[verse 1]\nVerse one slide two\n\n[chorus]\nChorus line\n\n[verse 2]\nVerse two line\n\n[bridge]\nBridge line",
+   "order": "C, V2, C",
+   "slides": [
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "Chorus line"
+    },
+    {
+     "type": "verse",
+     "number": 2,
+     "order_in_song": 1,
+     "order_in_section": 0,
+     "lyrics": "Verse two line"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 2,
+     "order_in_section": 0,
+     "lyrics": "Chorus line"
+    }
+   ]
+  },
+  {
+   "body": "[verse 1]\nVerse one slide one\n\n[verse 1]\nVerse one slide two\n\n[chorus]\nChorus line\n\n[verse 2]\nVerse two line\n\n[bridge]\nBridge line",
+   "order": "C, V9, B",
+   "slides": [
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "Chorus line"
+    },
+    {
+     "type": "bridge",
+     "number": 1,
+     "order_in_song": 1,
+     "order_in_section": 0,
+     "lyrics": "Bridge line"
+    }
+   ]
+  },
+  {
+   "body": "[verse 1]\nVerse one slide one\n\n[verse 1]\nVerse one slide two\n\n[chorus]\nChorus line\n\n[verse 2]\nVerse two line\n\n[bridge]\nBridge line",
+   "order": "C, C",
+   "slides": [
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "Chorus line"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 1,
+     "order_in_section": 0,
+     "lyrics": "Chorus line"
+    }
+   ]
+  },
+  {
+   "body": "[Chorus]\nC one\n\nC two\n\n[Verse 1]\nV one\n\n[Chorus]\nC one\n\nC two",
+   "order": null,
+   "slides": [
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "C one"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 1,
+     "order_in_section": 1,
+     "lyrics": "C two"
+    },
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 2,
+     "order_in_section": 0,
+     "lyrics": "V one"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 3,
+     "order_in_section": 2,
+     "lyrics": "C one"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 4,
+     "order_in_section": 3,
+     "lyrics": "C two"
+    }
+   ]
+  },
+  {
+   "body": "[Chorus]\nC one\n\nC two\n\n[Verse 1]\nV one\n\n[Chorus]\nC one\n\nC two",
+   "order": "C",
+   "slides": [
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "C one"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 1,
+     "order_in_section": 1,
+     "lyrics": "C two"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 2,
+     "order_in_section": 2,
+     "lyrics": "C one"
+    },
+    {
+     "type": "chorus",
+     "number": 1,
+     "order_in_song": 3,
+     "order_in_section": 3,
+     "lyrics": "C two"
+    }
+   ]
+  },
+  {
+   "body": "[Café2]\nBonjour\n\n[Verse 1]\nAmazing grace",
+   "order": "V1, Café2",
+   "slides": [
+    {
+     "type": "verse",
+     "number": 1,
+     "order_in_song": 0,
+     "order_in_section": 0,
+     "lyrics": "Amazing grace"
+    },
+    {
+     "type": "other",
+     "number": 2,
+     "order_in_song": 1,
+     "order_in_section": 0,
+     "lyrics": "Bonjour"
+    }
+   ]
+  }
+ ]
+}

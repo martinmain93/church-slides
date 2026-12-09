@@ -10,6 +10,17 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **Ask on iPhone and iPad**. Type, speak, or photograph a list. A text chord sheet shared into the app can be added to the library. Ask asks before it deletes anything, and names what would be deleted.
+- Fixed: on iPhone and iPad, stopping Ask stops it, and switching to another church doesn't keep the previous conversation.
+- New: **pasting lyrics into a new song** splits them into slides. A repeated section becomes the chorus (written once, and sung again in the order), and lines that share a metre become the verses. A section that doesn't fit that metre becomes a bridge.
+- Fixed: in a minor key, 1 is the minor key's own tonic, on the phone and on the computer. Minor keys stay available after one is chosen. Number buttons in a minor key show which chords are minor or diminished.
+- Changed: moving a song between a major and a minor key (G to Em) renames its key and keeps the chords as written. Between two major keys, or two minor keys, the chords move with it.
+- Fixed: a service edited on two devices at once keeps both sets of items, in the same order everywhere, and an item removed on one stays removed. Saving an older copy no longer replaces the list someone else just saved.
+- Changed: on iPhone and iPad, a song's key in a service is set from the song as well as the list. A text slide shows its first line, and a passage or text slide can be corrected after it's added. A song's key stays unset until you choose it.
+- Changed: chords are added from a palette under the words. Tapping a chord moves to the next word, and the same chord again does not repeat it until a new line. A song can be shown in numbers, and a song with no key stays in numbers until you pick one.
+- New: on iPhone and iPad, create or edit a song’s words, slide order and credits. Tap a word to add, change or remove its chord without changing the slide. A word added or taken out after the chords were written leaves the other chords where they were.
+- Fixed: on iPhone and iPad, the next service can be deleted like any other, and a song can have a service key even if it has no chord chart.
+- Fixed: adding a whole Bible chapter on the phone now brings in its verses when the service opens on the slides computer.
 - Changed: **one look across the app, the web and the phone**: the website's gold is the accent everywhere, a song's key is the same coloured badge everywhere, the sidebar says **Services** and **Songs** (it said Home and Library), and **Nearby** is one name for sharing with the computers around you.
 - Changed: a service's date reads "Sun 6 Dec"; click it to change the day. Services with no date yet are listed under **Not dated yet** rather than Coming up.
 - Changed: a service with only readings or text slides says **2 items** in the list, not "0 songs + 2 more".
