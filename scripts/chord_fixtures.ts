@@ -1,5 +1,6 @@
 /**
- * Shared cases (data/fixtures/chords.json, service_rows.json, peer_plan.json): the
+ * Shared cases (data/fixtures/chords.json, service_rows.json, peer_plan.json,
+ * service_naming.json, service_items.json): the
  * chord rules', the services list's and Nearby's matching of incoming songs: what the
  * TypeScript rules (src/lib/chords) answer, which the Rust core
  * (crates/core/src/chords.rs) must answer too. src/__tests__/chordFixtures.test.ts
@@ -17,6 +18,8 @@ import { normalizeTitle } from "../src/lib/chords/import/plan";
 import { normalizeBody, planSetlistSync } from "../src/lib/peerSync/plan";
 import { copiedService, lastService, nameForDate, newService, nextServiceDate, serviceRowDate, serviceRowItems, uniqueName } from "../src/lib/setlistName";
 import type { BundleSong, SetlistBundle, SongRow } from "../src/lib/tauri";
+import { checkReference } from "../src/core/bibleBooks";
+import { readingSlides, textSlides } from "../src/lib/serviceItemContent";
 
 export function chordFixtures() {
   const symbols = ["G", "Em7", "D/F#", "Bb", "F#m7b5", "Csus4", "G(add9)", "(Am)", "C/E", "G#m7/D#m", "Ebmaj7", "Bm", "Dsus2/F#", "C♯m", "B♭", "Gmaj7", "A2", "E7(#9)", "N.C.", "Hello", "A)", "Be"];
@@ -67,6 +70,7 @@ export function serviceRowFixtures() {
     row("New setlist", null, at(2026, 12, 3, 11), null, []),
     row("New setlist", null, at(2026, 12, 2, 9), null, ["A"]),
     row("Old draft", null, at(2026, 11, 20), null, ["A", "B", "C"], 3),
+    row("Readings only", "2026-12-20", at(2026, 12, 1), null, ["Psalm 23", "Notices"], 0),
     row("Used", null, at(2026, 10, 1), at(2026, 11, 30), ["A"]),
     row("Last year", null, at(2025, 6, 1), at(2025, 6, 8), ["A"]),
     row("Moments", null, now - 30_000, null, []),
@@ -107,6 +111,25 @@ export function serviceNamingFixtures() {
     ],
     last: lastService(services, "2026-12-03")?.id ?? null,
     lastOnTheDay: lastService(services, "2026-12-06")?.id ?? null,
+  };
+}
+
+/** Bible references typed into a service, and a text item's slides
+ * (data/fixtures/service_items.json). */
+export function serviceItemFixtures() {
+  const typed = [
+    "", "   ", "ps 23", "Psalm 151", "psalms 23:1-6", "jn 3:16-17", "John 3:16–16", "John 3.16", "john 3v16", "JOHN 3 V 16",
+    "1 cor 13", "1cor 13:4", "I Corinthians 13", "ii kings 2:11", "III John 4", "Third John 2", "first peter 1:3", "2nd tim 3:16",
+    "1st john 1:9", "Jude 24", "Jude 1:24", "Obadiah 2", "Philemon 1", "Hezekiah 4:2", "j 3:16", "jo 1:1", "jud 5", "Ma 1",
+    "Song of Solomon 2:4", "sos 1", "song 2", "Rev. 21:4", "ps. 23", "John 0", "John 22", "John 3:0", "John 3:17-16",
+    "John 3:16 - 18", "John 3:16—18", "John", "3:16", "4 john 1", "John 1234", "John 3:", "Mt 5:3-12", "phil 4:13",
+    "  romans   8:28  ", "Sirach 1", "wisdom of solomon 3", "Hab 2:14", "rom 8,28", "o'brien 1", "Revelations 1:1",
+  ];
+  const bodies = ["", "Welcome", "[Verse 1]\nOne line\n\nAnother slide", "First block\nsecond line\n\n\nThird", "[Creed]\nWe believe"];
+  return {
+    references: typed.map((t) => ({ typed: t, checked: checkReference(t) })),
+    text: [[], ["Welcome"], ["Notices", "Coffee after"]].map((lines) => ({ lines, slides: JSON.parse(textSlides(lines)) })),
+    readings: bodies.map((body) => ({ body, slides: JSON.parse(readingSlides(body)) })),
   };
 }
 
@@ -153,6 +176,7 @@ if (process.argv[1]?.endsWith("chord_fixtures.ts")) {
   const rows = path.join(path.dirname(out), "service_rows.json");
   writeFileSync(rows, JSON.stringify(serviceRowFixtures(), null, 1) + "\n");
   writeFileSync(path.join(path.dirname(out), "service_naming.json"), JSON.stringify(serviceNamingFixtures(), null, 1) + "\n");
+  writeFileSync(path.join(path.dirname(out), "service_items.json"), JSON.stringify(serviceItemFixtures(), null, 1) + "\n");
   const peer = path.join(path.dirname(out), "peer_plan.json");
   writeFileSync(peer, JSON.stringify(peerPlanFixtures(), null, 1) + "\n");
   console.log(`wrote ${out}, ${rows} and ${peer}`);

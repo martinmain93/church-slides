@@ -219,8 +219,11 @@ struct ItemRow: View {
                     if let line = SongRow.subtitle(item.firstLine, title: item.title) { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 } else {
                     // Shown on the slides computer; an icon tells them from songs.
-                    Label(item.kind == "scripture" ? "Bible passage" : "Text slide", systemImage: item.kind == "scripture" ? "book" : "text.alignleft")
-                        .font(.caption).foregroundStyle(.secondary)
+                    HStack(spacing: 4) {
+                        Image(systemName: item.kind == "scripture" ? "book" : "text.alignleft").imageScale(.small)
+                        Text(item.kind == "scripture" ? "Bible passage" : "Text slide")
+                    }
+                    .font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()

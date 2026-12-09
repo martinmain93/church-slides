@@ -448,6 +448,30 @@ needs move into the core with shared fixtures, as before.
   added, one dragged to the top and set to A, all showing on the web app;
   then deleted from the phone.
 
+### Step 2, piece 2 as built (2026-12-07): readings and text slides
+
+- **Rules in the core:** checking and tidying a typed Bible reference
+  (`bible_books.rs`, a copy of `src/core/bibleBooks.ts`: "jn 3:16-17" ->
+  "John 3:16–17", "jo 1:1" -> "Which book: Joshua or Job or Joel?"), and a
+  text item's content and slides (`service_items.rs`, as
+  `serviceItemContent.ts` makes them). Both are held to
+  `data/fixtures/service_items.json` (53 references, text and reading
+  slides).
+- **Calls for the phone:** `check_reference`, `add_passage` (by the typed
+  reference; the slides computer fills in the verses from its Bibles, as for
+  a passage added on the web), `add_text`, `readings`, `add_reading`.
+- **iPhone:** a service's **Add** opens one sheet with **Songs** and
+  **Bible**, as the web's search panel. Songs searches songs and saved
+  readings ("Text slides"), and what's typed can be a **New text slide**,
+  offered first. Bible takes a reference, says what's wrong with one it
+  can't read, and confirms each one added. Ticks mark songs and readings
+  already in the service.
+- **Also:** a service with only passages or text says "2 items" in the list
+  on every app, not "0 songs + 2 more".
+- **Checked:** a text slide, two passages and a saved reading (saved from
+  the web) added on the phone in the organization's library, showing on the
+  web as items made there do; then the service was deleted.
+
 ### Milestone 1, user story
 
 > As a worship leader with my church's organization, I open Church Slides on

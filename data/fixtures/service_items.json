@@ -1,0 +1,448 @@
+{
+ "references": [
+  {
+   "typed": "",
+   "checked": {
+    "problem": "Type a passage, like John 3:16."
+   }
+  },
+  {
+   "typed": "   ",
+   "checked": {
+    "problem": "Type a passage, like John 3:16."
+   }
+  },
+  {
+   "typed": "ps 23",
+   "checked": {
+    "reference": "Psalm 23"
+   }
+  },
+  {
+   "typed": "Psalm 151",
+   "checked": {
+    "problem": "Psalm has 150 chapters."
+   }
+  },
+  {
+   "typed": "psalms 23:1-6",
+   "checked": {
+    "reference": "Psalm 23:1–6"
+   }
+  },
+  {
+   "typed": "jn 3:16-17",
+   "checked": {
+    "reference": "John 3:16–17"
+   }
+  },
+  {
+   "typed": "John 3:16–16",
+   "checked": {
+    "reference": "John 3:16"
+   }
+  },
+  {
+   "typed": "John 3.16",
+   "checked": {
+    "reference": "John 3:16"
+   }
+  },
+  {
+   "typed": "john 3v16",
+   "checked": {
+    "reference": "John 3:16"
+   }
+  },
+  {
+   "typed": "JOHN 3 V 16",
+   "checked": {
+    "reference": "John 3:16"
+   }
+  },
+  {
+   "typed": "1 cor 13",
+   "checked": {
+    "reference": "1 Corinthians 13"
+   }
+  },
+  {
+   "typed": "1cor 13:4",
+   "checked": {
+    "reference": "1 Corinthians 13:4"
+   }
+  },
+  {
+   "typed": "I Corinthians 13",
+   "checked": {
+    "reference": "1 Corinthians 13"
+   }
+  },
+  {
+   "typed": "ii kings 2:11",
+   "checked": {
+    "reference": "2 Kings 2:11"
+   }
+  },
+  {
+   "typed": "III John 4",
+   "checked": {
+    "reference": "3 John 1:4"
+   }
+  },
+  {
+   "typed": "Third John 2",
+   "checked": {
+    "reference": "3 John 1:2"
+   }
+  },
+  {
+   "typed": "first peter 1:3",
+   "checked": {
+    "reference": "1 Peter 1:3"
+   }
+  },
+  {
+   "typed": "2nd tim 3:16",
+   "checked": {
+    "reference": "2 Timothy 3:16"
+   }
+  },
+  {
+   "typed": "1st john 1:9",
+   "checked": {
+    "reference": "1 John 1:9"
+   }
+  },
+  {
+   "typed": "Jude 24",
+   "checked": {
+    "reference": "Jude 1:24"
+   }
+  },
+  {
+   "typed": "Jude 1:24",
+   "checked": {
+    "reference": "Jude 1:24"
+   }
+  },
+  {
+   "typed": "Obadiah 2",
+   "checked": {
+    "reference": "Obadiah 1:2"
+   }
+  },
+  {
+   "typed": "Philemon 1",
+   "checked": {
+    "reference": "Philemon 1"
+   }
+  },
+  {
+   "typed": "Hezekiah 4:2",
+   "checked": {
+    "problem": "No book called Hezekiah."
+   }
+  },
+  {
+   "typed": "j 3:16",
+   "checked": {
+    "problem": "No book called j."
+   }
+  },
+  {
+   "typed": "jo 1:1",
+   "checked": {
+    "problem": "Which book: Joshua or Job or Joel?"
+   }
+  },
+  {
+   "typed": "jud 5",
+   "checked": {
+    "problem": "Which book: Judges or Judith or Jude?"
+   }
+  },
+  {
+   "typed": "Ma 1",
+   "checked": {
+    "problem": "Which book: Malachi or Matthew or Mark?"
+   }
+  },
+  {
+   "typed": "Song of Solomon 2:4",
+   "checked": {
+    "reference": "Song of Songs 2:4"
+   }
+  },
+  {
+   "typed": "sos 1",
+   "checked": {
+    "reference": "Song of Songs 1"
+   }
+  },
+  {
+   "typed": "song 2",
+   "checked": {
+    "reference": "Song of Songs 2"
+   }
+  },
+  {
+   "typed": "Rev. 21:4",
+   "checked": {
+    "reference": "Revelation 21:4"
+   }
+  },
+  {
+   "typed": "ps. 23",
+   "checked": {
+    "reference": "Psalm 23"
+   }
+  },
+  {
+   "typed": "John 0",
+   "checked": {
+    "problem": "John has 21 chapters."
+   }
+  },
+  {
+   "typed": "John 22",
+   "checked": {
+    "problem": "John has 21 chapters."
+   }
+  },
+  {
+   "typed": "John 3:0",
+   "checked": {
+    "problem": "Verses start at 1."
+   }
+  },
+  {
+   "typed": "John 3:17-16",
+   "checked": {
+    "problem": "The last verse comes before verse 17."
+   }
+  },
+  {
+   "typed": "John 3:16 - 18",
+   "checked": {
+    "reference": "John 3:16–18"
+   }
+  },
+  {
+   "typed": "John 3:16—18",
+   "checked": {
+    "reference": "John 3:16–18"
+   }
+  },
+  {
+   "typed": "John",
+   "checked": {
+    "problem": "Write it like John 3:16 or Psalm 23."
+   }
+  },
+  {
+   "typed": "3:16",
+   "checked": {
+    "problem": "Write it like John 3:16 or Psalm 23."
+   }
+  },
+  {
+   "typed": "4 john 1",
+   "checked": {
+    "problem": "Write it like John 3:16 or Psalm 23."
+   }
+  },
+  {
+   "typed": "John 1234",
+   "checked": {
+    "problem": "Write it like John 3:16 or Psalm 23."
+   }
+  },
+  {
+   "typed": "John 3:",
+   "checked": {
+    "problem": "Write it like John 3:16 or Psalm 23."
+   }
+  },
+  {
+   "typed": "Mt 5:3-12",
+   "checked": {
+    "reference": "Matthew 5:3–12"
+   }
+  },
+  {
+   "typed": "phil 4:13",
+   "checked": {
+    "reference": "Philippians 4:13"
+   }
+  },
+  {
+   "typed": "  romans   8:28  ",
+   "checked": {
+    "reference": "Romans 8:28"
+   }
+  },
+  {
+   "typed": "Sirach 1",
+   "checked": {
+    "reference": "Sirach 1"
+   }
+  },
+  {
+   "typed": "wisdom of solomon 3",
+   "checked": {
+    "reference": "Wisdom 3"
+   }
+  },
+  {
+   "typed": "Hab 2:14",
+   "checked": {
+    "reference": "Habakkuk 2:14"
+   }
+  },
+  {
+   "typed": "rom 8,28",
+   "checked": {
+    "problem": "Write it like John 3:16 or Psalm 23."
+   }
+  },
+  {
+   "typed": "o'brien 1",
+   "checked": {
+    "problem": "No book called o'brien."
+   }
+  },
+  {
+   "typed": "Revelations 1:1",
+   "checked": {
+    "reference": "Revelation 1:1"
+   }
+  }
+ ],
+ "text": [
+  {
+   "lines": [],
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": ""
+    }
+   ]
+  },
+  {
+   "lines": [
+    "Welcome"
+   ],
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "Welcome"
+    }
+   ]
+  },
+  {
+   "lines": [
+    "Notices",
+    "Coffee after"
+   ],
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "Notices"
+    },
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "Coffee after"
+    }
+   ]
+  }
+ ],
+ "readings": [
+  {
+   "body": "",
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": ""
+    }
+   ]
+  },
+  {
+   "body": "Welcome",
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "Welcome"
+    }
+   ]
+  },
+  {
+   "body": "[Verse 1]\nOne line\n\nAnother slide",
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "One line"
+    },
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "Another slide"
+    }
+   ]
+  },
+  {
+   "body": "First block\nsecond line\n\n\nThird",
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "First block\nsecond line"
+    },
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "Third"
+    }
+   ]
+  },
+  {
+   "body": "[Creed]\nWe believe",
+   "slides": [
+    {
+     "section": {
+      "type": "other",
+      "number": 1
+     },
+     "lyrics": "We believe"
+    }
+   ]
+  }
+ ]
+}

@@ -219,8 +219,10 @@ export function formatRelative(unixMs: number, now: number = Date.now()): string
   });
 }
 
-/** "5 songs", or "4 songs + 2 more" when the service has passages or text. */
+/** "5 songs", or "4 songs + 2 more" when the service has passages or text,
+ * or "2 items" when it has only those. */
 function countLabel(songs: number, all: number): string {
+  if (songs === 0) return `${all} item${all === 1 ? "" : "s"}`;
   const label = `${songs} song${songs === 1 ? "" : "s"}`;
   return all > songs ? `${label} + ${all - songs} more` : label;
 }

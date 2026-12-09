@@ -12,6 +12,7 @@
 
 pub mod account;
 pub mod band_link;
+pub mod bible_books;
 pub mod charts;
 pub mod chords;
 pub mod db;
@@ -23,6 +24,7 @@ pub mod roles;
 pub mod references;
 pub mod scriptures;
 pub mod seed_hymns;
+pub mod service_items;
 pub mod service_list;
 pub mod services;
 pub mod setlists;
