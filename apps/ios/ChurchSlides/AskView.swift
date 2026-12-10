@@ -46,7 +46,7 @@ struct AskView: View {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(question)
                                 HStack(spacing: 12) {
-                                    Button(session.questionButton, role: .destructive) { session.answer(true) }
+                                    Button(session.questionButton, role: session.questionButton == "Allow" ? nil : .destructive) { session.answer(true) }
                                     Button("Keep it") { session.answer(false) }
                                 }
                             }
@@ -147,7 +147,9 @@ struct AskView: View {
 
     private func takeShared(_ text: String?) {
         guard let text else { return }
-        draft = text
+        // Keep what was already typed.
+        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = typed.isEmpty ? text : typed + "\n\n" + text
         router.sharedSheet = nil
     }
 
@@ -194,6 +196,9 @@ final class AskSession {
     @ObservationIgnored private var heldKey: (org: String, key: AiKey)?
     @ObservationIgnored private var confirmContinuation: CheckedContinuation<Bool, Never>?
     @ObservationIgnored private var generation = 0
+    /// This turn carries a shared sheet: words from outside, so any change
+    /// but adding the song is asked about first.
+    @ObservationIgnored private var fromShare = false
 
     func add(_ image: UIImage) {
         guard let data = image.jpegData(maxSide: 1600) else { return }
@@ -260,6 +265,7 @@ final class AskSession {
         }
         if busy { return }
         let gen = generation
+        fromShare = text.contains("<<<sheet-")
         busy = true
         status = "Working…"
         let attached = photos
@@ -348,14 +354,28 @@ final class AskSession {
         let raw = fn["arguments"] as? String ?? "{}"
         let done = { (content: String) -> [String: Any] in ["role": "tool", "tool_call_id": id, "content": String(content.prefix(20_000))] }
         guard let data = raw.data(using: .utf8),
-              let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+              let parsed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              // Send exactly what was read here, so the record a confirm names is
+              // the record changed (a repeated key could read two ways).
+              let sent = try? JSONSerialization.data(withJSONObject: parsed),
+              let arguments = String(data: sent, encoding: .utf8) else {
             return done("Error: the arguments weren't valid JSON. Try again.")
         }
         let tool = specs.first { $0.name == name }
         let destructive = tool?.destructive == true || name == "delete_song" || name == "delete_setlist" || name == "merge_songs" || tool == nil
-        if destructive {
-            let title = try await confirmTitle(name: name, args: parsed, org: org, store: store)
-            questionButton = name == "merge_songs" ? "Merge" : "Delete"
+        let fromSheet = fromShare && tool?.readOnly != true && name != "create_song"
+        if destructive || fromSheet {
+            let title: String
+            if destructive {
+                guard let named = try await confirmTitle(name: name, args: parsed, org: org, store: store) else {
+                    return done("Error: couldn't find what to change. Look it up first, then try again.")
+                }
+                title = named
+                questionButton = name == "merge_songs" ? "Merge" : "Delete"
+            } else {
+                title = shareQuestion(name, args: parsed)
+                questionButton = "Allow"
+            }
             let yes = await ask(title)
             guard gen == generation else { throw CancellationError() }
             if Task.isCancelled || !yes {
@@ -368,7 +388,7 @@ final class AskSession {
         status = working(name)
         let result: AssistantResult
         do {
-            result = try await store.account.assistantCall(orgId: org, name: name, argumentsJson: raw)
+            result = try await store.account.assistantCall(orgId: org, name: name, argumentsJson: arguments)
         } catch {
             return done("Error: \(plainAsk(error.localizedDescription))")
         }
@@ -378,26 +398,28 @@ final class AskSession {
         return done(result.isError ? "Error: \(result.text)" : result.text)
     }
 
-    private func confirmTitle(name: String, args: [String: Any], org: String, store: LibraryStore) async throws -> String {
+    /// What the confirm says. None when a song or service it would delete or
+    /// merge can't be named: asking about an unnamed record isn't a real check.
+    private func confirmTitle(name: String, args: [String: Any], org: String, store: LibraryStore) async throws -> String? {
         if name == "merge_songs" {
-            let copy = await titleOf("get_song", id: args["duplicate_id"], org: org, store: store) ?? "the copy"
-            let keep = await titleOf("get_song", id: args["keep_id"], org: org, store: store) ?? "the other"
+            guard let copy = await titleOf("get_song", id: args["duplicate_id"], org: org, store: store),
+                  let keep = await titleOf("get_song", id: args["keep_id"], org: org, store: store) else { return nil }
             return "Merge “\(copy)” into “\(keep)”? This can't be undone."
         }
         let asking = name == "delete_song" ? "Delete the song" : name == "delete_setlist" ? "Delete the service" : name
-        if name.hasPrefix("delete_"), let id = args["id"] {
+        if name.hasPrefix("delete_") {
             let getter = "get_\(name.dropFirst("delete_".count))"
-            if let named = await titleOf(getter, id: id, org: org, store: store) {
-                return "\(asking) “\(named)”? This can't be undone."
-            }
+            guard let named = await titleOf(getter, id: args["id"], org: org, store: store) else { return nil }
+            return "\(asking) “\(named)”? This can't be undone."
         }
         return "\(asking)? This can't be undone."
     }
 
     private func titleOf(_ getter: String, id: Any?, org: String, store: LibraryStore) async -> String? {
         guard let id = id as? String else { return nil }
-        let raw = #"{"id":"\#(id)"}"#
-        guard let result = try? await store.account.assistantCall(orgId: org, name: getter, argumentsJson: raw), !result.isError,
+        guard let body = try? JSONSerialization.data(withJSONObject: ["id": id]),
+              let raw = String(data: body, encoding: .utf8),
+              let result = try? await store.account.assistantCall(orgId: org, name: getter, argumentsJson: raw), !result.isError,
               let data = result.text.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let name = (json["title"] as? String) ?? (json["name"] as? String)
@@ -444,10 +466,10 @@ final class AskSession {
         var force = false
         for attempt in 0..<2 {
             guard let key = try await freshKey(org: org, store: store, force: force || attempt > 0) else {
-                throw AskFailure("Ask can't do that right now.")
+                throw AskFailure("Ask isn't available right now. Try again later.")
             }
             guard let url = URL(string: key.baseUrl.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/chat/completions") else {
-                throw AskFailure("Ask can't do that right now.")
+                throw AskFailure("Ask isn't available right now. Try again later.")
             }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"
@@ -478,7 +500,7 @@ final class AskSession {
             let choice = (json["choices"] as? [[String: Any]])?.first
             return (choice?["message"] as? [String: Any] ?? [:], choice?["finish_reason"] as? String)
         }
-        throw AskFailure("Ask can't do that right now.")
+        throw AskFailure("Ask isn't available right now. Try again later.")
     }
 
     private func freshKey(org: String, store: LibraryStore, force: Bool) async throws -> AiKey? {
@@ -489,6 +511,17 @@ final class AskSession {
         let key = try await store.account.assistantKey(orgId: org)
         heldKey = key.map { (org, $0) }
         return key
+    }
+
+    /// Asked before a change made while reading a shared sheet.
+    private func shareQuestion(_ name: String, args: [String: Any]) -> String {
+        let what = (args["title"] as? String) ?? (args["name"] as? String)
+        switch name {
+        case "update_song": return what.map { "Change the song “\($0)”?" } ?? "Change a song in the library?"
+        case "update_setlist", "set_song_key_for_setlist": return "Change a service?"
+        case "create_setlist": return what.map { "Make the service “\($0)”?" } ?? "Make a new service?"
+        default: return "Let Ask make this change?"
+        }
     }
 
     private func working(_ name: String) -> String {
@@ -549,7 +582,7 @@ private func whole(_ history: [[String: Any]], before: Int) -> [[String: Any]] {
 private func plainAsk(_ text: String) -> String {
     let lower = text.lowercased()
     if lower.contains("isn't available") || lower.contains("isn’t available") || lower.contains("not available on this server") {
-        return "Ask can't do that right now."
+        return "Ask isn't available right now. Try again later."
     }
     if lower.contains("too long") { return "That was too much at once. Start again." }
     return text

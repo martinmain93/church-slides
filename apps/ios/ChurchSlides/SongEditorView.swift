@@ -22,19 +22,22 @@ struct SongEditorRequest: Identifiable {
 struct SongEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(LibraryStore.self) private var store
-    let original: EditableSong
     let start: EditableSong
     let organization: String?
     var openChords = false
     let saved: (String) -> Void
+    /// The song as it was when the editor opened, or when "Keep mine" last
+    /// took in another device's change.
+    @State private var original: EditableSong
     @State private var draft: EditableSong
     @State private var discard = false
+    @State private var theirs = false
     @State private var showChords = false
     @State private var problem: String?
     @State private var orderOpen = false
 
     init(original: EditableSong, start: EditableSong? = nil, organization: String?, openChords: Bool = false, saved: @escaping (String) -> Void) {
-        self.original = original
+        _original = State(initialValue: original)
         self.start = start ?? original
         self.organization = organization
         self.openChords = openChords
@@ -114,6 +117,11 @@ struct SongEditorView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save", action: save).disabled(!canEdit || !hasContent || draft == start)
                 }
+            }
+            .confirmationDialog("Someone changed this song on another device.", isPresented: $theirs, titleVisibility: .visible) {
+                Button("Save mine over theirs") { keepMine() }
+                Button("Keep theirs", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
             }
             .confirmationDialog("Discard your changes?", isPresented: $discard, titleVisibility: .visible) {
                 Button("Discard changes", role: .destructive) { dismiss() }
@@ -202,8 +210,34 @@ struct SongEditorView: View {
         case let .success(id):
             dismiss()
             saved(id)
-        case let .failure(e): problem = LibraryStore.text(e)
+        case let .failure(e):
+            let text = LibraryStore.text(e)
+            if text == Self.changedElsewhere { theirs = true } else { problem = text }
         }
+    }
+
+    /// The core's answer when a field changed here was also changed elsewhere.
+    private static let changedElsewhere = "Someone else changed it on another device."
+
+    /// Save this draft over the other device's change, after asking.
+    private func keepMine() {
+        guard let id = original.id, let current = try? store.library?.editableSong(id: id) else {
+            problem = "That song is gone."
+            return
+        }
+        // Only what was changed here goes over theirs: a field left alone
+        // here takes their version.
+        var mine = draft
+        if draft.title == original.title { mine.title = current.title }
+        if draft.bodyText == original.bodyText { mine.bodyText = current.bodyText }
+        if draft.slideOrder == original.slideOrder { mine.slideOrder = current.slideOrder }
+        if draft.author == original.author { mine.author = current.author }
+        if draft.copyright == original.copyright { mine.copyright = current.copyright }
+        if draft.ccli == original.ccli { mine.ccli = current.ccli }
+        if draft.chartJson == original.chartJson { mine.chartJson = current.chartJson }
+        original = current
+        draft = mine
+        save()
     }
 }
 

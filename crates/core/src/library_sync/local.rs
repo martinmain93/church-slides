@@ -760,10 +760,16 @@ pub fn apply_push(
                         set_shadow(conn, &p.ty, &p.id, seq, true, &fields)?;
                     }
                     Some(set) => {
-                        let base = sh
-                            .filter(|s| !s.deleted)
-                            .map(|s| s.fields)
-                            .unwrap_or_default();
+                        let live = sh.filter(|s| !s.deleted);
+                        // A service edit that left its items alone doesn't make
+                        // this copy of the list newer: another device's list may
+                        // be in between. Keeping the old version makes the next
+                        // items edit a stale one, merged after a pull.
+                        let seq = match &live {
+                            Some(s) if p.ty == "setlist" && !set.contains_key("items") => s.seq,
+                            _ => seq,
+                        };
+                        let base = live.map(|s| s.fields).unwrap_or_default();
                         set_shadow(conn, &p.ty, &p.id, seq, false, &merged(&base, set))?;
                     }
                 }

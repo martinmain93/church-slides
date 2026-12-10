@@ -435,6 +435,14 @@ describe("shared fixtures", () => {
       },
       { name: "two lines", input: "Hello there\nmy friend" },
       { name: "empty", input: "   \n" },
+      {
+        name: "a copyright footer",
+        input: "Verse 1\nO come let us sing a song\nOf light that fills the morning\n\nVerse 2\nWe walk along the river side\nAnd hear the water calling\n\nCCLI Song # 22025\n© Words: Public Domain",
+      },
+      {
+        name: "a repeat mark after a letter that lowercases longer",
+        input: "Nakarat İ ×2\nSing out the light\nSing out the morning\nSing out the day\nAnd all will be well",
+      },
     ];
     const out = cases.map((c) => ({ name: c.name, input: c.input, ...arrangeLyrics(c.input) }));
     const dir = dirname(fileURLToPath(import.meta.url));

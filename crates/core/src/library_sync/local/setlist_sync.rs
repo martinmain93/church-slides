@@ -168,7 +168,8 @@ pub(super) fn three_way_items(
 
     out.sort_by(|a, c| pos_id(a).cmp(&pos_id(c)));
     // Two items added at the same place would tie. Every device numbers them
-    // the same way, so each lists the service in the same order.
+    // the same way (src/core/records.ts mergeSetlistItems does too), so each
+    // lists the service in the same order.
     for (i, item) in out.iter_mut().enumerate() {
         item.insert("position".into(), Value::from(i as i64));
     }
@@ -556,6 +557,9 @@ mod tests {
         assert_eq!(ids(&merged), vec!["c", "a"]);
         let positions: Vec<_> = merged.iter().map(|m| m.get("position").cloned()).collect();
         assert_eq!(positions, vec![Some(json!(0)), Some(json!(1))]);
+        // The other side renumbered (removed a; b and c moved up): as on the web.
+        let renumbered = vec![item("b", "song_b", 0, &[]), item("c", "song_c", 1, &[])];
+        assert_eq!(ids(&three_way_items(&base, &local, &renumbered)), vec!["c", "b"]);
     }
 
     #[test]
@@ -671,6 +675,48 @@ mod tests {
         );
         let held = local::read(&conn, "setlist", "list").unwrap().unwrap();
         assert_eq!(held["items"][0]["band_note"], json!("keep"));
+    }
+
+    #[test]
+    fn a_rename_that_went_up_does_not_make_a_later_item_edit_look_current() {
+        let org = Org::new();
+        let conn = org.db.conn().lock().unwrap();
+        let items = vec![item("item_a", "song_a", 0, &[])];
+        local::apply_pull(
+            &conn,
+            &[song("song_a", 1), song("song_b", 2), setlist("list", "Sunday", items, 3)],
+            3,
+        )
+        .unwrap();
+        conn.execute("UPDATE setlists SET name = 'Monday' WHERE id = 'list'", [])
+            .unwrap();
+        let batch = local::prepare_push(&conn).unwrap();
+        local::apply_push(
+            &conn,
+            &batch,
+            &[local::PushResult {
+                op: batch[0].op.clone(),
+                status: "applied".into(),
+                // Another device's list went up at 4, unseen here.
+                seq: Some(5),
+                conflict: None,
+                code: None,
+                message: None,
+            }],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position) VALUES ('item_b', 'list', 'song', 'song_b', 1)",
+            [],
+        )
+        .unwrap();
+        let next = local::prepare_push(&conn).unwrap();
+        assert_eq!(next.len(), 1);
+        assert_eq!(
+            next[0].to_json()["base"],
+            json!(3),
+            "the list here is still the one pulled at 3, so the server can refuse it as stale"
+        );
     }
 
     #[test]

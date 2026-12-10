@@ -82,7 +82,7 @@ const HEADER_WORDS: Record<string, SectionType> = {
   instrumental: "instrumental",
 };
 
-const FOOTER = /^(?:©|\(c\)|ccli\b|songselect\b|all rights reserved|used (?:by|with) permission)\b/i;
+const FOOTER = /^(?:©|\(c\)|(?:ccli|songselect)\b|all rights reserved|used (?:by|with) permission)/i;
 
 /** A chord token, shared in spirit with the chart reader and simple enough to port. */
 const CHORD_TOKEN =

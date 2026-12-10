@@ -75,12 +75,14 @@ struct NewServiceMenu: View {
 /// swipes one away and sets a song's key; renames the service or changes its
 /// day.
 struct ServiceView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(LibraryStore.self) private var store
     @Environment(AppRouter.self) private var router
     let id: String
     @State private var sending = false
     @State private var adding = false
     @State private var renaming = false
+    @State private var deleting = false
     @State private var newName = ""
     @State private var error: String?
     @State private var choosingDay = false
@@ -110,6 +112,12 @@ struct ServiceView: View {
             Section {
                 ForEach(Array((service?.items ?? []).enumerated()), id: \.element.id) { index, item in
                     row(index: index, item: item, canEdit: canEdit)
+                        // Takes it out of this service; the song stays in the library.
+                        .swipeActions(edge: .trailing) {
+                            if canEdit {
+                                Button("Remove", role: .destructive) { remove(IndexSet(integer: index), service) }
+                            }
+                        }
                 }
                 .onMove(perform: canEdit ? { move($0, $1, service) } : nil)
                 .onDelete(perform: canEdit ? { remove($0, service) } : nil)
@@ -137,6 +145,7 @@ struct ServiceView: View {
                         Button { sending = true } label: { Label("Send to a computer nearby", systemImage: "laptopcomputer") }
                         if canEdit {
                             Button { newName = service.name; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                            Button(role: .destructive) { deleting = true } label: { Label("Delete service…", systemImage: "trash") }
                         }
                     } label: {
                         Label("More", systemImage: "ellipsis")
@@ -187,6 +196,16 @@ struct ServiceView: View {
                         }
                     }
             }.presentationDetents([.medium, .large])
+        }
+        .confirmationDialog("Delete \"\(service?.name ?? "")\"?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                switch store.change({ try $0.deleteService(id: id) }) {
+                case .success: dismiss()
+                case let .failure(e): error = LibraryStore.text(e)
+                }
+            }
+        } message: {
+            Text(store.organizationId == nil ? "Its songs stay in the library." : "It goes from every device. Its songs stay in the library.")
         }
         .alert("Rename the service", isPresented: $renaming) {
             TextField("Name", text: $newName)
@@ -355,26 +374,6 @@ private struct AddSongsList: View {
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let readings = store.readings(matching: query, in: serviceId)
         List {
-            // What's typed can be a slide of its own: first, where it's seen.
-            if !typed.isEmpty {
-                let already = items.contains {
-                    $0.kind == "text" && $0.title.localizedCaseInsensitiveCompare(typed) == .orderedSame
-                }
-                Section {
-                    Button {
-                        if already { repeatItem = .text(typed) }
-                        else if add({ try $0.addText(serviceId: serviceId, title: typed) }) { query = "" }
-                    } label: {
-                        HStack {
-                            Label("New text slide \u{201C}\(typed)\u{201D}", systemImage: "plus")
-                            if already {
-                                Spacer(minLength: 8)
-                                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In this service")
-                            }
-                        }
-                    }
-                }
-            }
             Section {
                 ForEach(store.songs(matching: query), id: \.id) { song in
                     Button {
@@ -415,6 +414,27 @@ private struct AddSongsList: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                    }
+                }
+            }
+            // What's typed can be a slide of its own: last, after the songs and
+            // text slides it might have meant, as on the computer.
+            if !typed.isEmpty {
+                let already = items.contains {
+                    $0.kind == "text" && $0.title.localizedCaseInsensitiveCompare(typed) == .orderedSame
+                }
+                Section {
+                    Button {
+                        if already { repeatItem = .text(typed) }
+                        else if add({ try $0.addText(serviceId: serviceId, title: typed) }) { query = "" }
+                    } label: {
+                        HStack {
+                            Label("New text slide \u{201C}\(typed)\u{201D}", systemImage: "plus")
+                            if already {
+                                Spacer(minLength: 8)
+                                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In this service")
+                            }
+                        }
                     }
                 }
             }
@@ -468,8 +488,11 @@ private struct AddPassageForm: View {
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
-                    .onSubmit(add)
-                    .onChange(of: typed) { if !typed.isEmpty { problem = nil; added = nil } }
+                    .onSubmit { add() }
+                    .onChange(of: typed) { problem = nil; if !typed.isEmpty { added = nil } }
+                if !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button("Add passage") { add() }
+                }
             } header: {
                 Text("Passage")
             } footer: {
@@ -483,11 +506,11 @@ private struct AddPassageForm: View {
             }
         }
         .toolbar {
+            // Where Done is on the Songs tab. A passage still typed is added,
+            // not dropped; one that can't be read stays to be fixed.
             ToolbarItem(placement: .confirmationAction) {
-                if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Button("Done") { dismiss() }
-                } else {
-                    Button("Add passage", action: add)
+                Button("Done") {
+                    if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || add() { dismiss() }
                 }
             }
         }
@@ -495,16 +518,20 @@ private struct AddPassageForm: View {
         .sensoryFeedback(.success, trigger: added)
     }
 
-    private func add() {
+    @discardableResult
+    private func add() -> Bool {
         let check = checkReference(typed: typed)
-        guard let reference = check.reference else { problem = check.problem; return }
+        guard let reference = check.reference else { problem = check.problem; return false }
         switch store.change({ try $0.addPassage(serviceId: serviceId, typed: typed) }) {
         case .success:
             problem = nil
             added = reference
             typed = ""
             focused = false
-        case let .failure(e): problem = LibraryStore.text(e)
+            return true
+        case let .failure(e):
+            problem = LibraryStore.text(e)
+            return false
         }
     }
 }
@@ -595,7 +622,7 @@ struct KeyMenuButton: View {
         let choices = serviceKeyChoices(writtenKey: written)
         Menu {
             Picker("Key for this service", selection: Binding(get: { key == written ? "" : key ?? "" }, set: { pick($0.isEmpty ? nil : $0) })) {
-                Text(written.map { "Written key (\($0))" } ?? "Not set").tag("")
+                Text(written.map { "Song's key (\($0))" } ?? "Not set").tag("")
                 if let key, key != written, !choices.contains(key) { Text(key).tag(key) }
                 ForEach(choices.filter { $0 != written }, id: \.self) { Text($0).tag($0) }
             }

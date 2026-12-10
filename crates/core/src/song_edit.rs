@@ -1,9 +1,9 @@
 //! Saving a song from the editor.
 //!
-//! The same rules as the desktop song editor and the web library: a save
-//! writes only the fields that differ from the song as it was opened, so a
-//! change another device made to a field left alone here stays. A field both
-//! changed is refused and nothing is written. The chart is the original JSON,
+//! A save writes only the fields that differ from the song as it was opened,
+//! so a change another device made to a field left alone here stays. A field
+//! both changed is refused and nothing is written; the phone then asks
+//! whether to save over the other change (reopening from the current song). The chart is the original JSON,
 //! stored beside the song in the same transaction; an unchanged chart is left
 //! as it is, and none deletes it.
 

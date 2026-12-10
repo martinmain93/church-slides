@@ -182,7 +182,7 @@ export class LibrarySync {
       let results: PushResult[];
       try {
         results =
-          (await this.api<{ results: PushResult[] }>("POST", `${this.org}/sync/push`, { device: this.store.device, changes: batch })).results ?? [];
+          (await this.api<{ results: PushResult[] }>("POST", `${this.org}/sync/push`, { device: this.store.device, changes: batch, merges: ["items"] })).results ?? [];
       } catch (err) {
         // A member, or someone demoted meanwhile: the whole request is refused
         // before anything is written. Roll it back the same way as a change

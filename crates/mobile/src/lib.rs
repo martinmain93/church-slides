@@ -693,7 +693,11 @@ impl Library {
         let Some(row) = charts::get_charts(&self.db, std::slice::from_ref(&id))?.remove(&id) else {
             return Ok(None);
         };
-        let Some(mut chart) = chords::parse_stored_chart(Some(&row.chart_json)) else {
+        // Words edited since the chords were written: shown on the song's own
+        // words, as the computer's song view does.
+        let body = self.db.get_song(&id)?.map(|s| s.body_text).unwrap_or_default();
+        let redrawn = church_slides_core::chord_edit::chart_on_words(&body, Some(&row.chart_json));
+        let Some(mut chart) = chords::parse_stored_chart(Some(redrawn.as_deref().unwrap_or(&row.chart_json))) else {
             return Ok(None);
         };
         // a chart with no chords placed is only words (`chartHasChords`, as on the web)

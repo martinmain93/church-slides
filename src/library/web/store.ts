@@ -270,9 +270,14 @@ export class RecordStore {
       if (r.status === "applied") {
         if (r.conflict) conflicts++;
         const old = this.shadows.get(k);
+        // A service edit that left its items alone doesn't make this page's
+        // copy of the list newer: another device's list may be in between.
+        // Keeping the old version makes the next items edit a stale one.
+        const listUnseen = c.type === "setlist" && !c.delete && old && !old.deleted && !("items" in (c.set ?? {}));
+        const seq = listUnseen ? old.seq : (r.seq ?? old?.seq ?? 0);
         const shadow: Shadow = c.delete
-          ? { seq: r.seq ?? old?.seq ?? 0, deleted: true, fields: old?.fields ?? {} }
-          : { seq: r.seq ?? old?.seq ?? 0, deleted: false, fields: applySet(old && !old.deleted ? old.fields : {}, c.set ?? {}) };
+          ? { seq, deleted: true, fields: old?.fields ?? {} }
+          : { seq, deleted: false, fields: applySet(old && !old.deleted ? old.fields : {}, c.set ?? {}) };
         this.shadows.set(k, shadow);
         writes.push([`s:${k}`, shadow]);
         if (unchanged) {
@@ -311,9 +316,12 @@ export class RecordStore {
       const pending = this.pending.get(k);
       // Rebase a service's items onto the list just pulled, and send the whole
       // edit again from that version. Only services come here: a song keeps
-      // the base it was edited on, for the server's revision rule.
-      if (pending?.set && "items" in pending.set && !pending.delete && !r.deleted && r.type === "setlist" && before && !before.deleted) {
-        const next = rebaseItems(before.fields, pending, r.fields ?? {}, r.seq);
+      // the base it was edited on, for the server's revision rule. With no
+      // copy here (just reset), the pulled list is merged with this one as
+      // two separate additions.
+      if (pending?.set && !pending.delete && !r.deleted && r.type === "setlist") {
+        let next: Pending | null = { ...pending, base: r.seq };
+        if ("items" in pending.set) next = rebaseItems(before && !before.deleted ? before.fields : {}, pending, r.fields ?? {}, r.seq);
         if (next) {
           this.pending.set(k, next);
           writes.push([`p:${k}`, next]);

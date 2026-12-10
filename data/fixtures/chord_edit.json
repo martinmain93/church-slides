@@ -496,6 +496,15 @@
    "out": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"See O holy night the stars are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"A\"},{\"pos\":4,\"chord\":\"G\"},{\"pos\":11,\"chord\":\"C\"},{\"pos\":31,\"chord\":\"D\"}]}]]}]}"
   },
   {
+   "name": "a word put in at a line's start stays on that line",
+   "body": "[Verse 1]\nO holy night the stars\nnow are brightly shining",
+   "chart": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]},{\"text\":\"are brightly shining\",\"chords\":[{\"pos\":4,\"chord\":\"D\"}]}]]}]}",
+   "line": 1,
+   "word": 0,
+   "symbols": "Em",
+   "out": "{\"version\":1,\"key\":\"G\",\"sections\":[{\"label\":\"Verse 1\",\"stanzas\":[[{\"text\":\"O holy night the stars\",\"chords\":[{\"pos\":0,\"chord\":\"G\"}]},{\"text\":\"now are brightly shining\",\"chords\":[{\"pos\":0,\"chord\":\"Em\"},{\"pos\":8,\"chord\":\"D\"}]}]]}]}"
+  },
+  {
    "name": "the column counts UTF-16, so the emoji takes two",
    "body": "[Verse 1]\n🎵 God is here",
    "chart": null,

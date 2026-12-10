@@ -136,7 +136,9 @@ async fn push_batches(
         if batch.is_empty() {
             break;
         }
-        let body = json!({ "device": device, "changes": batch.iter().map(local::Pending::to_json).collect::<Vec<_>>() });
+        // `merges`: this app merges service lists itself, so the server may
+        // refuse a stale one rather than let it overwrite.
+        let body = json!({ "device": device, "changes": batch.iter().map(local::Pending::to_json).collect::<Vec<_>>(), "merges": ["items"] });
         let resp = match server
             .call("POST", &format!("/orgs/{org}/sync/push"), Some(body))
             .await

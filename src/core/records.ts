@@ -202,7 +202,10 @@ function mergeFields(base: Record<string, unknown>, mine: Record<string, unknown
     const b = nil(base[k]);
     const m = nil(mine[k]);
     const t = nil(theirs[k]);
-    const chosen = sameValue(m, t) ? m : sameValue(m, b) ? t : sameValue(t, b) ? m : t;
+    // Both changed it: this device's change wins, as on the phone and the
+    // slides computer (merge_item in crates/core), so one conflict resolves
+    // the same way whichever app meets it.
+    const chosen = sameValue(m, t) ? m : sameValue(m, b) ? t : m;
     if (chosen !== null) out[k] = chosen;
   }
   return out;
@@ -227,9 +230,9 @@ function mergeOne(
 
 /**
  * A service's items after two devices edited the same list. `null` means the
- * list was removed. Items match on `id`. When both sides only appended, the
- * other's additions stay first and this side's follow. Positions are rewritten
- * to that order.
+ * list was removed. Items match on `id`, each keeps the position its merged
+ * fields give it, and items at the same place go in id order. Positions are
+ * then rewritten 0, 1, 2….
  */
 export function mergeSetlistItems(base: unknown, mine: unknown, theirs: unknown): Record<string, unknown>[] | null {
   const b = asItems(base) ?? [];
@@ -248,31 +251,12 @@ export function mergeSetlistItems(base: unknown, mine: unknown, theirs: unknown)
     const item = mergeOne(baseBy.get(id), mineBy.get(id), theirBy.get(id));
     if (item) kept.set(id, item);
   }
-  const baseKept = b.map((i) => String(i.id)).filter((id) => kept.has(id));
-  const mineIds = mineList.map((i) => String(i.id)).filter((id) => kept.has(id));
-  const theirIds = theirList.map((i) => String(i.id)).filter((id) => kept.has(id));
-  const prefixed = (ids: string[]) => baseKept.every((id, i) => ids[i] === id);
-  let order: string[];
-  if (prefixed(mineIds) && prefixed(theirIds)) {
-    order = [...theirIds, ...mineIds.filter((id) => !theirIds.includes(id))];
-  } else {
-    order = [...theirIds];
-    mineIds.forEach((id, i) => {
-      if (order.includes(id)) return;
-      // After the item it followed here; first if it led the list here.
-      let at = i === 0 ? 0 : order.length;
-      for (let j = i - 1; j >= 0; j--) {
-        const prev = order.indexOf(mineIds[j]!);
-        if (prev >= 0) {
-          at = prev + 1;
-          break;
-        }
-        if (j === 0) at = 0;
-      }
-      order.splice(at, 0, id);
-    });
-    for (const id of kept.keys()) if (!order.includes(id)) order.push(id);
-  }
+  // Each item where its merged position puts it, ties by id: the rule the
+  // phone and the slides computer use (three_way_items in crates/core), so a
+  // conflict lists the same way whichever app resolves it. A drag on one side
+  // keeps its order when the other side only added or removed.
+  const at = (i: Record<string, unknown>) => (typeof i.position === "number" ? i.position : Number.MAX_SAFE_INTEGER);
+  const order = [...kept.keys()].sort((x, y) => at(kept.get(x)!) - at(kept.get(y)!) || (x < y ? -1 : x > y ? 1 : 0));
   const out = order.map((id, position) => ({ ...kept.get(id)!, position }));
   return out.length ? out : null;
 }

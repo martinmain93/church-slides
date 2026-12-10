@@ -343,21 +343,24 @@ Every member can read every record.
 - **The last change applied wins, field by field.** A key changed on one
   computer and words changed on another both survive.
 - **A service's item list is replaced only when it is still the list the
-  client edited.** If a change sets `items` and its `base` is older than the
+  client edited**, for a client that merges lists itself and says so with
+  `"merges": ["items"]` in its push. If such a change sets `items` and its `base` is older than the
   last change to that list — including a change that removed the list — and
   the list it would store is different, the change is refused (`stale`) and
   the stored list is left as it is. The refusal is not remembered, so the
   same `op` may be sent again after a pull and is judged afresh. An `op`
   that was applied is still remembered, and sending it again changes
   nothing. A client that understands `stale` keeps its change, pulls, and
-  sends the list again on the version it just pulled. A client from before
-  this code treats `stale` like any other refusal: it drops the change and
-  takes the server's list on the next pull. Either way, one device does not
-  replace a list someone else has already saved.
+  sends the list again on the version it just pulled. A client that doesn't
+  send `merges` never gets `stale`: its pushes keep the last-applied rule, as
+  before this code, so an older app's edit isn't dropped. A client keeps a
+  service's `base` at the last list it saw: a pushed change that left
+  `items` alone doesn't move it forward.
 - **Song words are never lost.** If a change to a song's `body_text` was made
   on top of an older version than the server holds (its `base` is older than
   the last change to `body_text`), the server keeps the words it replaces as
-  a **revision** and reports `conflict: true`. Revisions can be listed and
+  a **revision** and reports `conflict: true`. Words the assistant replaces
+  are always kept as a revision. Revisions can be listed and
   brought back. Words edited on a song that was deleted meanwhile are kept as
   a revision too.
 - **Deletes are tombstones.** A deleted record keeps its number in the change
@@ -386,10 +389,13 @@ refused (`forbidden`).
     { "op": "op_01J…", "type": "song", "id": "s1", "base": 41,
       "set": { "title": "…", "body_text": "…" } },
     { "op": "op_01J…", "type": "setlist", "id": "l7", "base": 0, "delete": true }
-  ]
+  ],
+  "merges": ["items"]
 }
 ```
 
+- `merges` (optional) lists what this client merges itself; `"items"`
+  turns on the `stale` refusal for service lists (above).
 - `device` is a stable id for this computer's copy of the library. A
   computer's own back-to-back edits are never a conflict with each other.
 - `op` is a unique id for the change, made by the client. Sending the same

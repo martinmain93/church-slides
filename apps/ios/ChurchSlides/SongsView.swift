@@ -115,7 +115,8 @@ struct SongView: View {
                             var start = original
                             if chartKey(chartJson: original.chartJson) == nil, !chartClearedItsKey(original.chartJson),
                                let key = store.songs(matching: "").first(where: { $0.id == id })?.key {
-                                start.chartJson = try? chartWithKey(chartJson: original.chartJson, key: key)
+                                // A chart this version can't read stays as it is.
+                                if let keyed = try? chartWithKey(chartJson: original.chartJson, key: key) { start.chartJson = keyed }
                             }
                             editor = SongEditorRequest(original: original, start: start, organization: store.organizationId, openChords: true)
                         } label: {

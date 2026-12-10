@@ -127,14 +127,19 @@ function slideTargets(lines: BodyLine[], slide: number): Target[] {
   return out;
 }
 
+const LOCATE_WORDS = 48;
+const LOCATE_STARTS = 4;
+
 function locate(stream: StreamWord[], target: string[], hint: number): number | null {
-  const n = target.length;
+  const probe = target.slice(0, LOCATE_WORDS);
+  const n = probe.length;
   if (n === 0) return null;
+  const starts = probe.slice(0, LOCATE_STARTS);
   let best: number | null = null;
   let bestScore = 0;
   for (let i = 0; i < stream.length; i++) {
-    if (!target.includes(stream[i]!.norm)) continue;
-    const score = commonRun(target, stream.slice(i, windowEnd(stream, i, n))).length;
+    if (!starts.includes(stream[i]!.norm)) continue;
+    const score = commonRun(probe, stream.slice(i, windowEnd(stream, i, n))).length;
     if (score > bestScore || (score === bestScore && best !== null && Math.abs(i - hint) < Math.abs(best - hint))) {
       bestScore = score;
       best = i;
@@ -355,10 +360,19 @@ function place(body: string, chartJson: string | null, line: number, word: numbe
     if (si != null) {
       changed = editWord(root, stream[si]!, targets[local]!.raw, targets[local]!.letterOffset, symbols);
     } else if (symbols.length) {
-      const before = map.slice(0, local).reverse().find((x) => x != null);
-      const after = map.slice(local + 1).find((x) => x != null);
-      const beside = before ?? after;
-      if (beside != null) changed = insertWord(root, stream[beside]!, before == null, targets[local]!.raw, targets[local]!.letterOffset, symbols);
+      // Beside a neighbour on the same line when it has one, so a word put in
+      // at a line's start stays on that line in the chart.
+      const near = (from: number, step: number, sameLine: boolean): number | null => {
+        for (let i = from; i >= 0 && i < map.length; i += step) {
+          if (map[i] != null && (!sameLine || targets[i]!.globalLine === line)) return map[i]!;
+        }
+        return null;
+      };
+      const before = near(local - 1, -1, true);
+      const after = before == null ? near(local + 1, 1, true) : null;
+      const beside = before ?? after ?? near(local - 1, -1, false) ?? near(local + 1, 1, false);
+      const ahead = before == null && (after != null || near(local - 1, -1, false) == null);
+      if (beside != null) changed = insertWord(root, stream[beside]!, ahead, targets[local]!.raw, targets[local]!.letterOffset, symbols);
     }
   } else if (symbols.length && stream.length === 0 && !had) {
     root.sections = buildSections(lines, line, word, symbols);
@@ -550,6 +564,18 @@ export function chordEditFixtures() {
     placeCase("after a word was taken out, a chord goes on the word tapped", "[Verse 1]\nO holy night stars are brightly shining", night, 0, 1, "D"),
     placeCase("a word put in since gets its own place in the chart", "[Verse 1]\nO holy night the stars are so brightly shining", night, 0, 6, "Em"),
     placeCase("a word put in at the start goes before the first", "[Verse 1]\nSee O holy night the stars are brightly shining", night, 0, 0, "A"),
+    placeCase(
+      "a word put in at a line's start stays on that line",
+      "[Verse 1]\nO holy night the stars\nnow are brightly shining",
+      JSON.stringify({
+        version: 1,
+        key: "G",
+        sections: [{ label: "Verse 1", stanzas: [[{ text: "O holy night the stars", chords: [{ pos: 0, chord: "G" }] }, { text: "are brightly shining", chords: [{ pos: 4, chord: "D" }] }]] }],
+      }),
+      1,
+      0,
+      "Em",
+    ),
     placeCase("the column counts UTF-16, so the emoji takes two", "[Verse 1]\n\u{1F3B5} God is here", null, 0, 0, "G"),
     placeCase("an empty chart keeps its tempo and leaves the key unset", SIMPLE, JSON.stringify({ version: 1, tempo: 90, time: "3/4", sections: [] }), 0, 0, "G"),
     placeCase("a chart that already has chords keeps a missing key", SIMPLE, JSON.stringify({ version: 1, sections: [{ label: "Verse 1", stanzas: [[{ text: "Amazing grace", chords: [{ pos: 0, chord: "C" }] }]] }] }), 0, 1, "G"),

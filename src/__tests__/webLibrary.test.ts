@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError, OfflineError, socketUrlOk } from "@/lib/account/browserSignIn";
 import { webLibrary } from "@/library/web";
 import { memoryPersist } from "@/library/web/persist";
-import { RecordStore, type PushChange } from "@/library/web/store";
+import { RecordStore, type PushChange, type PushResult } from "@/library/web/store";
 import { LibrarySync, type Api } from "@/library/web/sync";
 import { applySet, sameValue, type Fields } from "@/core/records";
 import { parseStoredChart } from "@/lib/chords/chart";
@@ -485,12 +485,67 @@ describe("the web app's library", () => {
     await a.sync.syncNow();
 
     const titles = (items: { content?: string | null }[]) => items.map((i) => JSON.parse(i.content ?? "{}").title as string);
-    const want = ["Welcome", "Prayer", "Notices"];
-    expect(titles((server.records.get(`setlist/${list}`)!.fields.items as { content: string }[]) ?? [])).toEqual(want);
+    // Added at the same place at the same time: in id order, the same everywhere.
+    const want = titles((server.records.get(`setlist/${list}`)!.fields.items as { content: string }[]) ?? []);
+    expect([...want].sort()).toEqual(["Notices", "Prayer", "Welcome"]);
+    expect(want[0]).toBe("Welcome");
     expect(titles((await a.lib.getSetlist(list))!.items)).toEqual(want);
     expect(titles((await b.lib.getSetlist(list))!.items)).toEqual(want);
     expect(a.store.waiting).toBe(0);
     expect(b.store.waiting).toBe(0);
+  });
+
+  describe("a service list edited on two devices", () => {
+    const titles = (items: { content?: string | null }[]) => items.map((i) => JSON.parse(i.content ?? "{}").title as string);
+    async function twoDevices() {
+      const server = new FakeServer();
+      const a = await device(server);
+      const b = await device(server);
+      const list = await a.lib.createSetlist("Sunday");
+      await a.lib.addServiceItem(list, "text", { title: "Welcome", body: "" });
+      await a.sync.syncNow();
+      await b.sync.syncNow();
+      await b.lib.addServiceItem(list, "text", { title: "Notices", body: "" });
+      await b.sync.syncNow();
+      const onServer = () => titles(server.records.get(`setlist/${list}`)!.fields.items as { content: string }[]);
+      return { server, a, b, list, onServer };
+    }
+
+    it("an item added while a rename was going up doesn't replace the other device's item", async () => {
+      const { server, a, list, onServer } = await twoDevices();
+      await a.lib.renameSetlist(list, "Sunday AM");
+      const batch = a.store.nextPush();
+      const res = (await server.api("POST", "org1/sync/push", { device: a.store.device, changes: batch })) as { results: PushResult[] };
+      await a.lib.addServiceItem(list, "text", { title: "Prayer", body: "" });
+      await a.store.afterPush(batch, res.results);
+      // The next push goes up before any pull.
+      await a.sync.syncNow();
+      expect([...onServer()].sort()).toEqual(["Notices", "Prayer", "Welcome"]);
+      expect(a.store.waiting).toBe(0);
+    });
+
+    it("an item added after a rename that couldn't go up still goes up", async () => {
+      const { server, a, list, onServer } = await twoDevices();
+      server.fail = new ApiError("The server failed.", 500, "internal");
+      await a.lib.renameSetlist(list, "Sunday AM");
+      await a.sync.syncNow();
+      server.fail = null;
+      await a.lib.addServiceItem(list, "text", { title: "Prayer", body: "" });
+      await a.sync.syncNow();
+      expect([...onServer()].sort()).toEqual(["Notices", "Prayer", "Welcome"]);
+      expect(server.records.get(`setlist/${list}`)!.fields.name).toBe("Sunday AM");
+      expect(a.store.waiting).toBe(0);
+    });
+
+    it("an item waiting to go up when the library is downloaded again still goes up", async () => {
+      const { a, list, onServer } = await twoDevices();
+      await a.lib.addServiceItem(list, "text", { title: "Prayer", body: "" });
+      await a.store.reset();
+      await a.sync.syncNow();
+      expect(onServer()).toEqual(expect.arrayContaining(["Welcome", "Notices", "Prayer"]));
+      expect(onServer()).toHaveLength(3);
+      expect(a.store.waiting).toBe(0);
+    });
   });
 
   it("a server error or a 403 that isn't a role denial leaves the change waiting", async () => {

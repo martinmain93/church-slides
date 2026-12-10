@@ -17,6 +17,8 @@
 //! one: the written key stays unset until someone chooses it.
 
 use serde::Serialize;
+use std::collections::HashMap;
+
 use serde_json::{json, Value};
 
 use crate::chords::{self, replace_utf16, utf16_len, utf16_units};
@@ -27,6 +29,21 @@ const ERR_VERSION: &str =
     "This chart was saved by a newer version of Church Slides, so it can't be edited here.";
 const ERR_WORD: &str = "That word isn't in this song.";
 const ERR_REPEAT: &str = "A repeat mark can't hold a chord.";
+const ERR_TOO_LONG: &str = "This song is too long to add chords here.";
+/// Past these, matching words to the chart costs seconds and memory a phone
+/// doesn't have; no song sung in a service comes near them.
+const MAX_SONG_WORDS: usize = 3000;
+const MAX_SLIDE_WORDS: usize = 400;
+
+fn too_long(lines: &[BodyLine], chart_words: usize) -> bool {
+    let mut per_slide: HashMap<usize, usize> = HashMap::new();
+    let mut total = 0;
+    for l in lines {
+        total += l.words.len();
+        *per_slide.entry(l.slide).or_default() += l.words.len();
+    }
+    total > MAX_SONG_WORDS || chart_words > MAX_SONG_WORDS * 2 || per_slide.values().any(|&n| n > MAX_SLIDE_WORDS)
+}
 
 /// One tapped word and the chords already on it, joined by spaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,8 +145,13 @@ pub fn chord_edit_lines(
     chart_json: Option<&str>,
 ) -> Result<Vec<EditChordLine>, String> {
     let mut lines = body_lines(body);
-    if let Some(root) = load_chart(chart_json)? {
-        paint(&mut lines, &stream_of(&root));
+    let root = load_chart(chart_json)?;
+    let stream = root.as_ref().map(stream_of).unwrap_or_default();
+    if too_long(&lines, stream.len()) {
+        return Err(ERR_TOO_LONG.to_string());
+    }
+    if root.is_some() {
+        paint(&mut lines, &stream);
     }
     Ok(lines
         .into_iter()
@@ -147,6 +169,64 @@ pub fn chord_edit_lines(
         .collect())
 }
 
+/// The chart redrawn on the song's own words, for showing it, when the
+/// chart's words no longer match the song (words edited since the chords
+/// were written, here or on another device). Chords go on the words they
+/// were on, as the computer's song view places them. None when the words
+/// still match, or there's no chart, or the song is too long: show the
+/// chart as stored.
+pub fn chart_on_words(body: &str, chart_json: Option<&str>) -> Option<String> {
+    let root = load_chart(chart_json).ok()??;
+    let stream = stream_of(&root);
+    let mut lines = body_lines(body);
+    if stream.is_empty() || too_long(&lines, stream.len()) {
+        return None;
+    }
+    let body_words: Vec<String> = lines
+        .iter()
+        .flat_map(|l| l.words.iter().filter_map(|w| chart_norm(&w.text)))
+        .collect();
+    if body_words.len() == stream.len() && body_words.iter().zip(&stream).all(|(a, b)| *a == b.norm) {
+        return None;
+    }
+    paint(&mut lines, &stream);
+    // Only when the chords found their words: a chart for other words (a
+    // different arrangement, another song's sheet) is shown as it is.
+    let on_words = stream.iter().filter(|w| !w.symbols.is_empty()).count();
+    let placed = lines.iter().flat_map(|l| &l.words).filter(|w| !w.chords.is_empty()).count();
+    if on_words == 0 || placed * 10 < on_words * 8 {
+        return None;
+    }
+    let mut sections: Vec<CanonSection> = Vec::new();
+    let mut current: Option<usize> = None;
+    for l in &lines {
+        if current != Some(l.slide) {
+            current = Some(l.slide);
+            if sections.last().map(|s| s.label.as_str()) != Some(l.chart_label.as_str()) {
+                sections.push(CanonSection { label: l.chart_label.clone(), stanzas: Vec::new() });
+            }
+            sections.last_mut()?.stanzas.push(Vec::new());
+        }
+        let chords = l
+            .words
+            .iter()
+            .flat_map(|w| {
+                let pos = w.token_start + w.letter_offset;
+                w.chords.split_whitespace().map(move |c| CanonChord { pos, chord: c.to_string() })
+            })
+            .collect();
+        sections.last_mut()?.stanzas.last_mut()?.push(CanonLine { text: l.text.clone(), chords });
+    }
+    let chart = CanonChart {
+        version: 1,
+        key: root.get("key").and_then(|k| k.as_str()).filter(|k| !k.is_empty()).map(str::to_string),
+        tempo: None,
+        time: None,
+        sections,
+    };
+    serde_json::to_string(&chart).ok()
+}
+
 /// Put `symbols` on the word at `line` / `word` (empty removes them).
 ///
 /// The string is the chart to store, or none when nothing is left to keep:
@@ -160,6 +240,9 @@ pub fn place_word_chord(
 ) -> Result<Option<String>, String> {
     let symbols = normalize_symbols(symbols)?;
     let lines = body_lines(body);
+    if too_long(&lines, 0) {
+        return Err(ERR_TOO_LONG.to_string());
+    }
     let line = line as usize;
     let word = word as usize;
     let body_word = lines
@@ -195,6 +278,9 @@ pub fn place_word_chord(
     let original = chart_json.unwrap_or("").trim().to_string();
     let had_chords = has_any_chord(&root);
     let stream = stream_of(&root);
+    if stream.len() > MAX_SONG_WORDS * 2 {
+        return Err(ERR_TOO_LONG.to_string());
+    }
     let slide = lines[line].slide;
     let targets = slide_targets(&lines, slide);
     let local = targets
@@ -212,9 +298,22 @@ pub fn place_word_chord(
         } else if !symbols.is_empty() {
             // A word added since the chart was written goes in beside its
             // neighbour, so no other word's chord moves.
-            let before = map[..local].iter().rev().flatten().next().map(|&si| (si, false));
-            let after = map[local + 1..].iter().flatten().next().map(|&si| (si, true));
-            if let Some((si, ahead)) = before.or(after) {
+            // Beside a neighbour on the same line when it has one, so a word
+            // put in at a line's start stays on that line in the chart.
+            let near = |back: bool, same_line: bool| -> Option<usize> {
+                let pick = |i: &usize| map[*i].filter(|_| !same_line || targets[*i].global_line == line);
+                if back {
+                    (0..local).rev().find_map(|i| pick(&i))
+                } else {
+                    (local + 1..map.len()).find_map(|i| pick(&i))
+                }
+            };
+            let beside = near(true, true)
+                .map(|si| (si, false))
+                .or_else(|| near(false, true).map(|si| (si, true)))
+                .or_else(|| near(true, false).map(|si| (si, false)))
+                .or_else(|| near(false, false).map(|si| (si, true)));
+            if let Some((si, ahead)) = beside {
                 changed = insert_word(&mut root, &stream[si], ahead, &new_raw, letter_offset, &symbols)?;
             }
         }
@@ -362,23 +461,32 @@ fn locate_slide(stream: &[StreamWord], lines: &[BodyLine], slide: usize) -> Opti
     None
 }
 
+/// Words of a slide compared when finding it; enough to tell slides apart,
+/// and it keeps a very long slide from taking seconds.
+const LOCATE_WORDS: usize = 48;
+/// A slide is found from one of its first few words, so up to three added
+/// at its start still find it.
+const LOCATE_STARTS: usize = 4;
+
 /// The place in `stream` where `target` has the most words in common, in
 /// order, at least 60%, preferring the one nearest `hint`. A word added to or
 /// taken out of the slide since the chart was written still finds it.
 fn locate(stream: &[StreamWord], target: &[&str], hint: i64) -> Option<usize> {
-    let n = target.len();
+    let probe = &target[..target.len().min(LOCATE_WORDS)];
+    let n = probe.len();
     if n == 0 {
         return None;
     }
+    let starts = &probe[..n.min(LOCATE_STARTS)];
     let mut best: Option<usize> = None;
     let mut best_score = 0usize;
     for i in 0..stream.len() {
-        // A window that starts on a word the slide doesn't have does no better
-        // than the one after it.
-        if !target.contains(&stream[i].norm.as_str()) {
+        // A window that starts on a word the slide doesn't begin with does no
+        // better than the one at that word.
+        if !starts.contains(&stream[i].norm.as_str()) {
             continue;
         }
-        let score = common_run(target, &stream[i..window_end(stream, i, n)]).len();
+        let score = common_run(probe, &stream[i..window_end(stream, i, n)]).len();
         let closer = score == best_score
             && best.is_some_and(|b| (i as i64 - hint).abs() < (b as i64 - hint).abs());
         if score > best_score || closer {
@@ -995,7 +1103,15 @@ fn worth_keeping(v: &Value) -> bool {
     })
 }
 
-/// The key written in a chart, if it names one.
+/// `f` applied to a chord, inside its brackets when it has them: "(G)" is
+/// the chord G played lightly, and moves with the key like any other.
+fn in_brackets(part: &str, f: impl Fn(&str) -> Option<String>) -> Option<String> {
+    match part.strip_prefix('(').and_then(|p| p.strip_suffix(')')) {
+        Some(inner) => f(inner).map(|c| format!("({c})")),
+        None => f(part),
+    }
+}
+
 fn letters_to_numbers(root: &mut Value, key: &str) {
     let Some(sections) = root.get_mut("sections").and_then(|s| s.as_array_mut()) else { return };
     for section in sections {
@@ -1009,11 +1125,10 @@ fn letters_to_numbers(root: &mut Value, key: &str) {
                     let numbered = symbol
                         .split_whitespace()
                         .map(|part| {
-                            if chords::parse_chord(part).is_some() {
-                                chords::chord_to_number(part, key)
-                            } else {
-                                part.to_string()
-                            }
+                            in_brackets(part, |c| {
+                                chords::parse_chord(c).is_some().then(|| chords::chord_to_number(c, key))
+                            })
+                            .unwrap_or_else(|| part.to_string())
                         })
                         .collect::<Vec<_>>()
                         .join(" ");
@@ -1044,15 +1159,22 @@ fn resolve_number_chords(root: &mut Value, key: &str) {
                 let Some(chords) = line.get_mut("chords").and_then(|c| c.as_array_mut()) else { continue };
                 for placed in chords {
                     let Some(symbol) = placed.get("chord").and_then(|c| c.as_str()).map(str::to_string) else { continue };
-                    if let Some(letter) = chords::spell_number_chord(&symbol, key) {
-                        placed["chord"] = json!(letter);
-                    }
+                    let letters = symbol
+                        .split_whitespace()
+                        .map(|part| {
+                            in_brackets(part, |c| chords::spell_number_chord(c, key))
+                                .unwrap_or_else(|| part.to_string())
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    placed["chord"] = json!(letters);
                 }
             }
         }
     }
 }
 
+/// The key written in a chart, if it names one.
 pub fn chart_key(chart_json: Option<&str>) -> Option<String> {
     let root = load_chart(chart_json).ok()??;
     let key = root.get("key")?.as_str()?.trim();
@@ -1133,6 +1255,57 @@ mod tests {
         assert_eq!(chords(&relabelled), ["Em", "D/F#"]);
         let moved = chart_with_key(Some(chart), Some("A")).unwrap().unwrap();
         assert_eq!(chords(&moved), ["F#m", "E/G#"]);
+    }
+
+    #[test]
+    fn bracketed_chords_move_with_the_key() {
+        let chart = r#"{"version":1,"key":"C","sections":[{"label":"Verse 1","stanzas":[[{"text":"Carry the lantern home","chords":[{"pos":0,"chord":"C"},{"pos":6,"chord":"(G)"},{"pos":10,"chord":"(Am) F"}]}]]}]}"#;
+        let chords = |c: &str| -> Vec<String> {
+            let v: Value = serde_json::from_str(c).unwrap();
+            v["sections"][0]["stanzas"][0][0]["chords"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|c| c["chord"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let in_g = chart_with_key(Some(chart), Some("G")).unwrap().unwrap();
+        assert_eq!(chords(&in_g), ["G", "(D)", "(Em) C"]);
+        let cleared = chart_with_key(Some(chart), None).unwrap().unwrap();
+        assert_eq!(chords(&cleared), ["1", "(5)", "(6) 4"]);
+    }
+
+    #[test]
+    fn a_long_song_is_found_and_a_huge_one_is_refused_plainly() {
+        // 1,500 words in slides of 30: placed and read back.
+        let slides: Vec<String> = (0..50)
+            .map(|s| (0..30).map(|w| format!("w{s}x{w}")).collect::<Vec<_>>().join(" "))
+            .collect();
+        let body = format!("[Verse 1]\n{}", slides.join("\n\n"));
+        let placed = place_word_chord(&body, None, 0, 0, "G").unwrap();
+        let again = place_word_chord(&body, placed.as_deref(), 40, 20, "D").unwrap().unwrap();
+        let lines = chord_edit_lines(&body, Some(&again)).unwrap();
+        assert_eq!(lines[40].words[20].chords, "D");
+        assert_eq!(lines[0].words[0].chords, "G");
+        // One slide far longer than anything sung: refused, not a freeze.
+        let huge = format!("[Verse 1]\n{}", (0..20_000).map(|i| format!("w{i}")).collect::<Vec<_>>().join(" "));
+        assert_eq!(chord_edit_lines(&huge, Some(&again)).unwrap_err(), ERR_TOO_LONG);
+        assert_eq!(place_word_chord(&huge, None, 0, 0, "G").unwrap_err(), ERR_TOO_LONG);
+    }
+
+    #[test]
+    fn a_chart_whose_words_were_edited_is_shown_on_the_new_words() {
+        let body = "[Verse 1]\nO holy night the stars are brightly shining";
+        let chart = r#"{"version":1,"key":"G","sections":[{"label":"Verse 1","stanzas":[[{"text":"O holy night the stars are brightly shining","chords":[{"pos":0,"chord":"G"},{"pos":27,"chord":"D"}]}]]}]}"#;
+        assert_eq!(chart_on_words(body, Some(chart)), None, "words still match: shown as stored");
+        let edited = "[Verse 1]\nO holy night the stars are so brightly shining now";
+        let shown: Value = serde_json::from_str(&chart_on_words(edited, Some(chart)).unwrap()).unwrap();
+        let line = &shown["sections"][0]["stanzas"][0][0];
+        assert_eq!(line["text"], "O holy night the stars are so brightly shining now");
+        assert_eq!(line["chords"][0]["chord"], "G");
+        assert_eq!(line["chords"][1]["chord"], "D");
+        assert_eq!(line["chords"][1]["pos"], 30, "D stays on 'brightly'");
+        assert_eq!(shown["key"], "G");
     }
 
     fn cases() -> Value {

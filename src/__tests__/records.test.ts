@@ -88,6 +88,20 @@ describe("changes to push", () => {
     expect(ids(mergeSetlistItems(base, there, [item("a", 0), item("c", 1)]))).toEqual(["r", "a", "c"]);
   });
 
+  it("a drag here keeps its order when the other side removed an item, as on the phone", () => {
+    // The same case as a_reorder_here_does_not_bring_back_an_item_removed_there in crates/core.
+    const item = (id: string, position: number) => ({ id, kind: "text", position, content: `{"title":"${id}"}` });
+    const ids = (v: unknown) => (Array.isArray(v) ? v.map((i) => (i as { id: string }).id) : v);
+    const base = [item("a", 0), item("b", 1), item("c", 2)];
+    const here = [item("c", 0), item("a", 1), item("b", 2)];
+    const there = [item("a", 0), item("c", 2)];
+    const merged = mergeSetlistItems(base, here, there)!;
+    expect(ids(merged)).toEqual(["c", "a"]);
+    expect(merged.map((i) => i.position)).toEqual([0, 1]);
+    // The other side renumbered its list (it removed a; b and c moved up).
+    expect(ids(mergeSetlistItems(base, here, [item("b", 0), item("c", 1)]))).toEqual(["c", "b"]);
+  });
+
   it("a setlist edited on a phone keeps the song's chords untouched", () => {
     const s = sample("song");
     const song = songFromRecord(s.id, s.fields);

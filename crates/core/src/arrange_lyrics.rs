@@ -457,8 +457,9 @@ fn parse_lyric_header(line: &str) -> Option<Header> {
 }
 
 fn strip_repeat(t: &str) -> Option<(String, u32)> {
-    let lower = t.to_lowercase();
-    let pos = lower.rfind(['x', '×'])?;
+    // Searched in `t` itself: lowercasing can change byte lengths (İ), so a
+    // position found in a lowercased copy could fall inside a character here.
+    let pos = t.rfind(['x', 'X', '×'])?;
     if pos == 0 {
         return None;
     }
