@@ -197,7 +197,10 @@ export function PresentationView({
     return true;
   });
   useReadingOnScreen(ctx.items, state.itemIdx, state.slideIdx, onScreen.passage !== null);
-  usePresentationKeymap(operatorActions, onExit);
+  usePresentationKeymap(operatorActions, {
+    itemIdx: state.itemIdx,
+    slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
+  });
   // "Even out lines" sizes each slide towards its song's usual width.
   const currentSlides = ctx.items[state.itemIdx]?.slides;
   const songLyrics = useMemo(() => currentSlides?.map((s) => s.lyrics) ?? null, [currentSlides]);
@@ -262,7 +265,7 @@ export function PresentationView({
                 aria-label="Exit presentation"
                 className="rounded-md px-3 py-1 text-xs text-white/60 transition-colors hover:bg-white/10 hover:text-white"
               >
-                Exit (Esc)
+                Exit
               </button>
             </>
           }

@@ -14,6 +14,13 @@ away, never the only way to do it. No new concepts.
 
 ## Phase 1: live-service safety (do first)
 
+**Built 2026-12-11.** Escape only leaves full screen (the Exit and End
+buttons end a service). PageDown, PageUp and Space move the slides; "."
+blanks to black; Home goes to the song's first words (past the blank each
+song starts with live) and End to its last slide. Space still presses a
+focused button and types in fields. Checked in the dev app; not yet with a
+real clicker.
+
 1. **One Escape ends a live service.** In the operator view, Escape leaves
    full screen if it's on, and otherwise calls `onExit` at once
    (`usePresentationSession.ts`, `exitFullscreenOrPresentation`), which

@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Fixed: **Escape no longer ends a live service.** It only leaves full screen; the Exit or End button ends the service.
+- New: **presentation clickers work.** PageDown, PageUp and Space move the slides, "." blanks to black like B, and Home and End go to the first words and last slide of the song.
 - New: **Ask on iPhone and iPad**. Type, speak, or photograph a list. A text chord sheet shared into the app can be added to the library. Ask asks before it deletes anything, and names what would be deleted.
 - Fixed: on iPhone and iPad, stopping Ask stops it, and switching to another church doesn't keep the previous conversation.
 - New: **pasting lyrics into a new song** splits them into slides. A repeated section becomes the chorus (written once, and sung again in the order), and lines that share a metre become the verses. A section that doesn't fit that metre becomes a bridge. A copyright line at the end is left off the slides.

@@ -544,7 +544,10 @@ export function OperatorView({
 
   // --- keyboard nav ---------------------------------------------------------
 
-  usePresentationKeymap(operatorActions, onExit);
+  usePresentationKeymap(operatorActions, {
+    itemIdx: state.itemIdx,
+    slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
+  });
 
   // Keep the currently selected slide (and its song in the left rail) on screen
   // whenever the active position moves.
@@ -832,7 +835,7 @@ function ProjectionBar({
             </MoreItem>
           )}
         </Menu>
-        <Button variant="ghost" size="sm" onClick={onExit} className="h-8 gap-1" title="End the service (Esc)">
+        <Button variant="ghost" size="sm" onClick={onExit} className="h-8 gap-1" title="End the service">
           <X className="size-4" />
           Stop presenting
         </Button>
