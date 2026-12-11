@@ -36,6 +36,21 @@ struct SongEditorView: View {
     @State private var problem: String?
     @State private var orderOpen = false
 
+    /// Another song with this title, ignoring case and punctuation, so a
+    /// second copy isn't made by mistake. Only asked while making a song or
+    /// renaming one.
+    private var sameTitle: String? {
+        let wanted = Self.titleKey(draft.title)
+        guard !wanted.isEmpty, wanted != Self.titleKey(original.title) else { return nil }
+        return store.songs(matching: draft.title)
+            .first { $0.id != original.id && Self.titleKey($0.title) == wanted }?
+            .title
+    }
+
+    private static func titleKey(_ title: String) -> String {
+        String(title.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+    }
+
     init(original: EditableSong, start: EditableSong? = nil, organization: String?, openChords: Bool = false, saved: @escaping (String) -> Void) {
         _original = State(initialValue: original)
         self.start = start ?? original
@@ -66,6 +81,10 @@ struct SongEditorView: View {
                         .textInputAutocapitalization(.words)
                         .autocorrectionDisabled()
                         .accessibilityLabel("Song title")
+                } footer: {
+                    if let twin = sameTitle {
+                        Text("There's already a song called \u{201C}\(twin)\u{201D} in the library.")
+                    }
                 }
                 Section {
                     TextEditor(text: $draft.bodyText)
@@ -425,7 +444,7 @@ private struct WordChordEditor: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                if let problem { Text(problem).foregroundStyle(.red) }
+                if !typing, let problem { Text(problem).foregroundStyle(.red) }
                 if case .failure(let error) = readLines {
                     Text(LibraryStore.text(error)).foregroundStyle(.secondary)
                 } else if lines.isEmpty {
@@ -447,9 +466,15 @@ private struct WordChordEditor: View {
                                     selected = flat.firstIndex { $0.id == id }
                                 } label: {
                                     VStack(alignment: .leading, spacing: 1) {
+                                        // A filled chip in the chord's colour, as in the computer's editor.
                                         Text(shown(word.chords).isEmpty ? " " : shown(word.chords))
                                             .font(.subheadline.bold())
-                                            .foregroundStyle(word.chords.isEmpty ? Color.clear : chordSwatch(String(word.chords.split(separator: " ").first ?? "")))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, word.chords.isEmpty ? 0 : 5)
+                                            .background(
+                                                word.chords.isEmpty ? Color.clear : chordSwatch(String(word.chords.split(separator: " ").first ?? "")),
+                                                in: RoundedRectangle(cornerRadius: 5)
+                                            )
                                         Text(word.text).foregroundStyle(.primary)
                                     }
                                     .padding(.horizontal, 4).frame(minHeight: 44, alignment: .leading)
@@ -615,8 +640,11 @@ private struct WordChordEditor: View {
                     }
                 }
             }
+            // A typed chord that can't be read says so here, by the field.
+            if typing, let problem { Text(problem).font(.footnote).foregroundStyle(.red) }
             HStack {
-                Button("Remove", action: clearSelected).foregroundStyle(.red)
+                let hasChord = selected.map { flat.indices.contains($0) && !flat[$0].chords.isEmpty } ?? false
+                Button("Remove", role: .destructive, action: clearSelected).disabled(!hasChord)
                 TextField("Type a chord", text: $typed)
                     .textInputAutocapitalization(.never).autocorrectionDisabled()
                     .padding(6)
@@ -625,8 +653,8 @@ private struct WordChordEditor: View {
                     .submitLabel(.done)
                     .onSubmit {
                     let trimmed = typed.trimmingCharacters(in: .whitespaces)
-                    typed = ""
-                    if !trimmed.isEmpty { stamp(trimmed) }
+                    // Kept in the field if it can't be read, to be corrected.
+                    if !trimmed.isEmpty, stamp(trimmed) { typed = "" }
                 }
             }
         }
@@ -645,8 +673,9 @@ private struct WordChordEditor: View {
         .accessibilityIdentifier("chord-\(symbol)")
     }
 
-    private func stamp(_ symbol: String) {
-        guard let index = selected, flat.indices.contains(index) else { return }
+    @discardableResult
+    private func stamp(_ symbol: String) -> Bool {
+        guard let index = selected, flat.indices.contains(index) else { return false }
         let word = flat[index]
         let placed = spellChord(symbol: symbol, key: songKey ?? "")
         let here = word.chords.isEmpty ? nil : word.chords
@@ -654,10 +683,11 @@ private struct WordChordEditor: View {
             do {
                 chart = try placeWordChord(body: words, chartJson: chart, line: word.line, word: word.word, symbols: placed)
                 problem = nil
-            } catch { problem = LibraryStore.text(error); return }
+            } catch { problem = LibraryStore.text(error); return false }
         }
         holding = placed
         if index + 1 < flat.count { selected = index + 1 }
+        return true
     }
 
     private func clearSelected() {

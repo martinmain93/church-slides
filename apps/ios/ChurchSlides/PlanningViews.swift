@@ -349,6 +349,7 @@ private struct AddSongsList: View {
     @State private var added = 0
     @State private var problem: String?
     @State private var repeatItem: RepeatItem?
+    @State private var creating: SongEditorRequest?
 
     private enum RepeatItem: Identifiable {
         case song(SongSummary), reading(Reading), text(String)
@@ -373,9 +374,44 @@ private struct AddSongsList: View {
         let inService = Set(items.compactMap(\.songId))
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let readings = store.readings(matching: query, in: serviceId)
+        // Songs whose titles hold what's typed come first, then the ways to
+        // make something new, then the looser matches (words, meaning), so a
+        // new song or slide is never buried under a long list.
+        let found = store.songs(matching: query)
+        let needle = typed.lowercased()
+        let byTitle = needle.isEmpty ? found : found.filter { $0.title.lowercased().contains(needle) }
+        let looser = needle.isEmpty ? [] : found.filter { !$0.title.lowercased().contains(needle) }
         List {
             Section {
-                ForEach(store.songs(matching: query), id: \.id) { song in
+                ForEach(byTitle, id: \.id) { song in songButton(song, inService: inService) }
+            }
+            readingsSection(readings)
+            newSection(typed: typed, items: items)
+            if !looser.isEmpty {
+                Section("Also matching") {
+                    ForEach(looser, id: \.id) { song in songButton(song, inService: inService) }
+                }
+            }
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, readings or text")
+        .textInputAutocapitalization(.sentences)
+        .autocorrectionDisabled()
+        .sensoryFeedback(.success, trigger: added)
+        .planningError($problem)
+        .sheet(item: $creating) { request in
+            SongEditorView(original: request.original, start: request.start, organization: request.organization) { id in
+                if add({ try $0.addSongToService(serviceId: serviceId, songId: id) }) { query = "" }
+            }
+        }
+        .confirmationDialog("Add “\(repeatItem?.title ?? "")” again?", isPresented: Binding(
+            get: { repeatItem != nil }, set: { if !$0 { repeatItem = nil } }
+        ), titleVisibility: .visible, presenting: repeatItem) { item in
+            Button("Add again") { insert(item) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func songButton(_ song: SongSummary, inService: Set<String>) -> some View {
                     Button {
                         if inService.contains(song.id) { repeatItem = .song(song) }
                         else { insert(.song(song)) }
@@ -389,8 +425,10 @@ private struct AddSongsList: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                }
-            }
+    }
+
+    @ViewBuilder
+    private func readingsSection(_ readings: [Reading]) -> some View {
             if !readings.isEmpty {
                 Section("Text slides") {
                     ForEach(readings, id: \.id) { reading in
@@ -417,13 +455,27 @@ private struct AddSongsList: View {
                     }
                 }
             }
-            // What's typed can be a slide of its own: last, after the songs and
-            // text slides it might have meant, as on the computer.
+    }
+
+    /// What's typed can be a new song or a slide of its own, after the songs
+    /// and text slides it might have meant.
+    @ViewBuilder
+    private func newSection(typed: String, items: [ServiceItem]) -> some View {
             if !typed.isEmpty {
                 let already = items.contains {
                     $0.kind == "text" && $0.title.localizedCaseInsensitiveCompare(typed) == .orderedSame
                 }
                 Section {
+                    // A song not in the library yet: written now, then added here.
+                    if store.permissions.editSongs {
+                        Button {
+                            var start = EditableSong.newSong
+                            start.title = typed
+                            creating = SongEditorRequest(original: .newSong, start: start, organization: store.organizationId)
+                        } label: {
+                            Label("New song \u{201C}\(typed)\u{201D}", systemImage: "music.note")
+                        }
+                    }
                     Button {
                         if already { repeatItem = .text(typed) }
                         else if add({ try $0.addText(serviceId: serviceId, title: typed) }) { query = "" }
@@ -438,18 +490,6 @@ private struct AddSongsList: View {
                     }
                 }
             }
-        }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, readings or text")
-        .textInputAutocapitalization(.sentences)
-        .autocorrectionDisabled()
-        .sensoryFeedback(.success, trigger: added)
-        .planningError($problem)
-        .confirmationDialog("Add “\(repeatItem?.title ?? "")” again?", isPresented: Binding(
-            get: { repeatItem != nil }, set: { if !$0 { repeatItem = nil } }
-        ), titleVisibility: .visible, presenting: repeatItem) { item in
-            Button("Add again") { insert(item) }
-            Button("Cancel", role: .cancel) {}
-        }
     }
 
     private func insert(_ item: RepeatItem) {

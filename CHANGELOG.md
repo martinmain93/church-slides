@@ -19,6 +19,8 @@ refuses to release a version that has no entry here.
 - Changed: on iPhone and iPad, a song's key in a service is set from the song as well as the list. A text slide shows its first line, and a passage or text slide can be corrected after it's added. A song's key stays unset until you choose it.
 - Changed: chords are added from a palette under the words. Tapping a chord moves to the next word, and the same chord again does not repeat it until a new line. A song can be shown in numbers, and a song with no key stays in numbers until you pick one.
 - New: on iPhone and iPad, create or edit a song’s words, slide order and credits. Tap a word to add, change or remove its chord without changing the slide. A word added or taken out after the chords were written leaves the other chords where they were. A chord in brackets, like (G), moves with the key.
+- New: on iPhone and iPad, a song that isn't in the library yet can be written from a service's Add list, and is added to the service when saved. A new song whose title is already in the library says so.
+- Changed: on iPhone and iPad, chords in the chord editor are coloured chips, as on the computer. A chord typed wrongly stays in the field with the problem shown beside it.
 - Changed: on iPhone and iPad, a service can be deleted from its own … menu. A passage typed in the Bible list is added when you tap Done, not dropped.
 - Fixed: on iPhone and iPad, a song whose words were edited on another device shows its chords on the new words. A very long song says it's too long to add chords to, instead of freezing.
 - Fixed: on iPhone and iPad, the next service can be deleted like any other, and a song can have a service key even if it has no chord chart.
