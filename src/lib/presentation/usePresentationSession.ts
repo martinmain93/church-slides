@@ -573,11 +573,14 @@ export function useLiftBlankOnMove(
  */
 export function usePresentationKeymap(
   actions: PresentationActions,
-  onExit: () => void,
+  /** Where the live slide is: the song's index and how many slides it has (Home / End). */
+  song: { itemIdx: number; slideCount: number },
   onDispatch?: (action: PresentationAction) => void,
 ): void {
   const dispatchRef = useRef(onDispatch);
   dispatchRef.current = onDispatch;
+  const songRef = useRef(song);
+  songRef.current = song;
 
   useEffect(() => {
     function dispatch(action: PresentationAction) {
@@ -604,13 +607,17 @@ export function usePresentationKeymap(
         case "toggleFullscreen":
           void toggleFullscreen();
           break;
-        case "exitFullscreenOrPresentation":
-          // First Esc exits fullscreen; second exits presentation.
-          if (isFullscreen()) {
-            void exitFullscreen();
-          } else {
-            onExit();
+        case "firstSlideOfSong":
+          // Slide 0 is the blank every song starts with live; Home goes to its first words.
+          actions.jumpTo(songRef.current.itemIdx, songRef.current.slideCount > 1 ? 1 : 0);
+          break;
+        case "lastSlideOfSong":
+          if (songRef.current.slideCount > 0) {
+            actions.jumpTo(songRef.current.itemIdx, songRef.current.slideCount - 1);
           }
+          break;
+        case "exitFullscreen":
+          if (isFullscreen()) void exitFullscreen();
           break;
         case "toggleDebug":
           // The AppShell-level debug panel listens for the same key combo
@@ -626,8 +633,13 @@ export function usePresentationKeymap(
         if (
           target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
           target.isContentEditable
         ) {
+          return;
+        }
+        // Space presses a focused button or menu item; it moves the slide only when nothing else wants it.
+        if (ev.key === " " && target.closest("button, a, [role='button'], [role='menuitem'], [role='option'], [role='tab'], [role='checkbox'], [role='switch']")) {
           return;
         }
       }
@@ -639,5 +651,5 @@ export function usePresentationKeymap(
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // `dispatchRef` is a ref, read fresh on every call, so it isn't a dependency.
-  }, [actions, onExit]);
+  }, [actions]);
 }

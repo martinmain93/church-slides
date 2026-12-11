@@ -26,7 +26,14 @@ describe("PRESENTATION_KEYMAP", () => {
     ["w", "toggleBlankWhite"],
     ["W", "toggleBlankWhite"],
     ["F11", "toggleFullscreen"],
-    ["Escape", "exitFullscreenOrPresentation"],
+    ["Escape", "exitFullscreen"],
+    // A presentation clicker's keys.
+    ["PageDown", "nextSlide"],
+    ["PageUp", "prevSlide"],
+    [" ", "nextSlide"],
+    [".", "toggleBlankBlack"],
+    ["Home", "firstSlideOfSong"],
+    ["End", "lastSlideOfSong"],
   ])("plain key %s -> %s", (key, expected) => {
     const match = matchKey(PRESENTATION_KEYMAP, ev({ key }));
     expect(match?.action).toBe(expected);
