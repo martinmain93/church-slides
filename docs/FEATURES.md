@@ -42,7 +42,11 @@ computers present by hand.
 
 ## Library
 
+- **Plan on iPhone and iPad** (native app, in simulator): build a service with songs, readings and text slides; edit a song’s words, order and credits, and place chords by tapping words. This works in the device’s own library or in a synced organization, according to role. ([Native mobile plan](roadmap/NATIVE_MOBILE.md))
 - **Songs** in a plain text format with section tags and a slide order.
+  Pasting lyrics into a new song splits them into slides of about two lines,
+  and names a chorus, verses and a bridge when a section repeats or the lines
+  share a metre.
   ([SONG_FORMAT](SONG_FORMAT.md), [PHASE_1](done/PHASE_1.md))
 - **Split a slide in two** with the scissors on a long slide: at the end of
   a sentence nearest the middle, keeping line pairs together (songs with
@@ -56,8 +60,10 @@ computers present by hand.
   played lately".
 - **Hymns** from the Open Hymnal, with each hymn's copyright status.
   ([HYMNS](done/HYMNS.md))
-- **Ask**, the assistant in the app and on the web: type or say what you
-  want done to the library or a service; it asks before deleting.
+- **Ask**, the assistant in the app, on the web, and on iPhone and iPad: type,
+  say, or photograph what you want done to the library or a service; it asks
+  before deleting. A text chord sheet shared into the phone app is added from
+  its words.
   ([ASSISTANT](roadmap/ASSISTANT.md))
 - **AI assistants** (Claude Desktop and others) can read and edit the library
   and build setlists through the app's MCP server.

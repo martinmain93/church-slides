@@ -9,6 +9,7 @@ import {
   splitWordIntoSyllables,
   transposeChord,
   transposeKey,
+  keysTranspose,
 } from "@/lib/chords/chord";
 import { alignSlides, renderChordRows, type ChordChart } from "@/lib/chords/chart";
 import { fromChordText, toChordText } from "@/lib/chords/editorText";
@@ -386,7 +387,12 @@ describe("Nashville Number System & syllable segmentation", () => {
     expect(chordToNashville("C", "G")).toBe("4");
     expect(chordToNashville("D/F#", "G")).toBe("5/7");
     expect(chordToNashville("Em7", "G")).toBe("6m7");
-    expect(chordToNashville("F", "G")).toBe("b7");
+    expect(parseNashvilleChord("1", "Am")).toBe("Am");
+    expect(parseNashvilleChord("4", "Am")).toBe("Dm");
+    expect(chordToNashville("D", "C")).toBe("2M");
+    expect(chordToNashville("Dm", "C")).toBe("2");
+    expect(parseNashvilleChord("2M", "C")).toBe("D");
+    expect(parseNashvilleChord(chordToNashville("D/F#", "Am"), "Am")).toBe("D/F#");
   });
 
   it("splits multi-syllable words into natural singing syllables while keeping silent -e/-ed attached", () => {
@@ -537,3 +543,12 @@ describe("multi-format importer -> editor -> presentation round-trip", () => {
   );
 });
 
+
+describe("changing a chart's key", () => {
+  it("transposes between two major or two minor keys, and only renames between major and minor", () => {
+    expect(keysTranspose("G", "A")).toBe(true);
+    expect(keysTranspose("Em", "F#m")).toBe(true);
+    expect(keysTranspose("G", "Em")).toBe(false);
+    expect(keysTranspose("Am", "C")).toBe(false);
+  });
+});

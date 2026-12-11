@@ -40,6 +40,12 @@ This produces 4 slides:
 6. **Whitespace** at the start/end of each line is trimmed; whitespace at the start/end of a slide is trimmed.
 7. **Empty section tags** (a tag followed immediately by another tag with nothing between) are skipped — they produce no slide.
 
+Pasting plain lyrics into a new song fills this in. Slides land at about two
+lines (three short ones may stay together). A block of lines that repeats is
+the chorus, written once, with the repeats in the slide order. Other blocks
+that share a metre are verses; one that doesn't is a bridge. Labels already
+in the paste (`Verse 1`, `Chorus:`) are kept. A chord chart is left as pasted.
+
 ## Tag normalization
 
 Tag text inside the brackets is matched case-insensitively, with spaces

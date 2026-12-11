@@ -71,7 +71,11 @@ describe("the song editor on the web", () => {
 
     fireEvent.click(screen.getByTestId("toggle-chords"));
     fireEvent.click(screen.getAllByTestId("chord-word-btn")[0]!);
-    fireEvent.click(within(screen.getByTestId("chord-picker-popover")).getByTestId("chord-quick-G"));
+    const palette = within(screen.getByTestId("chord-picker-popover"));
+    // A song with no key offers numbers until a key is chosen.
+    fireEvent.click(palette.getByRole("button", { name: "Pick a key" }));
+    fireEvent.click(palette.getByRole("button", { name: "G" }));
+    fireEvent.click(palette.getByTestId("chord-quick-G"));
     await waitFor(async () => expect((await lib.getChart(id))?.chart_json).toContain('"G"'), SAVED);
     expect(Object.keys(await lib.listChartKeys())).toEqual([id]);
   });
@@ -183,6 +187,91 @@ describe("the song editor on the web", () => {
     await screen.findByText("Save failed", undefined, SAVED);
     fireEvent.change(screen.getByTestId("song-title"), { target: { value: "Amazing Grace!" } });
     await waitFor(async () => expect((await lib.listChartMeta())[id]?.tempo).toBe(72), SAVED);
+  });
+
+  it("splits pasted lyrics into slides, with a chorus and a bridge", async () => {
+    const lib = await library();
+    await open(lib, null);
+    const lyrics = [
+      "Morning light across the water",
+      "Calls the boats in from the bay",
+      "Every lantern on the harbour",
+      "Burns until the break of day",
+      "",
+      "We will sing until the morning",
+      "We will sing the whole night through",
+      "",
+      "Evening wind along the headland",
+      "Turns the grasses toward the sea",
+      "Every window on the hillside",
+      "Keeps a little light for me",
+      "",
+      "We will sing until the morning",
+      "We will sing the whole night through",
+      "",
+      "Hold the light and do not fear",
+      "Dawn is nearer than it seems",
+      "",
+      "We will sing until the morning",
+      "We will sing the whole night through",
+    ].join("\n");
+    fireEvent.paste(screen.getByTestId("song-editor"), {
+      clipboardData: { getData: () => lyrics },
+    });
+    expect(screen.getAllByTestId("preview-slide").length).toBeGreaterThan(4);
+    const order = screen.getByTestId("arrangement-order-pills").textContent ?? "";
+    expect(order).toContain("verse 1");
+    expect(order).toContain("verse 2");
+    expect(order.match(/chorus/g)).toHaveLength(3);
+    expect(order).toContain("bridge");
+  });
+
+  it("keeps a short paste as one slide", async () => {
+    const lib = await library();
+    await open(lib, null);
+    fireEvent.paste(screen.getByTestId("add-first-slide-btn"), {
+      clipboardData: { getData: () => "Morning light across the water\nCalls the boats in from the bay" },
+    });
+    expect(cards()).toHaveLength(1);
+    expect(screen.getByTestId("mini-slide-words").textContent).toContain("Morning light across the water");
+    expect(screen.queryByText("Chorus")).toBeNull();
+  });
+
+  it("leaves a paste into a song that already has several slides", async () => {
+    const lib = await library();
+    const id = await lib.createSong({ title: "Amazing Grace", body_text: TWO });
+    await open(lib, id);
+    fireEvent.click(screen.getByTestId("toggle-raw-text"));
+    const box = screen.getByTestId("song-body") as HTMLTextAreaElement;
+    box.setSelectionRange(box.value.length, box.value.length);
+    const extra = ["We will sing until the morning", "We will sing the whole night through", "", "Hold the light"].join("\n");
+    fireEvent.paste(box, { clipboardData: { getData: () => extra } });
+    expect(box.value).toBe(TWO);
+  });
+
+  it("keeps the words already on the only slide when a song is pasted there", async () => {
+    const lib = await library();
+    const id = await lib.createSong({ title: "Harbour", body_text: "Amazing grace how sweet the sound" });
+    await open(lib, id);
+    fireEvent.doubleClick(screen.getByRole("button", { name: "Select slide" }));
+    const box = screen.getByPlaceholderText("New slide lyrics…") as HTMLTextAreaElement;
+    box.setSelectionRange(box.value.length, box.value.length);
+    const lyrics = [
+      "Morning light across the water",
+      "Calls the boats in from the bay",
+      "Every lantern on the harbour",
+      "Burns until the break of day",
+      "",
+      "We will sing until the morning",
+      "We will sing the whole night through",
+    ].join("\n");
+    fireEvent.paste(box, { clipboardData: { getData: () => lyrics } });
+    const raw = () => screen.getByLabelText("Raw song text").textContent ?? "";
+    expect(raw()).toContain("Amazing grace how sweet the sound\nMorning light");
+    expect(cards().length).toBeGreaterThan(1);
+    fireEvent.click(screen.getAllByRole("button", { name: "Select slide" })[0]!);
+    expect(raw()).toContain("Amazing grace how sweet the sound");
+    expect(raw()).not.toContain("New slide lyrics");
   });
 
   it("saves an edit made while the last one was saving", async () => {

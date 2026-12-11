@@ -71,7 +71,8 @@ fn unix_ms() -> i64 {
         .unwrap_or(0)
 }
 
-const UPSERT: &str = "INSERT INTO song_charts (song_id, chart_json, original_key, source_format, updated_at) \
+const UPSERT: &str =
+    "INSERT INTO song_charts (song_id, chart_json, original_key, source_format, updated_at) \
      VALUES (?1, ?2, ?3, ?4, ?5) \
      ON CONFLICT(song_id) DO UPDATE SET chart_json = excluded.chart_json, \
         original_key = excluded.original_key, source_format = excluded.source_format, \
@@ -105,10 +106,30 @@ pub fn get_charts(db: &Db, song_ids: &[String]) -> Result<HashMap<String, ChartR
 /// Song id → written key, for every song that has a chart. Lets the library
 /// badge songs with chords without loading the charts.
 pub fn list_chart_keys(db: &Db) -> Result<HashMap<String, Option<String>>> {
+    chart_keys(db, None)
+}
+
+/// The same badges for just one service, without fetching chart bodies or
+/// running a query per song on the phone's UI thread.
+pub fn service_chart_keys(db: &Db, service: &str) -> Result<HashMap<String, Option<String>>> {
+    chart_keys(db, Some(service))
+}
+
+fn chart_keys(db: &Db, service: Option<&str>) -> Result<HashMap<String, Option<String>>> {
     let conn = db.conn().lock().unwrap();
-    let mut stmt = conn.prepare("SELECT song_id, original_key FROM song_charts")?;
+    let mut sql = String::from(
+        "SELECT song_id, COALESCE(NULLIF(TRIM(original_key), ''), \
+        CASE WHEN json_valid(chart_json) THEN CASE WHEN json_type(chart_json, '$.key') = 'text' \
+        THEN NULLIF(TRIM(json_extract(chart_json, '$.key')), '') END END) FROM song_charts",
+    );
+    if service.is_some() {
+        sql.push_str(" WHERE song_id IN (SELECT song_id FROM setlist_items WHERE setlist_id = ?1)");
+    }
+    let mut stmt = conn.prepare(&sql)?;
     let rows = stmt
-        .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)))?
+        .query_map(rusqlite::params_from_iter(service), |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        })?
         .collect::<Result<HashMap<_, _>, _>>()?;
     Ok(rows)
 }
@@ -168,7 +189,10 @@ pub fn set_chart_key(db: &Db, song_id: &str, key: Option<&str>) -> Result<bool> 
 
 pub fn delete_chart(db: &Db, song_id: &str) -> Result<()> {
     let conn = db.conn().lock().unwrap();
-    conn.execute("DELETE FROM song_charts WHERE song_id = ?1", params![song_id])?;
+    conn.execute(
+        "DELETE FROM song_charts WHERE song_id = ?1",
+        params![song_id],
+    )?;
     Ok(())
 }
 
@@ -176,13 +200,20 @@ pub fn import_charts(db: &Db, items: Vec<ChartImportItem>) -> Result<ChartImport
     let mut conn = db.conn().lock().unwrap();
     let tx = conn.transaction()?;
     let now = unix_ms();
-    let mut summary = ChartImportSummary { songs_created: 0, charts_attached: 0, song_ids: Vec::new() };
+    let mut summary = ChartImportSummary {
+        songs_created: 0,
+        charts_attached: 0,
+        song_ids: Vec::new(),
+    };
 
     for item in items {
         let song_id = match (item.existing_song_id, item.song) {
             (Some(id), _) => {
-                let exists: i64 =
-                    tx.query_row("SELECT COUNT(*) FROM songs WHERE id = ?1", params![id], |r| r.get(0))?;
+                let exists: i64 = tx.query_row(
+                    "SELECT COUNT(*) FROM songs WHERE id = ?1",
+                    params![id],
+                    |r| r.get(0),
+                )?;
                 if exists == 0 {
                     anyhow::bail!("no song with id {id}");
                 }
@@ -231,7 +262,13 @@ pub fn import_charts(db: &Db, items: Vec<ChartImportItem>) -> Result<ChartImport
         };
         tx.execute(
             UPSERT,
-            params![song_id, item.chart_json, item.original_key, item.source_format, now],
+            params![
+                song_id,
+                item.chart_json,
+                item.original_key,
+                item.source_format,
+                now
+            ],
         )?;
         summary.song_ids.push(song_id);
     }
@@ -326,7 +363,10 @@ mod tests {
         let charts = get_charts(&db, &summary.song_ids).unwrap();
         assert_eq!(charts.len(), 2);
         assert_eq!(charts[&existing].chart_json, "{\"b\":2}");
-        assert_eq!(list_chart_keys(&db).unwrap()[&summary.song_ids[0]], Some("G".into()));
+        assert_eq!(
+            list_chart_keys(&db).unwrap()[&summary.song_ids[0]],
+            Some("G".into())
+        );
         // The seed song had no CCLI number: filled in. It had an author: kept.
         let seed = db.get_song(&existing).unwrap().unwrap();
         assert_eq!(seed.ccli.as_deref(), Some("22025"));
@@ -409,5 +449,4 @@ mod tests {
         assert_eq!(song.body_text, "[Chorus]\nnew");
         assert_eq!(song.slide_order.as_deref(), Some("C, C"));
     }
-
 }

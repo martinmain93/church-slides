@@ -27,7 +27,7 @@ struct ServicesView: View {
                     Section { SyncNote() }
                 }
                 if let next {
-                    Section { NextServiceCard(service: next) }
+                    Section { NextServiceCard(service: next).modifier(DeleteServiceAction(service: next)) }
                 }
                 if dated.count > 1 {
                     Section("Coming up") { ForEach(dated.dropFirst(), id: \.id) { ServiceRow(service: $0) } }
@@ -42,6 +42,7 @@ struct ServicesView: View {
             .overlay {
                 if groups.upcoming.isEmpty && groups.past.isEmpty {
                     ContentUnavailableView("No services yet", systemImage: "calendar", description: Text("Services you plan appear here."))
+                        .allowsHitTesting(false)
                 }
             }
             // Is the organization's service live? Asked while the list is on screen.
@@ -68,8 +69,13 @@ struct ServicesView: View {
             .navigationDestination(for: ServiceRoute.self) { route in
                 switch route {
                 case let .service(id): ServiceView(id: id)
-                case let .song(id, key): SongView(id: id, key: key)
+                case let .song(id, serviceId, itemId): SongView(id: id, serviceId: serviceId, itemId: itemId)
                 }
+            }
+            .onChange(of: router.servicesPath) { _, path in
+                // Back, a link, or a cleared stack. A sheet or another tab leaves the path as it is.
+                guard let draft = router.freshDraftLeft(path), draft.organizationId == store.organizationId else { return }
+                _ = store.change { try $0.deleteUnchangedService(id: draft.id, name: draft.name, date: draft.date) }
             }
         }
     }
@@ -107,24 +113,28 @@ struct NextServiceCard: View {
 
     var body: some View {
         let detail = store.service(service.id)
-        let songs = (detail?.items ?? []).filter { $0.kind == "song" }
+        let items = detail?.items ?? []
         // The whole card opens it (no chevron in the middle of it).
         Button { router.servicesPath.append(.service(service.id)) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Text(service.dateLabel.map { "Next · \($0)" } ?? "Next")
                     .font(.caption.weight(.semibold)).foregroundStyle(.tint).textCase(.uppercase)
                 Text(service.name.isEmpty ? "Untitled service" : service.name).font(.title3.weight(.semibold))
-                if !songs.isEmpty {
+                if !items.isEmpty {
                     VStack(alignment: .leading, spacing: 5) {
-                        ForEach(songs.prefix(6), id: \.id) { item in
+                        ForEach(items.prefix(6), id: \.id) { item in
                             HStack(spacing: 8) {
+                                if item.kind != "song" {
+                                    Image(systemName: item.kind == "scripture" ? "book" : "text.alignleft")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
                                 Text(item.title).font(.subheadline).lineLimit(1)
                                 Spacer(minLength: 4)
-                                if let key = item.key { KeyBadge(key: key) }
+                                if let key = item.key ?? item.writtenKey { KeyBadge(key: key) }
                             }
                         }
-                        if songs.count > 6 {
-                            Text("and \(songs.count - 6) more").font(.caption).foregroundStyle(.secondary)
+                        if items.count > 6 {
+                            Text("and \(items.count - 6) more").font(.caption).foregroundStyle(.secondary)
                         }
                     }
                 } else {
@@ -152,13 +162,12 @@ struct SyncNote: View {
 
 enum ServiceRoute: Hashable {
     case service(String)
-    case song(String, key: String?)
+    /// A song opened from a service, so its key is that service's key.
+    case song(id: String, serviceId: String, itemId: String)
 }
 
 struct ServiceRow: View {
-    @Environment(LibraryStore.self) private var store
     let service: ServiceSummary
-    @State private var confirming = false
     var body: some View {
         NavigationLink(value: ServiceRoute.service(service.id)) {
             VStack(alignment: .leading, spacing: 2) {
@@ -172,19 +181,38 @@ struct ServiceRow: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
+        .modifier(DeleteServiceAction(service: service))
+    }
+}
+
+private struct DeleteServiceAction: ViewModifier {
+    @Environment(LibraryStore.self) private var store
+    let service: ServiceSummary
+    @State private var confirming = false
+    @State private var problem: String?
+
+    func body(content: Content) -> some View {
+        content
         .swipeActions {
             if store.permissions.editServices {
-                // One with songs asks first; an empty one just goes.
                 Button(role: service.itemNames.isEmpty ? .destructive : nil) {
-                    if service.itemNames.isEmpty { store.change { try $0.deleteService(id: service.id) } } else { confirming = true }
+                    if service.itemNames.isEmpty { delete() } else { confirming = true }
                 } label: { Label("Delete", systemImage: "trash") }
                 .tint(.red)
             }
         }
         .confirmationDialog("Delete \"\(service.name)\"?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { store.change { try $0.deleteService(id: service.id) } }
+            Button("Delete", role: .destructive, action: delete)
         } message: {
-            Text("It goes from every device. Its songs stay in the library.")
+            Text(store.organizationId == nil ? "Its songs stay in the library." : "It goes from every device. Its songs stay in the library.")
+        }
+        .planningError($problem)
+    }
+
+    private func delete() {
+        guard store.permissions.editServices else { return }
+        if case let .failure(e) = store.change({ try $0.deleteService(id: service.id) }) {
+            problem = LibraryStore.text(e)
         }
     }
 }
@@ -193,15 +221,24 @@ extension ServiceView {
     /// "Sunday 6 Dec\n\n1. Abide With Me (D)\n2. …": what a leader pastes to the band.
     static func shareText(_ service: ServiceDetail) -> String {
         var lines = [service.name]
-        if let date = service.serviceDate, !service.name.contains(LibraryStore.shortDate(date)) {
+        if let date = service.serviceDate, !service.name.contains(LibraryStore.shortDate(date)),
+           !service.name.contains(Self.longDate(date)) {
             lines[0] += " · \(LibraryStore.shortDate(date))"
         }
         lines.append("")
         for (i, item) in service.items.enumerated() {
-            let key = item.key.map { " (\($0))" } ?? ""
+            let key = (item.key ?? item.writtenKey).map { " (\($0))" } ?? ""
             lines.append("\(i + 1). \(item.title.isEmpty ? "Untitled" : item.title)\(key)")
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func longDate(_ iso: String) -> String {
+        guard let day = parse(iso) else { return iso }
+        let show = DateFormatter()
+        show.locale = Locale(identifier: "en_GB")
+        show.dateFormat = "EEEE d MMM"
+        return show.string(from: day)
     }
 }
 
@@ -218,16 +255,16 @@ struct ItemRow: View {
                 if item.kind == "song" {
                     if let line = SongRow.subtitle(item.firstLine, title: item.title) { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 } else {
-                    // Shown on the slides computer; an icon tells them from songs.
+                    // An icon tells them from songs. A text slide shows its first line when that isn't the name again.
                     HStack(spacing: 4) {
                         Image(systemName: item.kind == "scripture" ? "book" : "text.alignleft").imageScale(.small)
-                        Text(item.kind == "scripture" ? "Bible passage" : "Text slide")
+                        Text(item.kind == "text" ? (SongRow.subtitle(item.firstLine, title: item.title) ?? "Text slide") : "Bible passage")
                     }
                     .font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()
-            if showsKey, let key = item.key { KeyBadge(key: key) }
+            if showsKey, let key = item.key ?? item.writtenKey { KeyBadge(key: key) }
         }
     }
 }

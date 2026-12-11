@@ -6,7 +6,21 @@ import Foundation
 enum Spotlight {
     static let songPrefix = "song:"
 
-    static func index(_ songs: [SongSummary]) {
+    @MainActor private static var pending: Task<Void, Never>?
+
+    @MainActor static func schedule(_ library: Library) {
+        let previous = pending
+        previous?.cancel()
+        pending = Task.detached(priority: .utility) {
+            // A library switch must finish *after* the outgoing index operation,
+            // or results from the old organization could reappear in Spotlight.
+            await previous?.value
+            guard !Task.isCancelled, let songs = try? library.songs() else { return }
+            await index(songs)
+        }
+    }
+
+    private static func index(_ songs: [SongSummary]) async {
         let items = songs.map { song in
             let attrs = CSSearchableItemAttributeSet(contentType: .text)
             attrs.title = song.title
@@ -15,9 +29,11 @@ enum Spotlight {
             return CSSearchableItem(uniqueIdentifier: songPrefix + song.id, domainIdentifier: "songs", attributeSet: attrs)
         }
         let index = CSSearchableIndex.default()
-        index.deleteSearchableItems(withDomainIdentifiers: ["songs"]) { _ in
-            index.indexSearchableItems(items) { _ in }
-        }
+        guard !Task.isCancelled else { return }
+        do {
+            try await index.deleteSearchableItems(withDomainIdentifiers: ["songs"])
+            if !Task.isCancelled { try await index.indexSearchableItems(items) }
+        } catch { /* Spotlight is optional. The library itself is unchanged. */ }
     }
 
     /// The song a Spotlight result stands for.

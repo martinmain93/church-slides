@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn a_missing_route_or_refusal_waits_longer() {
-        let refused = |status| anyhow::Error::from(crate::account::ServerRefused { status, message: "No such route.".into() });
+        let refused = |status| anyhow::Error::from(crate::account::ServerRefused { status, code: None, message: "No such route.".into() });
         assert!(not_offered(&refused(404)));
         assert!(not_offered(&refused(403)));
         assert!(!not_offered(&refused(500)));

@@ -186,6 +186,81 @@ export function canonical(v: unknown): string {
 
 export const sameValue = (a: unknown, b: unknown): boolean => canonical(a) === canonical(b);
 
+const nil = (v: unknown): unknown => (v === undefined ? null : v);
+
+function asItems(v: unknown): Record<string, unknown>[] | null {
+  if (v == null) return null;
+  if (!Array.isArray(v)) return null;
+  return v.filter(
+    (i): i is Record<string, unknown> => !!i && typeof i === "object" && !Array.isArray(i) && typeof (i as { id?: unknown }).id === "string",
+  );
+}
+
+function mergeFields(base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
+    const b = nil(base[k]);
+    const m = nil(mine[k]);
+    const t = nil(theirs[k]);
+    // Both changed it: this device's change wins, as on the phone and the
+    // slides computer (merge_item in crates/core), so one conflict resolves
+    // the same way whichever app meets it.
+    const chosen = sameValue(m, t) ? m : sameValue(m, b) ? t : m;
+    if (chosen !== null) out[k] = chosen;
+  }
+  return out;
+}
+
+/**
+ * One item both sides still have, or that only one side added. An item
+ * either side removed stays removed. `null` means the item is gone.
+ */
+function mergeOne(
+  base: Record<string, unknown> | undefined,
+  mine: Record<string, unknown> | undefined,
+  theirs: Record<string, unknown> | undefined,
+): Record<string, unknown> | null {
+  if (!mine && !theirs) return null;
+  // A removal on either side sticks, even over an edit, as on the phone and
+  // the slides computer. An item only one side added stays.
+  if (!theirs) return base ? null : mine!;
+  if (!mine) return base ? null : theirs;
+  return mergeFields(base ?? { id: mine!.id }, mine!, theirs!);
+}
+
+/**
+ * A service's items after two devices edited the same list. `null` means the
+ * list was removed. Items match on `id`, each keeps the position its merged
+ * fields give it, and items at the same place go in id order. Positions are
+ * then rewritten 0, 1, 2….
+ */
+export function mergeSetlistItems(base: unknown, mine: unknown, theirs: unknown): Record<string, unknown>[] | null {
+  const b = asItems(base) ?? [];
+  const m = asItems(mine);
+  const t = asItems(theirs);
+  if (m === null && t === null) return null;
+  if (m === null && sameValue(asItems(base), t)) return null;
+  if (t === null && sameValue(asItems(base), m)) return null;
+  const mineList = m ?? [];
+  const theirList = t ?? [];
+  const baseBy = new Map(b.map((i) => [String(i.id), i]));
+  const mineBy = new Map(mineList.map((i) => [String(i.id), i]));
+  const theirBy = new Map(theirList.map((i) => [String(i.id), i]));
+  const kept = new Map<string, Record<string, unknown>>();
+  for (const id of new Set([...baseBy.keys(), ...mineBy.keys(), ...theirBy.keys()])) {
+    const item = mergeOne(baseBy.get(id), mineBy.get(id), theirBy.get(id));
+    if (item) kept.set(id, item);
+  }
+  // Each item where its merged position puts it, ties by id: the rule the
+  // phone and the slides computer use (three_way_items in crates/core), so a
+  // conflict lists the same way whichever app resolves it. A drag on one side
+  // keeps its order when the other side only added or removed.
+  const at = (i: Record<string, unknown>) => (typeof i.position === "number" ? i.position : Number.MAX_SAFE_INTEGER);
+  const order = [...kept.keys()].sort((x, y) => at(kept.get(x)!) - at(kept.get(y)!) || (x < y ? -1 : x > y ? 1 : 0));
+  const out = order.map((id, position) => ({ ...kept.get(id)!, position }));
+  return out.length ? out : null;
+}
+
 /** A record after a push's `set` (null removes a field). */
 export function applySet(base: Fields, set: Fields): Fields {
   const out = { ...base };

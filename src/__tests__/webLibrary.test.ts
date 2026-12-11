@@ -3,9 +3,9 @@ import { describe, expect, it } from "vitest";
 import { ApiError, OfflineError, socketUrlOk } from "@/lib/account/browserSignIn";
 import { webLibrary } from "@/library/web";
 import { memoryPersist } from "@/library/web/persist";
-import { RecordStore, type PushChange } from "@/library/web/store";
+import { RecordStore, type PushChange, type PushResult } from "@/library/web/store";
 import { LibrarySync, type Api } from "@/library/web/sync";
-import { applySet, type Fields } from "@/core/records";
+import { applySet, sameValue, type Fields } from "@/core/records";
 import { parseStoredChart } from "@/lib/chords/chart";
 import { textSlides } from "@/lib/serviceItemContent";
 import { deleteSongMessage } from "@/lib/deleteSongText";
@@ -17,13 +17,27 @@ import { href, parseRoute } from "@/web/route";
 const AMAZING = "[Verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n[Verse 2]\nTwas grace that taught my heart to fear";
 
 /** A server that applies the protocol's rules: one change order, the last
- * change wins field by field, words made on an older version are kept as a
- * revision, refs keep songs alive. */
+ * change wins field by field, except a service's items (a stale replacement
+ * is refused). Words made on an older version are kept as a revision, and
+ * refs keep songs alive. */
+type Row = {
+  type: string;
+  id: string;
+  seq: number;
+  deleted: boolean;
+  fields: Fields;
+  bodySeq: number;
+  /** Who last wrote `items`, and in which change. Kept when the list is removed. */
+  itemsVersion?: { seq: number; device: string };
+};
+
 class FakeServer {
   seq = 0;
-  records = new Map<string, { type: string; id: string; seq: number; deleted: boolean; fields: Fields; bodySeq: number }>();
+  records = new Map<string, Row>();
   revisions: string[] = [];
   offline = false;
+  /** A failure that isn't a member's role denial, when set. */
+  fail: ApiError | null = null;
   role: "operator" | "set_leader" | "member" = "operator";
   pushes = 0;
   pulls = 0;
@@ -32,14 +46,15 @@ class FakeServer {
     if (this.offline) throw new OfflineError("Couldn't reach Church Slides.");
     if (method === "POST" && path.endsWith("/sync/push")) {
       this.pushes++;
+      if (this.fail) throw this.fail;
       if (this.role === "member") throw new ApiError("Your role in this organization doesn't allow that.", 403, "forbidden");
-      return this.push(body as { changes: PushChange[] }) as T;
+      return this.push(body as { device?: string; changes: PushChange[] }) as T;
     }
     if (method === "GET" && path.includes("/sync/pull")) return this.pull(Number(new URL(`http://x${path}`).searchParams.get("after"))) as T;
     throw new Error(`unexpected ${method} ${path}`);
   };
 
-  private push({ changes }: { changes: PushChange[] }) {
+  private push({ device = "", changes }: { device?: string; changes: PushChange[] }) {
     const results = changes.map((c) => {
       if (this.role === "set_leader" && c.type === "song") return { op: c.op, status: "refused", code: "forbidden", message: "" };
       const k = `${c.type}/${c.id}`;
@@ -53,6 +68,18 @@ class FakeServer {
         this.records.set(k, { ...old!, seq: this.seq, deleted: true });
         return { op: c.op, status: "applied", seq: this.seq };
       }
+      const last = old?.itemsVersion;
+      if (
+        c.type === "setlist" &&
+        c.set &&
+        "items" in c.set &&
+        last &&
+        last.seq > c.base &&
+        last.device !== device &&
+        !sameValue(old?.fields.items ?? null, c.set.items ?? null)
+      ) {
+        return { op: c.op, status: "refused", code: "stale", message: "This service's items changed on another device." };
+      }
       let conflict = false;
       if (old && c.set && "body_text" in c.set && c.base < old.bodySeq) {
         this.revisions.push(String(old.fields.body_text));
@@ -60,6 +87,8 @@ class FakeServer {
       }
       this.seq++;
       const fields = applySet(old?.fields ?? {}, c.set ?? {});
+      const itemsVersion =
+        c.type === "setlist" && c.set && "items" in c.set ? { seq: this.seq, device } : old?.itemsVersion;
       this.records.set(k, {
         type: c.type,
         id: c.id,
@@ -67,6 +96,7 @@ class FakeServer {
         deleted: false,
         fields,
         bodySeq: c.set && "body_text" in c.set ? this.seq : (old?.bodySeq ?? 0),
+        itemsVersion,
       });
       return { op: c.op, status: "applied", seq: this.seq, conflict };
     });
@@ -437,6 +467,109 @@ describe("the web app's library", () => {
     expect((await d.lib.getSong(id))?.title).toBe("Amazing Grace");
     expect(d.sync.getStatus()).toMatchObject({ state: "ok" });
     expect(d.sync.getStatus().message).toMatch(/your role/);
+  });
+
+  it("two devices appending to one service both keep their item, even if one pushes before pulling", async () => {
+    const server = new FakeServer();
+    const a = await device(server);
+    const b = await device(server);
+    const list = await a.lib.createSetlist("Sunday");
+    await a.lib.addServiceItem(list, "text", { title: "Welcome", body: "" });
+    await a.sync.syncNow();
+    await b.sync.syncNow();
+
+    await a.lib.addServiceItem(list, "text", { title: "Prayer", body: "" });
+    await b.lib.addServiceItem(list, "text", { title: "Notices", body: "" });
+    await a.sync.syncNow();
+    await b.sync.syncNow();
+    await a.sync.syncNow();
+
+    const titles = (items: { content?: string | null }[]) => items.map((i) => JSON.parse(i.content ?? "{}").title as string);
+    // Added at the same place at the same time: in id order, the same everywhere.
+    const want = titles((server.records.get(`setlist/${list}`)!.fields.items as { content: string }[]) ?? []);
+    expect([...want].sort()).toEqual(["Notices", "Prayer", "Welcome"]);
+    expect(want[0]).toBe("Welcome");
+    expect(titles((await a.lib.getSetlist(list))!.items)).toEqual(want);
+    expect(titles((await b.lib.getSetlist(list))!.items)).toEqual(want);
+    expect(a.store.waiting).toBe(0);
+    expect(b.store.waiting).toBe(0);
+  });
+
+  describe("a service list edited on two devices", () => {
+    const titles = (items: { content?: string | null }[]) => items.map((i) => JSON.parse(i.content ?? "{}").title as string);
+    async function twoDevices() {
+      const server = new FakeServer();
+      const a = await device(server);
+      const b = await device(server);
+      const list = await a.lib.createSetlist("Sunday");
+      await a.lib.addServiceItem(list, "text", { title: "Welcome", body: "" });
+      await a.sync.syncNow();
+      await b.sync.syncNow();
+      await b.lib.addServiceItem(list, "text", { title: "Notices", body: "" });
+      await b.sync.syncNow();
+      const onServer = () => titles(server.records.get(`setlist/${list}`)!.fields.items as { content: string }[]);
+      return { server, a, b, list, onServer };
+    }
+
+    it("an item added while a rename was going up doesn't replace the other device's item", async () => {
+      const { server, a, list, onServer } = await twoDevices();
+      await a.lib.renameSetlist(list, "Sunday AM");
+      const batch = a.store.nextPush();
+      const res = (await server.api("POST", "org1/sync/push", { device: a.store.device, changes: batch })) as { results: PushResult[] };
+      await a.lib.addServiceItem(list, "text", { title: "Prayer", body: "" });
+      await a.store.afterPush(batch, res.results);
+      // The next push goes up before any pull.
+      await a.sync.syncNow();
+      expect([...onServer()].sort()).toEqual(["Notices", "Prayer", "Welcome"]);
+      expect(a.store.waiting).toBe(0);
+    });
+
+    it("an item added after a rename that couldn't go up still goes up", async () => {
+      const { server, a, list, onServer } = await twoDevices();
+      server.fail = new ApiError("The server failed.", 500, "internal");
+      await a.lib.renameSetlist(list, "Sunday AM");
+      await a.sync.syncNow();
+      server.fail = null;
+      await a.lib.addServiceItem(list, "text", { title: "Prayer", body: "" });
+      await a.sync.syncNow();
+      expect([...onServer()].sort()).toEqual(["Notices", "Prayer", "Welcome"]);
+      expect(server.records.get(`setlist/${list}`)!.fields.name).toBe("Sunday AM");
+      expect(a.store.waiting).toBe(0);
+    });
+
+    it("an item waiting to go up when the library is downloaded again still goes up", async () => {
+      const { a, list, onServer } = await twoDevices();
+      await a.lib.addServiceItem(list, "text", { title: "Prayer", body: "" });
+      await a.store.reset();
+      await a.sync.syncNow();
+      expect(onServer()).toEqual(expect.arrayContaining(["Welcome", "Notices", "Prayer"]));
+      expect(onServer()).toHaveLength(3);
+      expect(a.store.waiting).toBe(0);
+    });
+  });
+
+  it("a server error or a 403 that isn't a role denial leaves the change waiting", async () => {
+    const server = new FakeServer();
+    const d = await device(server);
+    const id = await d.lib.createSong({ title: "Amazing Grace", body_text: AMAZING });
+    await d.sync.syncNow();
+    await d.lib.updateSong(id, { title: "Renamed", body_text: AMAZING });
+
+    server.fail = new ApiError("The server failed.", 500, "internal");
+    await d.sync.syncNow();
+    expect(d.store.waiting).toBe(1);
+    expect((await d.lib.getSong(id))?.title).toBe("Renamed");
+
+    server.fail = new ApiError("no", 403, null);
+    await d.sync.syncNow();
+    expect(d.store.waiting).toBe(1);
+    expect((await d.lib.getSong(id))?.title).toBe("Renamed");
+
+    server.fail = null;
+    server.offline = true;
+    await d.sync.syncNow();
+    expect(d.store.waiting).toBe(1);
+    expect(d.sync.getStatus().state).toBe("offline");
   });
 
   it("renaming a service the desktop made sends only the name, and keeps item fields it doesn't know", async () => {

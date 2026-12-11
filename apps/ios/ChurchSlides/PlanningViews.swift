@@ -1,36 +1,72 @@
 import SwiftUI
 
+extension View {
+    func planningError(_ problem: Binding<String?>) -> some View {
+        alert("Couldn’t save the change", isPresented: Binding(
+            get: { problem.wrappedValue != nil },
+            set: { if !$0 { problem.wrappedValue = nil } }
+        )) { Button("OK") {} } message: { Text(problem.wrappedValue ?? "") }
+    }
+}
+
 /// "+" on Services: a new service for the coming Sunday, or a copy of the
 /// last one (named and dated by the core's rules, as on every app).
 struct NewServiceMenu: View {
     @Environment(LibraryStore.self) private var store
     @Environment(AppRouter.self) private var router
+    @State private var problem: String?
 
     var body: some View {
         let (today, offset) = store.today
-        let last = (try? store.library?.lastServiceName(today: today, utcOffsetMinutes: offset)) ?? nil
-        Menu {
-            Button { open(store.change { try $0.newService(today: today, utcOffsetMinutes: offset) }) } label: {
-                Label("New service", systemImage: "plus")
-            }
+        let last = store.lastServiceName(today: today, offset: offset)
+        Group {
             if let last {
-                Button { open(store.change { try $0.copyLastService(today: today, utcOffsetMinutes: offset) }) } label: {
-                    Label("Copy \(last)", systemImage: "doc.on.doc")
-                }
+                Menu {
+                    Button { makeNew() } label: { Label("New service", systemImage: "plus") }
+                    Button { copyLast() } label: { Label("Copy \(last)", systemImage: "doc.on.doc") }
+                } label: { Label("New service", systemImage: "plus") }
+            } else {
+                Button { makeNew() } label: { Label("New service", systemImage: "plus") }
             }
-        } label: {
-            Label("New service", systemImage: "plus")
-        } primaryAction: {
-            open(store.change { try $0.newService(today: today, utcOffsetMinutes: offset) })
+        }
+        .planningError($problem)
+    }
+
+    /// One new service per tap. A second tap while this one is opening, or
+    /// while it is still on screen, does nothing.
+    private func makeNew() {
+        guard router.beginCreate() else { return }
+        let (today, offset) = store.today
+        switch store.change({ try $0.newService(today: today, utcOffsetMinutes: offset) }) {
+        case let .success(id):
+            let made = store.service(id)
+            let draft: FreshDraft? = if let made, made.items.isEmpty, let date = made.serviceDate {
+                FreshDraft(id: id, name: made.name, date: date, organizationId: store.organizationId)
+            } else {
+                nil
+            }
+            router.createOpened(id: id, draft: draft)
+            router.servicesPath.append(.service(id))
+        case let .failure(e):
+            router.createFailed()
+            problem = LibraryStore.text(e)
         }
     }
 
-    private func open(_ made: Result<String, Error>) {
-        if case let .success(id) = made { router.servicesPath.append(.service(id)) }
-    }
-
-    private func open(_ made: Result<String?, Error>) {
-        if case let .success(id?) = made { router.servicesPath.append(.service(id)) }
+    private func copyLast() {
+        guard router.beginCreate() else { return }
+        let (today, offset) = store.today
+        switch store.change({ try $0.copyLastService(today: today, utcOffsetMinutes: offset) }) {
+        case let .success(id?):
+            router.createOpened(id: id, draft: nil)
+            router.servicesPath.append(.service(id))
+        case .success(nil):
+            router.createFailed()
+            problem = "There’s no service to copy."
+        case let .failure(e):
+            router.createFailed()
+            problem = LibraryStore.text(e)
+        }
     }
 }
 
@@ -39,32 +75,56 @@ struct NewServiceMenu: View {
 /// swipes one away and sets a song's key; renames the service or changes its
 /// day.
 struct ServiceView: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(LibraryStore.self) private var store
     @Environment(AppRouter.self) private var router
     let id: String
     @State private var sending = false
     @State private var adding = false
     @State private var renaming = false
+    @State private var deleting = false
     @State private var newName = ""
     @State private var error: String?
+    @State private var choosingDay = false
+    @State private var newDay = Date()
+    @State private var undo: ItemUndo?
+    @State private var editing: ServiceItem?
 
     var body: some View {
         let service = store.service(id)
         let canEdit = store.permissions.editServices
         List {
-            if let service, canEdit {
+            if let service {
                 Section {
-                    DatePicker("Day", selection: dayBinding(service), displayedComponents: .date)
+                    if canEdit {
+                        if service.serviceDate != nil {
+                            DatePicker("Day", selection: dayBinding(service), displayedComponents: .date)
+                        } else {
+                            Button { newDay = Date(); choosingDay = true } label: {
+                                LabeledContent("Day", value: "Not dated yet")
+                            }
+                        }
+                    } else {
+                        LabeledContent("Day", value: service.serviceDate.map(LibraryStore.shortDate) ?? "Not dated yet")
+                    }
                 }
             }
             Section {
                 ForEach(Array((service?.items ?? []).enumerated()), id: \.element.id) { index, item in
                     row(index: index, item: item, canEdit: canEdit)
+                        // Takes it out of this service; the song stays in the library.
+                        .swipeActions(edge: .trailing) {
+                            if canEdit {
+                                Button("Remove", role: .destructive) { remove(IndexSet(integer: index), service) }
+                            }
+                        }
                 }
                 .onMove(perform: canEdit ? { move($0, $1, service) } : nil)
                 .onDelete(perform: canEdit ? { remove($0, service) } : nil)
-                if canEdit {
+                if canEdit, service != nil {
                     Button { adding = true } label: { Label("Add", systemImage: "plus") }
+                } else if service?.items.isEmpty == true {
+                    Text("Nothing in this service yet").foregroundStyle(.secondary)
                 }
             } footer: {
                 if canEdit, (service?.items.count ?? 0) > 1 {
@@ -85,6 +145,7 @@ struct ServiceView: View {
                         Button { sending = true } label: { Label("Send to a computer nearby", systemImage: "laptopcomputer") }
                         if canEdit {
                             Button { newName = service.name; renaming = true } label: { Label("Rename", systemImage: "pencil") }
+                            Button(role: .destructive) { deleting = true } label: { Label("Delete service…", systemImage: "trash") }
                         }
                     } label: {
                         Label("More", systemImage: "ellipsis")
@@ -94,6 +155,58 @@ struct ServiceView: View {
         }
         .sheet(isPresented: $sending) { SendServiceView(serviceId: id) }
         .sheet(isPresented: $adding) { AddToServiceView(serviceId: id) }
+        .sheet(item: $editing) { item in
+            ServiceItemEditor(serviceId: id, item: item)
+        }
+        .onChange(of: canEdit && service != nil) { _, allowed in
+            if !allowed { adding = false; choosingDay = false; renaming = false }
+        }
+        .onChange(of: service?.id) { _, current in
+            if current == nil { undo = nil }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if canEdit, let undo, !undo.items.isEmpty {
+                HStack {
+                    Text(undo.items.count == 1 ? "Removed" : "Removed \(undo.items.count)")
+                    Spacer()
+                    Button("Undo") { restore() }
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 10)
+                .background(.bar)
+            }
+        }
+        .task(id: undo?.token) {
+            guard let token = undo?.token else { return }
+            try? await Task.sleep(for: .seconds(10))
+            if !Task.isCancelled, undo?.token == token { undo = nil }
+        }
+        .sheet(isPresented: $choosingDay) {
+            NavigationStack {
+                DatePicker("Day", selection: $newDay, displayedComponents: .date)
+                    .datePickerStyle(.graphical).padding()
+                    .navigationTitle("Service day").navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosingDay = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Set day") {
+                                report(store.change { try $0.setServiceDate(id: id, date: LibraryStore.isoDay(newDay)) })
+                                choosingDay = false
+                            }
+                        }
+                    }
+            }.presentationDetents([.medium, .large])
+        }
+        .confirmationDialog("Delete \"\(service?.name ?? "")\"?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                switch store.change({ try $0.deleteService(id: id) }) {
+                case .success: dismiss()
+                case let .failure(e): error = LibraryStore.text(e)
+                }
+            }
+        } message: {
+            Text(store.organizationId == nil ? "Its songs stay in the library." : "It goes from every device. Its songs stay in the library.")
+        }
         .alert("Rename the service", isPresented: $renaming) {
             TextField("Name", text: $newName)
             Button("Rename") { report(store.change { try $0.renameService(id: id, name: newName) }) }
@@ -102,8 +215,6 @@ struct ServiceView: View {
         .overlay {
             if service == nil {
                 ContentUnavailableView("This service was deleted", systemImage: "calendar")
-            } else if service?.items.isEmpty == true, !canEdit {
-                ContentUnavailableView("Nothing in this service yet", systemImage: "calendar")
             }
         }
     }
@@ -114,14 +225,17 @@ struct ServiceView: View {
     private func row(index: Int, item: ServiceItem, canEdit: Bool) -> some View {
         if let songId = item.songId, canEdit {
             HStack(spacing: 8) {
-                Button { router.servicesPath.append(.song(songId, key: item.key)) } label: {
+                Button { router.servicesPath.append(.song(id: songId, serviceId: id, itemId: item.id)) } label: {
                     ItemRow(index: index, item: item, showsKey: false).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                KeyMenuButton(songId: songId, key: item.key) { setKey(item, $0) }
+                KeyMenuButton(written: item.writtenKey, key: item.key) { setKey(item, $0) }
             }
         } else if let songId = item.songId {
-            NavigationLink(value: ServiceRoute.song(songId, key: item.key)) { ItemRow(index: index, item: item) }
+            NavigationLink(value: ServiceRoute.song(id: songId, serviceId: id, itemId: item.id)) { ItemRow(index: index, item: item) }
+        } else if canEdit {
+            Button { editing = item } label: { ItemRow(index: index, item: item).contentShape(Rectangle()) }
+                .buttonStyle(.plain)
         } else {
             ItemRow(index: index, item: item)
         }
@@ -142,7 +256,30 @@ struct ServiceView: View {
 
     private func remove(_ offsets: IndexSet, _ service: ServiceDetail?) {
         guard let items = service?.items else { return }
-        for i in offsets { report(store.change { try $0.removeFromService(serviceId: id, itemId: items[i].id) }) }
+        let ids = offsets.sorted().filter { items.indices.contains($0) }.map { items[$0].id }
+        guard !ids.isEmpty else { return }
+        switch store.change({ try $0.takeServiceItems(serviceId: id, itemIds: ids) }) {
+        case let .success(taken):
+            guard !taken.isEmpty else { return }
+            if var pending = undo {
+                pending.items.append(contentsOf: taken)
+                pending.token += 1
+                undo = pending
+            } else {
+                undo = ItemUndo(before: items.map(\.id), items: taken, token: 0)
+            }
+            error = nil
+        case let .failure(e):
+            error = LibraryStore.text(e)
+        }
+    }
+
+    private func restore() {
+        guard let pending = undo else { return }
+        switch store.change({ try $0.restoreServiceItems(serviceId: id, items: pending.items, before: pending.before) }) {
+        case .success: undo = nil; error = nil
+        case let .failure(e): error = LibraryStore.text(e)
+        }
     }
 
     private func setKey(_ item: ServiceItem, _ key: String?) {
@@ -161,6 +298,14 @@ struct ServiceView: View {
     }
 }
 
+/// What a swipe removed, for a few seconds. `before` is the id order at the
+/// first swipe, so a second swipe still puts each item back where it was.
+private struct ItemUndo {
+    var before: [String]
+    var items: [HeldServiceItem]
+    var token: Int
+}
+
 /// Adding to a service, as on the web: songs and saved readings by search
 /// (or a new text slide from what's typed), or a Bible passage by its
 /// reference. Each add goes at the end; a tick shows songs already in.
@@ -169,13 +314,14 @@ struct AddToServiceView: View {
     @Environment(\.dismiss) private var dismiss
     let serviceId: String
     @State var kind: Kind = .songs
+    @State private var passage = ""
 
     var body: some View {
         NavigationStack {
             Group {
                 switch kind {
                 case .songs: AddSongsList(serviceId: serviceId)
-                case .bible: AddPassageForm(serviceId: serviceId)
+                case .bible: AddPassageForm(serviceId: serviceId, typed: $passage)
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
@@ -188,7 +334,9 @@ struct AddToServiceView: View {
                     .pickerStyle(.segmented)
                     .fixedSize()
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                if kind == .songs {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
             }
         }
     }
@@ -199,29 +347,74 @@ private struct AddSongsList: View {
     let serviceId: String
     @State private var query = ""
     @State private var added = 0
+    @State private var problem: String?
+    @State private var repeatItem: RepeatItem?
+    @State private var creating: SongEditorRequest?
+
+    private enum RepeatItem: Identifiable {
+        case song(SongSummary), reading(Reading), text(String)
+        var id: String {
+            switch self {
+            case let .song(s): s.id
+            case let .reading(r): r.id
+            case let .text(t): "text:\(t)"
+            }
+        }
+        var title: String {
+            switch self {
+            case let .song(s): s.title
+            case let .reading(r): r.title
+            case let .text(t): t
+            }
+        }
+    }
 
     var body: some View {
         let items = store.service(serviceId)?.items ?? []
         let inService = Set(items.compactMap(\.songId))
-        let textsIn = Set(items.filter { $0.kind == "text" }.map(\.title))
         let typed = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        let readings = store.readings(matching: query)
+        let readings = store.readings(matching: query, in: serviceId)
+        // Songs whose titles hold what's typed come first, then the ways to
+        // make something new, then the looser matches (words, meaning), so a
+        // new song or slide is never buried under a long list.
+        let found = store.songs(matching: query)
+        let needle = typed.lowercased()
+        let byTitle = needle.isEmpty ? found : found.filter { $0.title.lowercased().contains(needle) }
+        let looser = needle.isEmpty ? [] : found.filter { !$0.title.lowercased().contains(needle) }
         List {
-            // What's typed can be a slide of its own: first, where it's seen.
-            if !typed.isEmpty {
-                Section {
-                    Button {
-                        add { try $0.addText(serviceId: serviceId, title: typed) }
-                        query = ""
-                    } label: {
-                        Label("New text slide \u{201C}\(typed)\u{201D}", systemImage: "plus")
-                    }
+            Section {
+                ForEach(byTitle, id: \.id) { song in songButton(song, inService: inService) }
+            }
+            readingsSection(readings)
+            newSection(typed: typed, items: items)
+            if !looser.isEmpty {
+                Section("Also matching") {
+                    ForEach(looser, id: \.id) { song in songButton(song, inService: inService) }
                 }
             }
-            Section {
-                ForEach(store.songs(matching: query), id: \.id) { song in
+        }
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, readings or text")
+        .textInputAutocapitalization(.sentences)
+        .autocorrectionDisabled()
+        .sensoryFeedback(.success, trigger: added)
+        .planningError($problem)
+        .sheet(item: $creating) { request in
+            SongEditorView(original: request.original, start: request.start, organization: request.organization) { id in
+                if add({ try $0.addSongToService(serviceId: serviceId, songId: id) }) { query = "" }
+            }
+        }
+        .confirmationDialog("Add “\(repeatItem?.title ?? "")” again?", isPresented: Binding(
+            get: { repeatItem != nil }, set: { if !$0 { repeatItem = nil } }
+        ), titleVisibility: .visible, presenting: repeatItem) { item in
+            Button("Add again") { insert(item) }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func songButton(_ song: SongSummary, inService: Set<String>) -> some View {
                     Button {
-                        add { try $0.addSongToService(serviceId: serviceId, songId: song.id) }
+                        if inService.contains(song.id) { repeatItem = .song(song) }
+                        else { insert(.song(song)) }
                     } label: {
                         HStack {
                             SongRow(song: song)
@@ -232,13 +425,16 @@ private struct AddSongsList: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                }
-            }
+    }
+
+    @ViewBuilder
+    private func readingsSection(_ readings: [Reading]) -> some View {
             if !readings.isEmpty {
                 Section("Text slides") {
                     ForEach(readings, id: \.id) { reading in
                         Button {
-                            add { try $0.addReading(serviceId: serviceId, readingId: reading.id) }
+                            if reading.inService { repeatItem = .reading(reading) }
+                            else { insert(.reading(reading)) }
                         } label: {
                             HStack(spacing: 12) {
                                 Image(systemName: "text.alignleft").foregroundStyle(.secondary).accessibilityHidden(true)
@@ -249,7 +445,7 @@ private struct AddSongsList: View {
                                     }
                                 }
                                 Spacer(minLength: 0)
-                                if textsIn.contains(reading.title) {
+                                if reading.inService {
                                     Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In this service")
                                 }
                             }
@@ -259,15 +455,57 @@ private struct AddSongsList: View {
                     }
                 }
             }
-        }
-        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, readings or text")
-        .textInputAutocapitalization(.never)
-        .autocorrectionDisabled()
-        .sensoryFeedback(.success, trigger: added)
     }
 
-    private func add<T>(_ work: (Library) throws -> T) {
-        if case .success = store.change(work) { added += 1 }
+    /// What's typed can be a new song or a slide of its own, after the songs
+    /// and text slides it might have meant.
+    @ViewBuilder
+    private func newSection(typed: String, items: [ServiceItem]) -> some View {
+            if !typed.isEmpty {
+                let already = items.contains {
+                    $0.kind == "text" && $0.title.localizedCaseInsensitiveCompare(typed) == .orderedSame
+                }
+                Section {
+                    // A song not in the library yet: written now, then added here.
+                    if store.permissions.editSongs {
+                        Button {
+                            var start = EditableSong.newSong
+                            start.title = typed
+                            creating = SongEditorRequest(original: .newSong, start: start, organization: store.organizationId)
+                        } label: {
+                            Label("New song \u{201C}\(typed)\u{201D}", systemImage: "music.note")
+                        }
+                    }
+                    Button {
+                        if already { repeatItem = .text(typed) }
+                        else if add({ try $0.addText(serviceId: serviceId, title: typed) }) { query = "" }
+                    } label: {
+                        HStack {
+                            Label("New text slide \u{201C}\(typed)\u{201D}", systemImage: "plus")
+                            if already {
+                                Spacer(minLength: 8)
+                                Image(systemName: "checkmark").foregroundStyle(.tint).accessibilityLabel("In this service")
+                            }
+                        }
+                    }
+                }
+            }
+    }
+
+    private func insert(_ item: RepeatItem) {
+        switch item {
+        case let .song(song): add { try $0.addSongToService(serviceId: serviceId, songId: song.id) }
+        case let .reading(reading): add { try $0.addReading(serviceId: serviceId, readingId: reading.id) }
+        case let .text(title): if add({ try $0.addText(serviceId: serviceId, title: title) }) { query = "" }
+        }
+    }
+
+    @discardableResult
+    private func add<T>(_ work: (Library) throws -> T) -> Bool {
+        switch store.change(work) {
+        case .success: added += 1; return true
+        case let .failure(e): problem = LibraryStore.text(e); return false
+        }
     }
 }
 
@@ -275,8 +513,9 @@ private struct AddSongsList: View {
 /// fills in the verses from its Bibles.
 private struct AddPassageForm: View {
     @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
     let serviceId: String
-    @State private var typed = ""
+    @Binding var typed: String
     @State private var problem: String?
     @State private var added: String?
     @FocusState private var focused: Bool
@@ -289,8 +528,11 @@ private struct AddPassageForm: View {
                     .textInputAutocapitalization(.words)
                     .autocorrectionDisabled()
                     .submitLabel(.done)
-                    .onSubmit(add)
-                    .onChange(of: typed) { problem = nil }
+                    .onSubmit { add() }
+                    .onChange(of: typed) { problem = nil; if !typed.isEmpty { added = nil } }
+                if !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button("Add passage") { add() }
+                }
             } header: {
                 Text("Passage")
             } footer: {
@@ -302,61 +544,136 @@ private struct AddPassageForm: View {
                     Text("The slides computer fills in the verses from its Bibles.")
                 }
             }
-            Section {
-                Button("Add passage", action: add)
-                    .disabled(typed.trimmingCharacters(in: .whitespaces).isEmpty)
+        }
+        .toolbar {
+            // Where Done is on the Songs tab. A passage still typed is added,
+            // not dropped; one that can't be read stays to be fixed.
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") {
+                    if typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || add() { dismiss() }
+                }
             }
         }
         .onAppear { focused = true }
         .sensoryFeedback(.success, trigger: added)
     }
 
-    private func add() {
+    @discardableResult
+    private func add() -> Bool {
         let check = checkReference(typed: typed)
-        guard let reference = check.reference else { problem = check.problem; return }
-        if case .success = store.change({ try $0.addPassage(serviceId: serviceId, typed: typed) }) {
+        guard let reference = check.reference else { problem = check.problem; return false }
+        switch store.change({ try $0.addPassage(serviceId: serviceId, typed: typed) }) {
+        case .success:
+            problem = nil
             added = reference
-            // Cleared a turn later: a focused field doesn't redraw a reset made while it's committing.
-            Task { @MainActor in typed = "" }
+            typed = ""
+            focused = false
+            return true
+        case let .failure(e):
+            problem = LibraryStore.text(e)
+            return false
         }
     }
 }
 
-/// A song's key for this service, as its badge; tapping it lists the keys
-/// the chart can move to (none when it has no chart with a written key).
-private struct KeyMenuButton: View {
+extension ServiceItem: Identifiable {}
+
+/// A passage or a text slide, opened again to correct it.
+private struct ServiceItemEditor: View {
+    @Environment(\.dismiss) private var dismiss
     @Environment(LibraryStore.self) private var store
-    let songId: String
+    let serviceId: String
+    let item: ServiceItem
+    @State private var title: String
+    @State private var words = ""
+    @State private var loaded = false
+    @State private var problem: String?
+    @FocusState private var focused: Bool
+
+    init(serviceId: String, item: ServiceItem) {
+        self.serviceId = serviceId
+        self.item = item
+        _title = State(initialValue: item.title)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if item.kind == "scripture" {
+                    Section {
+                        TextField("John 3:16-17", text: $title)
+                            .focused($focused)
+                            .textInputAutocapitalization(.words)
+                            .autocorrectionDisabled()
+                            .submitLabel(.done)
+                            .onSubmit(save)
+                    } header: { Text("Passage") } footer: {
+                        if let problem { Text(problem).foregroundStyle(.red) }
+                        else { Text("The slides computer fills in the verses from its Bibles.") }
+                    }
+                } else {
+                    Section { TextField("Name", text: $title).textInputAutocapitalization(.sentences) }
+                    Section {
+                        TextField("Words", text: $words, axis: .vertical).lineLimit(3...)
+                    } footer: {
+                        if let problem { Text(problem).foregroundStyle(.red) }
+                        else { Text("A blank line starts a new slide. With no words, the name is the slide.") }
+                    }
+                }
+            }
+            .navigationTitle(item.kind == "scripture" ? "Passage" : "Text slide")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Save", action: save) }
+            }
+            .onAppear {
+                focused = item.kind == "scripture"
+                guard !loaded else { return }
+                loaded = true
+                if item.kind == "text", let library = store.library, let stored = try? library.textWords(serviceId: serviceId, itemId: item.id) {
+                    words = stored
+                }
+            }
+        }
+    }
+
+    private func save() {
+        let result: Result<(), Error> = if item.kind == "scripture" {
+            store.change { try $0.updatePassage(serviceId: serviceId, itemId: item.id, typed: title) }
+        } else {
+            store.change { try $0.updateTextItem(serviceId: serviceId, itemId: item.id, title: title, words: words) }
+        }
+        switch result {
+        case .success: dismiss()
+        case let .failure(e): problem = LibraryStore.text(e)
+        }
+    }
+}
+
+/// The service's key belongs to the item, even if nobody's charted the song.
+struct KeyMenuButton: View {
+    let written: String?
     let key: String?
+    var large = false
     let pick: (String?) -> Void
 
     var body: some View {
-        let chart = store.chart(songId, key: nil)
-        if let chart, !chart.keyChoices.isEmpty {
-            Menu {
-                Picker("Key", selection: Binding(get: { key ?? "" }, set: { pick($0.isEmpty ? nil : $0) })) {
-                    Text(chart.writtenKey.map { "Written key (\($0))" } ?? "Written key").tag("")
-                    // the written key is the first choice already
-                    ForEach(chart.keyChoices.filter { $0.key != chart.writtenKey }, id: \.key) { Text($0.key).tag($0.key) }
-                }
-            } label: {
-                if let key {
-                    KeyBadge(key: key)
-                } else {
-                    // Not set: the written key, quietly, to tap and change.
-                    Text(chart.writtenKey ?? "Key")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 7)
-                        .padding(.vertical, 2)
-                        .overlay(Capsule().strokeBorder(.secondary.opacity(0.5)))
-                }
+        let choices = serviceKeyChoices(writtenKey: written)
+        Menu {
+            Picker("Key for this service", selection: Binding(get: { key == written ? "" : key ?? "" }, set: { pick($0.isEmpty ? nil : $0) })) {
+                Text(written.map { "Song's key (\($0))" } ?? "Not set").tag("")
+                if let key, key != written, !choices.contains(key) { Text(key).tag(key) }
+                ForEach(choices.filter { $0 != written }, id: \.self) { Text($0).tag($0) }
             }
-            .buttonStyle(.borderless)
-            .tint(.secondary)
-            .accessibilityLabel("Key \(key ?? chart.writtenKey ?? "not set"). Change it")
-        } else if let key {
-            KeyBadge(key: key)
+        } label: {
+            Group {
+                if let shown = key ?? written { KeyBadge(key: shown, large: large) }
+                else { Text("Key").font(.caption).foregroundStyle(.secondary) }
+            }
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
+        .buttonStyle(.borderless)
+        .accessibilityLabel("Key \(key ?? written ?? "not set"). Change it")
     }
 }

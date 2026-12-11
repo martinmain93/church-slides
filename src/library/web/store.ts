@@ -17,7 +17,7 @@
  *   so nothing is applied twice.
  */
 
-import { applySet, changedFields, type Fields, type RecordType } from "@/core/records";
+import { applySet, changedFields, mergeSetlistItems, sameValue, type Fields, type RecordType } from "@/core/records";
 import { newId } from "@/core/ids";
 import type { Persist } from "@/library/web/persist";
 
@@ -262,14 +262,22 @@ export class RecordStore {
       this.inFlight.delete(k);
       const r = byOp.get(c.op);
       if (!r) continue;
+      // Not final: the list changed on another device. Leave this change
+      // waiting; the sync pulls and sends it again on the version it pulled.
+      if (r.status === "refused" && r.code === "stale") continue;
       const now = this.pending.get(k);
       const unchanged = now?.op === c.op;
       if (r.status === "applied") {
         if (r.conflict) conflicts++;
         const old = this.shadows.get(k);
+        // A service edit that left its items alone doesn't make this page's
+        // copy of the list newer: another device's list may be in between.
+        // Keeping the old version makes the next items edit a stale one.
+        const listUnseen = c.type === "setlist" && !c.delete && old && !old.deleted && !("items" in (c.set ?? {}));
+        const seq = listUnseen ? old.seq : (r.seq ?? old?.seq ?? 0);
         const shadow: Shadow = c.delete
-          ? { seq: r.seq ?? old?.seq ?? 0, deleted: true, fields: old?.fields ?? {} }
-          : { seq: r.seq ?? old?.seq ?? 0, deleted: false, fields: applySet(old && !old.deleted ? old.fields : {}, c.set ?? {}) };
+          ? { seq, deleted: true, fields: old?.fields ?? {} }
+          : { seq, deleted: false, fields: applySet(old && !old.deleted ? old.fields : {}, c.set ?? {}) };
         this.shadows.set(k, shadow);
         writes.push([`s:${k}`, shadow]);
         if (unchanged) {
@@ -304,6 +312,24 @@ export class RecordStore {
     for (const r of records) {
       if (!SYNCED.includes(r.type as RecordType)) continue;
       const k = key(r.type, r.id);
+      const before = this.shadows.get(k);
+      const pending = this.pending.get(k);
+      // Rebase a service's items onto the list just pulled, and send the whole
+      // edit again from that version. Only services come here: a song keeps
+      // the base it was edited on, for the server's revision rule. With no
+      // copy here (just reset), the pulled list is merged with this one as
+      // two separate additions.
+      if (pending?.set && !pending.delete && !r.deleted && r.type === "setlist") {
+        let next: Pending | null = { ...pending, base: r.seq };
+        if ("items" in pending.set) next = rebaseItems(before && !before.deleted ? before.fields : {}, pending, r.fields ?? {}, r.seq);
+        if (next) {
+          this.pending.set(k, next);
+          writes.push([`p:${k}`, next]);
+        } else {
+          this.pending.delete(k);
+          writes.push([`p:${k}`, null]);
+        }
+      }
       const shadow: Shadow = { seq: r.seq, deleted: r.deleted, fields: r.fields ?? {} };
       this.shadows.set(k, shadow);
       writes.push([`s:${k}`, shadow]);
@@ -342,4 +368,30 @@ export class RecordStore {
   close(): void {
     this.persist.close?.();
   }
+}
+
+const gone = (v: unknown): unknown => (v === undefined ? null : v);
+
+function songRefs(items: Record<string, unknown>[] | null): string[] | null {
+  if (!items) return null;
+  const songs = [...new Set(items.map((i) => i.song_id).filter((s): s is string => typeof s === "string"))].sort();
+  return songs.length ? songs.map((s) => `song:${s}`) : null;
+}
+
+/** The pending edit, now based on `seq`, with items merged against the list
+ * just pulled. `null` when nothing of it still differs. */
+function rebaseItems(before: Fields, pending: Pending, after: Fields, seq: number): Pending | null {
+  const set: Fields = { ...(pending.set ?? {}) };
+  const merged = mergeSetlistItems(before.items ?? null, set.items ?? null, after.items ?? null);
+  if (sameValue(gone(merged), gone(after.items))) delete set.items;
+  else set.items = merged;
+  const refs = songRefs(merged);
+  if (sameValue(gone(refs), gone(after.refs))) delete set.refs;
+  else set.refs = refs;
+  for (const k of Object.keys(set)) {
+    if (k === "items" || k === "refs") continue;
+    if (sameValue(gone(set[k]), gone(after[k]))) delete set[k];
+  }
+  if (Object.keys(set).length === 0) return null;
+  return { ...pending, base: seq, set };
 }

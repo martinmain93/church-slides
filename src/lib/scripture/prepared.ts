@@ -7,6 +7,7 @@ import { useEffect, useRef } from "react";
 
 import { loadDisplayLook } from "@/lib/displayLook";
 import { resolvePassages } from "@/lib/scripture/client";
+import { wholeChapterReference } from "@/lib/scripture/typedReference";
 import { getSharedConnection } from "@/lib/sidecarConnection";
 import {
   charsPerSlide,
@@ -42,10 +43,14 @@ export async function fillMissingVerses(detail: SetlistDetail): Promise<boolean>
   for (const item of pending) {
     const content = scriptureContent(item)!;
     const translation = content.translation || defaultTranslation;
-    const resolved = await resolvePassages([content.reference], translation);
-    const passage = resolved.byReference.get(content.reference);
+    const chapter = wholeChapterReference(content.reference);
+    const lookup = chapter ?? content.reference;
+    const resolved = await resolvePassages([lookup], translation);
+    const passage = resolved.byReference.get(lookup);
     if (!passage) continue;
-    await setSetlistItemContent(detail.id, item.id, scriptureFromPassage(passage));
+    const hydrated = scriptureFromPassage(passage);
+    if (chapter) hydrated.reference = content.reference; // Keep “Psalm 23” as the service item's name.
+    await setSetlistItemContent(detail.id, item.id, hydrated);
     // Slides edited before there were verses hold only the placeholder:
     // the verses replace them, or the room would see the placeholder.
     if (item.slides_override !== null) await setSetlistItemSlides(detail.id, item.id, null);
@@ -105,7 +110,14 @@ export function preparedSlideFor(
   for (const itemIdx of order) {
     const item = items[itemIdx]!;
     const content: ScriptureContent | null = scriptureContent({ kind: item.kind as "scripture", content: item.content ?? null });
-    const have = content ? parseCanonical(content.reference) : null;
+    let have = content ? parseCanonical(content.reference) : null;
+    if (!have && content?.verses?.length && wholeChapterReference(content.reference)) {
+      const first = parseCanonical(content.verses[0]!.ref);
+      const last = parseCanonical(content.verses[content.verses.length - 1]!.ref);
+      if (first && last && first.book === last.book && first.chapter === last.chapter) {
+        have = { ...first, last: last.last };
+      }
+    }
     if (!have || have.book !== want.book || have.chapter !== want.chapter) continue;
     if (want.first < have.first || want.first > have.last) continue;
     const slideIdx = item.slides.findIndex((s) => {

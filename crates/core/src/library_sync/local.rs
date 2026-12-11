@@ -9,8 +9,12 @@
 //! had it: what's sent is the difference between the record now and its
 //! shadow. This computer's own library never gets the triggers, so it has
 //! nothing to send.
+//!
+//! A setlist can arrive before the songs it names. Those items wait in
+//! `sync_pending_items` (see `setlist_sync`) instead of being deleted, and
+//! are written in once the song is here — including after a relaunch.
 
-use std::collections::BTreeSet;
+mod setlist_sync;
 
 use anyhow::{bail, Result};
 use rusqlite::{params, types::ValueRef, Connection, OptionalExtension};
@@ -26,6 +30,11 @@ CREATE TABLE IF NOT EXISTS sync_shadow (
 CREATE TABLE IF NOT EXISTS sync_dirty (
   type TEXT NOT NULL, id TEXT NOT NULL, gen INTEGER NOT NULL DEFAULT 1,
   PRIMARY KEY (type, id));
+-- A setlist item whose song is not in this file yet. Survives across pull
+-- pages and relaunches; folded into the setlist once that song arrives.
+CREATE TABLE IF NOT EXISTS sync_pending_items (
+  setlist_id TEXT NOT NULL, item_id TEXT NOT NULL, song_id TEXT, item TEXT NOT NULL,
+  PRIMARY KEY (setlist_id, item_id));
 -- Holds a row only inside the transaction that writes the server's records,
 -- so writing them doesn't mark them changed here.
 CREATE TABLE IF NOT EXISTS sync_quiet (one INTEGER);
@@ -49,19 +58,60 @@ const WATCHED: &[(&str, &str, &str)] = &[
 pub const TYPES: &[&str] = &["song", "reading", "look", "setlist", "service"];
 
 const SONG_COLS: &[&str] = &[
-    "title", "body_text", "ccli", "author", "copyright", "default_tempo_wps", "slide_order", "created_at", "updated_at",
+    "title",
+    "body_text",
+    "ccli",
+    "author",
+    "copyright",
+    "default_tempo_wps",
+    "slide_order",
+    "created_at",
+    "updated_at",
 ];
 const CHART_COLS: &[&str] = &["chart_json", "original_key", "source_format", "updated_at"];
 const SCRIPTURE_COLS: &[&str] = &[
-    "id", "reference", "translation", "section_key", "anchor_lyric", "every_repeat", "position", "source", "strength", "note",
+    "id",
+    "reference",
+    "translation",
+    "section_key",
+    "anchor_lyric",
+    "every_repeat",
+    "position",
+    "source",
+    "strength",
+    "note",
 ];
-const REFERENCE_COLS: &[&str] = &["id", "kind", "source_name", "data_json", "summary_json", "created_at", "updated_at"];
+const REFERENCE_COLS: &[&str] = &[
+    "id",
+    "kind",
+    "source_name",
+    "data_json",
+    "summary_json",
+    "created_at",
+    "updated_at",
+];
 const SETLIST_COLS: &[&str] = &["name", "service_date", "created_at", "last_used_at"];
-const ITEM_COLS: &[&str] = &["id", "kind", "song_id", "position", "slides_override", "content", "look", "song_key"];
+const ITEM_COLS: &[&str] = &[
+    "id",
+    "kind",
+    "song_id",
+    "position",
+    "slides_override",
+    "content",
+    "look",
+    "song_key",
+];
 const READING_COLS: &[&str] = &["title", "body_text", "created_at", "updated_at"];
 const SERVICE_COLS: &[&str] = &["setlist_id", "started_at"];
 const LOOK_COLS: &[&str] = &["display", "scripture", "updated_at"];
-const PERFORMANCE_COLS: &[&str] = &["song_id", "started_at_ms", "provenance", "weight", "data_json", "updated_at_ms"];
+const PERFORMANCE_COLS: &[&str] = &[
+    "song_id",
+    "started_at_ms",
+    "provenance",
+    "weight",
+    "data_json",
+    "updated_at_ms",
+];
 
 /// The fields this version of the app reads and writes for a record type.
 /// Fields it doesn't know (from a newer app) are left alone, never cleared.
@@ -78,11 +128,15 @@ fn known(ty: &str) -> Vec<&'static str> {
 }
 
 pub fn is_installed(conn: &Connection) -> bool {
-    conn.query_row("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_state'", [], |_| Ok(()))
-        .optional()
-        .ok()
-        .flatten()
-        .is_some()
+    conn.query_row(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'sync_state'",
+        [],
+        |_| Ok(()),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .is_some()
 }
 
 /// Give a library file its sync tables and triggers. On a file that had
@@ -91,7 +145,11 @@ pub fn install(conn: &Connection) -> Result<()> {
     let fresh = !is_installed(conn);
     let mut sql = String::from(SCHEMA);
     for (table, ty, key) in WATCHED {
-        for (op, rows) in [("insert", &["NEW"][..]), ("update", &["NEW", "OLD"][..]), ("delete", &["OLD"][..])] {
+        for (op, rows) in [
+            ("insert", &["NEW"][..]),
+            ("update", &["NEW", "OLD"][..]),
+            ("delete", &["OLD"][..]),
+        ] {
             let body: String = rows
                 .iter()
                 .map(|r| {
@@ -122,7 +180,11 @@ pub fn install(conn: &Connection) -> Result<()> {
 // --- State ----------------------------------------------------------------------
 
 fn state(conn: &Connection, key: &str) -> Result<Option<String>> {
-    Ok(conn.query_row("SELECT value FROM sync_state WHERE key = ?1", [key], |r| r.get(0)).optional()?)
+    Ok(conn
+        .query_row("SELECT value FROM sync_state WHERE key = ?1", [key], |r| {
+            r.get(0)
+        })
+        .optional()?)
 }
 
 fn set_state(conn: &Connection, key: &str, value: &str) -> Result<()> {
@@ -145,7 +207,9 @@ pub fn device(conn: &Connection) -> Result<String> {
 
 /// The last change number pulled.
 pub fn cursor(conn: &Connection) -> Result<i64> {
-    Ok(state(conn, "seq")?.and_then(|s| s.parse().ok()).unwrap_or(0))
+    Ok(state(conn, "seq")?
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(0))
 }
 
 pub fn waiting(conn: &Connection) -> Result<i64> {
@@ -168,15 +232,28 @@ fn sql_of(v: Option<&Value>) -> rusqlite::types::Value {
     match v {
         None | Some(Value::Null) => S::Null,
         Some(Value::Bool(b)) => S::Integer(*b as i64),
-        Some(Value::Number(n)) => n.as_i64().map(S::Integer).unwrap_or_else(|| S::Real(n.as_f64().unwrap_or(0.0))),
+        Some(Value::Number(n)) => n
+            .as_i64()
+            .map(S::Integer)
+            .unwrap_or_else(|| S::Real(n.as_f64().unwrap_or(0.0))),
         Some(Value::String(s)) => S::Text(s.clone()),
         Some(other) => S::Text(other.to_string()),
     }
 }
 
 /// Rows as objects, leaving out null columns.
-fn rows(conn: &Connection, table: &str, cols: &[&str], key: &str, id: &str, order: &str) -> Result<Vec<Map<String, Value>>> {
-    let sql = format!("SELECT {} FROM {table} WHERE {key} = ?1 {order}", cols.join(", "));
+fn rows(
+    conn: &Connection,
+    table: &str,
+    cols: &[&str],
+    key: &str,
+    id: &str,
+    order: &str,
+) -> Result<Vec<Map<String, Value>>> {
+    let sql = format!(
+        "SELECT {} FROM {table} WHERE {key} = ?1 {order}",
+        cols.join(", ")
+    );
     let mut stmt = conn.prepare_cached(&sql)?;
     let out = stmt
         .query_map([id], |r| {
@@ -206,36 +283,85 @@ pub fn read(conn: &Connection, ty: &str, id: &str) -> Result<Option<Map<String, 
     };
     let obj = |v: Vec<Map<String, Value>>| v.into_iter().map(Value::Object).collect::<Vec<_>>();
     Ok(match ty {
-        "song" => main("songs", SONG_COLS)?.map(|mut m| -> Result<_> {
-            if let Some(chart) = rows(conn, "song_charts", CHART_COLS, "song_id", id, "")?.into_iter().next() {
-                m.insert("chart".into(), Value::Object(chart));
-            }
-            put_list(&mut m, "scriptures", obj(rows(conn, "song_scriptures", SCRIPTURE_COLS, "song_id", id, "ORDER BY position, id")?));
-            put_list(&mut m, "references", obj(rows(conn, "song_references", REFERENCE_COLS, "song_id", id, "ORDER BY id")?));
-            Ok(m)
-        }).transpose()?,
-        "setlist" => main("setlists", SETLIST_COLS)?.map(|mut m| -> Result<_> {
-            let items = rows(conn, "setlist_items", ITEM_COLS, "setlist_id", id, "ORDER BY position, id")?;
-            let refs: BTreeSet<String> = items
-                .iter()
-                .filter_map(|i| i.get("song_id").and_then(Value::as_str).map(|s| format!("song:{s}")))
-                .collect();
-            put_list(&mut m, "items", obj(items));
-            put_list(&mut m, "refs", refs.into_iter().map(Value::from).collect());
-            Ok(m)
-        }).transpose()?,
+        "song" => main("songs", SONG_COLS)?
+            .map(|mut m| -> Result<_> {
+                if let Some(chart) = rows(conn, "song_charts", CHART_COLS, "song_id", id, "")?
+                    .into_iter()
+                    .next()
+                {
+                    m.insert("chart".into(), Value::Object(chart));
+                }
+                put_list(
+                    &mut m,
+                    "scriptures",
+                    obj(rows(
+                        conn,
+                        "song_scriptures",
+                        SCRIPTURE_COLS,
+                        "song_id",
+                        id,
+                        "ORDER BY position, id",
+                    )?),
+                );
+                put_list(
+                    &mut m,
+                    "references",
+                    obj(rows(
+                        conn,
+                        "song_references",
+                        REFERENCE_COLS,
+                        "song_id",
+                        id,
+                        "ORDER BY id",
+                    )?),
+                );
+                Ok(m)
+            })
+            .transpose()?,
+        "setlist" => main("setlists", SETLIST_COLS)?
+            .map(|mut m| -> Result<_> {
+                // Pending items count: a song that hasn't arrived is not a local delete.
+                // Unknown per-item fields are filled from the shadow, by item id.
+                let items = setlist_sync::items_for_sync(conn, id)?;
+                put_list(&mut m, "refs", setlist_sync::refs_from_items(&items));
+                put_list(&mut m, "items", obj(items));
+                Ok(m)
+            })
+            .transpose()?,
         "reading" => main("readings", READING_COLS)?,
         "look" => main("library_look", LOOK_COLS)?,
-        "service" => main("services", SERVICE_COLS)?.map(|mut m| -> Result<_> {
-            let songs = rows(conn, "service_songs", &["song_id"], "service_id", id, "ORDER BY song_id")?;
-            put_list(&mut m, "songs", songs.into_iter().filter_map(|mut r| r.remove("song_id")).collect());
-            Ok(m)
-        }).transpose()?,
+        "service" => main("services", SERVICE_COLS)?
+            .map(|mut m| -> Result<_> {
+                let songs = rows(
+                    conn,
+                    "service_songs",
+                    &["song_id"],
+                    "service_id",
+                    id,
+                    "ORDER BY song_id",
+                )?;
+                put_list(
+                    &mut m,
+                    "songs",
+                    songs
+                        .into_iter()
+                        .filter_map(|mut r| r.remove("song_id"))
+                        .collect(),
+                );
+                Ok(m)
+            })
+            .transpose()?,
         _ => None,
     })
 }
 
-fn upsert(conn: &Connection, table: &str, id: &str, cols: &[&str], m: &Map<String, Value>) -> Result<()> {
+fn upsert(
+    conn: &Connection,
+    table: &str,
+    id: &str,
+    cols: &[&str],
+    m: &Map<String, Value>,
+) -> Result<()> {
     let marks: Vec<String> = (2..=cols.len() + 1).map(|i| format!("?{i}")).collect();
     let sets: Vec<String> = cols.iter().map(|c| format!("{c} = excluded.{c}")).collect();
     let sql = format!(
@@ -251,12 +377,27 @@ fn upsert(conn: &Connection, table: &str, id: &str, cols: &[&str], m: &Map<Strin
 }
 
 /// Insert a child row: only the columns it has, so defaults apply.
-fn insert_child(conn: &Connection, table: &str, parent_col: &str, parent: &str, cols: &[&str], m: &Map<String, Value>) -> Result<()> {
-    let present: Vec<&str> = cols.iter().copied().filter(|c| m.get(*c).is_some_and(|v| !v.is_null())).collect();
+fn insert_child(
+    conn: &Connection,
+    table: &str,
+    parent_col: &str,
+    parent: &str,
+    cols: &[&str],
+    m: &Map<String, Value>,
+) -> Result<()> {
+    let present: Vec<&str> = cols
+        .iter()
+        .copied()
+        .filter(|c| m.get(*c).is_some_and(|v| !v.is_null()))
+        .collect();
     let mut names = vec![parent_col];
     names.extend(&present);
     let marks: Vec<String> = (1..=names.len()).map(|i| format!("?{i}")).collect();
-    let sql = format!("INSERT INTO {table} ({}) VALUES ({})", names.join(", "), marks.join(", "));
+    let sql = format!(
+        "INSERT INTO {table} ({}) VALUES ({})",
+        names.join(", "),
+        marks.join(", ")
+    );
     let mut values = vec![rusqlite::types::Value::Text(parent.to_string())];
     values.extend(present.iter().map(|c| sql_of(m.get(*c))));
     conn.execute(&sql, rusqlite::params_from_iter(values))?;
@@ -290,6 +431,9 @@ pub fn write(conn: &Connection, ty: &str, id: &str, m: &Map<String, Value>) -> R
         }
         "setlist" => {
             upsert(conn, "setlists", id, SETLIST_COLS, m)?;
+            // The items being written replace any earlier wait list. Items
+            // whose song is still missing are parked again before commit.
+            setlist_sync::clear_pending(conn, id)?;
             conn.execute("DELETE FROM setlist_items WHERE setlist_id = ?1", [id])?;
             for item in objects(m, "items") {
                 insert_child(conn, "setlist_items", "setlist_id", id, ITEM_COLS, &item)?;
@@ -300,8 +444,17 @@ pub fn write(conn: &Connection, ty: &str, id: &str, m: &Map<String, Value>) -> R
         "service" => {
             upsert(conn, "services", id, SERVICE_COLS, m)?;
             conn.execute("DELETE FROM service_songs WHERE service_id = ?1", [id])?;
-            for s in m.get("songs").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str) {
-                conn.execute("INSERT OR IGNORE INTO service_songs (service_id, song_id) VALUES (?1, ?2)", params![id, s])?;
+            for s in m
+                .get("songs")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                conn.execute(
+                    "INSERT OR IGNORE INTO service_songs (service_id, song_id) VALUES (?1, ?2)",
+                    params![id, s],
+                )?;
             }
         }
         other => bail!("unknown record type {other}"),
@@ -314,7 +467,11 @@ pub fn write(conn: &Connection, ty: &str, id: &str, m: &Map<String, Value>) -> R
 pub fn remove(conn: &Connection, ty: &str, id: &str) -> Result<bool> {
     match ty {
         "song" => {
-            let used: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM setlist_items WHERE song_id = ?1)", [id], |r| r.get(0))?;
+            let used: bool = conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM setlist_items WHERE song_id = ?1)",
+                [id],
+                |r| r.get(0),
+            )?;
             if used {
                 return Ok(false);
             }
@@ -322,6 +479,7 @@ pub fn remove(conn: &Connection, ty: &str, id: &str) -> Result<bool> {
         }
         "setlist" => {
             conn.execute("DELETE FROM setlists WHERE id = ?1", [id])?;
+            setlist_sync::clear_pending(conn, id)?;
         }
         "reading" => {
             conn.execute("DELETE FROM readings WHERE id = ?1", [id])?;
@@ -367,14 +525,33 @@ fn shadow(conn: &Connection, ty: &str, id: &str) -> Result<Option<Shadow>> {
     conn.query_row(
         "SELECT seq, deleted, fields FROM sync_shadow WHERE type = ?1 AND id = ?2",
         [ty, id],
-        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, bool>(1)?, r.get::<_, String>(2)?)),
+        |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, bool>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        },
     )
     .optional()?
-    .map(|(seq, deleted, f)| Ok(Shadow { seq, deleted, fields: serde_json::from_str(&f)? }))
+    .map(|(seq, deleted, f)| {
+        Ok(Shadow {
+            seq,
+            deleted,
+            fields: serde_json::from_str(&f)?,
+        })
+    })
     .transpose()
 }
 
-fn set_shadow(conn: &Connection, ty: &str, id: &str, seq: i64, deleted: bool, fields: &Map<String, Value>) -> Result<()> {
+fn set_shadow(
+    conn: &Connection,
+    ty: &str,
+    id: &str,
+    seq: i64,
+    deleted: bool,
+    fields: &Map<String, Value>,
+) -> Result<()> {
     conn.execute(
         "INSERT INTO sync_shadow (type, id, seq, deleted, fields) VALUES (?1, ?2, ?3, ?4, ?5) \
          ON CONFLICT (type, id) DO UPDATE SET seq = excluded.seq, deleted = excluded.deleted, fields = excluded.fields",
@@ -399,7 +576,8 @@ pub struct Pending {
 
 impl Pending {
     pub fn to_json(&self) -> Value {
-        let mut c = serde_json::json!({ "op": self.op, "type": self.ty, "id": self.id, "base": self.base });
+        let mut c =
+            serde_json::json!({ "op": self.op, "type": self.ty, "id": self.id, "base": self.base });
         match &self.set {
             Some(set) => c["set"] = Value::Object(set.clone()),
             None => c["delete"] = Value::Bool(true),
@@ -415,6 +593,9 @@ const MAX_PUSH_BYTES: usize = 3_500_000;
 /// services that use them, deletes after the services that stopped using
 /// them. Records whose change came to nothing leave the list here.
 pub fn prepare_push(conn: &Connection) -> Result<Vec<Pending>> {
+    // Park or restore setlist items before diffing, so a missing song is not
+    // reported as this computer deleting the item.
+    quietly(conn, || setlist_sync::settle(conn))?;
     let dirty: Vec<(String, String, i64)> = conn
         .prepare("SELECT type, id, gen FROM sync_dirty")?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
@@ -422,7 +603,10 @@ pub fn prepare_push(conn: &Connection) -> Result<Vec<Pending>> {
     let mut out: Vec<(u8, Pending)> = Vec::new();
     for (ty, id, gen) in dirty {
         if !TYPES.contains(&ty.as_str()) {
-            conn.execute("DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2 AND gen = ?3", params![ty, id, gen])?;
+            conn.execute(
+                "DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2 AND gen = ?3",
+                params![ty, id, gen],
+            )?;
             continue;
         }
         let local = read(conn, &ty, &id)?;
@@ -439,15 +623,37 @@ pub fn prepare_push(conn: &Connection) -> Result<Vec<Pending>> {
                 if d.is_empty() && alive.is_some() {
                     (0, None)
                 } else {
-                    (if ty == "setlist" { 1 } else if ty == "service" { 3 } else { 0 }, Some(Some(if alive.is_some() { d } else { now.clone() })))
+                    (
+                        if ty == "setlist" {
+                            1
+                        } else if ty == "service" {
+                            3
+                        } else {
+                            0
+                        },
+                        Some(Some(if alive.is_some() { d } else { now.clone() })),
+                    )
                 }
             }
         };
         match set {
             None => {
-                conn.execute("DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2 AND gen = ?3", params![ty, id, gen])?;
+                conn.execute(
+                    "DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2 AND gen = ?3",
+                    params![ty, id, gen],
+                )?;
             }
-            Some(set) => out.push((rank, Pending { op: format!("op_{}", ulid::Ulid::new()), ty, id, gen, base, set })),
+            Some(set) => out.push((
+                rank,
+                Pending {
+                    op: format!("op_{}", ulid::Ulid::new()),
+                    ty,
+                    id,
+                    gen,
+                    base,
+                    set,
+                },
+            )),
         }
     }
     out.sort_by_key(|(rank, _)| *rank);
@@ -486,14 +692,16 @@ pub struct PushOutcome {
 }
 
 fn quietly<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
-    conn.execute_batch("BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON; INSERT INTO sync_quiet VALUES (1);")?;
+    conn.execute_batch(
+        "BEGIN IMMEDIATE; PRAGMA defer_foreign_keys = ON; INSERT INTO sync_quiet VALUES (1);",
+    )?;
     let result = f().and_then(|v| {
-        // A service whose song the server never had can't stay pointing at
-        // nothing: the item goes rather than the sync sticking.
-        conn.execute_batch(
-            "DELETE FROM setlist_items WHERE song_id IS NOT NULL AND song_id NOT IN (SELECT id FROM songs);
-             DELETE FROM sync_quiet;",
-        )?;
+        // Songs named by a setlist may arrive on a later page. Hold those
+        // items back instead of deleting them; write them in if the song is
+        // already here. Still inside the quiet transaction, so neither
+        // change looks like an edit made on this computer.
+        setlist_sync::settle(conn)?;
+        conn.execute("DELETE FROM sync_quiet", [])?;
         Ok(v)
     });
     match result {
@@ -510,35 +718,58 @@ fn quietly<T>(conn: &Connection, f: impl FnOnce() -> Result<T>) -> Result<T> {
 
 /// Record the server's answers. An applied change becomes the shadow; a
 /// refused one is undone here, keeping the server's version.
-pub fn apply_push(conn: &Connection, sent: &[Pending], results: &[PushResult]) -> Result<PushOutcome> {
+pub fn apply_push(
+    conn: &Connection,
+    sent: &[Pending],
+    results: &[PushResult],
+) -> Result<PushOutcome> {
     quietly(conn, || {
         let mut outcome = PushOutcome::default();
         for p in sent {
-            let Some(r) = results.iter().find(|r| r.op == p.op) else { continue };
+            let Some(r) = results.iter().find(|r| r.op == p.op) else {
+                continue;
+            };
             if p.ty == "performance" {
                 // Sent (or refused for good): either way, not sent again.
                 set_shadow(conn, &p.ty, &p.id, r.seq.unwrap_or(0), false, &Map::new())?;
                 if r.status != "applied" {
-                    log::info!("learned timing {} not kept by the server: {:?}", p.id, r.code);
+                    log::info!(
+                        "learned timing {} not kept by the server: {:?}",
+                        p.id,
+                        r.code
+                    );
                 }
                 continue;
             }
             let sh = shadow(conn, &p.ty, &p.id)?;
-            let still_dirty = conn
-                .execute("DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2 AND gen = ?3", params![p.ty, p.id, p.gen])?
-                == 0;
+            let still_dirty = conn.execute(
+                "DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2 AND gen = ?3",
+                params![p.ty, p.id, p.gen],
+            )? == 0;
             if r.status == "applied" {
                 let seq = r.seq.unwrap_or(0);
                 match &p.set {
                     None if seq == 0 => {
-                        conn.execute("DELETE FROM sync_shadow WHERE type = ?1 AND id = ?2", params![p.ty, p.id])?;
+                        conn.execute(
+                            "DELETE FROM sync_shadow WHERE type = ?1 AND id = ?2",
+                            params![p.ty, p.id],
+                        )?;
                     }
                     None => {
                         let fields = sh.map(|s| s.fields).unwrap_or_default();
                         set_shadow(conn, &p.ty, &p.id, seq, true, &fields)?;
                     }
                     Some(set) => {
-                        let base = sh.filter(|s| !s.deleted).map(|s| s.fields).unwrap_or_default();
+                        let live = sh.filter(|s| !s.deleted);
+                        // A service edit that left its items alone doesn't make
+                        // this copy of the list newer: another device's list may
+                        // be in between. Keeping the old version makes the next
+                        // items edit a stale one, merged after a pull.
+                        let seq = match &live {
+                            Some(s) if p.ty == "setlist" && !set.contains_key("items") => s.seq,
+                            _ => seq,
+                        };
+                        let base = live.map(|s| s.fields).unwrap_or_default();
                         set_shadow(conn, &p.ty, &p.id, seq, false, &merged(&base, set))?;
                     }
                 }
@@ -548,7 +779,9 @@ pub fn apply_push(conn: &Connection, sent: &[Pending], results: &[PushResult]) -
             } else {
                 outcome.refused.push((
                     r.code.clone().unwrap_or_default(),
-                    r.message.clone().unwrap_or_else(|| "The server didn't take a change.".into()),
+                    r.message
+                        .clone()
+                        .unwrap_or_else(|| "The server didn't take a change.".into()),
                 ));
                 // Edited again since it was sent: that newer edit goes up next.
                 if still_dirty {
@@ -584,6 +817,10 @@ pub struct Pulled {
 /// of them. Returns how many records changed here.
 pub fn apply_pull(conn: &Connection, records: &[Pulled], seq: i64) -> Result<usize> {
     quietly(conn, || {
+        // Restore items a previous version dropped before this page writes
+        // the songs they were waiting on (after that, the song is here and
+        // a dirty setlist would look like an intentional delete).
+        setlist_sync::settle(conn)?;
         let mut changed = 0;
         let learning = learning_attached(conn);
         for rec in records {
@@ -602,11 +839,17 @@ pub fn apply_pull(conn: &Connection, records: &[Pulled], seq: i64) -> Result<usi
                 [&rec.ty, &rec.id],
                 |r| r.get(0),
             )?;
+            let old = shadow(conn, &rec.ty, &rec.id)?;
             // This computer's unsent change: `None` = not dirty,
             // `Some(None)` = deleted here, `Some(Some(fields))` = changed here.
+            let local_now = if dirty {
+                read(conn, &rec.ty, &rec.id)?
+            } else {
+                None
+            };
             let pending = if dirty {
-                let before = shadow(conn, &rec.ty, &rec.id)?.filter(|s| !s.deleted).map(|s| s.fields);
-                Some(read(conn, &rec.ty, &rec.id)?.map(|now| match &before {
+                let before = old.as_ref().filter(|s| !s.deleted).map(|s| &s.fields);
+                Some(local_now.clone().map(|now| match before {
                     Some(b) => diff(&rec.ty, &now, b),
                     None => now,
                 }))
@@ -619,7 +862,10 @@ pub fn apply_pull(conn: &Connection, records: &[Pulled], seq: i64) -> Result<usi
                 // the server keeps them as a revision before saying no.
                 (true, Some(Some(_))) => {}
                 (true, Some(None)) => {
-                    conn.execute("DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2", [&rec.ty, &rec.id])?;
+                    conn.execute(
+                        "DELETE FROM sync_dirty WHERE type = ?1 AND id = ?2",
+                        [&rec.ty, &rec.id],
+                    )?;
                 }
                 (true, None) => {
                     if read(conn, &rec.ty, &rec.id)?.is_some() {
@@ -630,7 +876,18 @@ pub fn apply_pull(conn: &Connection, records: &[Pulled], seq: i64) -> Result<usi
                 // Deleted here, not yet sent: stays deleted.
                 (false, Some(None)) => {}
                 (false, Some(Some(mine))) => {
-                    write(conn, &rec.ty, &rec.id, &merged(&rec.fields, &mine))?;
+                    let fields = if rec.ty == "setlist" {
+                        let base = old.as_ref().filter(|s| !s.deleted).map(|s| &s.fields);
+                        setlist_sync::merge_dirty(
+                            base,
+                            local_now.as_ref().unwrap_or(&Map::new()),
+                            &rec.fields,
+                            &mine,
+                        )
+                    } else {
+                        merged(&rec.fields, &mine)
+                    };
+                    write(conn, &rec.ty, &rec.id, &fields)?;
                     changed += 1;
                 }
                 (false, None) => {
@@ -657,6 +914,7 @@ pub fn reset(conn: &Connection) -> Result<()> {
          INSERT OR IGNORE INTO sync_dirty (type, id) SELECT 'setlist', id FROM setlists;
          INSERT OR IGNORE INTO sync_dirty (type, id) SELECT 'service', id FROM services;
          INSERT OR IGNORE INTO sync_dirty (type, id) SELECT 'look', id FROM library_look;
+         DELETE FROM sync_pending_items;
          DELETE FROM sync_state WHERE key = 'seq';
          COMMIT;",
     )?;
@@ -692,23 +950,37 @@ pub fn learning_path(library: &std::path::Path) -> std::path::PathBuf {
 }
 
 /// Run `f` with the library's `learning.db` attached as `learning`.
-pub fn with_learning<T>(conn: &Connection, path: &std::path::Path, f: impl FnOnce() -> Result<T>) -> Result<T> {
+pub fn with_learning<T>(
+    conn: &Connection,
+    path: &std::path::Path,
+    f: impl FnOnce() -> Result<T>,
+) -> Result<T> {
     conn.execute("ATTACH DATABASE ?1 AS learning", [path.to_string_lossy()])?;
-    let result = conn.execute_batch(LEARNING_SCHEMA).map_err(anyhow::Error::from).and_then(|_| f());
+    let result = conn
+        .execute_batch(LEARNING_SCHEMA)
+        .map_err(anyhow::Error::from)
+        .and_then(|_| f());
     let _ = conn.execute_batch("DETACH DATABASE learning");
     result
 }
 
 fn learning_attached(conn: &Connection) -> bool {
-    conn.query_row("SELECT 1 FROM pragma_database_list WHERE name = 'learning'", [], |_| Ok(()))
-        .optional()
-        .ok()
-        .flatten()
-        .is_some()
+    conn.query_row(
+        "SELECT 1 FROM pragma_database_list WHERE name = 'learning'",
+        [],
+        |_| Ok(()),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .is_some()
 }
 
 fn valid_id(id: &str) -> bool {
-    (1..=100).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    (1..=100).contains(&id.len())
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
 }
 
 /// Final performances learned here that haven't gone up (with `learning` attached).
@@ -736,7 +1008,14 @@ pub fn prepare_performances(conn: &Connection, limit: usize) -> Result<Vec<Pendi
     Ok(rows
         .into_iter()
         .filter(|(id, _)| valid_id(id))
-        .map(|(id, set)| Pending { op: format!("op_{}", ulid::Ulid::new()), ty: "performance".into(), id, gen: 0, base: 0, set: Some(set) })
+        .map(|(id, set)| Pending {
+            op: format!("op_{}", ulid::Ulid::new()),
+            ty: "performance".into(),
+            id,
+            gen: 0,
+            base: 0,
+            set: Some(set),
+        })
         .collect())
 }
 

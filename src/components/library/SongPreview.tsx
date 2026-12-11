@@ -20,16 +20,19 @@ import { resolveSlideSequence, slidesToBody, type OverrideSlide } from "@/lib/sl
 import { alignSlides, type ChordChart, type PlacedChord } from "@/lib/chords/chart";
 import {
   chordToNashville,
+  isChordToken,
+  parseChord,
   respellChord,
   splitWordIntoSyllables,
   type WordSyllable,
 } from "@/lib/chords/chord";
-import { diatonicChordItemsForKey, resolveChordInput } from "@/lib/chords/editorText";
+import { resolveChordInput } from "@/lib/chords/editorText";
+import { chordColor, numberColumns, numberedChords, paletteColumns, shouldStamp, type StampWord } from "@/lib/chords/stampPalette";
 import type { SongSuggestion } from "@/lib/chords/suggestions";
 import { ChordLyrics } from "@/components/band/ChordLyrics";
 import { DEFAULT_LOOK, type DisplayLook } from "@/lib/look";
 import { Textarea } from "@/components/ui/textarea";
-import { ChordPickerPopover } from "@/components/library/ChordPickerPopover";
+import { ChordPaletteBar } from "@/components/library/ChordPaletteBar";
 import { ProjectorSlideCard } from "@/components/library/ProjectorSlideCard";
 import { splitAt } from "@/lib/slideSplit";
 
@@ -40,6 +43,7 @@ export type SetWordChordHandler = (
   wordEnd: number,
   chordPos: number,
   nextChord: string | null,
+  slideIndex?: number,
 ) => void;
 
 export type MoveChordHandler = (
@@ -49,6 +53,7 @@ export type MoveChordHandler = (
   toLineIdx: number,
   toPos: number,
   chordSymbol: string,
+  slideIndex?: number,
 ) => void;
 
 export type SetInstrumentalHandler = (
@@ -80,12 +85,16 @@ interface Props {
   displayMode?: ChordDisplayMode;
   /** When provided, words/syllables in the preview can be clicked to add/change/remove chords. */
   onSetWordChord?: SetWordChordHandler;
+  /** Choose the written key, or stay in numbers when `key` is null. */
+  onChooseKey?: (key: string | null) => void;
   /** When provided, chords in the preview can be dragged to another word or syllable. */
   onMoveChord?: MoveChordHandler;
   /** When provided, instrumental sections (Intro, Turnaround, Outro) can be added/edited. */
   onSetInstrumental?: SetInstrumentalHandler;
   /** When provided, slides can be edited, added, duplicated, reordered, or deleted directly. */
   onChangeBody?: (nextBody: string) => void;
+  /** A whole song pasted into the only slide, or onto an empty song. */
+  onPasteSong?: (text: string) => void;
   /** Optional ghost suggestions from the AI / Cursor-Tab next-edit engine. */
   suggestions?: SongSuggestion[];
   /** Currently focused suggestion ID (receives primary Tab highlight). */
@@ -232,9 +241,11 @@ export function SongPreview({
   preferFlats,
   displayMode = "letters",
   onSetWordChord,
+  onChooseKey,
   onMoveChord,
   onSetInstrumental,
   onChangeBody,
+  onPasteSong,
   suggestions = [],
   activeSuggestionId = null,
   onAcceptSuggestion,
@@ -270,17 +281,30 @@ export function SongPreview({
   const interactive = Boolean(onSetWordChord);
   const isChordMode = interactive || Boolean(chart);
 
-  const effectiveKey = chartKey || chart?.key || "G";
-  const paletteItems = useMemo(
-    () => diatonicChordItemsForKey(effectiveKey, preferFlats),
-    [effectiveKey, preferFlats],
+  const writtenKey = chartKey || chart?.key || "";
+  const hasKey = Boolean(writtenKey && parseChord(writtenKey));
+  const effectiveKey = hasKey ? writtenKey : "G";
+  const degrees = useMemo(() => (hasKey ? numberedChords(effectiveKey) : numberColumns().map((c) => c.basic)), [hasKey, effectiveKey]);
+  const usedChords = useMemo(() => {
+    if (!chart) return [] as string[];
+    const out: string[] = [];
+    for (const section of chart.sections) {
+      for (const stanza of section.stanzas) {
+        for (const line of stanza) {
+          for (const placed of line.chords) if (placed.chord) out.push(placed.chord);
+        }
+      }
+    }
+    return out;
+  }, [chart]);
+  const columns = useMemo(
+    () => (hasKey ? paletteColumns(effectiveKey, usedChords) : numberColumns(usedChords)),
+    [hasKey, effectiveKey, usedChords],
   );
 
   function formatChordForDisplay(symbol: string): string {
     const spelled = preferFlats !== undefined ? respellChord(symbol, preferFlats) : symbol;
-    if (displayMode === "numbers") {
-      return chordToNashville(spelled, effectiveKey);
-    }
+    if (displayMode === "numbers" && hasKey) return chordToNashville(spelled, writtenKey);
     return spelled;
   }
 
@@ -299,6 +323,9 @@ export function SongPreview({
     isTrailing?: boolean;
   } | null>(null);
   const [customChord, setCustomChord] = useState("");
+  const [chordError, setChordError] = useState<string | null>(null);
+  const [holding, setHolding] = useState<string | null>(null);
+  const advancing = useRef(false);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [editingInst, setEditingInst] = useState<{
     slotIdx: number;
@@ -324,11 +351,6 @@ export function SongPreview({
   useEffect(() => {
     if (!activeWord) return;
     setCustomChord(activeWord.chord ?? "");
-    const t = setTimeout(() => {
-      inputRef.current?.focus();
-      inputRef.current?.select();
-    }, 0);
-    return () => clearTimeout(t);
   }, [activeWord]);
 
   useEffect(() => {
@@ -357,13 +379,13 @@ export function SongPreview({
         !e.metaKey &&
         !e.ctrlKey &&
         !e.altKey &&
-        (!inInput || customChord === (activeWord.chord ?? ""))
+        !inInput
       ) {
         const digitIdx = Number(e.key) - 1;
-        const item = paletteItems[digitIdx];
-        if (item) {
+        const chord = degrees[digitIdx];
+        if (chord) {
           e.preventDefault();
-          applyChord(item.chord);
+          stampChord(chord);
           return;
         }
       }
@@ -375,6 +397,7 @@ export function SongPreview({
         activeWord.chord
       ) {
         e.preventDefault();
+        setHolding(null);
         applyChord(null);
         return;
       }
@@ -447,7 +470,7 @@ export function SongPreview({
       document.removeEventListener("keydown", onKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeWord, customChord, paletteItems]);
+  }, [activeWord, customChord, degrees]);
 
   // Keyboard navigation across 16:9 Projector slide cards when in non-chord mode
   useEffect(() => {
@@ -560,6 +583,7 @@ export function SongPreview({
               prev.toLineIdx,
               prev.toPos,
               prev.chord,
+              prev.slideIdx,
             );
           }
         }
@@ -578,8 +602,8 @@ export function SongPreview({
   const resolvedCustomPreview = useMemo(() => {
     const trimmed = customChord.trim();
     if (!trimmed) return null;
-    const resolved = resolveChordInput(trimmed, effectiveKey, preferFlats);
-    const nash = chordToNashville(resolved, effectiveKey);
+    const resolved = resolveChordInput(trimmed, hasKey ? writtenKey : null, preferFlats);
+    const nash = hasKey ? chordToNashville(resolved, writtenKey) : resolved;
     return { resolved, nash };
   }, [customChord, effectiveKey, preferFlats]);
 
@@ -725,7 +749,17 @@ export function SongPreview({
   if (slides.length === 0) {
     if (onChangeBody && !isChordMode) {
       return (
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+        <div
+          className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+          onPaste={(e) => {
+            if (!onPasteSong) return;
+            const text = e.clipboardData.getData("text/plain");
+            if (!text.trim()) return;
+            e.preventDefault();
+            e.stopPropagation();
+            onPasteSong(text);
+          }}
+        >
           <button
             type="button"
             data-testid="add-first-slide-btn"
@@ -735,9 +769,7 @@ export function SongPreview({
             <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-4 text-center">
               <Plus className="size-5 text-primary" />
               <span className="font-medium text-foreground">Add first slide</span>
-              <span className="text-[11px] text-muted-foreground">
-                Or use &ldquo;Edit as text&rdquo; to paste a whole song
-              </span>
+              <span className="text-[11px] text-muted-foreground">Or paste lyrics</span>
             </span>
           </button>
         </div>
@@ -753,7 +785,7 @@ export function SongPreview({
   function applyChord(rawNextChord: string | null, opts?: { keepOpen?: boolean }) {
     if (!activeWord || !onSetWordChord) return;
     const resolved = rawNextChord
-      ? resolveChordInput(rawNextChord, effectiveKey, preferFlats)
+      ? resolveChordInput(rawNextChord, hasKey ? writtenKey : null, preferFlats)
       : null;
     onSetWordChord(
       activeWord.slideLyrics,
@@ -762,12 +794,122 @@ export function SongPreview({
       activeWord.wordEnd,
       activeWord.chordPos,
       resolved || null,
+      activeWord.slideIdx,
     );
     if (opts?.keepOpen) {
       setActiveWord((prev) => (prev ? { ...prev, chord: resolved || null } : null));
     } else {
       setActiveWord(null);
     }
+  }
+
+  /** Words in reading order, the same keys the chord buttons use. */
+  function orderedChordWords() {
+    const out: {
+      wordKey: string;
+      slideIdx: number;
+      lineIdx: number;
+      wordIdx: number;
+      slideLyrics: string;
+      word: string;
+      wordStart: number;
+      wordEnd: number;
+      chordPos: number;
+      chord: string | null;
+      syllables: WordSyllable[];
+      breakBefore: StampWord["breakBefore"];
+    }[] = [];
+    slides.forEach((slide, i) => {
+      const slideAligned = aligned?.[i];
+      const rawLines = slide.lyrics.split("\n");
+      const lines = slideAligned?.lines ?? rawLines.map((text) => ({ text, chords: [] as PlacedChord[] }));
+      const prev = slides[i - 1];
+      lines.forEach((line, li) => {
+        const { tokens } = tokenizeLineWithSegments(line.text, line.chords);
+        tokens.forEach((tok, wi) => {
+          const newSection =
+            wi === 0 &&
+            li === 0 &&
+            i > 0 &&
+            (prev!.section.type !== slide.section.type || prev!.section.number !== slide.section.number);
+          const breakBefore: StampWord["breakBefore"] = newSection
+            ? "section"
+            : wi === 0 && (li > 0 || i > 0)
+              ? "line"
+              : "none";
+          out.push({
+            wordKey: `${i}-${li}-${wi}`,
+            slideIdx: i,
+            lineIdx: li,
+            wordIdx: wi,
+            slideLyrics: slide.lyrics,
+            word: tok.word,
+            wordStart: tok.start,
+            wordEnd: tok.end,
+            chordPos: tok.primaryChordPos,
+            chord: tok.primaryChord,
+            syllables: tok.syllables,
+            breakBefore,
+          });
+        });
+      });
+    });
+    return out;
+  }
+
+  /** The next lyric word. A click on that word can be lost when the chart redraws. */
+  function goToNextWord() {
+    if (!activeWord) return;
+    const words = orderedChordWords();
+    const at = words.findIndex((w) => w.wordKey === activeWord.wordKey);
+    setActiveWord(at >= 0 ? (words[at + 1] ?? null) : null);
+  }
+
+  /** Write the chord, unless this tap is the same chord continuing, then move on. */
+  function stampChord(symbol: string) {
+    if (!activeWord || !onSetWordChord || !containerRef.current) return;
+    const resolved = resolveChordInput(symbol, hasKey ? writtenKey : null, preferFlats);
+    if (!resolved || !resolved.split(/\s+/).every((part) => isChordToken(part))) {
+      setChordError(`"${symbol.trim()}" isn't a chord. Try one like G, Em7, or 4.`);
+      return;
+    }
+    setChordError(null);
+    const syllables = activeWord.syllables;
+    // The whole word includes the space after it, so its end sits past the last syllable.
+    const narrowed =
+      syllables.length > 1 &&
+      (activeWord.wordStart > syllables[0]!.start || activeWord.wordEnd < syllables[syllables.length - 1]!.end);
+    if (narrowed) {
+      const buttons = [...containerRef.current.querySelectorAll<HTMLButtonElement>("[data-testid='chord-word-btn']")];
+      const idx = buttons.findIndex((b) => b.getAttribute("data-word-key") === activeWord.wordKey);
+      const at = syllables.findIndex((s) => s.start === activeWord.wordStart);
+      const wordBreak = (buttons[idx]?.getAttribute("data-break") as StampWord["breakBefore"]) || "none";
+      const word: StampWord = { chord: activeWord.chord, breakBefore: at <= 0 ? wordBreak : "none" };
+      if (shouldStamp(holding, word, resolved)) applyChord(resolved, { keepOpen: true });
+      setHolding(resolved);
+      const next = syllables[at + 1];
+      if (next) {
+        selectSyllableInPopover(next, lineChords(activeWord.slideIdx, activeWord.lineIdx));
+        return;
+      }
+      goToNextWord();
+      return;
+    }
+    const words = orderedChordWords();
+    const idx = words.findIndex((w) => w.wordKey === activeWord.wordKey);
+    const here = words[idx];
+    const word: StampWord | undefined = here
+      ? { chord: here.chord, breakBefore: here.breakBefore }
+      : { chord: activeWord.chord, breakBefore: "none" };
+    if (shouldStamp(holding, word, resolved)) {
+      onSetWordChord(activeWord.slideLyrics, activeWord.lineIdx, activeWord.wordStart, activeWord.wordEnd, activeWord.chordPos, resolved, activeWord.slideIdx);
+    }
+    setHolding(resolved);
+    goToNextWord();
+  }
+
+  function lineChords(slideIdx: number, lineIdx: number): PlacedChord[] {
+    return aligned?.[slideIdx]?.lines[lineIdx]?.chords ?? [];
   }
 
   function selectSyllableInPopover(syl: WordSyllable, lineChords: PlacedChord[]) {
@@ -790,7 +932,7 @@ export function SongPreview({
       .trim()
       .split(/\s+/)
       .filter(Boolean)
-      .map((tok) => resolveChordInput(tok, effectiveKey, preferFlats));
+      .map((tok) => resolveChordInput(tok, hasKey ? writtenKey : null, preferFlats));
     onSetInstrumental(editingInst.slotIdx, editingInst.runIdx, editingInst.label, tokens);
     setEditingInst(null);
   }
@@ -824,7 +966,11 @@ export function SongPreview({
                     onSelect={() => {
                       setSelectedSlideIdx(i);
                       if (editingSlideIdx !== null && editingSlideIdx !== i) {
-                        handleDraftLyrics(editingSlideIdx, editingLyricsDraft);
+                        const current = slides[editingSlideIdx]?.lyrics ?? "";
+                        // A paste can replace the song while this box is still the empty
+                        // hint. Leaving it must not write that hint over the new words.
+                        const hintOnly = !editingLyricsDraft.trim() && current !== NEW_SLIDE_STAND_IN && current.trim() !== "";
+                        if (!hintOnly) handleDraftLyrics(editingSlideIdx, editingLyricsDraft);
                         setEditingSlideIdx(null);
                       }
                     }}
@@ -843,6 +989,7 @@ export function SongPreview({
                     onSplit={() => handleSplitSlide(i)}
                     splitMidLine={!hasChords}
                     onDelete={() => handleDeleteSlide(i)}
+                    onPasteSong={slides.length <= 1 ? onPasteSong : undefined}
                   />
                   </div>
                 );
@@ -1238,10 +1385,6 @@ export function SongPreview({
                         : line.text.length;
                     const nextTailPos = Math.max(tailStart, maxTailPos + 3);
                     const tailAddKey = `${i}-${li}-tail-add`;
-                    const isTailAnyOpen =
-                      activeWord?.slideIdx === i &&
-                      activeWord?.lineIdx === li &&
-                      Boolean(activeWord?.isTrailing);
 
                     return (
                       <div key={li} className="group/line flex flex-wrap items-end gap-y-1" data-testid="chord-line">
@@ -1322,8 +1465,11 @@ export function SongPreview({
                                 type="button"
                                 data-word-key={wordKey}
                                 data-testid="chord-word-btn"
+                                data-chord={tok.primaryChord ?? ""}
+                                data-break={wi === 0 && li === 0 && i > 0 && (slides[i - 1]!.section.type !== slide.section.type || slides[i - 1]!.section.number !== slide.section.number) ? "section" : wi === 0 && (li > 0 || i > 0) ? "line" : "none"}
                                 onClick={() => {
                                   if (suppressNextClickRef.current) return;
+                                  if (!advancing.current) setHolding(null);
                                   if (ghostSuggestion && onDismissSuggestion) {
                                     onDismissSuggestion(ghostSuggestion);
                                   }
@@ -1407,15 +1553,14 @@ export function SongPreview({
                                             : undefined
                                         }
                                         data-testid={seg.chord ? "chord-badge" : undefined}
-                                        className={`min-h-[1.3em] whitespace-pre text-sm leading-tight select-none ${
+                                        className={`min-h-[1.3em] whitespace-pre text-sm font-bold leading-tight select-none ${
                                           seg.chord
-                                            ? isDraggedTarget
-                                              ? "cursor-grabbing rounded bg-sky-500 px-1.5 font-bold text-white shadow-sm"
-                                              : "cursor-grab rounded bg-sky-500/15 px-1.5 font-bold text-sky-700 dark:text-sky-400 group-hover/word:bg-sky-500/25 active:cursor-grabbing"
+                                            ? `cursor-grab rounded px-1.5 text-white active:cursor-grabbing ${isDraggedTarget ? "ring-2 ring-white" : ""}`
                                             : si === 0 && !tok.primaryChord
-                                              ? "px-0.5 text-xs text-muted-foreground/0 group-hover/word:text-sky-700 dark:group-hover/word:text-sky-400/80"
+                                              ? "px-0.5 text-xs text-muted-foreground/0 group-hover/word:text-sky-700"
                                               : ""
                                         }`}
+                                        style={seg.chord ? { backgroundColor: chordColor(seg.chord) } : undefined}
                                       >
                                         {displayedChord ?? (si === 0 && !tok.primaryChord ? "+" : "\u200b")}
                                       </span>
@@ -1460,22 +1605,6 @@ export function SongPreview({
                                   );
                                 })}
                               </button>
-
-                              {isOpen && (
-                                <ChordPickerPopover
-                                  popoverRef={popoverRef}
-                                  inputRef={inputRef}
-                                  activeWord={activeWord}
-                                  lineChords={effectiveChords}
-                                  paletteItems={paletteItems}
-                                  displayMode={displayMode}
-                                  customChord={customChord}
-                                  setCustomChord={setCustomChord}
-                                  resolvedCustomPreview={resolvedCustomPreview}
-                                  onSelectSyllable={(syl) => selectSyllableInPopover(syl, effectiveChords)}
-                                  onApplyChord={applyChord}
-                                />
-                              )}
                             </span>
                           );
                         })}
@@ -1597,21 +1726,6 @@ export function SongPreview({
                             <span className="leading-snug text-muted-foreground/40">{"\u00a0"}</span>
                           </button>
 
-                          {isTailAnyOpen && activeWord && (
-                            <ChordPickerPopover
-                              popoverRef={popoverRef}
-                              inputRef={inputRef}
-                              activeWord={activeWord}
-                              lineChords={effectiveChords}
-                              paletteItems={paletteItems}
-                              displayMode={displayMode}
-                              customChord={customChord}
-                              setCustomChord={setCustomChord}
-                              resolvedCustomPreview={resolvedCustomPreview}
-                              onSelectSyllable={() => {}}
-                              onApplyChord={applyChord}
-                            />
-                          )}
                         </span>
                       </div>
                     );
@@ -1853,6 +1967,45 @@ export function SongPreview({
           );
         })}
       </div>
+      {chordError && <p className="text-sm text-destructive">{chordError}</p>}
+      {interactive && activeWord && (
+        <ChordPaletteBar
+          popoverRef={popoverRef}
+          inputRef={inputRef}
+          wordLabel={activeWord.word}
+          syllables={activeWord.syllables.map((syl) => ({ text: syl.text, chord: activeWord.chordPos >= syl.start && activeWord.chordPos < syl.end ? activeWord.chord : null }))}
+          selectedSyllable={Math.max(0, activeWord.syllables.findIndex((syl) => activeWord.wordStart === syl.start))}
+          onSelectSyllable={(index) => {
+            const syl = activeWord.syllables[index];
+            if (syl) selectSyllableInPopover(syl, lineChords(activeWord.slideIdx, activeWord.lineIdx));
+          }}
+          columns={columns}
+          displayMode={hasKey ? displayMode : "numbers"}
+          keyName={hasKey ? effectiveKey : ""}
+          needsKey={!hasKey}
+          onPickKey={(key) => onChooseKey?.(key)}
+          onUseNumbers={() => onChooseKey?.(null)}
+          customChord={customChord}
+          setCustomChord={setCustomChord}
+          resolvedCustomPreview={resolvedCustomPreview}
+          onPick={stampChord}
+          onCommitCustom={() => {
+            const trimmed = customChord.trim();
+            if (!trimmed) {
+              setCustomChord("");
+              return;
+            }
+            stampChord(trimmed);
+            if (trimmed.split(/\s+/).every((part) => isChordToken(resolveChordInput(part, hasKey ? writtenKey : null, preferFlats)))) {
+              setCustomChord("");
+            }
+          }}
+          onRemove={() => {
+            setHolding(null);
+            applyChord(null, { keepOpen: true });
+          }}
+        />
+      )}
     </div>
   );
 }

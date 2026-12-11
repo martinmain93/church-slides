@@ -37,7 +37,7 @@ struct AccountView: View {
                         if state.organizations.isEmpty {
                             Text("You're not in an organization yet. Ask its owner for an invite.")
                         } else {
-                            Text("Choose which library you're looking at at the top of Services.")
+                            Text("Choose which library you're looking at from the top of Services.")
                         }
                     }
                 } else {

@@ -36,10 +36,14 @@ export interface ChartSection {
   stanzas: ChartLine[][];
 }
 
+export type ChordNotation = "letters" | "numbers";
+
 export interface ChordChart {
   version: number;
   /** Written key, e.g. "G", "Bb", "F#m". Null when the source didn't say. */
   key: string | null;
+  /** How this song's chords are shown. Absent means letter names. */
+  notation?: ChordNotation | null;
   tempo: number | null;
   time: string | null;
   sections: ChartSection[];
@@ -96,6 +100,7 @@ function chartFrom(raw: unknown): ChordChart | null {
   return {
     version: typeof c.version === "number" ? c.version : CHART_VERSION,
     key: str(c.key),
+    notation: c.notation === "numbers" || c.notation === "letters" ? c.notation : null,
     tempo: typeof c.tempo === "number" ? c.tempo : null,
     time: str(c.time),
     sections,

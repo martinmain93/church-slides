@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import {
   ArrowLeft,
   History,
@@ -23,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Menu, MenuItem } from "@/components/ui/Menu";
 import { Textarea } from "@/components/ui/textarea";
 import { SongPreview, type ChordDisplayMode } from "@/components/library/SongPreview";
+import { arrangeLyrics, isSongPaste, type ArrangedLyrics } from "@/lib/arrangeLyrics";
 import { parseSong, sectionLabel, sectionLabelClass, type ParsedSection } from "@/lib/parseSong";
 import { formatSlideOrder, parseSlideOrder } from "@/lib/slideSequence";
 import { useConfirm } from "@/lib/confirm";
@@ -35,12 +36,14 @@ import {
   parseStoredChart,
   type ChordChart,
 } from "@/lib/chords/chart";
-import { keyPrefersFlats } from "@/lib/chords/chord";
+import { keyPrefersFlats, keysTranspose, parseChord } from "@/lib/chords/chord";
 import {
+  chartToNumbers,
   fromChordText,
   moveChordInBody,
   respellChartAndText,
   setInstrumentalChordsInBody,
+  resolveNumberChart,
   setWordChordInBody,
   stepTransposeChartAndText,
   toChordText,
@@ -127,7 +130,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
   const [chart, setChart] = useState<ChordChart | null>(null);
   const [showChords, setShowChords] = useState(false);
   const [rawTextMode, setRawTextMode] = useState(false);
-  const [displayMode, setDisplayMode] = useState<ChordDisplayMode>("letters");
+  const [displayMode, setDisplayMode] = useState<ChordDisplayMode>(songId ? "letters" : "numbers");
   const [chordText, setChordText] = useState("");
   const [preferFlats, setPreferFlats] = useState(false);
   const [copyright, setCopyright] = useState<string | null>(null);
@@ -136,6 +139,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
   const chordAi = (platform.useChordAi ?? noChordAi)();
   const bodyRef = useRef(body);
   const slideOrderRef = useRef(slideOrder);
+  const rootRef = useRef<HTMLDivElement>(null);
   bodyRef.current = body;
   // The fields as they are now, for a save that runs after this render
   // (on the way out, or after another save finished).
@@ -196,6 +200,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
         if (cancelledRef.current) return;
         const stored = parseStoredChart(storedChart?.chart_json);
         setChart(stored);
+        setDisplayMode(stored?.notation === "numbers" || !stored?.key ? "numbers" : "letters");
         setChordText(toChordText(loadedBody, stored));
         if (stored?.key) setPreferFlats(keyPrefersFlats(stored.key));
         hadChartRef.current = stored !== null;
@@ -447,6 +452,65 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
     markDirty();
   }
 
+  /** A pasted song: sections and slides, and a play order when a section repeats. */
+  function applyArranged(arranged: ArrangedLyrics) {
+    editRawChordText(arranged.body);
+    if (arranged.slideOrder && !slideOrderRef.current.trim()) setSlideOrder(arranged.slideOrder);
+  }
+  /** A line or two stays as pasted. A whole song is split. */
+  function pastedSong(text: string): ArrangedLyrics {
+    return isSongPaste(text) ? arrangeLyrics(text) : { body: text, slideOrder: "", changed: false };
+  }
+  const applyArrangedRef = useRef(applyArranged);
+  applyArrangedRef.current = applyArranged;
+
+  /**
+   * Paste into the words. A whole song (empty song, or the field selected)
+   * is split into slides; a line or two, or a chart, is left for the field.
+   */
+  function onPasteBody(e: ClipboardEvent<HTMLTextAreaElement>) {
+    const pasted = e.clipboardData.getData("text/plain");
+    const el = e.currentTarget;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? 0;
+    const replacing = el.value.trim() === "" || (start === 0 && end === el.value.length);
+    const slides = parseSong(el.value).slides;
+    const structured = slides.length > 1 || /^\s*\[[^\]]+\]/m.test(el.value);
+    if (!replacing && structured) return;
+    const next = replacing ? pasted : el.value.slice(0, start) + pasted + el.value.slice(end);
+    if (!isSongPaste(next)) return;
+    const arranged = arrangeLyrics(next);
+    if (!arranged.changed) return;
+    e.preventDefault();
+    applyArranged(arranged);
+  }
+
+  // Paste with the cursor outside a field (the empty song, a toolbar button).
+  useEffect(() => {
+    const onPaste = (e: globalThis.ClipboardEvent) => {
+      const root = rootRef.current;
+      const el = e.target as HTMLElement | null;
+      if (!root || !el) return;
+      const tag = el.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable) return;
+      if (!root.contains(el) && el !== document.body && el !== document.documentElement) return;
+      const current = bodyRef.current;
+      const onlyStandIn = parseSong(current).slides.every((s) => s.lyrics.trim() === "New slide lyrics…");
+      if (current.trim() && !onlyStandIn) return;
+      const text = e.clipboardData?.getData("text/plain") ?? "";
+      if (!text.trim()) return;
+      e.preventDefault();
+      // A chart or lyrics that are already slides come back unchanged, and
+      // still belong in the song. A line or two is left as one slide.
+      const arranged = isSongPaste(text)
+        ? arrangeLyrics(text)
+        : { body: text, slideOrder: "", changed: false };
+      applyArrangedRef.current(arranged);
+    };
+    window.addEventListener("paste", onPaste);
+    return () => window.removeEventListener("paste", onPaste);
+  }, []);
+
   /**
    * An edit to the slide lyrics/sections from the Visual Slide Editor.
    * Preserves any existing `chart` (since `alignSlides` aligns by word stream).
@@ -477,6 +541,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
     wordEnd: number,
     chordPos: number,
     nextChord: string | null,
+    slideIndex?: number,
   ) {
     const next = setWordChordInBody(
       body,
@@ -487,9 +552,13 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
       wordEnd,
       chordPos,
       nextChord,
+      slideIndex,
     );
     const nextChart =
-      next.chart ?? (chart?.key ? { ...emptyChart(), key: chart.key } : null);
+      next.chart ??
+      (chart?.key || chart?.notation
+        ? { ...emptyChart(), key: chart?.key ?? null, notation: chart?.notation ?? null }
+        : null);
     setChordText(next.chordText);
     setChart(nextChart);
     chartDirtyRef.current = true;
@@ -535,20 +604,23 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
   function handleKeyChange(nextKey: string, shouldTranspose: boolean) {
     if (!nextKey) {
       const base = chart ?? emptyChart();
-      setChart({ ...base, key: null });
+      setChart(chartToNumbers(base));
+      setDisplayMode("numbers");
       chartDirtyRef.current = true;
       markDirty();
       return;
     }
     const nextFlats = keyPrefersFlats(nextKey);
     setPreferFlats(nextFlats);
-    if (shouldTranspose && chart && chartHasChords(chart) && chart.key) {
+    if (shouldTranspose && chart && chartHasChords(chart) && chart.key && keysTranspose(chart.key, nextKey)) {
       const transposed = transposeChartAndText(body, chart, nextKey, nextFlats);
       setChordText(transposed.chordText);
       setChart(transposed.chart);
     } else {
       const base = chart ?? emptyChart();
-      setChart({ ...base, key: nextKey });
+      const keepNumbers = base.notation === "numbers" && Boolean(base.key);
+      setDisplayMode(keepNumbers ? "numbers" : "letters");
+      setChart({ ...resolveNumberChart(base, nextKey), notation: keepNumbers ? "numbers" : "letters" });
     }
     chartDirtyRef.current = true;
     markDirty();
@@ -569,6 +641,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
   }
 
   function handleStepTranspose(semitones: number) {
+    if (!chart?.key || !parseChord(chart.key)) return;
     const stepped = stepTransposeChartAndText(body, chart, semitones);
     setPreferFlats(stepped.preferFlats);
     setChordText(stepped.chordText);
@@ -584,6 +657,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
     toLineIdx: number,
     toPos: number,
     chordSymbol: string,
+    slideIndex?: number,
   ) {
     const next = moveChordInBody(
       body,
@@ -594,6 +668,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
       toLineIdx,
       toPos,
       chordSymbol,
+      slideIndex,
     );
     setChordText(next.chordText);
     setChart(
@@ -1061,7 +1136,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
   return (
     // On a phone the whole editor scrolls as one, footer included, so the
     // song gets the screen.
-    <div className={`relative flex flex-col max-sm:overflow-y-auto max-sm:overflow-x-hidden ${className}`} data-testid="song-editor">
+    <div ref={rootRef} className={`relative flex flex-col max-sm:overflow-y-auto max-sm:overflow-x-hidden ${className}`} data-testid="song-editor">
       <header className="flex items-center justify-between gap-3 border-b border-border bg-background px-3 py-3 sm:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <Button
@@ -1180,6 +1255,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                     handleKeyChange(nextKey, shouldTranspose)
                   }
                 />
+                {chart?.key && parseChord(chart.key) && (
                 <div
                   className="inline-flex items-center gap-0.5 border-l border-border/70 pl-1.5"
                   title="Transpose key and all chords down or up by 1 semitone"
@@ -1203,6 +1279,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                     +1
                   </button>
                 </div>
+                )}
               </div>
 
               {/* Tempo & time signature: library search reads them ("fast
@@ -1277,7 +1354,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
               </div>
 
               {/* Chords vs Nashville Numbers (1-7) Display Toggle (Visual Chord Mode) */}
-              {!rawTextMode && (
+              {!rawTextMode && chart?.key && parseChord(chart.key) && (
                 <div
                   role="group"
                   aria-label="Chord display notation"
@@ -1287,7 +1364,12 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                   <button
                     type="button"
                     data-testid="notation-letters"
-                    onClick={() => setDisplayMode("letters")}
+                    onClick={() => {
+                      setDisplayMode("letters");
+                      setChart({ ...(chart ?? emptyChart()), notation: "letters" });
+                      chartDirtyRef.current = true;
+                      markDirty();
+                    }}
                     title="Show standard chord names (G, C, Em, D)"
                     className={`h-full rounded px-2.5 text-xs font-medium transition-colors ${
                       displayMode === "letters"
@@ -1300,7 +1382,12 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                   <button
                     type="button"
                     data-testid="notation-numbers"
-                    onClick={() => setDisplayMode("numbers")}
+                    onClick={() => {
+                      setDisplayMode("numbers");
+                      setChart({ ...(chart ?? emptyChart()), notation: "numbers" });
+                      chartDirtyRef.current = true;
+                      markDirty();
+                    }}
                     title="Show Nashville Number System (1, 4, 6m, 5)"
                     className={`h-full rounded px-2.5 text-xs font-medium transition-colors ${
                       displayMode === "numbers"
@@ -1457,6 +1544,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
           <Textarea
             value={chordText}
             onChange={(e) => editRawChordText(e.target.value)}
+            onPaste={onPasteBody}
             placeholder={
               "[verse 1]\n G                C         G\nAmazing grace how sweet the sound\n\n[chorus]\n…"
             }
@@ -1470,6 +1558,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
             <Textarea
               value={chordText || body}
               onChange={(e) => editRawChordText(e.target.value)}
+              onPaste={onPasteBody}
               placeholder={
                 "[verse 1]\nFirst slide line one\nFirst slide line two\n\n[chorus]\n…"
               }
@@ -1489,9 +1578,22 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
               preferFlats={preferFlats}
               displayMode={displayMode}
               onSetWordChord={showChords ? handleSetWordChord : undefined}
+              onChooseKey={(key) => {
+                if (!key) {
+                  setDisplayMode("numbers");
+                  setChart({ ...(chart ?? emptyChart()), notation: "numbers" });
+                } else {
+                  setDisplayMode("letters");
+                  setPreferFlats(keyPrefersFlats(key));
+                  setChart({ ...resolveNumberChart(chart ?? emptyChart(), key), notation: "letters" });
+                }
+                chartDirtyRef.current = true;
+                markDirty();
+              }}
               onMoveChord={showChords ? handleMoveChord : undefined}
               onSetInstrumental={showChords ? handleSetInstrumental : undefined}
               onChangeBody={handleChangeBodyFromVisual}
+              onPasteSong={(text) => applyArranged(pastedSong(text))}
               suggestions={activeSuggestions}
               activeSuggestionId={activeSuggestion?.id ?? null}
               onAcceptSuggestion={handleAcceptSuggestion}

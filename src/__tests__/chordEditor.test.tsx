@@ -11,10 +11,12 @@ import { SongPreview } from "@/components/library/SongPreview";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider } from "@/lib/toast";
 import { keySignatureOptions, respellChord } from "@/lib/chords/chord";
+import { emptyChart } from "@/lib/chords/chart";
 import {
   diatonicChordsForKey,
   fromChordText,
   moveChordInBody,
+  resolveChordInput,
   respellChartAndText,
   setInstrumentalChordsInBody,
   setWordChordInBody,
@@ -79,6 +81,31 @@ describe("chord text in the editor", () => {
   });
 });
 
+describe("number chords with no key", () => {
+  it("keeps a number chord and the letters-or-numbers choice", () => {
+    const plainBody = "[Verse 1]\nAmazing grace how sweet";
+    const placed = setWordChordInBody(plainBody, { ...emptyChart(), notation: "numbers" }, "Amazing grace how sweet", 0, 0, 8, 0, "1");
+    expect(placed.chart?.key).toBeNull();
+    expect(placed.chart?.notation).toBe("numbers");
+    expect(placed.chart?.sections.some((s) => s.stanzas.some((st) => st.some((l) => l.chords.some((c) => c.chord === "1"))))).toBe(true);
+    const round = fromChordText(placed.chordText, placed.chart);
+    expect(round.body).toBe(plainBody);
+    expect(round.chart?.notation).toBe("numbers");
+    expect(resolveChordInput("4", null)).toBe("4");
+    expect(resolveChordInput("4", "G")).toBe("C");
+    expect(resolveChordInput("em", null)).toBe("Em");
+  });
+
+  it("changes only the chorus that was tapped", () => {
+    const body = "[Chorus]\nAmazing grace\n\n[Chorus]\nAmazing grace";
+    const first = setWordChordInBody(body, null, "Amazing grace", 0, 0, 8, 0, "G", 0);
+    const second = setWordChordInBody(body, first.chart, "Amazing grace", 0, 0, 8, 0, "D", 1);
+    const lines = second.chordText.split("\n");
+    expect(lines.filter((l) => l.trim() === "G").length).toBe(1);
+    expect(lines.filter((l) => l.trim() === "D").length).toBe(1);
+  });
+});
+
 describe("interactive word-click chord placement in SongPreview", () => {
   it("places, updates, and removes chords by clicking words in the preview", () => {
     const plainBody = "[Verse 1]\nAmazing grace how sweet";
@@ -114,7 +141,25 @@ describe("interactive word-click chord placement in SongPreview", () => {
     // Open again and select a quick chord.
     fireEvent.click(words[0]!);
     fireEvent.click(screen.getByTestId("chord-quick-Am"));
-    expect(onSetWordChord).toHaveBeenCalledWith("Amazing grace", 0, 0, 8, 0, "Am");
+    expect(onSetWordChord).toHaveBeenCalledWith("Amazing grace", 0, 0, 8, 0, "Am", 0);
+  });
+
+  it("moves to the next word after a chord is tapped", () => {
+    const onSetWordChord = vi.fn();
+    render(
+      <SongPreview
+        body={"[Verse 1]\nCarry the light"}
+        chart={null}
+        onSetWordChord={onSetWordChord}
+      />,
+    );
+    const words = () => screen.getAllByTestId("chord-word-btn");
+    fireEvent.click(words()[0]!);
+    fireEvent.click(screen.getByTestId("chord-quick-1"));
+    expect(onSetWordChord).toHaveBeenCalled();
+    expect(words()[1]!.className).toContain("ring-sky");
+    expect(words()[0]!.className).not.toContain("ring-sky");
+    expect(screen.getByTestId("chord-picker-popover")).toHaveTextContent("the");
   });
 
   it("moves a chord over an arbitrary letter in a word or to another word", () => {
@@ -168,7 +213,7 @@ describe("interactive word-click chord placement in SongPreview", () => {
     // Select the 2nd syllable ("ma", start=1, end=3) and press "4" (IV in G = C)
     fireEvent.click(screen.getByTestId("syllable-chip-1"));
     fireEvent.keyDown(document, { key: "4" });
-    expect(onSetWordChord).toHaveBeenCalledWith("Amazing grace", 0, 1, 3, 1, "C");
+    expect(onSetWordChord).toHaveBeenCalledWith("Amazing grace", 0, 1, 3, 1, "C", 0);
 
     // Open "grace" and type Nashville number "6m7" (vim7 in G = Em7)
     fireEvent.click(words[1]!);
@@ -176,7 +221,7 @@ describe("interactive word-click chord placement in SongPreview", () => {
     fireEvent.change(input, { target: { value: "6m7" } });
     expect(screen.getByTestId("nashville-preview")).toHaveTextContent("Em7");
     fireEvent.submit(input.closest("form")!);
-    expect(onSetWordChord).toHaveBeenLastCalledWith("Amazing grace", 0, 8, 13, 8, "Em7");
+    expect(onSetWordChord).toHaveBeenLastCalledWith("Amazing grace", 0, 8, 13, 8, "Em7", 0);
   });
 
   it("transposes all chords when changing key or stepping semitones, and edits instrumental sections", () => {
@@ -462,6 +507,8 @@ describe("SongEditor Suggest & Cursor-Tab Next-Edit Workflow", () => {
 
     const wordBtns = screen.getAllByTestId("chord-word-btn");
     fireEvent.click(wordBtns[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Pick a key" }));
+    fireEvent.click(screen.getByRole("button", { name: "G" }));
     fireEvent.click(screen.getByTestId("chord-quick-G"));
 
     expect(screen.queryAllByTestId("ghost-chord-pill")).toHaveLength(0);
@@ -494,8 +541,10 @@ describe("SongEditor Suggest & Cursor-Tab Next-Edit Workflow", () => {
     // Chart both words on line 1 so the repeated line has a current suggestion and a later one
     const wordBtns = screen.getAllByTestId("chord-word-btn");
     fireEvent.click(wordBtns[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Pick a key" }));
+    fireEvent.click(screen.getByRole("button", { name: "G" }));
     fireEvent.click(screen.getByTestId("chord-quick-G"));
-    fireEvent.click(wordBtns[1]!);
+    // A chord moves on to the next word by itself.
     fireEvent.click(screen.getByTestId("chord-quick-C"));
 
     // Current suggestion is the bright pill (Tab). Later chords stay visible but faded.

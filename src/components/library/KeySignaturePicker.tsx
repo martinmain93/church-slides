@@ -3,7 +3,7 @@
  * in its key colour, with a sharps/flats toggle.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { findKeySignatureOption, keySignatureOptions } from "@/lib/chords/chord";
@@ -12,7 +12,7 @@ import { KeyBadge } from "@/components/KeyBadge";
 export function KeySignaturePicker({
   value,
   preferFlats,
-  hasChords,
+  hasChords: _hasChords,
   onChange,
 }: {
   value: string;
@@ -21,7 +21,6 @@ export function KeySignaturePicker({
   onChange: (nextKey: string, shouldTranspose: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [transposeMode, setTransposeMode] = useState(true);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const options = useMemo(() => keySignatureOptions(preferFlats), [preferFlats]);
   const selected = useMemo(
@@ -59,11 +58,8 @@ export function KeySignaturePicker({
         title="The key signature for this song (click to change or transpose)"
         className="inline-flex h-7 items-center gap-1.5 rounded border border-input bg-background px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        {selected ? (
-          <>
-            <KeyBadge songKey={selected.major} className="size-5 text-[10px]" />
-            <span className="text-muted-foreground">({selected.minor})</span>
-          </>
+        {value ? (
+          <KeyBadge songKey={value} circle className="size-6" />
         ) : (
           <span className="px-1 text-muted-foreground">Select key</span>
         )}
@@ -76,65 +72,46 @@ export function KeySignaturePicker({
           data-testid="chart-key-menu"
           className="absolute left-0 top-full z-50 mt-1.5 w-64 rounded-lg border border-border bg-popover p-2 text-popover-foreground shadow-xl"
         >
-          {hasChords && selected && (
-            <div className="mb-2 rounded-md bg-muted/50 p-1">
-              <div className="mb-1 px-1 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-                When changing key
-              </div>
-              <div className="grid grid-cols-2 gap-1 text-[11px]">
-                <button
-                  type="button"
-                  data-testid="key-mode-transpose"
-                  onClick={() => setTransposeMode(true)}
-                  className={`rounded px-2 py-1 font-medium transition-colors ${
-                    transposeMode
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Transpose chords
-                </button>
-                <button
-                  type="button"
-                  data-testid="key-mode-relabel"
-                  onClick={() => setTransposeMode(false)}
-                  className={`rounded px-2 py-1 font-medium transition-colors ${
-                    !transposeMode
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  Relabel only
-                </button>
-              </div>
-            </div>
-          )}
-
           <div className="grid grid-cols-2 gap-1">
-            {options.map((opt) => {
-              const isSelected = selected?.pc === opt.pc;
-              return (
+            {options.map((opt) => (
+              <Fragment key={opt.pc}>
                 <button
                   key={opt.pc}
                   type="button"
                   role="option"
-                  aria-selected={isSelected}
+                  aria-selected={value === opt.major}
                   data-testid={`key-option-${opt.major}`}
                   onClick={() => {
-                    onChange(opt.major, transposeMode);
+                    onChange(opt.major, Boolean(value));
                     setOpen(false);
                   }}
-                  className={`flex items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
-                    isSelected
+                  className={`flex items-center justify-center rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+                    value === opt.major
                       ? "bg-accent font-semibold text-accent-foreground ring-1 ring-ring/50"
                       : "hover:bg-accent/50"
                   }`}
                 >
-                  <KeyBadge songKey={opt.major} className="size-6 text-[11px]" />
-                  <span className="text-muted-foreground">({opt.minor})</span>
+                  <KeyBadge songKey={opt.major} circle className="size-8" />
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={value === opt.minor}
+                  data-testid={`key-option-${opt.minor}`}
+                  onClick={() => {
+                    onChange(opt.minor, Boolean(value));
+                    setOpen(false);
+                  }}
+                  className={`flex items-center justify-center rounded-md px-2.5 py-1.5 text-xs transition-colors ${
+                    value === opt.minor
+                      ? "bg-accent font-semibold text-accent-foreground ring-1 ring-ring/50"
+                      : "hover:bg-accent/50"
+                  }`}
+                >
+                  <KeyBadge songKey={opt.minor} circle className="size-8" />
+                </button>
+              </Fragment>
+            ))}
           </div>
           {selected && (
             <button
