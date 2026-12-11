@@ -36,12 +36,19 @@ In this order:
    Whisper, as on staging); chat moves to DeepInfra, measured for speed
    first, since a spoken request has to land in about a second. The app's
    own Groq key setting goes, and the privacy page follows.
-2. **Know when a hosted service lapses.** A daily check of everything the
+2. **Keyboard, right-click, multi-select and accessibility**, on all three
+   platforms. First the two live-service fixes: one stray Escape ends a
+   service with no confirm, and clickers (PageDown/PageUp) don't move the
+   slides. Then shortcuts, right-click menus that repeat the "⋯" menus,
+   multi-select for slides and library songs, and the accessibility gaps
+   (menus, slide dragging by keyboard, tiny text, a contrast warning).
+   [INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)
+3. **Know when a hosted service lapses.** A daily check of everything the
    hosted features lean on (the speech server and its Modal credits,
    DeepInfra, speech to words, the website's host) that warns before a
    Sunday, rather than finding out in one. Missing keys and spent credits
    have each silently switched a feature off.
-3. **Mobile, native.** iPhone and iPad first (SwiftUI), Android after
+4. **Mobile, native.** iPhone and iPad first (SwiftUI), Android after
    (Compose), fully offline, over a shared Rust core taken out of the desktop
    app. Plan and architecture review: [NATIVE_MOBILE](NATIVE_MOBILE.md).
 
@@ -100,6 +107,16 @@ Done from the last list (2026-12-01): the band chart for practice and live
 ### Library and setup
 
 - **EasySlides import.**
+- **Telling copies of a song apart, and tidying quietly.** Two songs with
+  the same title show what differs in brackets wherever songs are listed,
+  such as the author or the chorus's first line: "Agnus Dei (Michael W.
+  Smith)" and "Agnus Dei (Holy, holy)". The stored title doesn't change.
+  Other background tidying in the same spirit, with no new controls:
+  - offer to attach an imported chord sheet to the song already called
+    that, not make a second copy;
+  - point a twin at the song it was merged into;
+  - catch import leftovers like `$1` in a song's words;
+  - fold away empty, undated services after a few weeks.
 - **Undo** for setlist and slide edits, which today are immediate. It's
   partly there in the song editor. [UNDO](UNDO.md)
 - **One workspace component.** Setlist preparation and the live service
