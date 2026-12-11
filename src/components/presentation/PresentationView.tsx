@@ -11,6 +11,7 @@
  * (typically the setlist builder).
  */
 
+import { LiveKeysHelp } from "@/components/presentation/LiveKeysHelp";
 import { useCallback, useMemo, useRef, useState } from "react";
 
 import { addSetlistItem, getSetlist, reorderSetlist, setSetlistItemKey, type SetlistDetail } from "@/lib/tauri";
@@ -210,6 +211,7 @@ export function PresentationView({
       data-testid="presentation-view"
       className="relative h-screen w-screen overflow-hidden bg-black"
     >
+      <LiveKeysHelp />
       {/* The AI starts on here, so off counts as a problem worth an X. */}
       <AiHealthProvider aiOffIsProblem>
         <DisplayLookContext.Provider value={look}>

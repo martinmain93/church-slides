@@ -187,6 +187,7 @@ export function LibraryView({
             placeholder={showReadings ? "Search text slides…" : "Search songs, lyrics or topics…"}
             aria-label={showReadings ? "Search text slides" : "Search songs"}
             data-testid="song-search"
+            data-page-search
             className="h-9 pl-9 [@media(pointer:coarse)]:h-11"
           />
         </div>
@@ -227,7 +228,7 @@ export function LibraryView({
         )}
         {tools.actions}
         {canAddSongs && (
-          <Button onClick={() => onOpenSong(null)} size="sm" data-testid="new-song">
+          <Button onClick={() => onOpenSong(null)} size="sm" data-testid="new-song" data-page-new>
             <Plus className="size-4" />
             New song
           </Button>

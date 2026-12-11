@@ -44,6 +44,21 @@ real clicker.
 
 ## Phase 2: keyboard
 
+**First part built 2026-12-11:** live 1–9 (counting from the song's first
+words) and a "?" key list drawn from `PRESENTATION_KEYMAP`; Cmd/Ctrl+F and
+"/" focus the page's search (Home, Library, service page, live search) and
+Cmd/Ctrl+N presses its New button, through `data-page-search` /
+`data-page-new` (`src/lib/pageShortcuts.ts`, desktop only: the web app
+leaves those keys to the browser, and a test keeps it that way).
+**Still open:** iPad Cmd+F / Cmd+N / Cmd+Return. `.keyboardShortcut` on the
+toolbar buttons and on a hidden Find button (with `.searchable(isPresented:)`,
+since iPadOS 26 folds search into a button) built fine, but none fired from
+XCUITest `typeKey` on an iPadOS 26 simulator, while plain keys did. Next: try
+it on a real iPad keyboard, and if it still doesn't fire, use the iPadOS 26
+menu bar (`.commands` with focused values), which also shows the shortcuts.
+Also open: undo (its own story, [UNDO](UNDO.md)),
+copy and paste of slides (after multi-select), and the Mac menu bar.
+
 What exists: live arrows, B/W, F11, Escape; prep arrows, Enter to edit,
 Delete to remove; keyboard dragging with screen-reader announcements in the
 service outline (`ServiceBuilder.tsx`); chord digits 1–7 in the chord editor

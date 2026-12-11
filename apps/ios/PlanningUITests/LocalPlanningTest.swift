@@ -14,7 +14,13 @@ class LocalPlanningTest: XCTestCase {
             return true
         }
         app.launch()
-        app.tabBars.buttons["Account"].tap()
+        tab("Account").tap()
         try XCTSkipUnless(app.buttons["Sign in"].exists, "Use a signed-out test simulator.")
+    }
+
+    /// A tab: in the tab bar on iPhone, in the row of tabs at the top on iPad.
+    func tab(_ name: String) -> XCUIElement {
+        let bar = app.tabBars.buttons[name]
+        return bar.exists ? bar : app.buttons.matching(identifier: name).firstMatch
     }
 }

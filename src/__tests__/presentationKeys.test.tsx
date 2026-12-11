@@ -69,4 +69,25 @@ describe("live keys", () => {
     button.remove();
     field.remove();
   });
+
+  it("1–9 go to that slide of the song, counting from its first words", () => {
+    const a = actions();
+    renderHook(() => usePresentationKeymap(a, { itemIdx: 1, slideCount: 4 }));
+    press("1");
+    press("3");
+    press("4"); // past the song's last slide: nothing
+    expect(a.jumpTo).toHaveBeenNthCalledWith(1, 1, 1);
+    expect(a.jumpTo).toHaveBeenNthCalledWith(2, 1, 3);
+    expect(a.jumpTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("a number typed in a field stays in the field", () => {
+    const a = actions();
+    renderHook(() => usePresentationKeymap(a, { itemIdx: 0, slideCount: 5 }));
+    const field = document.createElement("input");
+    document.body.append(field);
+    press("2", field);
+    expect(a.jumpTo).not.toHaveBeenCalled();
+    field.remove();
+  });
 });

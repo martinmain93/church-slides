@@ -10,6 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **more keys.** During a service, 1–9 go to that slide of the song and ? lists every key. On the computer, ⌘F (or /) jumps to the search and ⌘N makes a new song or service (Ctrl on Windows).
 - Fixed: **Escape no longer ends a live service.** It only leaves full screen; the Exit or End button ends the service.
 - New: **presentation clickers work.** PageDown, PageUp and Space move the slides, "." blanks to black like B, and Home and End go to the first words and last slide of the song.
 - New: **Ask on iPhone and iPad**. Type, speak, or photograph a list. A text chord sheet shared into the app can be added to the library. Ask asks before it deletes anything, and names what would be deleted.

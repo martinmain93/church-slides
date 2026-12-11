@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   PRESENTATION_KEYMAP,
+  liveKeyRows,
   matchKey,
   type MatchInput,
 } from "@/lib/presentation/keymap";
@@ -34,6 +35,9 @@ describe("PRESENTATION_KEYMAP", () => {
     [".", "toggleBlankBlack"],
     ["Home", "firstSlideOfSong"],
     ["End", "lastSlideOfSong"],
+    ["1", "slideNumber"],
+    ["9", "slideNumber"],
+    ["?", "showKeys"],
   ])("plain key %s -> %s", (key, expected) => {
     const match = matchKey(PRESENTATION_KEYMAP, ev({ key }));
     expect(match?.action).toBe(expected);
@@ -78,5 +82,21 @@ describe("PRESENTATION_KEYMAP", () => {
       ev({ key: "d", metaKey: true }),
     );
     expect(match?.action).toBe("toggleDebug");
+  });
+});
+
+describe("the \"?\" key list", () => {
+  it("lists every live action once, from the keymap, without the debug panel", () => {
+    const rows = liveKeyRows();
+    const actions = new Set(PRESENTATION_KEYMAP.map((b) => b.action));
+    actions.delete("toggleDebug");
+    expect(rows).toHaveLength(actions.size);
+    expect(rows.find((r) => r.description === "Black blank")?.keys).toEqual(["B", "."]);
+    expect(rows.find((r) => r.description === "Next slide")?.keys).toEqual(["→", "Page Down", "Space"]);
+    expect(rows.some((r) => r.description.toLowerCase().includes("debug"))).toBe(false);
+  });
+
+  it("0 isn't a slide key", () => {
+    expect(matchKey(PRESENTATION_KEYMAP, ev({ key: "0" }))).toBeNull();
   });
 });

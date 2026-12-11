@@ -1004,6 +1004,7 @@ export function ServiceBuilder({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search songs, lyrics or topics…"
               aria-label="Search songs"
+              data-page-search
               className="h-9 pl-9 [@media(pointer:coarse)]:h-11"
             />
           </div>

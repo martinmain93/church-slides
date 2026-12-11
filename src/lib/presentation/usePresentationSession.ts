@@ -583,7 +583,7 @@ export function usePresentationKeymap(
   songRef.current = song;
 
   useEffect(() => {
-    function dispatch(action: PresentationAction) {
+    function dispatch(action: PresentationAction, key: string) {
       dispatchRef.current?.(action);
       switch (action) {
         case "nextSlide":
@@ -616,6 +616,15 @@ export function usePresentationKeymap(
             actions.jumpTo(songRef.current.itemIdx, songRef.current.slideCount - 1);
           }
           break;
+        case "slideNumber": {
+          // Slide 0 is the song's lead-in blank, so "1" is its first words.
+          const n = Number(key);
+          if (n < songRef.current.slideCount) actions.jumpTo(songRef.current.itemIdx, n);
+          break;
+        }
+        case "showKeys":
+          // `LiveKeysHelp` listens for the same key and draws the list.
+          break;
         case "exitFullscreen":
           if (isFullscreen()) void exitFullscreen();
           break;
@@ -646,7 +655,7 @@ export function usePresentationKeymap(
       const binding = matchKey(PRESENTATION_KEYMAP, ev);
       if (!binding) return;
       ev.preventDefault();
-      dispatch(binding.action);
+      dispatch(binding.action, ev.key);
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

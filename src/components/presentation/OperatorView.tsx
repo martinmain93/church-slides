@@ -20,6 +20,7 @@
  * context in place (position preserved by item id — see `hook.ts`).
  */
 
+import { LiveKeysHelp } from "@/components/presentation/LiveKeysHelp";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -572,6 +573,7 @@ export function OperatorView({
       data-testid="operator-view"
       className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground"
     >
+      <LiveKeysHelp />
       <ProjectionBar
         setlistName={detail.name}
         projection={projection}
@@ -1362,6 +1364,8 @@ function SearchPanel({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search songs or lyrics…"
+            aria-label="Search songs"
+            data-page-search
             className="h-9 pl-9"
           />
         </div>

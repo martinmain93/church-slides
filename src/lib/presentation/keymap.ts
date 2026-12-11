@@ -1,8 +1,8 @@
 /**
  * Keyboard map for the presentation view.
  *
- * Centralised so the same definition can drive the runtime handler, the
- * help overlay (later), and tests.
+ * Centralised so the same definition drives the runtime handler, the "?"
+ * key list (`LiveKeysHelp`), and tests.
  */
 
 export type PresentationAction =
@@ -14,6 +14,8 @@ export type PresentationAction =
   | "toggleBlankWhite"
   | "firstSlideOfSong"
   | "lastSlideOfSong"
+  | "slideNumber"
+  | "showKeys"
   | "toggleFullscreen"
   | "exitFullscreen"
   | "toggleDebug";
@@ -35,15 +37,22 @@ export const PRESENTATION_KEYMAP: KeyBinding[] = [
   { keys: ["ArrowLeft", "PageUp"], action: "prevSlide", description: "Previous slide" },
   { keys: ["ArrowDown"], action: "nextSong", description: "Next song" },
   { keys: ["ArrowUp"], action: "prevSong", description: "Previous song" },
-  { keys: ["Home"], action: "firstSlideOfSong", description: "First slide of the song" },
+  { keys: ["Home"], action: "firstSlideOfSong", description: "First words of the song" },
   { keys: ["End"], action: "lastSlideOfSong", description: "Last slide of the song" },
+  // Numbers, not section letters: B is already black.
+  {
+    keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
+    action: "slideNumber",
+    description: "Slide 1–9 of the song",
+  },
   // "." is a clicker's blank-screen button.
   { keys: ["b", "B", "."], action: "toggleBlankBlack", description: "Black blank" },
   { keys: ["w", "W"], action: "toggleBlankWhite", description: "White blank" },
-  { keys: ["F11"], action: "toggleFullscreen", description: "Fullscreen" },
+  { keys: ["F11"], action: "toggleFullscreen", description: "Full screen" },
   // Only leaves full screen: a stray Escape must never end the service.
   // Ending it is the button.
   { keys: ["Escape"], action: "exitFullscreen", description: "Leave full screen" },
+  { keys: ["?"], action: "showKeys", description: "Show these keys" },
   // Debug panel — Cmd+D on macOS, Ctrl+D elsewhere; we accept either.
   {
     keys: ["d", "D"],
@@ -85,4 +94,29 @@ export function matchKey(
     return binding;
   }
   return null;
+}
+
+/** How a key looks in the "?" list. */
+export function keyLabel(key: string): string {
+  const named: Record<string, string> = {
+    ArrowRight: "→",
+    ArrowLeft: "←",
+    ArrowDown: "↓",
+    ArrowUp: "↑",
+    PageDown: "Page Down",
+    PageUp: "Page Up",
+    " ": "Space",
+    Escape: "Esc",
+  };
+  return named[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+}
+
+/** The live keys as the "?" list shows them: one row per action, upper-
+ * and lower-case letters once, the debug panel left out. */
+export function liveKeyRows(): { keys: string[]; description: string }[] {
+  return PRESENTATION_KEYMAP.filter((b) => b.action !== "toggleDebug").map((b) => {
+    if (b.action === "slideNumber") return { keys: ["1–9"], description: b.description };
+    const keys = [...new Set(b.keys.map(keyLabel))];
+    return { keys, description: b.description };
+  });
 }

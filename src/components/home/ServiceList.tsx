@@ -152,7 +152,7 @@ export function ServiceList({
             </Button>
           )}
           {onCreate && (
-            <Button onClick={onCreate} size="sm" data-testid="new-service">
+            <Button onClick={onCreate} size="sm" data-testid="new-service" data-page-new>
               <Plus className="size-4" />
               New service
             </Button>
@@ -182,6 +182,7 @@ export function ServiceList({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search services by name or song…"
                 aria-label="Search services"
+                data-page-search
                 className="h-9 pl-9 [@media(pointer:coarse)]:h-11"
               />
             </div>
