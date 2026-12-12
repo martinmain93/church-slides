@@ -28,6 +28,7 @@ import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
 import { useNarrow } from "@/lib/useNarrow";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 interface Props {
   /** Title the page "Songs" (as Services is titled). */
@@ -226,7 +227,7 @@ export function LibraryView({
     if (!first) return;
     scrolledTo.current = true;
     requestAnimationFrame(() =>
-      document.querySelector(`[data-song-id="${first.id}"]`)?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+      document.querySelector(`[data-song-id="${first.id}"]`)?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() }),
     );
   }, [shown, justImported]);
 
@@ -488,7 +489,7 @@ function SongRowItem({
         className={cn(
           "flex min-h-14 w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none sm:gap-4 sm:px-6",
           justImported && "border-l-4 border-primary bg-primary/10 pl-2 sm:pl-5",
-          picked && "bg-primary/15 hover:bg-primary/20",
+          picked && "border-l-4 border-primary bg-primary/25 pl-2 hover:bg-primary/30 sm:pl-5",
         )}
       >
         <div className="min-w-0 flex-1">

@@ -162,6 +162,10 @@ async fn refresh(db: &Db, app_data: &Path) -> anyhow::Result<()> {
     else {
         anyhow::bail!("the server's reply had no key");
     };
+    // The key travels to this address: never in the clear, except to this machine.
+    if !safe_base_url(&base_url) {
+        anyhow::bail!("the server's AI address isn't https");
+    }
     let features = resp
         .get("features")
         .and_then(Value::as_array)
@@ -237,7 +241,8 @@ pub async fn hosted_ai_check(app: tauri::AppHandle) -> HostedAiCheck {
     let resp = match client.get(url).bearer_auth(&hosted.key).send().await {
         Ok(r) => r,
         // A slow answer isn't "no internet": say nothing rather than a false red.
-        Err(e) if e.is_connect() => return HostedAiCheck::Offline,
+        // A connect that timed out is a slow network, not no network.
+        Err(e) if e.is_connect() && !e.is_timeout() => return HostedAiCheck::Offline,
         Err(_) => return HostedAiCheck::Unknown,
     };
     if !resp.status().is_success() {
@@ -253,9 +258,30 @@ pub async fn hosted_ai_check(app: tauri::AppHandle) -> HostedAiCheck {
     }
 }
 
+/// Whether the AI key may be sent to `url`: https, or http to this machine (development).
+fn safe_base_url(url: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(url) else { return false };
+    match u.scheme() {
+        "https" => true,
+        "http" => matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_key_goes_only_over_https_or_to_this_machine() {
+        assert!(safe_base_url("https://api.example.org/ai/v1"));
+        assert!(safe_base_url("http://localhost:8787/ai/v1"));
+        assert!(safe_base_url("http://127.0.0.1:8787/ai/v1"));
+        assert!(!safe_base_url("http://api.example.org/ai/v1"));
+        assert!(!safe_base_url("http://localhost.example.org/ai/v1"));
+        assert!(!safe_base_url("ftp://x/ai"));
+        assert!(!safe_base_url("not a url"));
+    }
     use crate::account::Membership;
 
     fn m(id: &str, role: &str) -> Membership {

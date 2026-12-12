@@ -127,6 +127,7 @@ import { AssistNotice, slideTile, type PlaceDescription } from "./AssistNotice";
 import { AiHealthNotice, AiHealthProvider } from "./AiHealthIndicator";
 import { AudioWaveformIndicator } from "./AudioWaveformIndicator";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 interface Props {
   setlist: SetlistDetail;
@@ -258,7 +259,7 @@ export function OperatorView({
     (itemIdx: number, slideIdx: number) => {
       operatorActions.jumpTo(itemIdx, slideIdx);
       slideTile(gridRef.current, itemIdx, slideIdx)?.scrollIntoView({
-        behavior: "smooth",
+        behavior: scrollBehavior(),
         block: "nearest",
       });
     },
@@ -507,16 +508,16 @@ export function OperatorView({
   const scrollToSong = useCallback((itemIdx: number) => {
     document
       .querySelector<HTMLElement>(`[data-rail-item-idx="${itemIdx}"]`)
-      ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      ?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
     const el = document.getElementById(`op-song-${itemIdx}`);
     const container = gridRef.current;
     if (el && container) {
       container.scrollTo({
         top: Math.max(0, el.offsetTop - 16),
-        behavior: "smooth",
+        behavior: scrollBehavior(),
       });
     } else {
-      el?.scrollIntoView({ behavior: "smooth", block: "start" });
+      el?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
     }
   }, []);
 
@@ -957,7 +958,7 @@ function SortableMinimapRow({
         Remove from service
       </MoreItem>
     </>
-  ));
+  ), { live: true });
 
   return (
     <li ref={setNodeRef} style={style} data-rail-item-idx={idx} className={cn(ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
@@ -1073,7 +1074,7 @@ const SongBlock = memo(function SongBlock({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-slide-key="${targetKey}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView({ behavior: scrollBehavior(), block: "nearest" });
     });
   }
 
@@ -1086,7 +1087,7 @@ const SongBlock = memo(function SongBlock({
         Remove from service
       </MoreItem>
     </>
-  ));
+  ), { live: true });
 
   return (
     <section id={`op-song-${itemIdx}`} className="mb-8 scroll-mt-4">

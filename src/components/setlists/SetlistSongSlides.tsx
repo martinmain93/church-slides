@@ -23,7 +23,7 @@ import {
   arrayMove,
   rectSortingStrategy,
 } from "@dnd-kit/sortable";
-import { BookOpen, ListOrdered, Music, Palette, Pencil, Plus, RotateCcw, Save, Trash2, Type, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, ListOrdered, Music, Palette, Pencil, Plus, RotateCcw, Save, Trash2, Type, Undo2, X } from "lucide-react";
 
 import { sectionLabel, type ParsedSection } from "@/lib/parseSong";
 import { lookForItem, parseLook, type DisplayLook } from "@/lib/look";
@@ -54,9 +54,12 @@ import { KeyBadge } from "@/components/KeyBadge";
 import { ServiceKeyBadge } from "@/components/ServiceKeyBadge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/lib/toast";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
+import { MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { splitAt } from "@/lib/slideSplit";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 const PERSIST_DEBOUNCE_MS = 600;
 
@@ -88,6 +91,10 @@ interface Props {
   /** Saved: read the service again. `refill`: a passage's reference changed. */
   onChanged: (how?: { refill?: boolean }) => void;
   onRemoveSong?: () => void;
+  /** One place up or down in the service (the header's right-click). */
+  onMoveItem?: (by: -1 | 1) => void;
+  first?: boolean;
+  last?: boolean;
   /** Where the builder can take a slide edit still waiting to save (for Undo). */
   pendingEdits?: Map<string, () => string | undefined>;
   /** Open the song in the full editor. */
@@ -125,6 +132,9 @@ export function SetlistSongSlides({
   onSelectSlide,
   onChanged,
   onRemoveSong,
+  onMoveItem,
+  first,
+  last,
   pendingEdits,
   onEditSong,
   openSongLabel = "Edit song",
@@ -300,6 +310,7 @@ export function SetlistSongSlides({
 
   /** A click on a card: Cmd/Ctrl adds or takes it out of the group, Shift
    *  picks everything from the selected slide to it, a plain click just it. */
+  const lastClicked = useRef<string | null>(null);
   function pick(idx: number, mods: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
     const uid = slides[idx]?.uid;
     if (!uid) return;
@@ -310,14 +321,21 @@ export function SetlistSongSlides({
       if (next.has(uid) && uid !== anchor) next.delete(uid);
       else next.add(uid);
       setPicked(next.size > 1 ? next : new Set());
+      lastClicked.current = uid;
       return;
     }
     if (mods.shiftKey && activeSelectedIdx !== null && !readOnly) {
-      const [lo, hi] = [Math.min(activeSelectedIdx, idx), Math.max(activeSelectedIdx, idx)];
-      setPicked(new Set(slides.slice(lo, hi + 1).map((sl) => sl.uid)));
+      // From the last slide clicked, as Finder does, keeping the slides already picked.
+      const last = slides.findIndex((sl) => sl.uid === lastClicked.current);
+      const from = last >= 0 ? last : activeSelectedIdx;
+      const [lo, hi] = [Math.min(from, idx), Math.max(from, idx)];
+      const next = new Set(picked.size > 1 ? picked : [slides[activeSelectedIdx]!.uid]);
+      for (const sl of slides.slice(lo, hi + 1)) next.add(sl.uid);
+      setPicked(next.size > 1 ? next : new Set());
       return;
     }
     setPicked(new Set());
+    lastClicked.current = uid;
     selectIndex(idx);
   }
 
@@ -403,14 +421,24 @@ export function SetlistSongSlides({
     setEditingUid(added.uid);
   }
 
+  function focusSlide(uid: string) {
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-slide-uid="${uid}"] button[aria-pressed]`)?.focus(),
+    );
+  }
+
   function handleDelete(uid: string) {
     const group = new Set(groupFor(uid));
     const removed = slides.map((sl, i) => ({ sl, i })).filter(({ sl }) => group.has(sl.uid));
     if (removed.length === 0) return;
     if (editingUid !== null && group.has(editingUid)) setEditingUid(null);
     const next = slides.filter((s) => !group.has(s.uid));
+    // A keyboard user whose slide went keeps their place: on the one after it.
+    const focusedUid = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-slide-uid]")?.dataset.slideUid;
+    const keepFocus = focusedUid !== undefined && group.has(focusedUid);
     mutate(next);
     setPicked(new Set());
+    if (keepFocus && next.length > 0) focusSlide(next[Math.min(removed[0]!.i, next.length - 1)]!.uid);
     const first = removed[0]!.i;
     if (activeSelectedIdx !== null && next.length > 0) {
       const clamped = Math.min(first, next.length - 1);
@@ -430,6 +458,10 @@ export function SetlistSongSlides({
           for (const { sl, i } of removed) now.splice(Math.min(i, now.length), 0, sl);
           mutate(now);
           setSaid(n === 1 ? "Slide put back." : `${n} slides put back.`);
+          // From the toast, focus would fall to the page: back to the slides.
+          if (document.activeElement === document.body || document.activeElement?.closest("[data-testid=toast]")) {
+            focusSlide(removed[0]!.sl.uid);
+          }
         },
       },
     });
@@ -477,7 +509,7 @@ export function SetlistSongSlides({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-slide-uid="${draggedUid}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
     });
   }
 
@@ -605,6 +637,29 @@ export function SetlistSongSlides({
   }
 
   const slideIds = useMemo(() => slides.map((s) => s.uid), [slides]);
+  // The outline row's menu again, on the item's own header: the outline is
+  // hidden on a narrow window.
+  const headerMenu = useContextMenu(
+    () => (
+      <>
+        {onMoveItem && (
+          <>
+            <MenuItem icon={<ArrowUp />} disabled={first} onSelect={() => onMoveItem(-1)}>
+              Move up
+            </MenuItem>
+            <MenuItem icon={<ArrowDown />} disabled={last} onSelect={() => onMoveItem(1)}>
+              Move down
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem icon={<X />} destructive onSelect={() => onRemoveSong?.()}>
+          Remove from service
+        </MenuItem>
+      </>
+    ),
+    { disabled: readOnly || !onRemoveSong },
+  );
 
   return (
     <section
@@ -612,7 +667,14 @@ export function SetlistSongSlides({
       data-song-block-id={item.id}
       className="mb-8 scroll-mt-4"
     >
-      <div className="group/song mb-2.5 flex flex-wrap items-baseline gap-2 border-b border-border pb-1.5">
+      {headerMenu.menu}
+      <div
+        className={cn(
+          "group/song mb-2.5 flex flex-wrap items-baseline gap-2 border-b border-border pb-1.5",
+          headerMenu.open && "bg-accent/60",
+        )}
+        onContextMenu={headerMenu.onContextMenu}
+      >
         {number !== undefined && (
           <span className="text-sm font-semibold tabular-nums text-muted-foreground">
             {number.toString().padStart(2, "0")}

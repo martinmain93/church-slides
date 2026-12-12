@@ -5,15 +5,18 @@ import { Menu, MenuItem, useContextMenu } from "@/components/ui/Menu";
 
 afterEach(cleanup);
 
-function Row({ onOpen, onDelete }: { onOpen: () => void; onDelete: () => void }) {
-  const ctx = useContextMenu(() => (
-    <>
-      <MenuItem onSelect={onOpen}>Open</MenuItem>
-      <MenuItem onSelect={onDelete} destructive>
-        Delete
-      </MenuItem>
-    </>
-  ));
+function Row({ onOpen, onDelete, live = false }: { onOpen: () => void; onDelete: () => void; live?: boolean }) {
+  const ctx = useContextMenu(
+    () => (
+      <>
+        <MenuItem onSelect={onOpen}>Open</MenuItem>
+        <MenuItem onSelect={onDelete} destructive>
+          Delete
+        </MenuItem>
+      </>
+    ),
+    { live },
+  );
   return (
     <div>
       <button type="button" data-testid="row" onContextMenu={ctx.onContextMenu}>
@@ -114,6 +117,17 @@ describe("a right-click menu from the keyboard", () => {
     window.removeEventListener("keydown", behind);
     expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Open" }));
     expect(behind).not.toHaveBeenCalled();
+  });
+
+  it("on the live view, lets an arrow drive the service and closes", () => {
+    const behind = vi.fn();
+    window.addEventListener("keydown", behind);
+    render(<Row onOpen={vi.fn()} onDelete={vi.fn()} live />);
+    fireEvent.contextMenu(screen.getByTestId("row"), { clientX: 40, clientY: 50 });
+    fireEvent.keyDown(document.body, { key: "ArrowRight" });
+    window.removeEventListener("keydown", behind);
+    expect(behind).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("opens on Shift+F10 for the focused row, with focus in the menu", () => {

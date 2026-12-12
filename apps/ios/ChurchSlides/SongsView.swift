@@ -63,13 +63,14 @@ struct SongsView: View {
             .onChange(of: router.newSongRequested, initial: true) { _, asked in
                 guard asked else { return }
                 router.newSongRequested = false
-                guard store.permissions.editSongs else { return }
+                guard store.permissions.editSongs, router.editorsOpen == 0 else { return }
                 router.songsPath.removeAll()
                 creation = SongEditorRequest(original: .newSong, organization: store.organizationId)
             }
             .onChange(of: router.findRequested, initial: true) { _, asked in
                 guard asked else { return }
                 router.findRequested = false
+                guard router.editorsOpen == 0 else { return }
                 router.songsPath.removeAll()
                 searching = true
             }

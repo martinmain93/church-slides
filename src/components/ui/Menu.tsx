@@ -195,7 +195,9 @@ if (typeof window !== "undefined") {
   });
 }
 
-export function useContextMenu(items: () => ReactNode, { disabled = false } = {}) {
+/** `live`: on the operator view, where the arrow keys drive the service, an
+ *  arrow closes a mouse-opened menu and moves the service as it always does. */
+export function useContextMenu(items: () => ReactNode, { disabled = false, live = false } = {}) {
   const [at, setAt] = useState<{ x: number; y: number; byKey: boolean } | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
   const openedByKey = useRef(false);
@@ -244,17 +246,19 @@ export function useContextMenu(items: () => ReactNode, { disabled = false } = {}
     [disabled],
   );
 
-  const menu = at ? <ContextMenuPanel at={at} close={close}>{items()}</ContextMenuPanel> : null;
+  const menu = at ? <ContextMenuPanel at={at} close={close} live={live}>{items()}</ContextMenuPanel> : null;
   return { onContextMenu, openBelow, menu, open: at !== null, close: () => close() };
 }
 
 function ContextMenuPanel({
   at,
   close,
+  live,
   children,
 }: {
   at: { x: number; y: number; byKey: boolean };
   close: (byKey?: boolean) => void;
+  live: boolean;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement | null>(null);
@@ -281,6 +285,10 @@ function ContextMenuPanel({
     const onKey = (e: KeyboardEvent) => {
       const el = panel.current;
       if (!el || el.contains(document.activeElement)) return;
+      if (live && e.key.startsWith("Arrow")) {
+        close();
+        return;
+      }
       if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
       e.preventDefault();
       e.stopPropagation();
@@ -289,7 +297,7 @@ function ContextMenuPanel({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [live, close]);
 
   useEffect(() => {
     // Scrolling or resizing moves what the menu was opened on.

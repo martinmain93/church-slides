@@ -93,7 +93,8 @@ export function SetlistSlideCard({
   emptyText,
   selected,
   picked = false,
-  idleClassName = "border-border hover:border-primary/50 hover:ring-1 hover:ring-primary/50",
+  // Hover is grey: yellow means picked, the slide an action applies to.
+  idleClassName = "border-border hover:border-foreground/40 hover:ring-1 hover:ring-foreground/25",
   editing,
   selectLabel,
   positionLabel,
@@ -270,6 +271,10 @@ export function SetlistSlideCard({
           <button
             type="button"
             onClick={(e) => {
+              // Off the card (the arrows drive the grid) and out of any search box,
+              // so Cmd/Ctrl+Z and Delete act on the slides. WebKit leaves the
+              // cursor where it was on a click.
+              (document.activeElement as HTMLElement | null)?.blur?.();
               e.currentTarget.blur();
               onSelect({ metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
             }}

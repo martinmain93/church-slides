@@ -83,6 +83,7 @@ import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context
 import { useServiceActions } from "@/components/home/useServiceActions";
 import { useSongFileImport } from "@/components/library/useSongFileImport";
 import type { ScripturePassage } from "@/types/generated";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 /** How many of the most-used songs the search panel offers before any typing. */
 const SUGGESTED_SONGS = 30;
@@ -258,10 +259,10 @@ export function ServiceBuilder({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-rail-item-id="${itemId}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
       gridRef.current
         ?.querySelector<HTMLElement>(`[data-slide-pos="${itemId}:${slideIdx}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
     });
   }, []);
 
@@ -272,16 +273,16 @@ export function ServiceBuilder({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-rail-item-id="${itemId}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
       const el = document.getElementById(`setlist-song-${itemId}`);
       const container = gridRef.current;
       if (el && container) {
         container.scrollTo?.({
           top: Math.max(0, el.offsetTop - 16),
-          behavior: "smooth",
+          behavior: scrollBehavior(),
         });
       } else {
-        el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        el?.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
       }
     });
   }, []);
@@ -615,10 +616,12 @@ export function ServiceBuilder({
 
   // An Undo outlives nothing: once this page closes (Start service, Back), the
   // service may be running, so its toast goes with the page.
-  const undoToast = useRef<number | null>(null);
+  // Every one of them: each Undo puts back its own item.
+  const undoToasts = useRef(new Set<number>());
   const dismissToast = toast.dismiss;
-  useEffect(() => () => {
-    if (undoToast.current !== null) dismissToast(undoToast.current);
+  useEffect(() => {
+    const open = undoToasts.current;
+    return () => open.forEach((t) => dismissToast(t));
   }, [dismissToast]);
 
   /** Out of the service, with Undo: a stray tap on a phone shouldn't cost a song's key and edits. */
@@ -656,7 +659,7 @@ export function ServiceBuilder({
         toast.error(`Couldn't put it back: ${err instanceof Error ? err.message : err}`);
       }
     };
-    undoToast.current = toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } });
+    undoToasts.current.add(toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } }));
   }
 
   async function handleDelete() {
@@ -1004,6 +1007,9 @@ export function ServiceBuilder({
             onSelectSlide={(slideIdx) => selectSlide(it.id, slideIdx)}
             onChanged={(how) => refresh(how?.refill)}
             onRemoveSong={() => void handleRemove(it.id)}
+            onMoveItem={(by) => moveItem(it.id, by)}
+            first={idx === 0}
+            last={idx === detail.items.length - 1}
             pendingEdits={pendingSlideEdits.current}
             onEditSong={onEditSong ? () => void handleEditSong(it) : undefined}
             openSongLabel={openSongLabel}

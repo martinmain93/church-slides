@@ -125,8 +125,17 @@ export function ServiceList({
       });
       if (!ok) return;
     }
+    // Where focus goes once the row has gone: the next row (or the one above).
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-service-id]")];
+    const at = rows.findIndex((r) => r.dataset.serviceId === sl.id);
+    const nextId = (rows[at + 1] ?? rows[at - 1])?.dataset.serviceId;
     try {
       await library.deleteSetlist(sl.id);
+      if (nextId) {
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLElement>(`[data-service-id="${nextId}"] [data-result]`)?.focus(),
+        );
+      }
       const left = (all ?? []).filter((item) => item.id !== sl.id);
       setAll(left);
       // Home reads the list too (whether there are any services at all).
@@ -271,7 +280,11 @@ function ServiceRowItem({
     </>
   ));
   return (
-    <li className={cn("group flex items-center gap-2 pr-3", ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
+    <li
+      data-service-id={sl.id}
+      className={cn("group flex items-center gap-2 pr-3", ctx.open && "bg-accent/60")}
+      onContextMenu={ctx.onContextMenu}
+    >
       {ctx.menu}
       <button
         type="button"

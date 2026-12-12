@@ -20,6 +20,8 @@ final class AppRouter {
     /// The iPad keyboard (or menu bar) asked for a new song, or the song search.
     var newSongRequested = false
     var findRequested = false
+    /// Song editors on screen: the keyboard commands that would replace them wait.
+    var editorsOpen = 0
     /// What went wrong with something started from the menu bar, to show.
     var menuProblem: String?
     /// Text of a chord sheet shared into the app, waiting in Ask's box.

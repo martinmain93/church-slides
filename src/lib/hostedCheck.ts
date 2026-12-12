@@ -49,15 +49,24 @@ export function hostedProblem(check: HostedAiCheck | null, listensOnline: boolea
 }
 
 /** Asks once when mounted (a service page opening), again when the
- *  computer comes back online. Desktop only. */
+ *  computer comes back online, and every half minute while the answer is
+ *  "offline" (Wi-Fi that's up with no internet fires no "online"). Desktop only. */
+const RETRY_OFFLINE_MS = 30_000;
+
 export function useHostedCheck(enabled: boolean): HostedAiCheck | null {
   const [check, setCheck] = useState<HostedAiCheck | null>(null);
   useEffect(() => {
     if (!enabled || !("__TAURI_INTERNALS__" in window)) return;
     let live = true;
+    let retry: number | undefined;
     const ask = () => {
+      window.clearTimeout(retry);
       hostedAiCheck().then(
-        (c) => live && setCheck(c),
+        (c) => {
+          if (!live) return;
+          setCheck(c);
+          if (c.state === "offline") retry = window.setTimeout(ask, RETRY_OFFLINE_MS);
+        },
         () => undefined,
       );
     };
@@ -68,6 +77,7 @@ export function useHostedCheck(enabled: boolean): HostedAiCheck | null {
     window.addEventListener("offline", offline);
     return () => {
       live = false;
+      window.clearTimeout(retry);
       window.removeEventListener("online", ask);
       window.removeEventListener("offline", offline);
     };
