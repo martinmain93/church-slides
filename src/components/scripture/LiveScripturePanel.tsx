@@ -54,16 +54,19 @@ const SEARCH_DEBOUNCE_MS = 200;
 export function LiveScripturePanel({
   translation: defaultTranslation,
   onAdd,
+  initialQuery = "",
 }: {
   /** The default from Settings; this service may have picked another. */
   translation: string;
+  /** A passage to look up at once (typed into the service page's song search). */
+  initialQuery?: string;
   /** Prep: add passages to the service instead of showing them. */
   onAdd?: (passages: ScripturePassage[]) => void | Promise<void>;
 }) {
   const translation = useActiveTranslation(defaultTranslation);
   const live = useLiveScripture();
   const [installedList, setInstalledList] = useState<ScriptureTranslationInfo[]>([]);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<ScripturePassage[]>([]);
   const [searching, setSearching] = useState(false);
   // null while unknown: say nothing until the catalog has answered.
@@ -244,7 +247,17 @@ export function LiveScripturePanel({
               setFromMessage(null);
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void onEnter();
+              if (e.key === "Enter") {
+                void onEnter();
+                // Live, the verse is up: the clicker and number keys move slides again.
+                if (!onAdd) e.currentTarget.blur();
+              }
+              // On the service page, Esc clears the box like the other searches;
+              // live, it gives the keys back to the slides.
+              if (e.key === "Escape") {
+                if (onAdd) setQuery("");
+                else e.currentTarget.blur();
+              }
             }}
             onPaste={(e) => {
               if (!onAdd) return;
@@ -258,7 +271,10 @@ export function LiveScripturePanel({
             placeholder={onAdd ? "Reference, words, or the pastor's message…" : "Reference or words…"}
             className="h-9 pl-9"
             disabled={installed === false}
+            autoFocus={initialQuery !== ""}
             data-testid="live-scripture-input"
+            // Planning only: Cmd/Ctrl+F finds it on the service page.
+            data-page-search={onAdd ? "" : undefined}
           />
         </div>
         {installedList.length > 1 && (

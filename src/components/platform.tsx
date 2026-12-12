@@ -63,7 +63,8 @@ export interface Platform {
   useTools?: (service: { setlistId: string; name: string; itemCount: number }) => ServiceTools;
   /** Find passages in the Bibles on this device. Without it a passage is
    * added by its reference, and the slides computer fills in the verses. */
-  BiblePanel?: ComponentType<{ onAdd: (passages: ScripturePassage[]) => void }>;
+  /** `query`: a passage typed into the songs search, to look up here. */
+  BiblePanel?: ComponentType<{ onAdd: (passages: ScripturePassage[]) => void; query?: string }>;
   /** Fill in the text of passages added by reference only; true when any changed. */
   fillVerses?: (service: SetlistDetail) => Promise<boolean>;
 

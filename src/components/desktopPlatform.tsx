@@ -81,7 +81,7 @@ function useHasSongHistory(): boolean {
 }
 
 
-function BiblePanel({ onAdd }: { onAdd: (passages: ScripturePassage[]) => void }) {
+function BiblePanel({ onAdd, query }: { onAdd: (passages: ScripturePassage[]) => void; query?: string }) {
   const scriptureSettings = useScriptureSettings();
-  return <LiveScripturePanel translation={scriptureSettings.translation} onAdd={onAdd} />;
+  return <LiveScripturePanel translation={scriptureSettings.translation} onAdd={onAdd} initialQuery={query} />;
 }

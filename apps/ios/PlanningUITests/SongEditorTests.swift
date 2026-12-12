@@ -5,7 +5,7 @@ import XCTest
 final class SongEditorTests: LocalPlanningTest {
     override func setUpWithError() throws {
         try super.setUpWithError()
-        app.tabBars.buttons["Songs"].tap()
+        tab("Songs").tap()
     }
 
     func testCreateEditChordsAndReopen() throws {

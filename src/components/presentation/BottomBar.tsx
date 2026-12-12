@@ -6,7 +6,9 @@
  * stays open while the pointer is over it (so the AI pill in its toolbar can
  * be clicked). Closes 2 s after the pointer leaves both. Key presses and
  * song changes deliberately don't open it: the congregation is looking at
- * this screen.
+ * this screen. A key press closes it at once (someone driving from the
+ * keyboard or a clicker doesn't need it over the words), and only moving
+ * the mouse brings it back.
  *
  * Both columns hold the whole service — every slide, every song — and
  * scroll, keeping the one on screen at the top so what's next is in view.
@@ -78,7 +80,12 @@ export function BottomBar({
       }, HIDE_AFTER_MS);
     }
 
+    // Only a real move counts: the page can send a mousemove when what's
+    // under a still pointer changes (a new slide).
+    let last: { x: number; y: number } | null = null;
     function onMouseMove(ev: MouseEvent) {
+      if (last && last.x === ev.clientX && last.y === ev.clientY) return;
+      last = { x: ev.clientX, y: ev.clientY };
       const overPanel =
         ev.target instanceof Node && !!panelRef.current?.contains(ev.target);
       if (overPanel || window.innerHeight - ev.clientY <= HOVER_ZONE_PX) hold();
@@ -90,9 +97,19 @@ export function BottomBar({
       if (!ev.relatedTarget) release();
     }
 
+    function onKeyDown(ev: KeyboardEvent) {
+      // Keys typed into the bar itself (a menu it opened) leave it be.
+      if (ev.target instanceof Node && panelRef.current?.contains(ev.target)) return;
+      if (hideTimer) clearTimeout(hideTimer);
+      hideTimer = null;
+      setShown(false);
+    }
+
     window.addEventListener("mousemove", onMouseMove);
     document.addEventListener("mouseout", onMouseOut);
+    window.addEventListener("keydown", onKeyDown);
     return () => {
+      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseout", onMouseOut);
       if (hideTimer) clearTimeout(hideTimer);

@@ -1157,6 +1157,8 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
               markDirty();
             }}
             placeholder="Untitled song"
+            // A new song starts with its name (not on a phone: no keyboard jumping up).
+            autoFocus={songId === null && !phone}
             className="h-9 max-w-md text-base font-semibold"
           />
           {!showHarmonyControls && chart?.key && (

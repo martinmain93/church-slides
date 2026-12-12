@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 
 import { DebugPanel } from "@/components/debug/DebugPanel";
+import { usePageShortcuts } from "@/lib/pageShortcuts";
 import { HomeScreen } from "@/components/home/HomeScreen";
 import { LibraryView } from "@/components/library/LibraryView";
 import { AudioSetupWizard } from "@/components/onboarding/AudioSetupWizard";
@@ -133,6 +134,7 @@ function Inner() {
   useLibraryChanged(bumpReload);
   // The display look belongs to the open library.
   useEffect(() => void loadLibraryLook(), []);
+  usePageShortcuts();
   useLibraryChanged(() => void loadLibraryLook());
   useAssistantImport((summary) => {
     toast.success(`AI assistant — ${summary}`);
@@ -397,6 +399,7 @@ function Inner() {
       <DebugPanel />
       {/* Another operator sending a setlist, or asking to copy one. */}
       <IncomingSync
+        held={view.kind === "presentation" || view.kind === "operator"}
         onImported={(m) => {
           toast.success(m);
           bumpReload();

@@ -12,6 +12,7 @@
  * computer, or "Their whole library" at the top of the other's setlists.
  */
 
+import { usePeerRequestsWaiting } from "@/components/peerSync/IncomingSync";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDownToLine, ArrowUpFromLine, Laptop, Loader2, Radio } from "lucide-react";
 
@@ -77,6 +78,7 @@ export function PeerSyncButton({
   align?: "left" | "right";
 }) {
   const { peers, me, refreshMe } = usePeers();
+  const waiting = usePeerRequestsWaiting();
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (openSignal > 0) setOpen(true);
@@ -220,16 +222,18 @@ export function PeerSyncButton({
 
   return (
     <div className="relative" ref={panelRef}>
-      {(!hideWhenAlone || peers.length > 0) && (
+      {(!hideWhenAlone || peers.length > 0 || waiting > 0) && (
         <Button
           variant="outline"
           size="sm"
           className="h-8 gap-1"
           onClick={() => setOpen((v) => !v)}
           title={
-            setlistId
-              ? "Send or get a service from another Church Slides computer on this network"
-              : "Get a service from another Church Slides computer on this network"
+            waiting > 0
+              ? `${waiting === 1 ? "A request" : `${waiting} requests`} from another computer will show when the service ends`
+              : setlistId
+                ? "Send or get a service from another Church Slides computer on this network"
+                : "Get a service from another Church Slides computer on this network"
           }
           data-testid="peer-sync-button"
         >
@@ -237,6 +241,9 @@ export function PeerSyncButton({
           Nearby
           {peers.length > 0 && (
             <span className="ml-1 rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{peers.length}</span>
+          )}
+          {waiting > 0 && (
+            <span className="ml-1 size-2 rounded-full bg-amber-500" aria-label={`${waiting} waiting`} data-testid="peer-waiting" />
           )}
         </Button>
       )}
