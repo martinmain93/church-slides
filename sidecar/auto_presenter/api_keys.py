@@ -32,6 +32,7 @@ import logging
 import os
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from auto_presenter.config import app_data_dir
 
@@ -121,6 +122,9 @@ def hosted_gateway() -> tuple[str, str] | None:
     base, key, expires = data.get("base_url"), data.get("key"), data.get("expires_at")
     if not (isinstance(base, str) and isinstance(key, str) and isinstance(expires, (int, float))):
         return None
+    # The key is never sent in the clear (a file an older version wrote).
+    if not _url_ok(base, secure="https", local="http"):
+        return None
     if expires <= time.time() * 1000:
         return None
     # A key for Ask only (a set leader's) can't hear spoken requests.
@@ -143,11 +147,22 @@ def _speech_entry() -> dict | None:
     return speech
 
 
-def _speech_url_ok(url) -> bool:
-    """Only an encrypted socket, except to this computer (development)."""
+def _url_ok(url, *, secure: str, local: str) -> bool:
+    """Encrypted, except to this computer (development)."""
     if not isinstance(url, str):
         return False
-    return url.startswith("wss://") or url.startswith(("ws://127.0.0.1", "ws://localhost"))
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    if parts.scheme == secure:
+        return True
+    return parts.scheme == local and parts.hostname in ("localhost", "127.0.0.1", "::1")
+
+
+def _speech_url_ok(url) -> bool:
+    """Only an encrypted socket, except to this computer (development)."""
+    return _url_ok(url, secure="wss", local="ws")
 
 
 def hosted_speech_url() -> str | None:

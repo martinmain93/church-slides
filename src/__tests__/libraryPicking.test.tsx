@@ -78,6 +78,20 @@ describe("picking songs in the library", () => {
     expect(await screen.findByText(/One was already in it\./)).toBeInTheDocument();
   });
 
+  it("picks from the keyboard with Shift and an arrow", async () => {
+    const lib = await library();
+    await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    show(lib);
+    await screen.findByTestId("song-list");
+
+    const first = within(row("Amazing Grace")).getByRole("button");
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown", shiftKey: true });
+    expect(screen.getByTestId("picked-songs")).toHaveTextContent("2 songs");
+    expect(document.activeElement).toBe(within(row("Holy, Holy, Holy")).getByRole("button"));
+  });
+
   it("opens a song on a plain click, and offers Open and Delete on a right click", async () => {
     const lib = await library();
     const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });

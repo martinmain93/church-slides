@@ -641,7 +641,8 @@ export function ServiceBuilder({
     // A keyboard user keeps their place in the running order: on the next item.
     const at = order.indexOf(itemId);
     const nextId = order[at + 1] ?? order[at - 1];
-    const inRail = !!document.activeElement?.closest("[data-rail-item-id]") || document.activeElement === document.body;
+    // (Only from the outline: after a mouse remove, the slides keep the keys.)
+    const inRail = !!document.activeElement?.closest("[data-rail-item-id]");
     try {
       await library.removeItem(setlistId, itemId);
       await refresh();
@@ -651,7 +652,6 @@ export function ServiceBuilder({
     }
     if (inRail && nextId) {
       requestAnimationFrame(() => {
-        if (document.activeElement !== document.body) return;
         document.querySelector<HTMLElement>(`[data-rail-item-id="${nextId}"] button:not([aria-label^="Move"])`)?.focus();
       });
     }

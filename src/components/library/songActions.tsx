@@ -70,9 +70,13 @@ export function useSongActions(loadKey: unknown) {
   /** Adds the songs the service doesn't have yet, and says which it had. */
   async function addToService(service: SetlistRow, songs: SongRow[]): Promise<void> {
     const name = service.name || "the service";
-    const there = new Set(
-      ((await library.getSetlist(service.id).catch(() => null))?.items ?? []).map((i) => i.song_id).filter((id) => id !== null),
-    );
+    const detail = await library.getSetlist(service.id).catch(() => null);
+    if (!detail) {
+      // Without its songs, there's no telling what it has already.
+      toast.error(`Couldn't open ${name}.`);
+      return;
+    }
+    const there = new Set(detail.items.map((i) => i.song_id).filter((id) => id !== null));
     const already = songs.filter((s) => there.has(s.id));
     const fresh = songs.filter((s) => !there.has(s.id));
     if (fresh.length === 0) {

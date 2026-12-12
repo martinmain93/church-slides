@@ -76,6 +76,8 @@ interface Props {
   deleteLabel?: string;
   /** On the live operator view: the arrows keep driving the service. */
   live?: boolean;
+  /** Its right-click menu is opening. */
+  onMenuOpen?: () => void;
   /** "Duplicate", or "Duplicate 3 slides" for a group. */
   duplicateLabel?: string;
   /** Option/Alt + an arrow on the selected card moves it one place (prep). */
@@ -114,6 +116,7 @@ export function SetlistSlideCard({
   data,
   deleteLabel = "Delete",
   live = false,
+  onMenuOpen,
   duplicateLabel = "Duplicate",
   onMove,
   deleteOnKey = false,
@@ -219,7 +222,14 @@ export function SetlistSlideCard({
       style={style}
       {...data}
       {...(editing || readOnly ? {} : listeners)}
-      onContextMenu={readOnly ? undefined : menu.onContextMenu}
+      onContextMenu={
+        readOnly
+          ? undefined
+          : (e) => {
+              onMenuOpen?.();
+              menu.onContextMenu(e);
+            }
+      }
       className="group relative w-full scroll-mt-12 scroll-mb-4"
     >
       <div
@@ -289,8 +299,9 @@ export function SetlistSlideCard({
               if (e.currentTarget.matches?.(":focus-visible")) onSelect({ metaKey: false, ctrlKey: false, shiftKey: false });
             }}
             onDoubleClick={readOnly ? undefined : onStartEdit}
-            aria-label={selectLabel}
-            aria-description={[sectionLabel, positionLabel].filter(Boolean).join(", ") || undefined}
+            // Each card its own name ("Verse 2, slide 2 of 8"), not twenty "Select slide"s.
+            aria-label={positionLabel ? `${sectionLabel ? `${sectionLabel}, ` : ""}slide ${positionLabel}` : selectLabel}
+            aria-description={positionLabel ? undefined : sectionLabel || undefined}
             aria-pressed={selected || picked}
             className="absolute inset-0 cursor-pointer overflow-hidden text-center"
           >

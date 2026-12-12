@@ -168,14 +168,14 @@ describe("the web service page is the desktop's builder", () => {
 
     const words = () => screen.getAllByTestId("setlist-slide-card").map((c) => c.textContent?.replace(/^verse 1/i, ""));
     const pick = (i: number, mods: object = {}) =>
-      fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+      fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[i]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1, ...mods });
     expect(words()).toEqual(["One", "Two", "Three", "Four"]);
     pick(0);
     pick(2, { metaKey: true });
     expect(screen.getAllByTestId("setlist-slide-card").filter((c) => c.firstElementChild?.className.includes("ring-2"))).toHaveLength(2);
     fireEvent.keyDown(document.body, { key: "Delete" });
     await waitFor(() => expect(words()).toEqual(["Two", "Four"]));
-    expect(await screen.findByText("Deleted 2 slides.")).toBeInTheDocument();
+    expect(await screen.findByText("Deleted 2 slides from Four.")).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
     await waitFor(() => expect(words()).toEqual(["One", "Two", "Three", "Four"]));
     // Back as the library has it: no longer an edit for this service.
@@ -193,7 +193,7 @@ describe("the web service page is the desktop's builder", () => {
 
     const cards = () => screen.getAllByTestId("setlist-slide-card");
     const pick = (i: number, mods: object = {}) =>
-      fireEvent.click(within(cards()[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+      fireEvent.click(within(cards()[i]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1, ...mods });
     const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
     pick(0);
     pick(2, { metaKey: true });
@@ -210,7 +210,7 @@ describe("the web service page is the desktop's builder", () => {
     await open(lib, id);
 
     const cards = () => screen.getAllByTestId("setlist-slide-card");
-    const button = (i: number) => within(cards()[i]!).getByRole("button", { name: "Select slide" });
+    const button = (i: number) => within(cards()[i]!).getByRole("button", { name: /slide \d+ of \d+/ });
     fireEvent.click(button(0), { detail: 1 });
     button(0).focus();
     fireEvent.keyDown(button(0), { key: "ArrowRight" });
@@ -222,6 +222,37 @@ describe("the web service page is the desktop's builder", () => {
     expect(cards()).toHaveLength(3);
   });
 
+  it("picks with Shift and an arrow, and Cmd+Z waits while a dialog asks", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const cards = () => screen.getAllByTestId("setlist-slide-card");
+    const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
+    fireEvent.click(within(cards()[0]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1 });
+    fireEvent.keyDown(document.body, { key: "ArrowRight", shiftKey: true });
+    fireEvent.keyDown(document.body, { key: "ArrowRight", shiftKey: true });
+    await waitFor(() => expect(ringed()).toEqual([0, 1, 2]));
+    // Back one: the last slide leaves the pick.
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", shiftKey: true });
+    await waitFor(() => expect(ringed()).toEqual([0, 1]));
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    // A dialog on screen: Cmd+Z leaves the page alone.
+    const dialog = document.createElement("div");
+    dialog.setAttribute("aria-modal", "true");
+    document.body.appendChild(dialog);
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await settle();
+    expect(cards()).toHaveLength(1);
+    dialog.remove();
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await waitFor(() => expect(cards()).toHaveLength(3));
+  });
+
   it("keeps a keyboard user's place when their slide is deleted", async () => {
     screenWidth(1400);
     const lib = await library();
@@ -231,7 +262,7 @@ describe("the web service page is the desktop's builder", () => {
     await open(lib, id);
 
     const cards = () => screen.getAllByTestId("setlist-slide-card");
-    const button = (i: number) => within(cards()[i]!).getByRole("button", { name: "Select slide" });
+    const button = (i: number) => within(cards()[i]!).getByRole("button", { name: /slide \d+ of \d+/ });
     fireEvent.click(button(1), { detail: 1 });
     button(1).focus();
     fireEvent.contextMenu(cards()[1]!, { clientX: 20, clientY: 20 });
@@ -252,7 +283,7 @@ describe("the web service page is the desktop's builder", () => {
     const cards = () => screen.getAllByTestId("setlist-slide-card");
     const words = () => cards().map((c) => c.textContent?.replace(/^verse 1/i, ""));
     const pick = (i: number, mods: object = {}) =>
-      fireEvent.click(within(cards()[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+      fireEvent.click(within(cards()[i]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1, ...mods });
     pick(0);
     pick(2, { metaKey: true });
     fireEvent.contextMenu(cards()[0]!, { clientX: 20, clientY: 20 });
@@ -275,7 +306,7 @@ describe("the web service page is the desktop's builder", () => {
     await open(lib, id);
 
     const words = () => screen.getAllByTestId("setlist-slide-card").map((c) => c.textContent?.replace(/^verse 1/i, ""));
-    fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: "Select slide" }), { detail: 1 });
+    fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1 });
     fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true });
     await waitFor(() => expect(words()).toEqual(["Two", "One", "Three"]));
     expect(await screen.findByText("Slide moved to 2 of 3.")).toBeInTheDocument();
@@ -372,7 +403,7 @@ describe("the web service page is the desktop's builder", () => {
     );
     await screen.findByTestId("setlist-workspace");
     await settle();
-    fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: "Select slide" }), { detail: 1 });
+    fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1 });
     fireEvent.keyDown(document.body, { key: "Delete" });
     expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
     act(() => close());

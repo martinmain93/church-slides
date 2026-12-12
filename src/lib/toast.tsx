@@ -22,6 +22,7 @@ import {
 } from "react";
 
 import { cn } from "@/lib/utils";
+import { pageCovered } from "@/lib/pageShortcuts";
 
 export type ToastVariant = "info" | "success" | "error";
 
@@ -88,6 +89,8 @@ export function ToastProvider({ children }: ProviderProps) {
       if (e.key.toLowerCase() !== "z" || e.shiftKey || e.altKey) return;
       if (!(e.metaKey || e.ctrlKey)) return;
       if (e.defaultPrevented || isTextField(e.target)) return;
+      // Not behind a dialog or a menu: the question on screen comes first.
+      if (pageCovered()) return;
       const last = [...toastsRef.current].reverse().find((t) => t.action?.label === "Undo");
       if (!last) return;
       e.preventDefault();

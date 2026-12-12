@@ -53,10 +53,26 @@ export function hostedProblem(
   return null;
 }
 
-/** Asks once when mounted (a service page opening), again when the
- *  computer comes back online, and every half minute while the answer is
- *  "offline" (Wi-Fi that's up with no internet fires no "online"). Desktop only. */
+/** Asks once when mounted (a service page opening) and again when the
+ *  computer comes back online. Then, while the page is open:
+ *  - offline (Wi-Fi that's up with no internet fires no "online"): every half minute;
+ *  - no answer (a key that expired while the laptop slept renews within a
+ *    couple of minutes): every half minute for a few minutes, then quiet, as
+ *    an older server never answers;
+ *  - a problem (a provider refusing, an allowance spent): every two minutes,
+ *    so the warning goes once it's fixed.
+ *  Desktop only. */
 const RETRY_OFFLINE_MS = 30_000;
+const UNKNOWN_TRIES = 8;
+const RETRY_PROBLEM_MS = 120_000;
+
+/** When to ask again after `c`, or null to stop. */
+export function nextAsk(c: HostedAiCheck, unknownsSoFar: number): number | null {
+  if (c.state === "offline") return RETRY_OFFLINE_MS;
+  if (c.state === "unknown") return unknownsSoFar <= UNKNOWN_TRIES ? RETRY_OFFLINE_MS : null;
+  if (c.state === "answered" && (c.chat !== "ok" || c.speech !== "ok" || c.allowance !== "ok")) return RETRY_PROBLEM_MS;
+  return null;
+}
 
 export function useHostedCheck(enabled: boolean): HostedAiCheck | null {
   const [check, setCheck] = useState<HostedAiCheck | null>(null);
@@ -71,11 +87,9 @@ export function useHostedCheck(enabled: boolean): HostedAiCheck | null {
         (c) => {
           if (!live) return;
           setCheck(c);
-          // Offline, or no answer (a key that expired while the laptop slept
-          // renews within a minute): ask again.
-          // (An older server never answers: a few tries, then quiet.)
           if (c.state === "unknown") unknowns++;
-          if (c.state === "offline" || (c.state === "unknown" && unknowns <= 3)) retry = window.setTimeout(ask, RETRY_OFFLINE_MS);
+          const wait = nextAsk(c, unknowns);
+          if (wait !== null) retry = window.setTimeout(ask, wait);
         },
         () => undefined,
       );
@@ -83,12 +97,16 @@ export function useHostedCheck(enabled: boolean): HostedAiCheck | null {
     ask();
     // Only matters to a computer that uses the organization's AI.
     const offline = () => live && setCheck((c) => (c && c.state !== "not_used" ? { state: "offline" } : c));
-    window.addEventListener("online", ask);
+    const online = () => {
+      unknowns = 0;
+      ask();
+    };
+    window.addEventListener("online", online);
     window.addEventListener("offline", offline);
     return () => {
       live = false;
       window.clearTimeout(retry);
-      window.removeEventListener("online", ask);
+      window.removeEventListener("online", online);
       window.removeEventListener("offline", offline);
     };
   }, [enabled]);

@@ -61,6 +61,7 @@ import { VuMeter } from "@/components/ui/VuMeter";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 import type { RecordingSummary } from "@/types/generated";
+import { hostedProblem, useHostedCheck } from "@/lib/hostedCheck";
 
 export function SettingsPage({
   page,
@@ -914,11 +915,15 @@ function SpokenRequestsToggle({
   const keyed = active?.model_kind === "hosted" && active.has_api_key === true;
   const allowanceOf = useOrgAllowance();
   const on = value ?? keyed;
+  // The same answer as the service page's AI pill, in the same words.
+  const problem = hostedProblem(useHostedCheck(on), false);
   return (
     <Field
       label="Act on spoken requests"
       hint={
-        value === null
+        on && problem
+          ? problem.detail
+          : value === null
           ? allowanceOf
             ? `On: ${allowanceOf}’s plan covers it.`
             : keyed

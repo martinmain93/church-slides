@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hostedProblem } from "@/lib/hostedCheck";
+import { hostedProblem, nextAsk } from "@/lib/hostedCheck";
 
 const answered = (over: Partial<{ chat: string; speech: string; allowance: string }> = {}) => ({
   state: "answered" as const,
@@ -42,5 +42,16 @@ describe("the check before a service", () => {
     expect(hostedProblem({ state: "offline" }, false, true)).toBeNull();
     // Listening online still needs the internet.
     expect(hostedProblem({ state: "offline" }, true, true)?.blocking).toBe(true);
+  });
+
+  it("asks again while it matters, and goes quiet when it doesn't", () => {
+    expect(nextAsk({ state: "offline" }, 0)).toBe(30_000);
+    // Long enough for a key that expired in sleep to be renewed (2 min after a failure).
+    expect(nextAsk({ state: "unknown" }, 8)).toBe(30_000);
+    expect(nextAsk({ state: "unknown" }, 9)).toBeNull();
+    // A warning goes once it's fixed.
+    expect(nextAsk(answered({ chat: "failing" }), 0)).toBe(120_000);
+    expect(nextAsk(answered(), 0)).toBeNull();
+    expect(nextAsk({ state: "not_used" }, 0)).toBeNull();
   });
 });

@@ -213,10 +213,21 @@ export function LibraryView({
     onOpenSong(song.id);
   }
 
+  /** Shift+↓/↑: this song and the next are picked, and focus moves on. */
+  function shiftArrow(song: SongRow, by: 1 | -1) {
+    const list = shown ?? [];
+    const at = list.findIndex((s) => s.id === song.id);
+    const next = list[at + by];
+    if (at < 0 || !next) return;
+    setPicked(new Set([...picked, song.id, next.id]));
+    anchor.current = next.id;
+    document.querySelector<HTMLElement>(`[data-song-id="${next.id}"] button[data-result]`)?.focus();
+  }
+
   async function deletePicked(songs: SongRow[]) {
     const gone = await actions.deleteSongs(songs);
     if (gone.size > 0) {
-      setPicked(new Set());
+      setPicked((p) => new Set([...p].filter((id) => !gone.has(id))));
       setSongs((all) => all?.filter((s) => !gone.has(s.id)) ?? all);
       setImported((n) => n + 1);
     }
@@ -378,6 +389,7 @@ export function LibraryView({
                 matched={searching ? found?.reasons[song.id] : undefined}
                 picked={picked.has(song.id)}
                 onClick={(e) => clickRow(song, e)}
+                onShiftArrow={canPick ? (by) => shiftArrow(song, by) : undefined}
                 menu={() => (
                   <>
                     {/* Open is for one song; a group's menu has only what acts on them all. */}
@@ -392,7 +404,11 @@ export function LibraryView({
                         <ComingServices
                           count={picked.has(song.id) ? pickedSongs.length : 1}
                           services={actions.coming}
-                          onPick={(sl) => void actions.addToService(sl, picked.has(song.id) ? pickedSongs : [song])}
+                          onPick={(sl) => {
+                            // A group's add clears the pick, as from the bar.
+                            const group = picked.has(song.id);
+                            void actions.addToService(sl, group ? pickedSongs : [song]).then(() => group && setPicked(new Set()));
+                          }}
                         />
                       </>
                     )}
@@ -461,6 +477,7 @@ function SongRowItem({
   matched,
   picked = false,
   onClick,
+  onShiftArrow,
   menu,
 }: {
   song: SongRow;
@@ -476,6 +493,8 @@ function SongRowItem({
   picked?: boolean;
   /** A plain click opens it; with Cmd/Ctrl or Shift it's picked. */
   onClick: (e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => void;
+  /** Shift+↓/↑ on it: pick from the keyboard. */
+  onShiftArrow?: (by: 1 | -1) => void;
   /** Its right-click menu. */
   menu: () => React.ReactNode;
 }) {
@@ -489,7 +508,15 @@ function SongRowItem({
       <button
         type="button"
         onClick={(e) => onClick({ metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey })}
-        aria-pressed={picked || undefined}
+        onKeyDown={(e) => {
+          if (!onShiftArrow || !e.shiftKey || e.metaKey || e.ctrlKey || e.altKey) return;
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          e.stopPropagation();
+          onShiftArrow(e.key === "ArrowDown" ? 1 : -1);
+        }}
+        // Opening is what a click does; being picked is a state it's in.
+        aria-description={picked ? "Picked" : undefined}
         data-result
         className={cn(
           "flex min-h-14 w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none sm:gap-4 sm:px-6",

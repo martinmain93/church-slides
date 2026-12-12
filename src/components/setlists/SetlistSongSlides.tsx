@@ -59,6 +59,7 @@ import { useToast } from "@/lib/toast";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
 import { MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { splitAt } from "@/lib/slideSplit";
+import { isTypingTarget } from "@/lib/slideKeys";
 import { scrollBehavior } from "@/lib/scrollBehavior";
 
 const PERSIST_DEBOUNCE_MS = 600;
@@ -160,10 +161,12 @@ export function SetlistSongSlides({
     selectedSlideIdx !== undefined ? selectedSlideIdx : localSelectedIdx;
   // Undo works on this list while it's open. Once it closes (another item,
   // Back, Start service) the edit has been saved and the toast goes with it.
-  const undoToast = useRef<number | null>(null);
+  // One per delete: Cmd+Z, pressed again, puts back the one before.
+  const undoToasts = useRef(new Set<number>());
   const dismissToast = toast.dismiss;
-  useEffect(() => () => {
-    if (undoToast.current !== null) dismissToast(undoToast.current);
+  useEffect(() => {
+    const open = undoToasts.current;
+    return () => open.forEach((t) => dismissToast(t));
   }, [dismissToast]);
 
   useEffect(() => {
@@ -291,6 +294,31 @@ export function SetlistSongSlides({
       setEditingUid(null);
     }
   }
+
+  // Shift+arrow picks from the keyboard, as Shift-click does: the group grows
+  // (or shrinks back) towards the next slide, which becomes the selected one.
+  useEffect(() => {
+    if (readOnly || activeSelectedIdx === null) return;
+    function onKey(ev: KeyboardEvent) {
+      if (!ev.shiftKey || ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      const by = ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : 0;
+      if (by === 0 || isTypingTarget(ev.target)) return;
+      const from = activeSelectedIdx!;
+      const to = from + by;
+      if (to < 0 || to >= slides.length) return;
+      ev.preventDefault();
+      const next = new Set(picked.size > 0 ? picked : [slides[from]!.uid]);
+      const toUid = slides[to]!.uid;
+      // Stepping back onto a picked slide gives up the one being left.
+      if (next.has(toUid)) next.delete(slides[from]!.uid);
+      else next.add(toUid);
+      selectIndex(to);
+      setPicked(next.size > 1 ? next : new Set());
+      setSaid(next.size > 1 ? `${next.size} slides picked.` : "");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
 
   // The group goes when the selection moves out of it (arrow keys, another
   // song) or on Escape.
@@ -437,7 +465,8 @@ export function SetlistSongSlides({
     const next = slides.filter((s) => !group.has(s.uid));
     // A keyboard user whose slide went keeps their place: on the one after it.
     const focusedUid = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-slide-uid]")?.dataset.slideUid;
-    const keepFocus = focusedUid !== undefined && group.has(focusedUid);
+    // (or, from the keyboard with nothing focused, on the slide now selected)
+    const keepFocus = (focusedUid !== undefined && group.has(focusedUid)) || document.activeElement === document.body;
     mutate(next);
     setPicked(new Set());
     if (keepFocus && next.length > 0) focusSlide(next[Math.min(removed[0]!.i, next.length - 1)]!.uid);
@@ -449,8 +478,9 @@ export function SetlistSongSlides({
     }
     const n = removed.length;
     setSaid(n === 1 ? "Slide deleted." : `${n} slides deleted.`);
-    if (undoToast.current !== null) toast.dismiss(undoToast.current);
-    undoToast.current = toast.show(n === 1 ? "Deleted a slide." : `Deleted ${n} slides.`, {
+    const from = item.song?.title ?? textContent(item)?.title;
+    const what = n === 1 ? "a slide" : `${n} slides`;
+    undoToasts.current.add(toast.show(from ? `Deleted ${what} from ${from}.` : `Deleted ${what}.`, {
       duration: 10_000,
       action: {
         label: "Undo",
@@ -466,7 +496,7 @@ export function SetlistSongSlides({
           }
         },
       },
-    });
+    }));
   }
 
   function handleAdd() {
@@ -929,6 +959,11 @@ export function SetlistSongSlides({
                 positionLabel={`${slideIdx + 1} of ${slides.length}`}
                 inGroup={picked.size > 1 && picked.has(slide.uid)}
                 onSelect={(mods) => pick(slideIdx, mods)}
+                // Right-clicking outside the pick makes it the slide the menu
+                // is for, as in Finder: what's highlighted is what's acted on.
+                onMenuOpen={() => {
+                  if (!picked.has(slide.uid) && activeSelectedIdx !== slideIdx) pick(slideIdx, { metaKey: false, ctrlKey: false, shiftKey: false });
+                }}
                 onStartEdit={() => {
                   selectIndex(slideIdx);
                   setEditingUid(slide.uid);

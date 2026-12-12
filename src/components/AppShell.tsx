@@ -226,13 +226,21 @@ function Inner() {
     if (item === "new-service") {
       if (permissions.editServices) void services.create();
     } else if (item === "new-song") {
-      if (permissions.editSongs) setView({ kind: "editor", songId: null, fresh: Date.now() });
+      // From a service, Back goes back to it, where the new song can be added.
+      if (permissions.editSongs) {
+        setView({ kind: "editor", songId: null, fresh: Date.now(), fromSetlist: view.kind === "setlist" ? view.id : undefined });
+      }
     }
     else if (item === "settings") setView({ kind: "settings", page: "ai" });
-    else if (item === "find" && !menuFind()) {
-      // A page with no search (Settings): the songs, with the cursor in theirs.
-      setView({ kind: "library" });
-      setTimeout(() => menuFind(), 50);
+    else if (item === "find") {
+      // Typing to Ask: its own box keeps the cursor.
+      if (document.activeElement?.closest('[data-testid="assistant-panel"]')) return;
+      // Settings has no search: the songs, with the cursor in theirs. (In a
+      // song being edited, ⌘F does nothing, as the key does.)
+      if (!menuFind() && view.kind === "settings") {
+        setView({ kind: "library" });
+        setTimeout(() => menuFind(), 50);
+      }
     }
   });
 
