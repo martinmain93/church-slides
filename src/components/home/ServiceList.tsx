@@ -5,6 +5,7 @@
  * adds a Start button to each row and its own header buttons.
  */
 
+import { cn } from "@/lib/utils";
 import { shortcutLabel } from "@/lib/pageShortcuts";
 import { resultKeys } from "@/lib/resultKeys";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -270,7 +271,7 @@ function ServiceRowItem({
     </>
   ));
   return (
-    <li className="group flex items-center gap-2 pr-3" onContextMenu={ctx.onContextMenu}>
+    <li className={cn("group flex items-center gap-2 pr-3", ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
       {ctx.menu}
       <button
         type="button"

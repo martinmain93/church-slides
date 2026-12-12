@@ -6,6 +6,7 @@ struct SongsView: View {
     @State private var query = ""
     @State private var creation: SongEditorRequest?
     @State private var searching = false
+    @State private var problem: String?
 
     var body: some View {
         @Bindable var router = router
@@ -18,8 +19,12 @@ struct SongsView: View {
                         Button("Open", systemImage: "music.note") { router.songsPath.append(song.id) }
                         if store.permissions.editSongs {
                             Button("Edit song", systemImage: "pencil") {
-                                guard let original = try? store.library?.editableSong(id: song.id) else { return }
-                                creation = SongEditorRequest(original: original, start: original, organization: store.organizationId)
+                                do {
+                                    guard let original = try store.library?.editableSong(id: song.id) else { return }
+                                    creation = SongEditorRequest(original: original, start: original, organization: store.organizationId)
+                                } catch {
+                                    problem = LibraryStore.text(error)
+                                }
                             }
                         }
                     }
@@ -33,6 +38,7 @@ struct SongsView: View {
                     }
                 }
             }
+            .planningError($problem)
             .refreshable { await store.sync() }
             .searchable(text: $query, isPresented: $searching, prompt: "Title or words")
             .textInputAutocapitalization(.never)
@@ -47,6 +53,8 @@ struct SongsView: View {
             }
             .sheet(item: $creation) { request in
                 SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords) { id in
+                    // A new song opens once saved; an edit (from a long press) leaves the list as it was.
+                    guard request.start == nil else { return }
                     query = ""
                     router.songsPath.append(id)
                 }

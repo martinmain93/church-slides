@@ -225,14 +225,19 @@ pub enum HostedAiCheck {
 pub async fn hosted_ai_check(app: tauri::AppHandle) -> HostedAiCheck {
     use tauri::Manager;
     let Ok(dir) = app.path().app_data_dir() else { return HostedAiCheck::NotUsed };
-    let Some(hosted) = current(&dir) else { return HostedAiCheck::NotUsed };
+    // An expired key still counts: keys last minutes and renew in the
+    // background, so a laptop opened at church with no internet holds an
+    // expired one, and that's the case this check is for. The server refuses
+    // the old key (Unknown, renewal sorts it); no connection is Offline.
+    let Some(hosted) = read(&dir) else { return HostedAiCheck::NotUsed };
     let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(6)).build() else {
         return HostedAiCheck::Unknown;
     };
     let url = format!("{}/ready", hosted.base_url.trim_end_matches('/'));
     let resp = match client.get(url).bearer_auth(&hosted.key).send().await {
         Ok(r) => r,
-        Err(e) if e.is_connect() || e.is_timeout() => return HostedAiCheck::Offline,
+        // A slow answer isn't "no internet": say nothing rather than a false red.
+        Err(e) if e.is_connect() => return HostedAiCheck::Offline,
         Err(_) => return HostedAiCheck::Unknown,
     };
     if !resp.status().is_success() {

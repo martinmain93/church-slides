@@ -103,3 +103,25 @@ describe("a right-click menu", () => {
     expect(screen.queryByRole("menu")).toBeNull();
   });
 });
+
+describe("a right-click menu from the keyboard", () => {
+  it("takes the arrow keys when opened with the mouse, not the list behind it", () => {
+    const behind = vi.fn();
+    window.addEventListener("keydown", behind);
+    render(<Row onOpen={vi.fn()} onDelete={vi.fn()} />);
+    fireEvent.contextMenu(screen.getByTestId("row"), { clientX: 40, clientY: 50 });
+    fireEvent.keyDown(document.body, { key: "ArrowDown" });
+    window.removeEventListener("keydown", behind);
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Open" }));
+    expect(behind).not.toHaveBeenCalled();
+  });
+
+  it("opens on Shift+F10 for the focused row, with focus in the menu", () => {
+    render(<Row onOpen={vi.fn()} onDelete={vi.fn()} />);
+    const row = screen.getByTestId("row");
+    row.focus();
+    fireEvent.keyDown(row, { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    expect(document.activeElement).toBe(screen.getByRole("menuitem", { name: "Open" }));
+  });
+});

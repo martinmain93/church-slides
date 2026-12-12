@@ -177,6 +177,34 @@ describe("the web service page is the desktop's builder", () => {
     expect(await screen.findByText("Deleted 2 slides.")).toBeInTheDocument();
     fireEvent.keyDown(document.body, { key: "z", metaKey: true });
     await waitFor(() => expect(words()).toEqual(["One", "Two", "Three", "Four"]));
+    // Back as the library has it: no longer an edit for this service.
+    await waitFor(() => expect(screen.queryByText("Edited for this service")).toBeNull());
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items[0]!.slides_override).toBeNull(), { timeout: 3000 });
+  });
+
+  it("duplicates a group, and the copies stay picked for the next action", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const cards = () => screen.getAllByTestId("setlist-slide-card");
+    const words = () => cards().map((c) => c.textContent?.replace(/^verse 1/i, ""));
+    const pick = (i: number, mods: object = {}) =>
+      fireEvent.click(within(cards()[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+    pick(0);
+    pick(2, { metaKey: true });
+    fireEvent.contextMenu(cards()[0]!, { clientX: 20, clientY: 20 });
+    // Only what acts on the whole group.
+    expect(screen.queryByRole("menuitem", { name: /Edit text/ })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate 2 slides" }));
+    await waitFor(() => expect(words()).toEqual(["One", "One", "Two", "Three", "Three"]));
+    const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
+    await waitFor(() => expect(ringed()).toEqual([1, 4]));
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    await waitFor(() => expect(words()).toEqual(["One", "Two", "Three"]));
   });
 
   it("moves the selected slide with Option and an arrow", async () => {
@@ -191,7 +219,7 @@ describe("the web service page is the desktop's builder", () => {
     fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: "Select slide" }), { detail: 1 });
     fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true });
     await waitFor(() => expect(words()).toEqual(["Two", "One", "Three"]));
-    expect(screen.getByText("Slide moved to 2 of 3.")).toBeInTheDocument();
+    expect(await screen.findByText("Slide moved to 2 of 3.")).toBeInTheDocument();
   });
 
   it("moves an outline item from its right-click menu", async () => {

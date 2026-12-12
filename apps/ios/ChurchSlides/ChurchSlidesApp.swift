@@ -18,6 +18,7 @@ struct ChurchSlidesApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .planningError($router.menuProblem)
                 .environment(store)
                 .environment(nearby)
                 .environment(router)
@@ -28,7 +29,9 @@ struct ChurchSlidesApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Service") {
                     router.tab = .services
-                    _ = NewServiceMenu.makeNew(store: store, router: router)
+                    if let error = NewServiceMenu.makeNew(store: store, router: router) {
+                        router.menuProblem = error
+                    }
                 }
                 .keyboardShortcut("n")
                 .disabled(!store.permissions.editServices)

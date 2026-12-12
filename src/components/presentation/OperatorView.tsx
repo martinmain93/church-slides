@@ -960,7 +960,7 @@ function SortableMinimapRow({
   ));
 
   return (
-    <li ref={setNodeRef} style={style} data-rail-item-idx={idx} onContextMenu={ctx.onContextMenu}>
+    <li ref={setNodeRef} style={style} data-rail-item-idx={idx} className={cn(ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
       {ctx.menu}
       <div
         {...listeners}
@@ -1152,11 +1152,6 @@ const SongBlock = memo(function SongBlock({
                   openForEditing={openSlideIdx === overrideIdx}
                   onEditingOpened={onEditingOpened}
                   onDelete={() => onDeleteSlide(itemIdx, overrideIdx)}
-                  onMove={(by) => {
-                    const to = overrideIdx + by;
-                    if (to < 0 || to >= realSlides.length) return;
-                    onReorder(itemIdx, overrideIdx, to);
-                  }}
                 />
               );
             })}
@@ -1231,7 +1226,6 @@ function SlideThumb({
   openForEditing,
   onEditingOpened,
   onDelete,
-  onMove,
 }: {
   id: string;
   slideKey: string;
@@ -1247,7 +1241,6 @@ function SlideThumb({
   onInsertAfter: () => void;
   openForEditing: boolean;
   onEditingOpened: () => void;
-  onMove: (by: -1 | 1) => void;
   onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -1294,7 +1287,6 @@ function SlideThumb({
       onInsertAfter={onInsertAfter}
       onDuplicate={onDuplicate}
       onDelete={onDelete}
-      onMove={onMove}
       data={{
         "data-testid": "operator-slide-card",
         "data-slide-key": slideKey,

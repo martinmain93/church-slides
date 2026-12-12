@@ -276,7 +276,7 @@ export function ServiceBuilder({
       const el = document.getElementById(`setlist-song-${itemId}`);
       const container = gridRef.current;
       if (el && container) {
-        container.scrollTo({
+        container.scrollTo?.({
           top: Math.max(0, el.offsetTop - 16),
           behavior: "smooth",
         });
@@ -613,6 +613,14 @@ export function ServiceBuilder({
     }
   }
 
+  // An Undo outlives nothing: once this page closes (Start service, Back), the
+  // service may be running, so its toast goes with the page.
+  const undoToast = useRef<number | null>(null);
+  const dismissToast = toast.dismiss;
+  useEffect(() => () => {
+    if (undoToast.current !== null) dismissToast(undoToast.current);
+  }, [dismissToast]);
+
   /** Out of the service, with Undo: a stray tap on a phone shouldn't cost a song's key and edits. */
   async function handleRemove(itemId: string) {
     const items = detail?.items ?? [];
@@ -648,7 +656,7 @@ export function ServiceBuilder({
         toast.error(`Couldn't put it back: ${err instanceof Error ? err.message : err}`);
       }
     };
-    toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } });
+    undoToast.current = toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } });
   }
 
   async function handleDelete() {
@@ -1459,7 +1467,7 @@ function SortableRailItem({
   );
 
   return (
-    <li ref={setNodeRef} style={style} data-rail-item-id={item.id} className={cn(large && "bg-background")} onContextMenu={ctx.onContextMenu}>
+    <li ref={setNodeRef} style={style} data-rail-item-id={item.id} className={cn(large && "bg-background", ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
       {ctx.menu}
       <div
         {...(large || readOnly ? {} : listeners)}

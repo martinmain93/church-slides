@@ -83,4 +83,20 @@ describe("picking songs in the library", () => {
     fireEvent.contextMenu(row("Amazing Grace"), { clientX: 10, clientY: 10 });
     expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Open"]);
   });
+
+  it("starts a Shift-click range afresh once the picked songs are cleared", async () => {
+    const lib = await library();
+    await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    await lib.createSong({ title: "Be Thou My Vision", body_text: GRACE });
+    await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    show(lib);
+    await screen.findByTestId("song-list");
+
+    fireEvent.click(within(row("Amazing Grace")).getByRole("button"), { metaKey: true });
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByTestId("picked-songs")).toBeNull());
+    // No anchor left: the range is just the song clicked, not from the top.
+    fireEvent.click(within(row("Holy, Holy, Holy")).getByRole("button"), { shiftKey: true });
+    expect(screen.getByTestId("picked-songs")).toHaveTextContent("1 song");
+  });
 });

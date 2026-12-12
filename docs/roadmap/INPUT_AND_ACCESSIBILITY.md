@@ -199,8 +199,10 @@ Work:
 
 1. Menus: done, in the shared `Menu` and the right-click menus.
 2. Keyboard moving for slide cards: Option/Alt+arrow moves the selected
-   card, in prep and on the live grid, announced to screen readers.
-   (Simpler than a `KeyboardSensor` drag, and the same result.)
+   card in prep, announced to screen readers. (Simpler than a
+   `KeyboardSensor` drag, and the same result.) Not on the live grid: there
+   the selected card is the slide on screen, so a move would change what
+   the room sees.
 3. Operator-screen text is at least 12 px; key badges grew to match.
 4. **No contrast warning**: the look editor has no colour picker, only
    tones, and the worst tone pairing is 6.66:1 (AA asks for 4.5). A test

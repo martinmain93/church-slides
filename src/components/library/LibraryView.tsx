@@ -185,6 +185,9 @@ export function LibraryView({
   }, [picked]);
   // Picks go with the list they were made in.
   useEffect(() => setPicked(new Set()), [query, sort, showing]);
+  useEffect(() => {
+    if (picked.size === 0) anchor.current = null;
+  }, [picked]);
 
   function clickRow(song: SongRow, e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
     const list = shown ?? [];
@@ -197,8 +200,10 @@ export function LibraryView({
       return;
     }
     if (canPick && e.shiftKey) {
-      const from = list.findIndex((s) => s.id === (anchor.current ?? song.id));
       const to = list.findIndex((s) => s.id === song.id);
+      // No anchor (or it was deleted): the range is just this song.
+      const found = list.findIndex((s) => s.id === anchor.current);
+      const from = found < 0 ? to : found;
       const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
       setPicked(new Set([...picked, ...list.slice(Math.max(lo, 0), hi + 1).map((s) => s.id)]));
       anchor.current = song.id;
@@ -354,39 +359,6 @@ export function LibraryView({
             query={searching ? query : null}
           />
         )}
-        {!showReadings && pickedSongs.length > 0 && (
-          <div
-            role="toolbar"
-            aria-label="Picked songs"
-            data-testid="picked-songs"
-            className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-border bg-accent/60 px-3 py-2 text-sm backdrop-blur sm:px-6"
-          >
-            <span className="font-medium">{pickedSongs.length === 1 ? "1 song" : `${pickedSongs.length} songs`}</span>
-            <span className="flex-1" />
-            {canPlan && actions.coming.length > 0 && (
-              <Menu
-                align="right"
-                trigger={(toggle) => (
-                  <Button size="sm" variant="outline" onClick={(e) => toggle(e)} aria-haspopup="menu">
-                    <CalendarPlus className="size-4" />
-                    Add to service
-                  </Button>
-                )}
-              >
-                <ComingServices services={actions.coming} onPick={(sl) => void actions.addToService(sl, pickedSongs).then(() => setPicked(new Set()))} />
-              </Menu>
-            )}
-            {canAddSongs && (
-              <Button size="sm" variant="outline" className="text-destructive" onClick={() => void deletePicked(pickedSongs)}>
-                <Trash2 className="size-4" />
-                Delete
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())} aria-label="Clear picked songs" title="Clear (Esc)">
-              <X className="size-4" />
-            </Button>
-          </div>
-        )}
         {!showReadings && shown && shown.length > 0 && (
           <ul
             className={cn("divide-y divide-border", waiting && "pointer-events-none opacity-50")}
@@ -432,6 +404,43 @@ export function LibraryView({
             ))}
           </ul>
         )}
+        {!showReadings && pickedSongs.length > 0 && (
+          // Floats over the bottom of the list, so the rows don't move under
+          // the pointer between a Cmd-click and a Shift-click.
+          <div className="pointer-events-none sticky bottom-4 z-10 flex justify-center px-3">
+          <div
+            role="toolbar"
+            aria-label="Picked songs"
+            data-testid="picked-songs"
+            className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-popover py-1.5 pl-4 pr-1.5 text-sm shadow-lg"
+          >
+            <span className="font-medium">{pickedSongs.length === 1 ? "1 song" : `${pickedSongs.length} songs`}</span>
+            {canPlan && actions.coming.length > 0 && (
+              <Menu
+                align="right"
+                placement="above"
+                trigger={(toggle) => (
+                  <Button size="sm" variant="outline" onClick={(e) => toggle(e)} aria-haspopup="menu">
+                    <CalendarPlus className="size-4" />
+                    Add to service
+                  </Button>
+                )}
+              >
+                <ComingServices services={actions.coming} onPick={(sl) => void actions.addToService(sl, pickedSongs).then(() => setPicked(new Set()))} />
+              </Menu>
+            )}
+            {canAddSongs && (
+              <Button size="sm" variant="outline" className="text-destructive" onClick={() => void deletePicked(pickedSongs)}>
+                <Trash2 className="size-4" />
+                Delete
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())} aria-label="Clear picked songs" title="Clear (Esc)">
+              <X className="size-4" />
+            </Button>
+          </div>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -469,7 +478,7 @@ function SongRowItem({
   const slideCount = useMemo(() => parseSong(song.body_text).slides.length, [song.body_text]);
 
   return (
-    <li data-song-id={song.id} data-just-imported={justImported || undefined} data-picked={picked || undefined} onContextMenu={ctx.onContextMenu}>
+    <li data-song-id={song.id} data-just-imported={justImported || undefined} data-picked={picked || undefined} className={cn(ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
       {ctx.menu}
       <button
         type="button"

@@ -49,6 +49,10 @@ interface Props {
   editing: boolean;
   /** "Select slide" before the service; "Go to slide" during it. */
   selectLabel: string;
+  /** Where it is, for a screen reader ("3 of 12"). */
+  positionLabel?: string;
+  /** One of several picked slides: the menu offers only what acts on all. */
+  inGroup?: boolean;
   /** The click's modifier keys, for picking several slides. */
   onSelect: (mods: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => void;
   onStartEdit: () => void;
@@ -92,6 +96,8 @@ export function SetlistSlideCard({
   idleClassName = "border-border hover:border-primary/50 hover:ring-1 hover:ring-primary/50",
   editing,
   selectLabel,
+  positionLabel,
+  inGroup = false,
   onSelect,
   onStartEdit,
   onStopEdit,
@@ -119,17 +125,21 @@ export function SetlistSlideCard({
   const menu = useContextMenu(
     () => (
       <>
-        <MenuItem icon={<Pencil />} onSelect={onStartEdit} shortcut="Enter">
-          Edit text
-        </MenuItem>
-        {splitOffered && (
-          <MenuItem icon={<Scissors />} onSelect={() => onSplit?.()}>
-            Split in two
-          </MenuItem>
+        {!inGroup && (
+          <>
+            <MenuItem icon={<Pencil />} onSelect={onStartEdit} shortcut="Enter">
+              Edit text
+            </MenuItem>
+            {splitOffered && (
+              <MenuItem icon={<Scissors />} onSelect={() => onSplit?.()}>
+                Split in two
+              </MenuItem>
+            )}
+            <MenuItem icon={<Plus />} onSelect={onInsertAfter}>
+              Insert slide
+            </MenuItem>
+          </>
         )}
-        <MenuItem icon={<Plus />} onSelect={onInsertAfter}>
-          Insert slide
-        </MenuItem>
         <MenuItem icon={<Copy />} onSelect={onDuplicate}>
           {duplicateLabel}
         </MenuItem>
@@ -212,7 +222,12 @@ export function SetlistSlideCard({
         style={stageThumbnailStyle(look)}
         data-expanded={expanded ? "true" : undefined}
         className={`relative ${expanded ? "grid grid-cols-1" : "aspect-video"} w-full overflow-hidden rounded-md border shadow-xs transition-[border-color,box-shadow] duration-250 ease-out ${
-          selected || picked ? "border-primary ring-2 ring-primary" : idleClassName
+          selected || picked
+            ? "border-primary ring-2 ring-primary"
+            : // The card a right-click menu acts on, while it's open.
+              menu.open
+              ? "border-primary/70 ring-2 ring-primary/50"
+              : idleClassName
         }`}
       >
         {expanded && <div aria-hidden className="col-start-1 row-start-1 aspect-video w-full" />}
@@ -260,6 +275,8 @@ export function SetlistSlideCard({
             }}
             onDoubleClick={readOnly ? undefined : onStartEdit}
             aria-label={selectLabel}
+            aria-description={[sectionLabel, positionLabel].filter(Boolean).join(", ") || undefined}
+            aria-pressed={selected || picked}
             className="absolute inset-0 cursor-pointer overflow-hidden text-center"
           >
             <MiniSlide lyrics={lyrics} look={look} empty={emptyText} onOverflow={setOverflows} />

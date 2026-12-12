@@ -182,6 +182,19 @@ export function Menu({
  *   const ctx = useContextMenu(() => <><MenuItem …/></>);
  *   <li onContextMenu={ctx.onContextMenu}>…{ctx.menu}</li>
  */
+// Shift+F10 opens the focused thing's menu where the browser doesn't
+// (Safari, the Mac app): it fires the same contextmenu event the menu key does.
+if (typeof window !== "undefined") {
+  window.addEventListener("keydown", (e) => {
+    if (e.key !== "F10" || !e.shiftKey || e.defaultPrevented) return;
+    const el = document.activeElement;
+    if (!(el instanceof HTMLElement) || el === document.body) return;
+    if (el.closest("input, textarea, [contenteditable='true']")) return;
+    e.preventDefault();
+    el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 0, clientY: 0 }));
+  });
+}
+
 export function useContextMenu(items: () => ReactNode, { disabled = false } = {}) {
   const [at, setAt] = useState<{ x: number; y: number; byKey: boolean } | null>(null);
   const returnTo = useRef<HTMLElement | null>(null);
@@ -202,8 +215,10 @@ export function useContextMenu(items: () => ReactNode, { disabled = false } = {}
       if (t?.closest("input, textarea, [contenteditable='true']")) return;
       e.preventDefault();
       e.stopPropagation();
-      // The menu key and Shift+F10 fire this with no pointer position.
-      const byKey = e.clientX === 0 && e.clientY === 0;
+      // The menu key and Shift+F10 fire this with no pointer position (or,
+      // in Chromium, as a pointer event with no pointer type).
+      const native = e.nativeEvent as MouseEvent & { pointerType?: string };
+      const byKey = (e.clientX === 0 && e.clientY === 0) || native.pointerType === "";
       openedByKey.current = byKey;
       returnTo.current = (document.activeElement as HTMLElement | null) ?? e.currentTarget;
       if (byKey) {
@@ -261,6 +276,22 @@ function ContextMenuPanel({
   }, [at]);
 
   useEffect(() => {
+    // Opened with the mouse, the arrow keys still go into the menu (as a
+    // system menu does), not to the list behind it.
+    const onKey = (e: KeyboardEvent) => {
+      const el = panel.current;
+      if (!el || el.contains(document.activeElement)) return;
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "Home" && e.key !== "End") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const items = menuItems(el);
+      (e.key === "ArrowUp" || e.key === "End" ? items[items.length - 1] : items[0])?.focus();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  useEffect(() => {
     // Scrolling or resizing moves what the menu was opened on.
     const gone = () => close();
     window.addEventListener("resize", gone);
@@ -278,8 +309,10 @@ function ContextMenuPanel({
       data-context-menu=""
       style={{ position: "fixed", left: pos.left, top: pos.top }}
       onKeyDown={(e) => onPanelKeyDown(e, () => close())}
-      // Clicks inside don't reach the row underneath (a row that opens on click).
+      // Clicks inside don't reach the row underneath (a row that opens on
+      // click, a card that drags): portals pass events up the React tree.
       onClick={(e) => e.stopPropagation()}
+      onPointerDown={(e) => e.stopPropagation()}
       onContextMenu={(e) => e.preventDefault()}
       className={PANEL}
     >
