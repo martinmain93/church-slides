@@ -1,6 +1,6 @@
 # Keyboard, right-click, multi-select and accessibility
 
-**Status:** Phase 1 built; Phase 2 partly built (live 1–9, "?", Find, New). High priority (item 2 of "Next up").
+**Status:** Built, all five phases (2026-12-11 and 12). Left open: general undo ([UNDO](UNDO.md)), copy and paste of slides, and checking the iPad keys and a clicker on real hardware.
 **Date:** 2026-12-11
 
 A review of all three platforms: desktop and web (the same React screens in
@@ -63,8 +63,15 @@ once; a mouse still takes two clicks), focus after New, a typed passage in a
 service's song search offered from the Bible, the one-screen bar hidden by
 any key, W dropped. Decided not to do: reaching slides past 9 by number,
 numbers in a reading, a Mac-only full-screen key (F5 is enough).
-Also open: undo (its own story, [UNDO](UNDO.md)),
-copy and paste of slides (after multi-select), and the Mac menu bar.
+**Built 2026-12-12:** the Mac menu bar (File: New Service ⌘N, New Song
+⇧⌘N; Edit: Find ⌘F; Church Slides: Settings ⌘,), ignored during a live
+service (`src-tauri/src/app_menu.rs`, `src/lib/appMenu.ts`); on iPhone and
+iPad the same three as `.commands`, which iPadOS 26 shows in its menu bar
+(not yet pressed on a real keyboard). Cmd/Ctrl+Z answers the newest "Undo"
+toast (deleted slides come back where they were).
+Still open: general undo (its own story, [UNDO](UNDO.md)), and copy and
+paste of slides (Duplicate covers it). Windows has no menu bar: its
+shortcuts work, and the "?" list and tooltips name them.
 
 What exists: live arrows, B (W dropped 2026-12-11), F11, Escape (leaves full screen only), F5
 (back to full screen), clicker keys, Home/End, 1–9, "?" key list on the
@@ -79,10 +86,10 @@ and undo in text fields.
 | Jump to a slide live | **Built.** 1–9 goes to slide *n* of the current song (not in a reading: its slides start at verse numbers). (Section letters clash with B for black, so numbers.) |
 | Find | **Built** (desktop). Cmd/Ctrl+F (and "/") focuses the search on Library, Home and the service builder, opening a folded search; Esc clears and leaves it |
 | New | **Built** (desktop). Cmd/Ctrl+N: a new song in the Library, a new service on Home; the New tooltips name it |
-| Undo | Cmd/Ctrl+Z after deleting a slide, item or song. Design in [UNDO](UNDO.md); it's the safety net multi-select delete needs |
+| Undo | **Partly built.** Cmd/Ctrl+Z after deleting slides (the toast's Undo). Songs and services keep their confirm instead. The rest in [UNDO](UNDO.md) |
 | Copy and paste slides | Cmd/Ctrl+C/V on selected slides, across songs. Only once multi-select exists; Duplicate covers it until then |
-| Finding the shortcuts | A real Mac menu bar (File: New Service, New Song; Edit: Find; Service: Present, Blank), which shows shortcuts where Mac users look. Today only Tauri's default Mac menu, nothing on Windows. The "?" list on the operator screen is **built**; the menu bar is still open |
-| iPad keyboard | `.keyboardShortcut` for Cmd+N, Cmd+F, Cmd+Return (save). Today only the chord digits |
+| Finding the shortcuts | A real Mac menu bar (File: New Service, New Song; Edit: Find; Service: Present, Blank), which shows shortcuts where Mac users look. Today only Tauri's default Mac menu, nothing on Windows. The "?" list and the Mac menu bar are **built** (File and Edit; Present and Blank stay on the operator screen, where they belong during a service) |
+| iPad keyboard | **Built** as `.commands`: New Service ⌘N, New Song ⇧⌘N, Find Songs ⌘F. Cmd+Return to save not done (Save is the toolbar's confirm button) |
 | Web | **Done, with a test.** Keep shortcuts clear of browser keys. Cmd+D (debug) is the bookmark key: make sure it isn't bound on the web |
 
 ## Phase 3: right-click and long-press menus
@@ -108,6 +115,25 @@ Then add, each a copy of buttons that already exist:
 Build them on one shared menu (`ui/Menu.tsx`, with a pointer position), so
 the "⋯" and the right-click are the same list by construction.
 
+**Built 2026-12-12**, on one shared menu (`useContextMenu` in
+`ui/Menu.tsx`: at the pointer, kept on screen, the menu key opens it under
+the row, arrow keys inside, text fields keep the system menu):
+
+| Where | Items as built |
+| --- | --- |
+| Slide card (prep) | Edit text, Split, Insert slide, Duplicate, Delete; "⋯" is the same list |
+| Library song row | Open, Add to one of the next 3 services, Delete |
+| Home service row | Open, Delete |
+| Service outline item | Open, Move up, Move down, Remove |
+| Live song header | Go to its first words, Remove |
+| Live song list row | Show its slides, Remove |
+| iOS song row | Open, Edit song (long press) |
+| iOS service row | Open, Share, Delete (long press) |
+
+Left out to keep each menu to buttons that already exist one click away:
+Duplicate a song or service, Present from Home (Start is the row's button),
+Change key and Style (their own pickers).
+
 ## Phase 4: multi-select
 
 Today there's none anywhere. Add it only where repetition is real, after
@@ -121,6 +147,13 @@ undo (phase 2):
 | Service outline | No | 5–8 items; dragging one at a time is fine |
 | Live grid | No | One slide at a time; more selection only adds mistakes |
 | iOS | Library only, later | Standard Edit → select → Delete |
+
+**Built 2026-12-12:** slides in prep take Cmd/Ctrl-click and Shift-click;
+Delete and Duplicate act on the group, and Undo (or Cmd/Ctrl+Z) puts deleted
+slides back where they were. Library songs take the same clicks (for people
+who may edit), with a bar for Add to service and Delete. Escape clears a
+group. Not done: dragging a group (one card at a time, as before), Home
+services, and iOS (swipe and long press cover it).
 
 ## Phase 5: accessibility
 
@@ -161,3 +194,17 @@ Work:
    per-component.
 6. **iOS:** announce slide changes to VoiceOver on the follow screen
    (low priority).
+
+**Built 2026-12-12:**
+
+1. Menus: done, in the shared `Menu` and the right-click menus.
+2. Keyboard moving for slide cards: Option/Alt+arrow moves the selected
+   card, in prep and on the live grid, announced to screen readers.
+   (Simpler than a `KeyboardSensor` drag, and the same result.)
+3. Operator-screen text is at least 12 px; key badges grew to match.
+4. **No contrast warning**: the look editor has no colour picker, only
+   tones, and the worst tone pairing is 6.66:1 (AA asks for 4.5). A test
+   (`toneContrast.test.ts`) fails if a new tone drops below AA.
+5. One global reduced-motion rule (`globals.css`), leaving the projected
+   screen's own transitions and loading spinners alone.
+6. iOS: VoiceOver announces each new slide on the follow screen.

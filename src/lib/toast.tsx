@@ -6,6 +6,9 @@
  *   const toast = useToast();
  *   toast.success("Library exported");
  *   toast.error("Save failed: …");
+ *
+ * A toast whose action is "Undo" also answers Cmd+Z (Ctrl+Z off a Mac) while
+ * it's up, unless the key is typing in a field, which keeps its own undo.
  */
 
 import {
@@ -77,6 +80,24 @@ export function ToastProvider({ children }: ProviderProps) {
     [dismiss],
   );
 
+  // Cmd/Ctrl+Z: the newest Undo still on screen.
+  const toastsRef = useRef(toasts);
+  toastsRef.current = toasts;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || e.shiftKey || e.altKey) return;
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.defaultPrevented || isTextField(e.target)) return;
+      const last = [...toastsRef.current].reverse().find((t) => t.action?.label === "Undo");
+      if (!last) return;
+      e.preventDefault();
+      dismiss(last.id);
+      last.action!.onClick();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dismiss]);
+
   const api: ToastApi = {
     show,
     success: (m, d) => show(m, { variant: "success", duration: d }),
@@ -90,6 +111,12 @@ export function ToastProvider({ children }: ProviderProps) {
       <ToastViewport toasts={toasts} onDismiss={dismiss} />
     </ToastContext.Provider>
   );
+}
+
+function isTextField(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.closest !== "function") return false;
+  return el.closest("input, textarea, select, [contenteditable='true']") !== null;
 }
 
 /** For components that also render outside the app shell (tests, other
@@ -160,6 +187,7 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
               onDismiss();
               toast.action!.onClick();
             }}
+            title={toast.action.label === "Undo" ? `Undo (${undoKeyLabel()})` : undefined}
             className="-my-1 shrink-0 rounded px-1.5 py-1 text-sm font-medium underline"
           >
             {toast.action.label}
@@ -176,4 +204,8 @@ function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }
       </div>
     </div>
   );
+}
+
+function undoKeyLabel(): string {
+  return typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘Z" : "Ctrl+Z";
 }

@@ -22,6 +22,31 @@ struct ChurchSlidesApp: App {
                 .environment(nearby)
                 .environment(router)
         }
+        // An iPad's keyboard and menu bar: New Service, New Song and Find,
+        // each doing what its button does.
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Service") {
+                    router.tab = .services
+                    _ = NewServiceMenu.makeNew(store: store, router: router)
+                }
+                .keyboardShortcut("n")
+                .disabled(!store.permissions.editServices)
+                Button("New Song") {
+                    router.tab = .songs
+                    router.newSongRequested = true
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!store.permissions.editSongs)
+            }
+            CommandGroup(after: .textEditing) {
+                Button("Find Songs") {
+                    router.tab = .songs
+                    router.findRequested = true
+                }
+                .keyboardShortcut("f")
+            }
+        }
     }
 }
 

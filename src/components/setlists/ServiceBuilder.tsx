@@ -32,11 +32,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BookOpen,
   CalendarPlus,
   Check,
   Copy,
+  FolderOpen,
   GripVertical,
   PanelRightClose,
   Plus,
@@ -56,7 +59,7 @@ import { SetlistSongSlides } from "@/components/setlists/SetlistSongSlides";
 import { usePlatform, type ServiceTools } from "@/components/platform";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
+import { Menu, MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { ResizablePanels } from "@/components/ui/ResizablePanels";
 import { useConfirm } from "@/lib/confirm";
 import {
@@ -702,6 +705,15 @@ export function ServiceBuilder({
     }
   }
 
+  /** One place up or down: the outline's right-click Move up / Move down. */
+  function moveItem(itemId: string, by: -1 | 1) {
+    const items = detail?.items ?? [];
+    const at = items.findIndex((i) => i.id === itemId);
+    const to = items[at + by];
+    if (at < 0 || !to) return;
+    void handleDragEnd({ active: { id: itemId }, over: { id: to.id } } as unknown as DragEndEvent);
+  }
+
   if (error) {
     return (
       <div className={cn("flex flex-col items-center justify-center gap-3 text-sm text-muted-foreground", className)}>
@@ -926,6 +938,9 @@ export function ServiceBuilder({
                     scrollToSong(it.id);
                   }}
                   onRemove={() => void handleRemove(it.id)}
+                  onMove={(by) => moveItem(it.id, by)}
+                  first={idx === 0}
+                  last={idx === detail.items.length - 1}
                 />
               ))}
             </ul>
@@ -1381,6 +1396,9 @@ function SortableRailItem({
   readOnly,
   onSelect,
   onRemove,
+  onMove,
+  first = false,
+  last = false,
 }: {
   item: SetlistItemWithSong;
   number: number;
@@ -1393,6 +1411,9 @@ function SortableRailItem({
   readOnly: boolean;
   onSelect: () => void;
   onRemove: () => void;
+  onMove?: (by: -1 | 1) => void;
+  first?: boolean;
+  last?: boolean;
 }) {
   // With a mouse the whole row is the drag handle; a click still selects,
   // since a drag needs a few pixels of movement first.
@@ -1411,9 +1432,35 @@ function SortableRailItem({
   // A text item's slides are its own; only a song or passage can differ from its source.
   const edited = kind !== "text" && item.slides_override !== null;
   const label = itemLabel(item);
+  // The row's buttons again, plus moving it without a drag.
+  const ctx = useContextMenu(
+    () => (
+      <>
+        <MenuItem icon={<FolderOpen />} onSelect={onSelect}>
+          Open
+        </MenuItem>
+        {onMove && (
+          <>
+            <MenuItem icon={<ArrowUp />} disabled={first} onSelect={() => onMove(-1)}>
+              Move up
+            </MenuItem>
+            <MenuItem icon={<ArrowDown />} disabled={last} onSelect={() => onMove(1)}>
+              Move down
+            </MenuItem>
+          </>
+        )}
+        <MenuSeparator />
+        <MenuItem icon={<X />} destructive onSelect={onRemove}>
+          Remove from service
+        </MenuItem>
+      </>
+    ),
+    { disabled: readOnly },
+  );
 
   return (
-    <li ref={setNodeRef} style={style} data-rail-item-id={item.id} className={cn(large && "bg-background")}>
+    <li ref={setNodeRef} style={style} data-rail-item-id={item.id} className={cn(large && "bg-background")} onContextMenu={ctx.onContextMenu}>
+      {ctx.menu}
       <div
         {...(large || readOnly ? {} : listeners)}
         className={cn(

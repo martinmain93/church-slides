@@ -38,12 +38,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  FolderOpen,
   Maximize,
   Monitor,
   MonitorCog,
   MonitorOff,
   Music,
   Palette,
+  Play,
   Plus,
   Radio,
   Search,
@@ -114,7 +116,7 @@ import { KeyBadge } from "@/components/KeyBadge";
 import { ServiceKeyBadge } from "@/components/ServiceKeyBadge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem as MoreItem, MenuSeparator } from "@/components/ui/Menu";
+import { Menu, MenuItem as MoreItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { ResizablePanels } from "@/components/ui/ResizablePanels";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
@@ -611,10 +613,10 @@ export function OperatorView({
       >
         <div className="flex h-full min-h-0 flex-col bg-muted/20">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               Service
             </span>
-            <span className="text-[11px] tabular-nums text-muted-foreground">
+            <span className="text-xs tabular-nums text-muted-foreground">
               {minimapItems.length}
             </span>
           </div>
@@ -643,7 +645,7 @@ export function OperatorView({
             >
               Show Blank Slide
               {screen.auto && (
-                <span className="text-[11px] font-normal text-muted-foreground">
+                <span className="text-xs font-normal text-muted-foreground">
                   Blank now: nobody singing
                 </span>
               )}
@@ -946,8 +948,20 @@ function SortableMinimapRow({
     opacity: isDragging ? 0.6 : 1,
   };
 
+  const ctx = useContextMenu(() => (
+    <>
+      <MoreItem icon={<FolderOpen />} onSelect={onSelect}>
+        Show its slides
+      </MoreItem>
+      <MoreItem icon={<X />} destructive onSelect={onRemove}>
+        Remove from service
+      </MoreItem>
+    </>
+  ));
+
   return (
-    <li ref={setNodeRef} style={style} data-rail-item-idx={idx}>
+    <li ref={setNodeRef} style={style} data-rail-item-idx={idx} onContextMenu={ctx.onContextMenu}>
+      {ctx.menu}
       <div
         {...listeners}
         className={cn(
@@ -964,7 +978,7 @@ function SortableMinimapRow({
           onClick={onSelect}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
         >
-          <span className="w-4 shrink-0 tabular-nums text-[11px] opacity-60">
+          <span className="w-4 shrink-0 tabular-nums text-xs opacity-60">
             {(idx + 1).toString().padStart(2, "0")}
           </span>
           <span className="truncate">{title}</span>
@@ -1063,9 +1077,24 @@ const SongBlock = memo(function SongBlock({
     });
   }
 
+  const headerMenu = useContextMenu(() => (
+    <>
+      <MoreItem icon={<Play />} onSelect={() => onNavigate(itemIdx, realSlides.length > 0 ? 1 : 0)}>
+        Go to its first words
+      </MoreItem>
+      <MoreItem icon={<Trash2 />} destructive onSelect={() => onRemoveSong(itemIdx)}>
+        Remove from service
+      </MoreItem>
+    </>
+  ));
+
   return (
     <section id={`op-song-${itemIdx}`} className="mb-8 scroll-mt-4">
-      <div className="group/song mb-2.5 flex items-baseline gap-2 border-b border-border pb-1.5">
+      {headerMenu.menu}
+      <div
+        className="group/song mb-2.5 flex items-baseline gap-2 border-b border-border pb-1.5"
+        onContextMenu={headerMenu.onContextMenu}
+      >
         <span className="text-sm font-semibold tabular-nums text-muted-foreground">
           {(itemIdx + 1).toString().padStart(2, "0")}
         </span>
@@ -1078,7 +1107,7 @@ const SongBlock = memo(function SongBlock({
             onChange={(key) => onKeyChange(itemIdx, key)}
           />
         ) : (
-          chartKey && <KeyBadge songKey={chartKey} className="size-5 self-center text-[10px]" />
+          chartKey && <KeyBadge songKey={chartKey} className="size-6 self-center text-xs" />
         )}
         <span className="ml-auto text-xs text-muted-foreground">
           {realSlides.length} slide{realSlides.length === 1 ? "" : "s"}
@@ -1123,6 +1152,11 @@ const SongBlock = memo(function SongBlock({
                   openForEditing={openSlideIdx === overrideIdx}
                   onEditingOpened={onEditingOpened}
                   onDelete={() => onDeleteSlide(itemIdx, overrideIdx)}
+                  onMove={(by) => {
+                    const to = overrideIdx + by;
+                    if (to < 0 || to >= realSlides.length) return;
+                    onReorder(itemIdx, overrideIdx, to);
+                  }}
                 />
               );
             })}
@@ -1161,7 +1195,7 @@ function BlankCard({
       }}
       data-slide-key={slideKey}
       data-testid="operator-blank-card"
-      className={`relative aspect-video w-full scroll-mt-12 scroll-mb-4 overflow-hidden rounded-md border bg-black/95 text-[10px] uppercase tracking-wider text-white/40 transition-[border-color,box-shadow] duration-150 ${
+      className={`relative aspect-video w-full scroll-mt-12 scroll-mb-4 overflow-hidden rounded-md border bg-black/95 text-xs uppercase tracking-wider text-white/40 transition-[border-color,box-shadow] duration-150 ${
         active
           ? "border-primary ring-2 ring-primary"
           : "border-border hover:border-primary/50 hover:ring-1 hover:ring-primary/50"
@@ -1197,6 +1231,7 @@ function SlideThumb({
   openForEditing,
   onEditingOpened,
   onDelete,
+  onMove,
 }: {
   id: string;
   slideKey: string;
@@ -1212,6 +1247,7 @@ function SlideThumb({
   onInsertAfter: () => void;
   openForEditing: boolean;
   onEditingOpened: () => void;
+  onMove: (by: -1 | 1) => void;
   onDelete: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -1258,6 +1294,7 @@ function SlideThumb({
       onInsertAfter={onInsertAfter}
       onDuplicate={onDuplicate}
       onDelete={onDelete}
+      onMove={onMove}
       data={{
         "data-testid": "operator-slide-card",
         "data-slide-key": slideKey,
@@ -1425,7 +1462,7 @@ function SearchResult({
             <div className="mt-0.5 truncate text-xs text-muted-foreground/80">{preview}</div>
           )}
         </div>
-        {chartKey && <KeyBadge songKey={chartKey} className="size-5 shrink-0 text-[10px]" />}
+        {chartKey && <KeyBadge songKey={chartKey} className="size-6 shrink-0 text-xs" />}
       </div>
       <div className="mt-1.5 flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
         <Button size="sm" variant="secondary" className="h-7 text-xs" onClick={onAddHere}>
@@ -1435,7 +1472,7 @@ function SearchResult({
           Add to end
         </Button>
         {alreadyIn && (
-          <span className="ml-auto text-[10px] text-muted-foreground">in service</span>
+          <span className="ml-auto text-xs text-muted-foreground">in service</span>
         )}
       </div>
     </li>

@@ -157,6 +157,60 @@ describe("the web service page is the desktop's builder", () => {
     expect(screen.queryByRole("tab", { name: "Slides" })).toBeNull();
   });
 
+  it("picks several slides with Cmd-click, deletes them together, and Cmd+Z puts them back", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const four = await lib.createSong({ title: "Four", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree\n\nFour" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, four);
+    await open(lib, id);
+
+    const words = () => screen.getAllByTestId("setlist-slide-card").map((c) => c.textContent?.replace(/^verse 1/i, ""));
+    const pick = (i: number, mods: object = {}) =>
+      fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+    expect(words()).toEqual(["One", "Two", "Three", "Four"]);
+    pick(0);
+    pick(2, { metaKey: true });
+    expect(screen.getAllByTestId("setlist-slide-card").filter((c) => c.firstElementChild?.className.includes("ring-2"))).toHaveLength(2);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    await waitFor(() => expect(words()).toEqual(["Two", "Four"]));
+    expect(await screen.findByText("Deleted 2 slides.")).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await waitFor(() => expect(words()).toEqual(["One", "Two", "Three", "Four"]));
+  });
+
+  it("moves the selected slide with Option and an arrow", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const words = () => screen.getAllByTestId("setlist-slide-card").map((c) => c.textContent?.replace(/^verse 1/i, ""));
+    fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: "Select slide" }), { detail: 1 });
+    fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true });
+    await waitFor(() => expect(words()).toEqual(["Two", "One", "Three"]));
+    expect(screen.getByText("Slide moved to 2 of 3.")).toBeInTheDocument();
+  });
+
+  it("moves an outline item from its right-click menu", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await lib.addSong(id, holy);
+    await open(lib, id);
+
+    const rows = within(screen.getByTestId("service-items")).getAllByRole("listitem");
+    fireEvent.contextMenu(rows[0]!, { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items.map((i) => i.song_id)).toEqual([holy, grace]));
+  });
+
   it("puts a removed item back between the neighbours still there", async () => {
     const lib = await library();
     const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });

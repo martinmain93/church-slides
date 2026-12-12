@@ -48,15 +48,17 @@ describe("a setlist slide card", () => {
     expect(screen.queryByRole("button", { name: /drag/i })).toBeNull();
   });
 
-  it("offers Insert slide, Duplicate and Delete in its menu, and no second Edit", () => {
+  it("lists every card action in its menu, the same on a right click", () => {
     const onInsertAfter = vi.fn();
     renderCard({ onInsertAfter });
     fireEvent.click(screen.getByRole("button", { name: "More slide actions" }));
-    const items = screen.getAllByRole("menuitem").map((item) => item.textContent);
-    expect(items).toEqual(["Insert slide", "Duplicate", "Delete"]);
-    fireEvent.click(screen.getByRole("menuitem", { name: "Insert slide" }));
+    const items = () => screen.getAllByRole("menuitem").map((item) => item.textContent);
+    expect(items()).toEqual(["Edit textEnter", "Insert slide", "Duplicate", "Delete"]);
+    fireEvent.click(screen.getByRole("menuitem", { name: /Insert slide/ }));
     expect(onInsertAfter).toHaveBeenCalledOnce();
     expect(screen.queryByRole("menu")).toBeNull();
+    fireEvent.contextMenu(screen.getByTestId("card"), { clientX: 40, clientY: 40 });
+    expect(items()).toEqual(["Edit textEnter", "Insert slide", "Duplicate", "Delete"]);
   });
 });
 

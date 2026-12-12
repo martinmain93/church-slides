@@ -106,7 +106,7 @@ export function MiniSlide({
       </div>
       {over && (
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex h-1/3 items-end justify-center bg-gradient-to-t from-black/85 to-transparent pb-1.5">
-          <span className="rounded bg-amber-500/90 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-zinc-950" data-testid="too-long">
+          <span className="rounded bg-amber-500/90 px-1.5 py-0.5 font-sans text-xs font-semibold text-zinc-950" data-testid="too-long">
             Too long for the screen
           </span>
         </div>

@@ -213,6 +213,11 @@ private struct LiveWords: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding()
         .animation(.easeOut(duration: 0.15), value: view.lyrics)
+        // VoiceOver reads each new slide as it comes up (nothing without VoiceOver).
+        .onChange(of: view.lyrics) { _, words in
+            guard !words.isEmpty, !view.blank else { return }
+            AccessibilityNotification.Announcement(words).post()
+        }
     }
 }
 

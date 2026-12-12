@@ -264,4 +264,16 @@ input[type="range"].look-slider::-webkit-slider-thumb {
   .stage-drift {
     animation: none;
   }
+
+  /* One rule for the whole app: no slides, fades or pulses in the controls.
+     The projected screen keeps its gentle crossfade (it's the room's view,
+     not the operator's), and a spinner keeps turning so work still shows. */
+  *:not([data-testid="stage-surface"], [data-testid="stage-surface"] *, .animate-spin),
+  *:not([data-testid="stage-surface"], [data-testid="stage-surface"] *)::before,
+  *:not([data-testid="stage-surface"], [data-testid="stage-surface"] *)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -5,19 +5,20 @@
  * A 16:9 thumbnail in the display's theme with its section label. Drag the
  * card itself to reorder (a click still selects: the drag needs a few pixels
  * of movement). Hovering shows edit and ⋯ in the corner; insert, duplicate
- * and delete live in the ⋯ menu (also a right click), so a click meant to
+ * and delete live in the ⋯ menu (the same list on a right click), so a click meant to
  * put a slide on screen mid-service can't land on Delete. A double click or
  * Enter on the selected card edits the words in place; Escape or clicking
  * away finishes. Where `deleteOnKey` is set, Delete or Backspace on the
- * selected card deletes it.
+ * selected card deletes it, and Option/Alt + an arrow moves it.
  */
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { Copy, MoreHorizontal, Pencil, Plus, Scissors, Trash2 } from "lucide-react";
 
 import { stageThumbnailStyle } from "@/components/presentation/StageSurface";
+import { MenuItem, useContextMenu } from "@/components/ui/Menu";
 import { Textarea, growToFit } from "@/components/ui/textarea";
 import { type DisplayLook } from "@/lib/look";
 import { sectionLabelClass, type SectionType } from "@/lib/parseSong";
@@ -40,12 +41,16 @@ interface Props {
   /** Shown in place of empty words. */
   emptyText: string;
   selected: boolean;
+  /** Also picked, with Cmd/Ctrl- or Shift-click: shown selected, but the keys
+   *  belong to the selected card. */
+  picked?: boolean;
   /** Border and ring when not selected (the AI's suggestion glow live). */
   idleClassName?: string;
   editing: boolean;
   /** "Select slide" before the service; "Go to slide" during it. */
   selectLabel: string;
-  onSelect: () => void;
+  /** The click's modifier keys, for picking several slides. */
+  onSelect: (mods: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => void;
   onStartEdit: () => void;
   /** Editing finished; `lyrics` is what the box held. */
   onStopEdit: (lyrics: string) => void;
@@ -65,6 +70,10 @@ interface Props {
   data: Record<string, string | undefined>;
   /** "Delete" before the service, "Remove" during it. */
   deleteLabel?: string;
+  /** "Duplicate", or "Duplicate 3 slides" for a group. */
+  duplicateLabel?: string;
+  /** Option/Alt + an arrow on the selected card moves it one place (prep). */
+  onMove?: (by: -1 | 1) => void;
   /** Delete or Backspace on the selected card deletes it (prep only, not live). */
   deleteOnKey?: boolean;
   /** Only to look at: no editing, menu or dragging (a team member who can't change the service). */
@@ -79,6 +88,7 @@ export function SetlistSlideCard({
   lyrics,
   emptyText,
   selected,
+  picked = false,
   idleClassName = "border-border hover:border-primary/50 hover:ring-1 hover:ring-primary/50",
   editing,
   selectLabel,
@@ -94,14 +104,42 @@ export function SetlistSlideCard({
   growWhenSelected = false,
   data,
   deleteLabel = "Delete",
+  duplicateLabel = "Duplicate",
+  onMove,
   deleteOnKey = false,
   readOnly = false,
 }: Props) {
-  const [menu, setMenu] = useState(false);
   // A true-scale 16:9 picture of the screen; only the box being typed in grows.
   const expanded = growWhenSelected && editing;
   const mini = useMiniStage(look);
   const [overflows, setOverflows] = useState(false);
+  const splitOffered =
+    !!onSplit && (offerSplit(lyrics, { midLine: splitMidLine }) || (overflows && canSplit(lyrics, { midLine: splitMidLine })));
+  // One list for the ⋯ button and a right click.
+  const menu = useContextMenu(
+    () => (
+      <>
+        <MenuItem icon={<Pencil />} onSelect={onStartEdit} shortcut="Enter">
+          Edit text
+        </MenuItem>
+        {splitOffered && (
+          <MenuItem icon={<Scissors />} onSelect={() => onSplit?.()}>
+            Split in two
+          </MenuItem>
+        )}
+        <MenuItem icon={<Plus />} onSelect={onInsertAfter}>
+          Insert slide
+        </MenuItem>
+        <MenuItem icon={<Copy />} onSelect={onDuplicate}>
+          {duplicateLabel}
+        </MenuItem>
+        <MenuItem icon={<Trash2 />} destructive onSelect={onDelete} shortcut={deleteOnKey ? "Delete" : undefined}>
+          {deleteLabel}
+        </MenuItem>
+      </>
+    ),
+    { disabled: readOnly || editing },
+  );
   // The whole card is the drag handle — except while typing in it, where a
   // drag selects text.
   const root = useRef<HTMLElement | null>(null);
@@ -115,15 +153,6 @@ export function SetlistSlideCard({
     ...(transition ? { transition } : {}),
     opacity: isDragging ? 0.6 : 1,
   };
-
-  useEffect(() => {
-    if (!menu) return;
-    function onKeyDown(ev: KeyboardEvent) {
-      if (ev.key === "Escape") setMenu(false);
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [menu]);
 
   useEffect(() => {
     if (!selected || editing || readOnly) return;
@@ -144,12 +173,26 @@ export function SetlistSlideCard({
       if (ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey) return;
       if (isTypingTarget(ev.target) || isOtherControl(ev.target, root.current)) return;
       ev.preventDefault();
-      setMenu(false);
+      menu.close();
       onDelete();
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [deleteOnKey, selected, editing, readOnly, onDelete]);
+  }, [deleteOnKey, selected, editing, readOnly, onDelete, menu]);
+
+  useEffect(() => {
+    if (!onMove || !selected || editing || readOnly) return;
+    function onKeyDown(ev: KeyboardEvent) {
+      if (!ev.altKey || ev.metaKey || ev.ctrlKey || ev.shiftKey) return;
+      const by = ev.key === "ArrowLeft" || ev.key === "ArrowUp" ? -1 : ev.key === "ArrowRight" || ev.key === "ArrowDown" ? 1 : 0;
+      if (by === 0) return;
+      if (isTypingTarget(ev.target) || isOtherControl(ev.target, root.current)) return;
+      ev.preventDefault();
+      onMove?.(by);
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onMove, selected, editing, readOnly]);
 
   return (
     // The outer box moves when dragged and holds the menu; the inner one is
@@ -162,27 +205,20 @@ export function SetlistSlideCard({
       style={style}
       {...data}
       {...(editing || readOnly ? {} : listeners)}
-      onContextMenu={
-        readOnly
-          ? undefined
-          : (e) => {
-              e.preventDefault();
-              setMenu(true);
-            }
-      }
+      onContextMenu={readOnly ? undefined : menu.onContextMenu}
       className="group relative w-full scroll-mt-12 scroll-mb-4"
     >
       <div
         style={stageThumbnailStyle(look)}
         data-expanded={expanded ? "true" : undefined}
         className={`relative ${expanded ? "grid grid-cols-1" : "aspect-video"} w-full overflow-hidden rounded-md border shadow-xs transition-[border-color,box-shadow] duration-250 ease-out ${
-          selected ? "border-primary ring-2 ring-primary" : idleClassName
+          selected || picked ? "border-primary ring-2 ring-primary" : idleClassName
         }`}
       >
         {expanded && <div aria-hidden className="col-start-1 row-start-1 aspect-video w-full" />}
         {sectionLabel && (
           <span
-            className={`pointer-events-none absolute left-2.5 top-2 z-30 truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${sectionLabelClass(sectionType, true)}`}
+            className={`pointer-events-none absolute left-2.5 top-2 z-30 truncate rounded bg-black/65 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${sectionLabelClass(sectionType, true)}`}
           >
             {sectionLabel}
           </span>
@@ -220,7 +256,7 @@ export function SetlistSlideCard({
             type="button"
             onClick={(e) => {
               e.currentTarget.blur();
-              onSelect();
+              onSelect({ metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
             }}
             onDoubleClick={readOnly ? undefined : onStartEdit}
             aria-label={selectLabel}
@@ -240,7 +276,7 @@ export function SetlistSlideCard({
             <ActionButton label="Edit slide text" className="hover:border-white/40 hover:bg-zinc-700" onClick={onStartEdit}>
               <Pencil className="size-3.5" />
             </ActionButton>
-            {onSplit && (offerSplit(lyrics, { midLine: splitMidLine }) || (overflows && canSplit(lyrics, { midLine: splitMidLine }))) && (
+            {splitOffered && (
               <ActionButton
                 label="Split slide in two"
                 className={
@@ -253,48 +289,14 @@ export function SetlistSlideCard({
                 <Scissors className="size-3.5" />
               </ActionButton>
             )}
-            <ActionButton label="More slide actions" className="hover:border-white/40 hover:bg-zinc-700" onClick={() => setMenu(true)}>
+            <ActionButton label="More slide actions" className="hover:border-white/40 hover:bg-zinc-700" onClick={menu.openBelow}>
               <MoreHorizontal className="size-3.5" />
             </ActionButton>
           </div>
         )}
       </div>
 
-      {menu && (
-        <>
-          <div className="fixed inset-0 z-40" onClick={() => setMenu(false)} />
-          <div
-            role="menu"
-            className="absolute right-1.5 top-8 z-50 min-w-32 rounded-md border border-border bg-popover p-1 text-sm shadow-md"
-          >
-            <MenuItem
-              icon={<Plus className="size-3.5" />}
-              label="Insert slide"
-              onClick={() => {
-                setMenu(false);
-                onInsertAfter();
-              }}
-            />
-            <MenuItem
-              icon={<Copy className="size-3.5" />}
-              label="Duplicate"
-              onClick={() => {
-                setMenu(false);
-                onDuplicate();
-              }}
-            />
-            <MenuItem
-              icon={<Trash2 className="size-3.5" />}
-              label={deleteLabel}
-              destructive
-              onClick={() => {
-                setMenu(false);
-                onDelete();
-              }}
-            />
-          </div>
-        </>
-      )}
+      {menu.menu}
     </div>
   );
 }
@@ -307,7 +309,7 @@ function ActionButton({
 }: {
   label: string;
   className: string;
-  onClick: () => void;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }) {
   return (
@@ -315,42 +317,13 @@ function ActionButton({
       type="button"
       onClick={(e) => {
         e.stopPropagation();
-        onClick();
+        onClick(e);
       }}
       aria-label={label}
       title={label}
       className={cn(ACTION, className)}
     >
       {children}
-    </button>
-  );
-}
-
-function MenuItem({
-  icon,
-  label,
-  onClick,
-  destructive,
-}: {
-  icon: ReactNode;
-  label: string;
-  onClick: () => void;
-  destructive?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      onClick={(e) => {
-        e.stopPropagation();
-        onClick();
-      }}
-      className={`flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left hover:bg-accent ${
-        destructive ? "text-destructive" : ""
-      }`}
-    >
-      {icon}
-      {label}
     </button>
   );
 }

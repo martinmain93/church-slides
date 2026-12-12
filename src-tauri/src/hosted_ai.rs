@@ -207,6 +207,47 @@ pub fn hosted_ai_status(app: tauri::AppHandle) -> HostedAiStatus {
     HostedAiStatus { org_name: hosted.map(|h| h.org_name), speech }
 }
 
+/// Whether the hosted features will work right now (the gateway's
+/// `/ready`), asked when a service is opened. `unknown` when there's no key
+/// or the server doesn't answer the question (an older server).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case", tag = "state")]
+pub enum HostedAiCheck {
+    /// Nothing to check: not signed in to an organization that has the AI.
+    NotUsed,
+    /// The server couldn't be reached at all.
+    Offline,
+    Unknown,
+    Answered { org_name: String, chat: String, speech: String, allowance: String },
+}
+
+#[tauri::command]
+pub async fn hosted_ai_check(app: tauri::AppHandle) -> HostedAiCheck {
+    use tauri::Manager;
+    let Ok(dir) = app.path().app_data_dir() else { return HostedAiCheck::NotUsed };
+    let Some(hosted) = current(&dir) else { return HostedAiCheck::NotUsed };
+    let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(6)).build() else {
+        return HostedAiCheck::Unknown;
+    };
+    let url = format!("{}/ready", hosted.base_url.trim_end_matches('/'));
+    let resp = match client.get(url).bearer_auth(&hosted.key).send().await {
+        Ok(r) => r,
+        Err(e) if e.is_connect() || e.is_timeout() => return HostedAiCheck::Offline,
+        Err(_) => return HostedAiCheck::Unknown,
+    };
+    if !resp.status().is_success() {
+        return HostedAiCheck::Unknown;
+    }
+    let Ok(body) = resp.json::<Value>().await else { return HostedAiCheck::Unknown };
+    let field = |k: &str| body.get(k).and_then(Value::as_str).unwrap_or("ok").to_string();
+    HostedAiCheck::Answered {
+        org_name: hosted.org_name,
+        chat: field("chat"),
+        speech: field("speech"),
+        allowance: field("allowance"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

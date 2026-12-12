@@ -8,11 +8,12 @@
 import { shortcutLabel } from "@/lib/pageShortcuts";
 import { resultKeys } from "@/lib/resultKeys";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Copy, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, FolderOpen, Plus, Search, Trash2 } from "lucide-react";
 
 import type { SetlistRow } from "@/core/library";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MenuItem, useContextMenu } from "@/components/ui/Menu";
 import { useConfirm } from "@/lib/confirm";
 import { groupServices, lastService, serviceRowDate, serviceRowItems } from "@/lib/setlistName";
 
@@ -255,8 +256,22 @@ function ServiceRowItem({
   onDelete?: () => void;
   action?: ReactNode;
 }) {
+  // The row's buttons, again on a right click.
+  const ctx = useContextMenu(() => (
+    <>
+      <MenuItem icon={<FolderOpen />} onSelect={onOpen}>
+        Open
+      </MenuItem>
+      {onDelete && (
+        <MenuItem icon={<Trash2 />} destructive onSelect={onDelete}>
+          Delete
+        </MenuItem>
+      )}
+    </>
+  ));
   return (
-    <li className="group flex items-center gap-2 pr-3">
+    <li className="group flex items-center gap-2 pr-3" onContextMenu={ctx.onContextMenu}>
+      {ctx.menu}
       <button
         type="button"
         onClick={onOpen}

@@ -244,6 +244,18 @@ export async function hostedAiStatus(): Promise<{
   return invoke("hosted_ai_status");
 }
 
+/** Whether the hosted features will work right now, asked of the
+ * organization's server when a service is opened. */
+export type HostedAiCheck =
+  | { state: "not_used" }
+  | { state: "offline" }
+  | { state: "unknown" }
+  | { state: "answered"; org_name: string; chat: string; speech: string; allowance: string };
+
+export async function hostedAiCheck(): Promise<HostedAiCheck> {
+  return invoke("hosted_ai_check");
+}
+
 /** How the open organization library's sync stands. Shown only when
  * something's waiting or wrong. */
 export interface LibrarySyncStatus {

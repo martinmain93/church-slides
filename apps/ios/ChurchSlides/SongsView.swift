@@ -5,6 +5,7 @@ struct SongsView: View {
     @Environment(AppRouter.self) private var router
     @State private var query = ""
     @State private var creation: SongEditorRequest?
+    @State private var searching = false
 
     var body: some View {
         @Bindable var router = router
@@ -12,6 +13,16 @@ struct SongsView: View {
             let songs = store.songs(matching: query)
             List(songs, id: \.id) { song in
                 NavigationLink(value: song.id) { SongRow(song: song) }
+                    // The same as opening it and pressing its buttons.
+                    .contextMenu {
+                        Button("Open", systemImage: "music.note") { router.songsPath.append(song.id) }
+                        if store.permissions.editSongs {
+                            Button("Edit song", systemImage: "pencil") {
+                                guard let original = try? store.library?.editableSong(id: song.id) else { return }
+                                creation = SongEditorRequest(original: original, start: original, organization: store.organizationId)
+                            }
+                        }
+                    }
             }
             .overlay {
                 if songs.isEmpty {
@@ -23,7 +34,7 @@ struct SongsView: View {
                 }
             }
             .refreshable { await store.sync() }
-            .searchable(text: $query, prompt: "Title or words")
+            .searchable(text: $query, isPresented: $searching, prompt: "Title or words")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .navigationTitle("Songs")
@@ -41,6 +52,19 @@ struct SongsView: View {
                 }
             }
             .navigationDestination(for: String.self) { SongView(id: $0) }
+            .onChange(of: router.newSongRequested, initial: true) { _, asked in
+                guard asked else { return }
+                router.newSongRequested = false
+                guard store.permissions.editSongs else { return }
+                router.songsPath.removeAll()
+                creation = SongEditorRequest(original: .newSong, organization: store.organizationId)
+            }
+            .onChange(of: router.findRequested, initial: true) { _, asked in
+                guard asked else { return }
+                router.findRequested = false
+                router.songsPath.removeAll()
+                searching = true
+            }
         }
     }
 }

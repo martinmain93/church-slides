@@ -11,6 +11,8 @@ import {
 
 import { DebugPanel } from "@/components/debug/DebugPanel";
 import { usePageShortcuts } from "@/lib/pageShortcuts";
+import { menuFind, useAppMenu } from "@/lib/appMenu";
+import { usePermissions } from "@/library/context";
 import { HomeScreen } from "@/components/home/HomeScreen";
 import { LibraryView } from "@/components/library/LibraryView";
 import { AudioSetupWizard } from "@/components/onboarding/AudioSetupWizard";
@@ -215,6 +217,19 @@ function Inner() {
   const services = useServiceActions({
     toNew: (id) => setView({ kind: "setlist", id, justCreated: true }),
     toCopy: (id) => setView({ kind: "setlist", id }),
+  });
+
+  // The Mac menu bar's items. A live service doesn't change page.
+  const permissions = usePermissions();
+  useAppMenu((item) => {
+    if (view.kind === "presentation" || view.kind === "operator") return;
+    if (item === "new-service") {
+      if (permissions.editServices) void services.create();
+    } else if (item === "new-song") {
+      if (permissions.editSongs) setView({ kind: "editor", songId: null });
+    }
+    else if (item === "settings") setView({ kind: "settings", page: "ai" });
+    else if (item === "find") menuFind();
   });
 
   async function startService(
