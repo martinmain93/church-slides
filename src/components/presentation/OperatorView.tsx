@@ -20,7 +20,6 @@
  * context in place (position preserved by item id — see `hook.ts`).
  */
 
-import { LiveKeysHelp } from "@/components/presentation/LiveKeysHelp";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -69,6 +68,7 @@ import { useAudienceProjection } from "@/lib/presentation/useProjection";
 import { useBandHost, type BandHostApi } from "@/lib/band/useBandHost";
 import { BandScreensButton, bandScreensMenuHint } from "@/components/band/BandScreensButton";
 import { LiveSetStatus } from "@/components/band/LiveSetStatus";
+import { LiveKeysHelp } from "@/components/presentation/LiveKeysHelp";
 import { PeerSyncButton } from "@/components/peerSync/PeerSyncButton";
 import { useKeepAwake } from "@/lib/presentation/useKeepAwake";
 import {
@@ -548,6 +548,8 @@ export function OperatorView({
   usePresentationKeymap(operatorActions, {
     itemIdx: state.itemIdx,
     slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
+    scripture: ctx.items[state.itemIdx]?.kind === "scripture",
+    operator: true,
   });
 
   // Keep the currently selected slide (and its song in the left rail) on screen
@@ -1365,7 +1367,8 @@ function SearchPanel({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search songs or lyrics…"
             aria-label="Search songs"
-            data-page-search
+            // Escape gives the keys back to the slides (arrows, clicker, B).
+            onKeyDown={(e) => e.key === "Escape" && e.currentTarget.blur()}
             className="h-9 pl-9"
           />
         </div>

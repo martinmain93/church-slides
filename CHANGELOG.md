@@ -10,8 +10,11 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
-- New: **more keys.** During a service, 1–9 go to that slide of the song and ? lists every key. On the computer, ⌘F (or /) jumps to the search and ⌘N makes a new song or service (Ctrl on Windows).
-- Fixed: **Escape no longer ends a live service.** It only leaves full screen; the Exit or End button ends the service.
+- New: **more keys.** During a service, 1–9 go to that slide of the song (1 is its first words), and ? on the operator screen lists the keys. On the computer, ⌘F (or /) jumps to the search and ⌘N makes a new song or service (Ctrl on Windows); Esc leaves the search.
+- New: **search from the keyboard.** ↓ goes from a search into its results and Enter opens one, or adds it to a service at once. A new song or service starts with the cursor where you type first. Typing a passage like "ps 23" into a service's song search offers it from the Bible. While a search runs, the last results stay (dimmed) instead of a blank list or a "New text slide" to click by mistake.
+- Changed: in a one-screen service, any key hides the bar at the bottom, and only moving the mouse brings it back. W no longer blanks to white (B does black). A request from another computer during a service waits for the end, and the Nearby button shows a dot meanwhile.
+- Fixed: in a one-screen service, Esc now leaves full screen in the Mac and Windows apps, and F5 (a clicker's start button) goes back in. Ending the service leaves full screen too.
+- Fixed: **Escape no longer ends a live service.** It only leaves full screen; the Exit or Stop presenting button ends the service.
 - New: **presentation clickers work.** PageDown, PageUp and Space move the slides, "." blanks to black like B, and Home and End go to the first words and last slide of the song.
 - New: **Ask on iPhone and iPad**. Type, speak, or photograph a list. A text chord sheet shared into the app can be added to the library. Ask asks before it deletes anything, and names what would be deleted.
 - Fixed: on iPhone and iPad, stopping Ask stops it, and switching to another church doesn't keep the previous conversation.

@@ -115,7 +115,7 @@ export function useSongFileImport({
         </div>
       )}
       {progress && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-background/80">
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-background/80" data-blocks-keys>
           <div className="w-72 rounded-lg border border-border bg-background p-4 text-sm shadow-xl" role="status">
             <div>
               Reading song files… {progress.done} of {progress.total}

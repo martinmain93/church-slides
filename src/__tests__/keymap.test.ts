@@ -24,8 +24,6 @@ describe("PRESENTATION_KEYMAP", () => {
     ["ArrowUp", "prevSong"],
     ["b", "toggleBlankBlack"],
     ["B", "toggleBlankBlack"],
-    ["w", "toggleBlankWhite"],
-    ["W", "toggleBlankWhite"],
     ["F11", "toggleFullscreen"],
     ["Escape", "exitFullscreen"],
     // A presentation clicker's keys.
@@ -38,6 +36,7 @@ describe("PRESENTATION_KEYMAP", () => {
     ["1", "slideNumber"],
     ["9", "slideNumber"],
     ["?", "showKeys"],
+    ["F5", "enterFullscreen"],
   ])("plain key %s -> %s", (key, expected) => {
     const match = matchKey(PRESENTATION_KEYMAP, ev({ key }));
     expect(match?.action).toBe(expected);
@@ -86,14 +85,27 @@ describe("PRESENTATION_KEYMAP", () => {
 });
 
 describe("the \"?\" key list", () => {
-  it("lists every live action once, from the keymap, without the debug panel", () => {
+  it("lists every live action once, from the keymap, without the debug panel or F5/Esc", () => {
     const rows = liveKeyRows();
     const actions = new Set(PRESENTATION_KEYMAP.map((b) => b.action));
     actions.delete("toggleDebug");
+    // The list is on the operator screen, where F5 / Esc don't act.
+    actions.delete("enterFullscreen");
+    actions.delete("exitFullscreen");
     expect(rows).toHaveLength(actions.size);
     expect(rows.find((r) => r.description === "Black blank")?.keys).toEqual(["B", "."]);
     expect(rows.find((r) => r.description === "Next slide")?.keys).toEqual(["→", "Page Down", "Space"]);
     expect(rows.some((r) => r.description.toLowerCase().includes("debug"))).toBe(false);
+    expect(rows.some((r) => r.keys.includes("Esc") || r.keys.includes("F5"))).toBe(false);
+  });
+
+  it("Alt+key isn't a live key", () => {
+    expect(matchKey(PRESENTATION_KEYMAP, ev({ key: "3", altKey: true }))).toBeNull();
+    expect(matchKey(PRESENTATION_KEYMAP, ev({ key: "ArrowRight", altKey: true }))).toBeNull();
+  });
+
+  it("W isn't a key any more", () => {
+    expect(matchKey(PRESENTATION_KEYMAP, ev({ key: "w" }))).toBeNull();
   });
 
   it("0 isn't a slide key", () => {

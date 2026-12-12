@@ -11,11 +11,11 @@
  * (typically the setlist builder).
  */
 
-import { LiveKeysHelp } from "@/components/presentation/LiveKeysHelp";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { addSetlistItem, getSetlist, reorderSetlist, setSetlistItemKey, type SetlistDetail } from "@/lib/tauri";
 import { buildContext } from "@/lib/presentation/state";
+import { exitFullscreen, windowIsFullscreen } from "@/lib/presentation/fullscreen";
 import { usePresentationController } from "@/lib/presentation/hook";
 import {
   useLiftBlankOnMove,
@@ -201,7 +201,17 @@ export function PresentationView({
   usePresentationKeymap(operatorActions, {
     itemIdx: state.itemIdx,
     slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
+    scripture: ctx.items[state.itemIdx]?.kind === "scripture",
   });
+  // Full screen that began during the service ends with it, so the planning
+  // screens come back as a normal window. (Full screen from before stays.)
+  useEffect(() => {
+    let wasFull: boolean | null = null;
+    void windowIsFullscreen().then((on) => (wasFull = on)).catch(() => (wasFull = false));
+    return () => {
+      if (wasFull === false) void exitFullscreen().catch(() => {});
+    };
+  }, []);
   // "Even out lines" sizes each slide towards its song's usual width.
   const currentSlides = ctx.items[state.itemIdx]?.slides;
   const songLyrics = useMemo(() => currentSlides?.map((s) => s.lyrics) ?? null, [currentSlides]);
@@ -211,7 +221,6 @@ export function PresentationView({
       data-testid="presentation-view"
       className="relative h-screen w-screen overflow-hidden bg-black"
     >
-      <LiveKeysHelp />
       {/* The AI starts on here, so off counts as a problem worth an X. */}
       <AiHealthProvider aiOffIsProblem>
         <DisplayLookContext.Provider value={look}>

@@ -15,6 +15,11 @@ history.
 - **Display looks**: themes, fonts and sizes, including an overhead-projector
   style and a continuous scroll mode.
 - **Blank slide**: by hand, or automatically while nobody is singing.
+- **Keys**: arrows, Page Up/Down and Space (presentation clickers) move the
+  slides; 1–9 jump to a slide of the song; B or "." blanks; any key hides the one-screen bar; Esc leaves full
+  screen and F5 goes back in; "?" on the operator screen lists them. On the
+  computer, ⌘F or "/" finds, ↓ and Enter pick a result, and ⌘N makes a new
+  song or service.
 
 ## The AI that follows the band
 

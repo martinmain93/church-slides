@@ -399,6 +399,7 @@ function Inner() {
       <DebugPanel />
       {/* Another operator sending a setlist, or asking to copy one. */}
       <IncomingSync
+        held={view.kind === "presentation" || view.kind === "operator"}
         onImported={(m) => {
           toast.success(m);
           bumpReload();

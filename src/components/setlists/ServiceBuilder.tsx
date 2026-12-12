@@ -47,6 +47,7 @@ import {
 } from "lucide-react";
 
 import { checkReference } from "@/core/bibleBooks";
+import { resultKeys } from "@/lib/resultKeys";
 import type { ReadingRow, SetlistDetail, SetlistItemWithSong, SongRow } from "@/core/library";
 import { KeyBadge } from "@/components/KeyBadge";
 import { ServiceKeyBadge } from "@/components/ServiceKeyBadge";
@@ -175,20 +176,48 @@ export function ServiceBuilder({
   // ("Click again to add"), the second adds it. A double click, or a stray
   // one, never puts a song in twice.
   const [armedAdd, setArmedAdd] = useState<string | null>(null);
+  // Picked with Enter (a song already in the service): the hint says Enter.
+  const [armedByKey, setArmedByKey] = useState(false);
   useEffect(() => {
     if (!armedAdd) return;
     const t = setTimeout(() => setArmedAdd(null), ARMED_ADD_MS);
     return () => clearTimeout(t);
   }, [armedAdd]);
   useEffect(() => setArmedAdd(null), [searchQuery]);
-  function tapToAdd(key: string, add: () => void) {
+  function tapToAdd(key: string, add: () => void, byKey = false) {
     if (armedAdd !== key) {
       setArmedAdd(key);
+      setArmedByKey(byKey);
       return;
     }
     setArmedAdd(null);
     add();
   }
+  /** A result's click: Enter on it (`detail` 0) adds at once, since a key
+   * can't double-click; a mouse or finger takes two. A song already in the
+   * service always asks first. */
+  function pickResult(e: { detail: number }, key: string, add: () => void, ask = false) {
+    if (e.detail === 0 && !ask) {
+      setArmedAdd(null);
+      add();
+      return;
+    }
+    tapToAdd(key, add, e.detail === 0);
+  }
+  // A new service's first job is finding songs: the cursor starts in the
+  // search, once the width is known (not on a phone, where the keyboard
+  // would jump up).
+  const songSearchRef = useRef<HTMLInputElement>(null);
+  const focusedNew = useRef(false);
+  useEffect(() => {
+    if (!justCreated || focusedNew.current || width === 0 || phone) return;
+    const box = songSearchRef.current;
+    if (!box) return;
+    focusedNew.current = true;
+    box.focus();
+  });
+  // A passage typed into the songs search: offered as a Bible lookup.
+  const [bibleQuery, setBibleQuery] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const [selectedSlide, setSelectedSlide] = useState<{
@@ -717,6 +746,8 @@ export function ServiceBuilder({
       ? suggested // added songs stay put (ticked), so the next click lands where aimed
       : (found?.songs ?? []);
   const q = searchQuery.trim().toLowerCase();
+  const checkedPassage = q === "" ? null : checkReference(searchQuery);
+  const typedPassage = checkedPassage && "reference" in checkedPassage ? checkedPassage.reference : null;
   const visibleReadings = readings.filter(
     (r) => q === "" || r.title.toLowerCase().includes(q) || r.body_text.toLowerCase().includes(q),
   );
@@ -994,7 +1025,10 @@ export function ServiceBuilder({
         ) : null}
       </div>
 
-      <div className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", rightTab !== "songs" && "hidden")}>
+      <div
+        className={cn("flex min-h-0 flex-1 flex-col overflow-hidden", rightTab !== "songs" && "hidden")}
+        onKeyDown={resultKeys}
+      >
         <div className="border-b border-border px-3 py-3">
           <div className="relative">
             <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -1002,9 +1036,11 @@ export function ServiceBuilder({
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === "Escape" && setSearchQuery("")}
               placeholder="Search songs, lyrics or topics…"
               aria-label="Search songs"
               data-page-search
+              ref={songSearchRef}
               className="h-9 pl-9 [@media(pointer:coarse)]:h-11"
             />
           </div>
@@ -1017,12 +1053,34 @@ export function ServiceBuilder({
           />
         )}
         <div className="flex-1 overflow-y-auto px-2 py-2">
+          {typedPassage && (
+            <button
+              type="button"
+              data-result
+              data-testid="find-in-bible"
+              onClick={() => {
+                setBibleQuery(typedPassage);
+                setRightTab("scripture");
+              }}
+              className="group mb-1 flex w-full items-center gap-3 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 [@media(pointer:coarse)]:min-h-12"
+            >
+              <BookOpen className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">
+                Find <span className="font-medium">{typedPassage}</span> in the Bible
+              </span>
+            </button>
+          )}
           {searchQuery.trim() === "" && visibleSongs.length === 0 && (
             <div className="px-3 py-3 text-xs text-muted-foreground">
               Type to search your library by title, lyrics or topic.
             </div>
           )}
-          {searchQuery.trim() !== "" && !searching && visibleSongs.length === 0 && visibleReadings.length === 0 && (
+          {searchQuery.trim() !== "" && searching && visibleSongs.length === 0 && (
+            <div className="px-3 py-3 text-xs text-muted-foreground" data-testid="searching">
+              Searching…
+            </div>
+          )}
+          {searchQuery.trim() !== "" && !searching && visibleSongs.length === 0 && visibleReadings.length === 0 && !typedPassage && (
             <div className="px-3 py-3 text-xs text-muted-foreground">
               No songs match.
             </div>
@@ -1038,8 +1096,9 @@ export function ServiceBuilder({
                 <li key={song.id} className="flex items-center">
                   <button
                     type="button"
-                    onClick={() => tapToAdd(`song:${song.id}`, () => handleAdd(song))}
+                    onClick={(e) => pickResult(e, `song:${song.id}`, () => handleAdd(song), alreadyIn)}
                     aria-label={armed ? `Add ${song.title}` : undefined}
+                    data-result
                     data-armed={armed || undefined}
                     className={cn(
                       "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
@@ -1049,7 +1108,7 @@ export function ServiceBuilder({
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{song.title}</div>
                       {armed ? (
-                        <AgainToAdd />
+                        <AgainToAdd byKey={armedByKey} />
                       ) : (
                         <div
                           className={cn(
@@ -1097,7 +1156,8 @@ export function ServiceBuilder({
                   <li key={r.id} className="flex items-center">
                     <button
                       type="button"
-                      onClick={() => tapToAdd(`reading:${r.id}`, () => void handleAddReading(r))}
+                      onClick={(e) => pickResult(e, `reading:${r.id}`, () => void handleAddReading(r))}
+                      data-result
                       data-armed={armedAdd === `reading:${r.id}` || undefined}
                       className={cn(
                         "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
@@ -1108,7 +1168,7 @@ export function ServiceBuilder({
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium">{r.title}</div>
                         {armedAdd === `reading:${r.id}` ? (
-                          <AgainToAdd />
+                          <AgainToAdd byKey={armedByKey} />
                         ) : (
                           <div className="truncate text-xs text-muted-foreground">{firstLine(r.body_text)}</div>
                         )}
@@ -1120,9 +1180,10 @@ export function ServiceBuilder({
               </ul>
             </>
           )}
-          {searchQuery.trim() !== "" && (
+          {searchQuery.trim() !== "" && !searching && (
             <button
               type="button"
+              data-result
               data-testid="new-text-slide"
               onClick={() => void handleNewText(searchQuery)}
               className="group mt-1 flex w-full items-center gap-3 rounded-md border border-dashed border-border px-3 py-2 text-left text-sm transition-colors hover:border-foreground/40 hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12"
@@ -1139,9 +1200,11 @@ export function ServiceBuilder({
 
       <div className={cn("min-h-0 flex-1", rightTab !== "scripture" && "hidden")}>
         {BiblePanel ? (
-          <BiblePanel onAdd={(passages) => void handleAddPassages(passages)} />
+          <BiblePanel key={bibleQuery} query={bibleQuery} onAdd={(passages) => void handleAddPassages(passages)} />
         ) : (
           <PassageByReference
+            key={bibleQuery}
+            initial={bibleQuery}
             onAdd={(reference) => addAfterSelection([{ kind: "scripture", content: { reference } }])}
           />
         )}
@@ -1241,6 +1304,8 @@ export function ServiceBuilder({
             <button
               type="button"
               data-testid="open-search-songs"
+              // Cmd/Ctrl+F opens the folded search, then focuses its box.
+              data-page-search-opener
               onClick={() => openSearch("songs")}
               title="Add songs"
               aria-label="Add songs"
@@ -1267,8 +1332,8 @@ export function ServiceBuilder({
 }
 
 /** A passage added by its reference; the slides computer fills in the verses. */
-function PassageByReference({ onAdd }: { onAdd: (reference: string) => Promise<boolean> }) {
-  const [reference, setReference] = useState("");
+function PassageByReference({ onAdd, initial = "" }: { onAdd: (reference: string) => Promise<boolean>; initial?: string }) {
+  const [reference, setReference] = useState(initial);
   const [problem, setProblem] = useState<string | null>(null);
   return (
     <form
@@ -1290,6 +1355,7 @@ function PassageByReference({ onAdd }: { onAdd: (reference: string) => Promise<b
           }}
           placeholder="John 3:16-17"
           aria-invalid={!!problem}
+          autoFocus={initial !== ""}
           className="h-9 [@media(pointer:coarse)]:h-11"
         />
       </label>
@@ -1515,8 +1581,9 @@ function AddButton({ label, onClick }: { label: string; onClick: () => unknown }
   );
 }
 
-/** A picked search result's line: the second click (or tap) adds it. */
-function AgainToAdd() {
+/** A picked search result's line: the second click, tap or Enter adds it. */
+function AgainToAdd({ byKey = false }: { byKey?: boolean }) {
+  if (byKey) return <div className="truncate text-xs font-medium text-primary">Enter again to add</div>;
   return (
     <div className="truncate text-xs font-medium text-primary">
       <span className="[@media(pointer:coarse)]:hidden">Click again to add</span>

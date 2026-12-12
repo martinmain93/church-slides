@@ -17,8 +17,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { shouldApplyDecision, useAiDecisions, useLiveAiMode } from "@/lib/aiDecisions";
 import { aiOnMode, type AIMode } from "@/lib/aiPrefs";
 import {
+  enterFullscreen,
   exitFullscreen,
-  isFullscreen,
   toggleFullscreen,
 } from "@/lib/presentation/fullscreen";
 import {
@@ -573,8 +573,11 @@ export function useLiftBlankOnMove(
  */
 export function usePresentationKeymap(
   actions: PresentationActions,
-  /** Where the live slide is: the song's index and how many slides it has (Home / End). */
-  song: { itemIdx: number; slideCount: number },
+  /** Where the live slide is: the item's index, how many slides it has (Home /
+   * End), and whether it's a reading (its slides start at verse numbers, so 1–9
+   * would show the wrong verse). `operator`: the two-window operator screen,
+   * whose own window isn't the room's, so F5 / Esc leave full screen alone. */
+  song: { itemIdx: number; slideCount: number; scripture?: boolean; operator?: boolean },
   onDispatch?: (action: PresentationAction) => void,
 ): void {
   const dispatchRef = useRef(onDispatch);
@@ -601,9 +604,6 @@ export function usePresentationKeymap(
         case "toggleBlankBlack":
           actions.toggleBlank("black");
           break;
-        case "toggleBlankWhite":
-          actions.toggleBlank("white");
-          break;
         case "toggleFullscreen":
           void toggleFullscreen();
           break;
@@ -617,6 +617,8 @@ export function usePresentationKeymap(
           }
           break;
         case "slideNumber": {
+          // A reading shows verse numbers; slide N isn't verse N. Do nothing.
+          if (songRef.current.scripture) break;
           // Slide 0 is the song's lead-in blank, so "1" is its first words.
           const n = Number(key);
           if (n < songRef.current.slideCount) actions.jumpTo(songRef.current.itemIdx, n);
@@ -625,8 +627,14 @@ export function usePresentationKeymap(
         case "showKeys":
           // `LiveKeysHelp` listens for the same key and draws the list.
           break;
+        case "enterFullscreen":
+          if (!songRef.current.operator) void enterFullscreen();
+          break;
         case "exitFullscreen":
-          if (isFullscreen()) void exitFullscreen();
+          if (songRef.current.operator) break;
+          // Safe when not full screen. (`isFullscreen()` only sees the browser's
+          // own full screen, not the desktop window's, so don't gate on it.)
+          void exitFullscreen();
           break;
         case "toggleDebug":
           // The AppShell-level debug panel listens for the same key combo
@@ -636,6 +644,10 @@ export function usePresentationKeymap(
     }
 
     function onKey(ev: KeyboardEvent) {
+      // F5 reloads the window in WebView2 (Windows), which would end the
+      // service; a clicker sends it often. Never let it through, even from a
+      // field or under a dialog.
+      if (ev.key === "F5") ev.preventDefault();
       // Don't hijack typing inside form fields.
       const target = ev.target;
       if (target instanceof HTMLElement) {
@@ -652,6 +664,8 @@ export function usePresentationKeymap(
           return;
         }
       }
+      // A dialog is open (a confirm, Screens, Look): its keys, not the slides'.
+      if (document.querySelector('[aria-modal="true"]')) return;
       const binding = matchKey(PRESENTATION_KEYMAP, ev);
       if (!binding) return;
       ev.preventDefault();

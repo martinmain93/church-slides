@@ -5,6 +5,7 @@
  * adds its ways to bring songs in (`useLibraryTools` in the platform).
  */
 
+import { shortcutLabel } from "@/lib/pageShortcuts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus, Search, Trash2, Type } from "lucide-react";
 
@@ -20,6 +21,7 @@ import { useConfirm } from "@/lib/confirm";
 import { parseSong } from "@/lib/parseSong";
 import { withoutPart } from "@/lib/smartSearch/parseQuery";
 import { useSmartSearch } from "@/lib/smartSearch/useSmartSearch";
+import { resultKeys } from "@/lib/resultKeys";
 import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
@@ -159,8 +161,10 @@ export function LibraryView({
       cancelled = true;
     };
   }, [library, searching, sort, loadKey]);
-  const { result: found, error: searchError } = useSmartSearch(query, loadKey);
-  const shown = searching ? (found?.songs ?? null) : songs;
+  const { result: found, error: searchError, stale } = useSmartSearch(query, loadKey);
+  // While a search runs, what was showing stays (dimmed), never "Loading…".
+  const shown = searching ? (found?.songs ?? songs) : songs;
+  const waiting = searching && (stale || !found);
 
   useEffect(() => {
     if (!justImported || scrolledTo.current || !shown) return;
@@ -173,7 +177,7 @@ export function LibraryView({
   }, [shown, justImported]);
 
   return (
-    <div className={cn("relative flex flex-col", className)} {...tools.dropProps}>
+    <div className={cn("relative flex flex-col", className)} {...tools.dropProps} onKeyDown={resultKeys}>
       {tools.extra}
       <header className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-3 sm:gap-3 sm:px-6">
         {title && <h1 className="mr-2 text-base font-semibold">Songs</h1>}
@@ -228,7 +232,13 @@ export function LibraryView({
         )}
         {tools.actions}
         {canAddSongs && (
-          <Button onClick={() => onOpenSong(null)} size="sm" data-testid="new-song" data-page-new>
+          <Button
+            onClick={() => onOpenSong(null)}
+            size="sm"
+            data-testid="new-song"
+            data-page-new
+            title={shortcutLabel("N") && `New song (${shortcutLabel("N")})`}
+          >
             <Plus className="size-4" />
             New song
           </Button>
@@ -287,7 +297,7 @@ export function LibraryView({
           </>
         )}
         {!showReadings && shown === null && <div className="px-3 py-8 text-sm text-muted-foreground sm:px-6">Loading library…</div>}
-        {!showReadings && shown?.length === 0 && (
+        {!showReadings && shown?.length === 0 && !waiting && (
           <EmptyState
             onNewSong={canAddSongs ? () => onOpenSong(null) : undefined}
             actions={canAddSongs ? tools.emptyActions : undefined}
@@ -296,7 +306,11 @@ export function LibraryView({
           />
         )}
         {!showReadings && shown && shown.length > 0 && (
-          <ul className="divide-y divide-border" data-testid="song-list">
+          <ul
+            className={cn("divide-y divide-border", waiting && "pointer-events-none opacity-50")}
+            aria-busy={waiting || undefined}
+            data-testid="song-list"
+          >
             {shown.map((song) => (
               <SongRowItem
                 key={song.id}
@@ -344,6 +358,7 @@ function SongRowItem({
       <button
         type="button"
         onClick={onOpen}
+        data-result
         className={cn(
           "flex min-h-14 w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none sm:gap-4 sm:px-6",
           justImported && "border-l-4 border-primary bg-primary/10 pl-2 sm:pl-5",

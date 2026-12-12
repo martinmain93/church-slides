@@ -45,6 +45,18 @@ describe("BottomBar", () => {
     expect(bar.dataset.shown).toBe("false");
   });
 
+  it("a key press closes it at once; a pointer that hasn't moved doesn't reopen it", () => {
+    const bar = renderBar();
+    fireEvent.mouseMove(window, { clientX: 50, clientY: window.innerHeight - 10 });
+    expect(bar.dataset.shown).toBe("true");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    expect(bar.dataset.shown).toBe("false");
+    fireEvent.mouseMove(window, { clientX: 50, clientY: window.innerHeight - 10 });
+    expect(bar.dataset.shown).toBe("false");
+    fireEvent.mouseMove(window, { clientX: 60, clientY: window.innerHeight - 10 });
+    expect(bar.dataset.shown).toBe("true");
+  });
+
   it("opens at the bottom edge and closes after the pointer leaves", () => {
     const bar = renderBar();
     fireEvent.mouseMove(window, { clientY: window.innerHeight - 10 });

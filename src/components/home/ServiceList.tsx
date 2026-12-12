@@ -5,6 +5,8 @@
  * adds a Start button to each row and its own header buttons.
  */
 
+import { shortcutLabel } from "@/lib/pageShortcuts";
+import { resultKeys } from "@/lib/resultKeys";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Copy, Plus, Search, Trash2 } from "lucide-react";
 
@@ -152,7 +154,13 @@ export function ServiceList({
             </Button>
           )}
           {onCreate && (
-            <Button onClick={onCreate} size="sm" data-testid="new-service" data-page-new>
+            <Button
+              onClick={onCreate}
+              size="sm"
+              data-testid="new-service"
+              data-page-new
+              title={shortcutLabel("N") && `New service (${shortcutLabel("N")})`}
+            >
               <Plus className="size-4" />
               New service
             </Button>
@@ -172,7 +180,7 @@ export function ServiceList({
         </div>
       )}
       {services && services.length > 0 && (
-        <div className="space-y-2">
+        <div className="space-y-2" onKeyDown={resultKeys}>
           {services.length > 3 && (
             <div className="relative">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -180,6 +188,7 @@ export function ServiceList({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setSearchQuery("")}
                 placeholder="Search services by name or song…"
                 aria-label="Search services"
                 data-page-search
@@ -251,6 +260,7 @@ function ServiceRowItem({
       <button
         type="button"
         onClick={onOpen}
+        data-result
         className="flex min-h-14 min-w-0 flex-1 items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none"
       >
         <div className="min-w-0 flex-1">

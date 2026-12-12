@@ -11,12 +11,12 @@ export type PresentationAction =
   | "nextSong"
   | "prevSong"
   | "toggleBlankBlack"
-  | "toggleBlankWhite"
   | "firstSlideOfSong"
   | "lastSlideOfSong"
   | "slideNumber"
   | "showKeys"
   | "toggleFullscreen"
+  | "enterFullscreen"
   | "exitFullscreen"
   | "toggleDebug";
 
@@ -43,12 +43,13 @@ export const PRESENTATION_KEYMAP: KeyBinding[] = [
   {
     keys: ["1", "2", "3", "4", "5", "6", "7", "8", "9"],
     action: "slideNumber",
-    description: "Slide 1–9 of the song",
+    description: "Slide 1–9 of the song (1 is its first words)",
   },
   // "." is a clicker's blank-screen button.
   { keys: ["b", "B", "."], action: "toggleBlankBlack", description: "Black blank" },
-  { keys: ["w", "W"], action: "toggleBlankWhite", description: "White blank" },
   { keys: ["F11"], action: "toggleFullscreen", description: "Full screen" },
+  // A clicker's start/stop button sends F5 and Escape in turn: F5 goes back in.
+  { keys: ["F5"], action: "enterFullscreen", description: "Back to full screen" },
   // Only leaves full screen: a stray Escape must never end the service.
   // Ending it is the button.
   { keys: ["Escape"], action: "exitFullscreen", description: "Leave full screen" },
@@ -83,6 +84,8 @@ export function matchKey(
 ): KeyBinding | null {
   for (const binding of bindings) {
     if (!binding.keys.includes(ev.key)) continue;
+    // Alt+key is a system or menu shortcut, not a live key.
+    if (ev.altKey) continue;
     if (Boolean(binding.meta) !== Boolean(ev.metaKey && !ev.ctrlKey)) {
       // require meta when set; forbid meta when unset (and no ctrl)
       if (binding.meta && !ev.metaKey) continue;
@@ -114,7 +117,10 @@ export function keyLabel(key: string): string {
 /** The live keys as the "?" list shows them: one row per action, upper-
  * and lower-case letters once, the debug panel left out. */
 export function liveKeyRows(): { keys: string[]; description: string }[] {
-  return PRESENTATION_KEYMAP.filter((b) => b.action !== "toggleDebug").map((b) => {
+  // The list is on the operator screen, where F5 / Esc don't act (its window
+  // isn't the room's).
+  const hidden = new Set(["toggleDebug", "enterFullscreen", "exitFullscreen"]);
+  return PRESENTATION_KEYMAP.filter((b) => !hidden.has(b.action)).map((b) => {
     if (b.action === "slideNumber") return { keys: ["1–9"], description: b.description };
     const keys = [...new Set(b.keys.map(keyLabel))];
     return { keys, description: b.description };

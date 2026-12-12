@@ -304,13 +304,50 @@ describe("adding from the search", () => {
     await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(2));
     // The row: a double click adds once.
     const row = () => within(screen.getByTestId("song-results")).getAllByRole("button")[0]!;
-    fireEvent.click(row());
+    // `detail`: a mouse click's count (a key's click has none).
+    fireEvent.click(row(), { detail: 1 });
     await settle();
     expect((await lib.getSetlist(id))!.items).toHaveLength(0);
-    fireEvent.click(row());
+    fireEvent.click(row(), { detail: 1 });
     await waitFor(async () => expect((await lib.getSetlist(id))!.items).toHaveLength(1));
     await settle();
     expect((await lib.getSetlist(id))!.items).toHaveLength(1);
+  });
+
+  it("adds at once with Enter, and ↓ gets there from the search", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await open(lib, id);
+
+    const box = screen.getByRole("searchbox", { name: "Search songs" });
+    fireEvent.change(box, { target: { value: "holy" } });
+    const results = await screen.findByTestId("song-results");
+    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(2));
+    const row = within(results).getAllByRole("button")[0]!;
+    row.getClientRects = () => [{}] as unknown as DOMRectList;
+    box.getClientRects = () => [{}] as unknown as DOMRectList;
+    box.focus();
+    fireEvent.keyDown(box, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(row);
+    // Enter on a button is a click with no count.
+    fireEvent.click(row, { detail: 0 });
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items).toHaveLength(1));
+  });
+
+  it("offers a typed passage from the Bible, and no text slide while searching", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const id = await lib.createSetlist("Sunday");
+    await open(lib, id);
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "jn 3:16" } });
+    expect(screen.queryByTestId("new-text-slide")).toBeNull(); // still searching
+    expect(screen.getByTestId("find-in-bible")).toHaveTextContent("Find John 3:16 in the Bible");
+    fireEvent.click(screen.getByTestId("find-in-bible"));
+    expect(screen.getByDisplayValue("John 3:16")).toBe(document.activeElement);
+    await waitFor(() => expect(screen.getByTestId("new-text-slide")).toBeTruthy());
   });
 
   it("says loudly that a song is already in the service, without asking", async () => {

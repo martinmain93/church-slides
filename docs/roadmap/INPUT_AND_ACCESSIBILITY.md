@@ -1,6 +1,6 @@
 # Keyboard, right-click, multi-select and accessibility
 
-**Status:** reviewed, not built. High priority (item 2 of "Next up").
+**Status:** Phase 1 built; Phase 2 partly built (live 1–9, "?", Find, New). High priority (item 2 of "Next up").
 **Date:** 2026-12-11
 
 A review of all three platforms: desktop and web (the same React screens in
@@ -14,8 +14,8 @@ away, never the only way to do it. No new concepts.
 
 ## Phase 1: live-service safety (do first)
 
-**Built 2026-12-11.** Escape only leaves full screen (the Exit and End
-buttons end a service). PageDown, PageUp and Space move the slides; "."
+**Built 2026-12-11.** Escape only leaves full screen (the Exit and Stop
+presenting buttons end a service). PageDown, PageUp and Space move the slides; "."
 blanks to black; Home goes to the song's first words (past the blank each
 song starts with live) and End to its last slide. Space still presses a
 focused button and types in fields. Checked in the dev app; not yet with a
@@ -45,9 +45,11 @@ real clicker.
 ## Phase 2: keyboard
 
 **First part built 2026-12-11:** live 1–9 (counting from the song's first
-words) and a "?" key list drawn from `PRESENTATION_KEYMAP`; Cmd/Ctrl+F and
-"/" focus the page's search (Home, Library, service page, live search) and
-Cmd/Ctrl+N presses its New button, through `data-page-search` /
+words) and a "?" key list drawn from `PRESENTATION_KEYMAP`, on the operator
+screen only (a one-screen service is the projector); Cmd+F on a Mac, Ctrl+F
+elsewhere, and "/" focus the page's search (Home, Library, service page; not
+the live search, which would swallow the clicker) and Cmd/Ctrl+N presses its
+New button, through `data-page-search` /
 `data-page-new` (`src/lib/pageShortcuts.ts`, desktop only: the web app
 leaves those keys to the browser, and a test keeps it that way).
 **Still open:** iPad Cmd+F / Cmd+N / Cmd+Return. `.keyboardShortcut` on the
@@ -56,10 +58,17 @@ since iPadOS 26 folds search into a button) built fine, but none fired from
 XCUITest `typeKey` on an iPadOS 26 simulator, while plain keys did. Next: try
 it on a real iPad keyboard, and if it still doesn't fire, use the iPadOS 26
 menu bar (`.commands` with focused values), which also shows the shortcuts.
+Also built 2026-12-11: ↑/↓ through search results (Enter opens, or adds at
+once; a mouse still takes two clicks), focus after New, a typed passage in a
+service's song search offered from the Bible, the one-screen bar hidden by
+any key, W dropped. Decided not to do: reaching slides past 9 by number,
+numbers in a reading, a Mac-only full-screen key (F5 is enough).
 Also open: undo (its own story, [UNDO](UNDO.md)),
 copy and paste of slides (after multi-select), and the Mac menu bar.
 
-What exists: live arrows, B/W, F11, Escape; prep arrows, Enter to edit,
+What exists: live arrows, B (W dropped 2026-12-11), F11, Escape (leaves full screen only), F5
+(back to full screen), clicker keys, Home/End, 1–9, "?" key list on the
+operator screen; Cmd/Ctrl+F, "/" and Cmd/Ctrl+N on desktop planning pages; prep arrows, Enter to edit,
 Delete to remove; keyboard dragging with screen-reader announcements in the
 service outline (`ServiceBuilder.tsx`); chord digits 1–7 in the chord editor
 (desktop and iOS); F for full screen on the band screen; normal copy, paste
@@ -67,14 +76,14 @@ and undo in text fields.
 
 | Item | Detail |
 | --- | --- |
-| Jump to a slide live | 1–9 goes to slide *n* of the current song. (Section letters clash with B for black, so numbers.) |
-| Find | Cmd/Ctrl+F (and "/") focuses the search on Library, Home and the service builder |
-| New | Cmd/Ctrl+N: a new song in the Library, a new service on Home |
+| Jump to a slide live | **Built.** 1–9 goes to slide *n* of the current song (not in a reading: its slides start at verse numbers). (Section letters clash with B for black, so numbers.) |
+| Find | **Built** (desktop). Cmd/Ctrl+F (and "/") focuses the search on Library, Home and the service builder, opening a folded search; Esc clears and leaves it |
+| New | **Built** (desktop). Cmd/Ctrl+N: a new song in the Library, a new service on Home; the New tooltips name it |
 | Undo | Cmd/Ctrl+Z after deleting a slide, item or song. Design in [UNDO](UNDO.md); it's the safety net multi-select delete needs |
 | Copy and paste slides | Cmd/Ctrl+C/V on selected slides, across songs. Only once multi-select exists; Duplicate covers it until then |
-| Finding the shortcuts | A real Mac menu bar (File: New Service, New Song; Edit: Find; Service: Present, Blank), which shows shortcuts where Mac users look. Today only Tauri's default Mac menu, nothing on Windows. Plus a "?" overlay drawn from `PRESENTATION_KEYMAP` (the file already plans one) |
+| Finding the shortcuts | A real Mac menu bar (File: New Service, New Song; Edit: Find; Service: Present, Blank), which shows shortcuts where Mac users look. Today only Tauri's default Mac menu, nothing on Windows. The "?" list on the operator screen is **built**; the menu bar is still open |
 | iPad keyboard | `.keyboardShortcut` for Cmd+N, Cmd+F, Cmd+Return (save). Today only the chord digits |
-| Web | Keep shortcuts clear of browser keys. Cmd+D (debug) is the bookmark key: make sure it isn't bound on the web |
+| Web | **Done, with a test.** Keep shortcuts clear of browser keys. Cmd+D (debug) is the bookmark key: make sure it isn't bound on the web |
 
 ## Phase 3: right-click and long-press menus
 

@@ -4,7 +4,7 @@
  * setlists from here (allow or not). Mounted once, in the app shell.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { ArrowDownToLine, ShieldQuestion } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,30 @@ import {
   type SyncApplySummary,
 } from "@/lib/tauri";
 
-type Prompt = ({ kind: "offer" } & PeerOfferEvent) | ({ kind: "access" } & PeerAccessEvent);
+type Prompt = (({ kind: "offer" } & PeerOfferEvent) | ({ kind: "access" } & PeerAccessEvent)) & { at: number };
+
+/** How many requests are waiting for a service to end, for the Nearby
+ * button to show. */
+let waiting = 0;
+const waitingListeners = new Set<() => void>();
+function setWaiting(n: number) {
+  if (n === waiting) return;
+  waiting = n;
+  for (const l of waitingListeners) l();
+}
+export function usePeerRequestsWaiting(): number {
+  return useSyncExternalStore(
+    (l) => {
+      waitingListeners.add(l);
+      return () => waitingListeners.delete(l);
+    },
+    () => waiting,
+  );
+}
+
+/** The engine forgets an unanswered request after this (peer_sync.rs PENDING_TTL);
+ * one that waited out a service any longer would do nothing if answered. */
+export const PROMPT_TTL_MS = 15 * 60 * 1000;
 
 export function summaryMessage(s: SyncApplySummary): string {
   const parts = [];
@@ -33,18 +56,40 @@ export function summaryMessage(s: SyncApplySummary): string {
   return `Saved “${s.setlist_name}” — ${parts.join(", ") || "no songs"}. It's in your services on Home.`;
 }
 
-export function IncomingSync({ onImported, onError }: { onImported: (message: string) => void; onError: (message: string) => void }) {
+/** `held`: during a service the requests wait in the queue and show afterwards,
+ * so nothing from the network covers the room's screen or takes the keys. */
+export function IncomingSync({
+  onImported,
+  onError,
+  held = false,
+}: {
+  onImported: (message: string) => void;
+  onError: (message: string) => void;
+  held?: boolean;
+}) {
   const [queue, setQueue] = useState<Prompt[]>([]);
   const [review, setReview] = useState<{ offerId: string; fromName: string; bundle: SetlistBundle } | null>(null);
 
-  const onOffer = useCallback((p: PeerOfferEvent) => setQueue((q) => [...q, { kind: "offer", ...p }]), []);
-  const onAccess = useCallback((p: PeerAccessEvent) => setQueue((q) => [...q, { kind: "access", ...p }]), []);
+  const onOffer = useCallback((p: PeerOfferEvent) => setQueue((q) => [...q, { kind: "offer", ...p, at: Date.now() }]), []);
+  const onAccess = useCallback((p: PeerAccessEvent) => setQueue((q) => [...q, { kind: "access", ...p, at: Date.now() }]), []);
+
+  useEffect(() => setWaiting(held ? queue.length : 0), [held, queue.length]);
+
+  // When a service ends, drop what expired while it ran.
+  useEffect(() => {
+    if (held) return;
+    setQueue((q) => {
+      const fresh = q.filter((p) => Date.now() - p.at < PROMPT_TTL_MS);
+      return fresh.length === q.length ? q : fresh;
+    });
+  }, [held]);
   useTauriEvent(PEER_OFFER_EVENT, onOffer);
   useTauriEvent(PEER_ACCESS_EVENT, onAccess);
 
   const current = queue[0];
   const next = () => setQueue((q) => q.slice(1));
 
+  if (held) return null;
   if (review) {
     return (
       <SyncReviewDialog

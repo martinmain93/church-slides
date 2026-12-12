@@ -68,6 +68,17 @@ export async function toggleFullscreen(): Promise<void> {
   }
 }
 
+/** Whether this window is full screen, the desktop app's window included. */
+export async function windowIsFullscreen(): Promise<boolean> {
+  if (isInTauri()) {
+    const { getCurrentWebviewWindow } = await import(
+      "@tauri-apps/api/webviewWindow"
+    );
+    return getCurrentWebviewWindow().isFullscreen();
+  }
+  return Boolean(fullscreenElement());
+}
+
 export function isFullscreen(): boolean {
   return Boolean(fullscreenElement());
 }
