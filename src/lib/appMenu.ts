@@ -32,6 +32,7 @@ export function useAppMenu(handle: (item: AppMenuItem) => void): void {
 }
 
 /** Find from the menu: the page's search, as Cmd+F. */
-export function menuFind(): void {
-  pageFind();
+/** False when this page has no search to go to. */
+export function menuFind(): boolean {
+  return pageFind();
 }

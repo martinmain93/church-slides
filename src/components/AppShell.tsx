@@ -229,7 +229,11 @@ function Inner() {
       if (permissions.editSongs) setView({ kind: "editor", songId: null, fresh: Date.now() });
     }
     else if (item === "settings") setView({ kind: "settings", page: "ai" });
-    else if (item === "find") menuFind();
+    else if (item === "find" && !menuFind()) {
+      // A page with no search (Settings): the songs, with the cursor in theirs.
+      setView({ kind: "library" });
+      setTimeout(() => menuFind(), 50);
+    }
   });
 
   async function startService(

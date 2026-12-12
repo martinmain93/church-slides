@@ -285,6 +285,14 @@ function ContextMenuPanel({
     const onKey = (e: KeyboardEvent) => {
       const el = panel.current;
       if (!el || el.contains(document.activeElement)) return;
+      // Delete and Enter would act on the selected thing, which may not be
+      // the one this menu is for: the menu takes them, and closes.
+      if (e.key === "Delete" || e.key === "Backspace" || e.key === "Enter") {
+        e.preventDefault();
+        e.stopPropagation();
+        close();
+        return;
+      }
       if (live && e.key.startsWith("Arrow")) {
         close();
         return;
@@ -304,7 +312,14 @@ function ContextMenuPanel({
     const gone = () => close();
     window.addEventListener("resize", gone);
     window.addEventListener("blur", gone);
+    // Not the scroll that opening it may set off (focus, a smooth scroll ending).
+    const since = Date.now();
+    const scrolled = (e: Event) => {
+      if (Date.now() - since > 250 && !panel.current?.contains(e.target as Node)) close();
+    };
+    window.addEventListener("scroll", scrolled, true);
     return () => {
+      window.removeEventListener("scroll", scrolled, true);
       window.removeEventListener("resize", gone);
       window.removeEventListener("blur", gone);
     };

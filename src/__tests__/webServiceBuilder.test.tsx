@@ -201,6 +201,27 @@ describe("the web service page is the desktop's builder", () => {
     expect(ringed()).toEqual([0, 2, 3, 4]);
   });
 
+  it("moves a keyboard user's focus with the highlight, and a menu open takes Delete", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const cards = () => screen.getAllByTestId("setlist-slide-card");
+    const button = (i: number) => within(cards()[i]!).getByRole("button", { name: "Select slide" });
+    fireEvent.click(button(0), { detail: 1 });
+    button(0).focus();
+    fireEvent.keyDown(button(0), { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(button(1)));
+    // Right-click another slide: Delete closes that menu, and deletes nothing.
+    fireEvent.contextMenu(cards()[2]!, { clientX: 20, clientY: 20 });
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(cards()).toHaveLength(3);
+  });
+
   it("keeps a keyboard user's place when their slide is deleted", async () => {
     screenWidth(1400);
     const lib = await library();

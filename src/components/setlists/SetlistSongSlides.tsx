@@ -349,6 +349,8 @@ export function SetlistSongSlides({
     const idx = slides.findIndex((sl) => sl.uid === uid);
     const to = idx + by;
     if (idx < 0 || to < 0 || to >= slides.length) return;
+    // One slide moves: a group picked around it would look as if it moved too.
+    setPicked(new Set());
     mutate(arrayMove(slides, idx, to));
     selectIndex(to);
     setSaid(`Slide moved to ${to + 1} of ${slides.length}.`);

@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from "react";
 
-import { hostedAiCheck, type HostedAiCheck } from "@/lib/tauri";
+import { getSettings, hostedAiCheck, type HostedAiCheck } from "@/lib/tauri";
 
 export interface HostedProblem {
   /** Blocking: the AI can't follow the songs (it listens online). Else
@@ -20,12 +20,16 @@ export interface HostedProblem {
 
 /** What to say, if anything. `listensOnline`: this computer's AI hears the
  *  band through the speech server. */
-export function hostedProblem(check: HostedAiCheck | null, listensOnline: boolean): HostedProblem | null {
+export function hostedProblem(
+  check: HostedAiCheck | null,
+  listensOnline: boolean,
+  /** Spoken requests turned off here: nothing to say about them. */
+  spokenOff = false,
+): HostedProblem | null {
   if (!check || check.state === "not_used" || check.state === "unknown") return null;
   if (check.state === "offline") {
-    return listensOnline
-      ? { blocking: true, detail: "No internet connection. Listening online needs it for the whole service." }
-      : { blocking: false, detail: "No internet connection: spoken requests won't work until it's back." };
+    if (listensOnline) return { blocking: true, detail: "No internet connection. Listening online needs it for the whole service." };
+    return spokenOff ? null : { blocking: false, detail: "No internet connection: spoken requests won't work until it's back." };
   }
   if (listensOnline && check.speech !== "ok") {
     return {
@@ -36,6 +40,7 @@ export function hostedProblem(check: HostedAiCheck | null, listensOnline: boolea
           : "Your church's server isn't offering online listening right now.",
     };
   }
+  if (spokenOff) return null;
   if (check.allowance === "used_up") {
     return { blocking: false, detail: "Today's AI allowance for your church is used up: spoken requests are off until midnight UTC." };
   }
@@ -59,13 +64,18 @@ export function useHostedCheck(enabled: boolean): HostedAiCheck | null {
     if (!enabled || !("__TAURI_INTERNALS__" in window)) return;
     let live = true;
     let retry: number | undefined;
+    let unknowns = 0;
     const ask = () => {
       window.clearTimeout(retry);
       hostedAiCheck().then(
         (c) => {
           if (!live) return;
           setCheck(c);
-          if (c.state === "offline") retry = window.setTimeout(ask, RETRY_OFFLINE_MS);
+          // Offline, or no answer (a key that expired while the laptop slept
+          // renews within a minute): ask again.
+          // (An older server never answers: a few tries, then quiet.)
+          if (c.state === "unknown") unknowns++;
+          if (c.state === "offline" || (c.state === "unknown" && unknowns <= 3)) retry = window.setTimeout(ask, RETRY_OFFLINE_MS);
         },
         () => undefined,
       );
@@ -83,4 +93,21 @@ export function useHostedCheck(enabled: boolean): HostedAiCheck | null {
     };
   }, [enabled]);
   return check;
+}
+
+/** Whether this computer has spoken requests turned off (read once). */
+export function useSpokenRequestsOff(): boolean {
+  const [off, setOff] = useState(false);
+  useEffect(() => {
+    if (!("__TAURI_INTERNALS__" in window)) return;
+    let live = true;
+    getSettings().then(
+      (s) => live && setOff(s.spoken_requests === false),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  return off;
 }

@@ -214,9 +214,10 @@ export function LibraryView({
   }
 
   async function deletePicked(songs: SongRow[]) {
-    if (await actions.deleteSongs(songs)) {
+    const gone = await actions.deleteSongs(songs);
+    if (gone.size > 0) {
       setPicked(new Set());
-      setSongs((all) => all?.filter((s) => !songs.some((d) => d.id === s.id)) ?? all);
+      setSongs((all) => all?.filter((s) => !gone.has(s.id)) ?? all);
       setImported((n) => n + 1);
     }
   }
@@ -379,13 +380,17 @@ export function LibraryView({
                 onClick={(e) => clickRow(song, e)}
                 menu={() => (
                   <>
-                    <MenuItem icon={<FolderOpen />} onSelect={() => onOpenSong(song.id)}>
-                      Open
-                    </MenuItem>
+                    {/* Open is for one song; a group's menu has only what acts on them all. */}
+                    {!(picked.has(song.id) && pickedSongs.length > 1) && (
+                      <MenuItem icon={<FolderOpen />} onSelect={() => onOpenSong(song.id)}>
+                        Open
+                      </MenuItem>
+                    )}
                     {canPlan && actions.coming.length > 0 && (
                       <>
                         <MenuSeparator />
                         <ComingServices
+                          count={picked.has(song.id) ? pickedSongs.length : 1}
                           services={actions.coming}
                           onPick={(sl) => void actions.addToService(sl, picked.has(song.id) ? pickedSongs : [song])}
                         />
@@ -427,7 +432,7 @@ export function LibraryView({
                   </Button>
                 )}
               >
-                <ComingServices services={actions.coming} onPick={(sl) => void actions.addToService(sl, pickedSongs).then(() => setPicked(new Set()))} />
+                <ComingServices count={pickedSongs.length} services={actions.coming} onPick={(sl) => void actions.addToService(sl, pickedSongs).then(() => setPicked(new Set()))} />
               </Menu>
             )}
             {canAddSongs && (
@@ -532,12 +537,20 @@ function SongRowItem({
 }
 
 /** "Add to …" for each coming service, in a menu. */
-function ComingServices({ services, onPick }: { services: SetlistRow[]; onPick: (service: SetlistRow) => void }) {
+function ComingServices({
+  services,
+  onPick,
+  count = 1,
+}: {
+  services: SetlistRow[];
+  onPick: (service: SetlistRow) => void;
+  count?: number;
+}) {
   return (
     <>
       {services.map((sl) => (
         <MenuItem key={sl.id} icon={<CalendarPlus />} onSelect={() => onPick(sl)}>
-          Add to {sl.name || "Untitled service"}
+          {count > 1 ? `Add ${count} songs to` : "Add to"} {sl.name || "Untitled service"}
         </MenuItem>
       ))}
     </>

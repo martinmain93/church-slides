@@ -71,8 +71,8 @@ struct SongEditorView: View {
         editor
             // The keyboard's New Song and Find wait while this is open: either
             // would throw the editor and its unsaved words away.
-            .onAppear { router.editorsOpen += 1 }
-            .onDisappear { router.editorsOpen -= 1 }
+            .onAppear { router.screensOpen += 1 }
+            .onDisappear { router.screensOpen -= 1 }
     }
 
     private var editor: some View {

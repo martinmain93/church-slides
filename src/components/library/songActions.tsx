@@ -34,9 +34,11 @@ export function useSongActions(loadKey: unknown) {
     };
   }, [library, loadKey]);
 
-  /** Delete after a confirm that names the services that lose them. True if deleted. */
-  async function deleteSongs(songs: SongRow[]): Promise<boolean> {
-    if (songs.length === 0) return false;
+  /** Delete after a confirm that names the services that lose them. The ids
+   *  that went (none if the person cancelled). */
+  async function deleteSongs(songs: SongRow[]): Promise<Set<string>> {
+    const gone = new Set<string>();
+    if (songs.length === 0) return gone;
     const ids = new Set(songs.map((s) => s.id));
     const usedBy: string[] = [];
     for (const sl of await library.listSetlists().catch(() => [])) {
@@ -50,21 +52,34 @@ export function useSongActions(loadKey: unknown) {
       confirmLabel: "Delete",
       variant: "destructive",
     });
-    if (!ok) return false;
+    if (!ok) return gone;
     let failed = 0;
     for (const s of songs) {
       try {
         await library.deleteSong(s.id);
+        gone.add(s.id);
       } catch {
         failed++;
       }
     }
     if (failed > 0) toast.error(failed === songs.length ? "Delete failed." : `${failed} of ${songs.length} songs couldn't be deleted.`);
     else toast.success(one ? `Deleted "${songs[0]!.title || "song"}".` : `Deleted ${songs.length} songs.`);
-    return true;
+    return gone;
   }
 
+  /** Adds the songs the service doesn't have yet, and says which it had. */
   async function addToService(service: SetlistRow, songs: SongRow[]): Promise<void> {
+    const name = service.name || "the service";
+    const there = new Set(
+      ((await library.getSetlist(service.id).catch(() => null))?.items ?? []).map((i) => i.song_id).filter((id) => id !== null),
+    );
+    const already = songs.filter((s) => there.has(s.id));
+    const fresh = songs.filter((s) => !there.has(s.id));
+    if (fresh.length === 0) {
+      toast.show(songs.length === 1 ? `"${songs[0]!.title || "That song"}" is already in ${name}.` : `They're all in ${name} already.`);
+      return;
+    }
+    songs = fresh;
     let added = 0;
     for (const s of songs) {
       try {
@@ -74,9 +89,10 @@ export function useSongActions(loadKey: unknown) {
         // Counted below.
       }
     }
-    const name = service.name || "the service";
     if (added === songs.length) {
-      toast.success(added === 1 ? `Added "${songs[0]!.title || "song"}" to ${name}.` : `Added ${added} songs to ${name}.`);
+      const what = added === 1 ? `"${songs[0]!.title || "song"}"` : `${added} songs`;
+      const skipped = already.length === 0 ? "" : already.length === 1 ? " One was already in it." : ` ${already.length} were already in it.`;
+      toast.success(`Added ${what} to ${name}.${skipped}`);
     } else {
       toast.error(`Added ${added} of ${songs.length} songs to ${name}.`);
     }

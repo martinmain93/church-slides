@@ -74,6 +74,8 @@ interface Props {
   data: Record<string, string | undefined>;
   /** "Delete" before the service, "Remove" during it. */
   deleteLabel?: string;
+  /** On the live operator view: the arrows keep driving the service. */
+  live?: boolean;
   /** "Duplicate", or "Duplicate 3 slides" for a group. */
   duplicateLabel?: string;
   /** Option/Alt + an arrow on the selected card moves it one place (prep). */
@@ -111,6 +113,7 @@ export function SetlistSlideCard({
   growWhenSelected = false,
   data,
   deleteLabel = "Delete",
+  live = false,
   duplicateLabel = "Duplicate",
   onMove,
   deleteOnKey = false,
@@ -149,7 +152,7 @@ export function SetlistSlideCard({
         </MenuItem>
       </>
     ),
-    { disabled: readOnly || editing },
+    { disabled: readOnly || editing, live },
   );
   // The whole card is the drag handle — except while typing in it, where a
   // drag selects text.
@@ -277,6 +280,13 @@ export function SetlistSlideCard({
               (document.activeElement as HTMLElement | null)?.blur?.();
               e.currentTarget.blur();
               onSelect({ metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey });
+            }}
+            onFocus={(e) => {
+              // Tabbing onto a slide in prep selects it, so Delete, Enter and the
+              // menu key act on the slide that has focus. Never live: there,
+              // selecting a slide puts it on the screen.
+              if (live || selected || picked || readOnly) return;
+              if (e.currentTarget.matches?.(":focus-visible")) onSelect({ metaKey: false, ctrlKey: false, shiftKey: false });
             }}
             onDoubleClick={readOnly ? undefined : onStartEdit}
             aria-label={selectLabel}

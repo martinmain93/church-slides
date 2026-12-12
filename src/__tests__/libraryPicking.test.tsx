@@ -54,9 +54,28 @@ describe("picking songs in the library", () => {
     const bar = screen.getByTestId("picked-songs");
     expect(bar).toHaveTextContent("2 songs");
     fireEvent.click(within(bar).getByRole("button", { name: "Add to service" }));
-    fireEvent.click(await screen.findByRole("menuitem", { name: /^Add to / }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /^Add 2 songs to / }));
     await waitFor(async () => expect((await lib.getSetlist(sunday))!.items.map((i) => i.song_id).sort()).toEqual([grace, holy].sort()));
     expect(screen.queryByTestId("picked-songs")).toBeNull();
+  });
+
+  it("adds only what the service hasn't got, says so, and a group's menu speaks for them all", async () => {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const sunday = await lib.createSetlist(serviceDateName(nextServiceDate(new Date())));
+    await lib.addSong(sunday, grace);
+    show(lib);
+    await screen.findByTestId("song-list");
+
+    fireEvent.click(within(row("Amazing Grace")).getByRole("button"), { metaKey: true });
+    fireEvent.click(within(row("Holy, Holy, Holy")).getByRole("button"), { metaKey: true });
+    fireEvent.contextMenu(row("Amazing Grace"), { clientX: 20, clientY: 20 });
+    // Open is for one song.
+    expect(screen.queryByRole("menuitem", { name: "Open" })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Add 2 songs to / }));
+    await waitFor(async () => expect((await lib.getSetlist(sunday))!.items.map((i) => i.song_id)).toEqual([grace, holy]));
+    expect(await screen.findByText(/One was already in it\./)).toBeInTheDocument();
   });
 
   it("opens a song on a plain click, and offers Open and Delete on a right click", async () => {

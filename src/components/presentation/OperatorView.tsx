@@ -1294,6 +1294,7 @@ function SlideThumb({
         "data-assist": suggested ?? undefined,
       }}
       deleteLabel="Remove"
+      live
     />
   );
 }

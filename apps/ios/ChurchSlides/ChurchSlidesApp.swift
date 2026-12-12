@@ -34,13 +34,13 @@ struct ChurchSlidesApp: App {
                     }
                 }
                 .keyboardShortcut("n")
-                .disabled(!store.permissions.editServices || router.editorsOpen > 0)
+                .disabled(!store.permissions.editServices || router.screensOpen > 0)
                 Button("New Song") {
                     router.tab = .songs
                     router.newSongRequested = true
                 }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
-                .disabled(!store.permissions.editSongs || router.editorsOpen > 0)
+                .disabled(!store.permissions.editSongs || router.screensOpen > 0)
             }
             CommandGroup(after: .textEditing) {
                 Button("Find Songs") {
@@ -48,7 +48,7 @@ struct ChurchSlidesApp: App {
                     router.findRequested = true
                 }
                 .keyboardShortcut("f")
-                .disabled(router.editorsOpen > 0)
+                .disabled(router.screensOpen > 0)
             }
         }
     }

@@ -260,9 +260,13 @@ export function ServiceBuilder({
       document
         .querySelector<HTMLElement>(`[data-rail-item-id="${itemId}"]`)
         ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
-      gridRef.current
-        ?.querySelector<HTMLElement>(`[data-slide-pos="${itemId}:${slideIdx}"]`)
-        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
+      const card = gridRef.current?.querySelector<HTMLElement>(`[data-slide-pos="${itemId}:${slideIdx}"]`);
+      card?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
+      // A keyboard user's focus follows the highlight, so the menu key,
+      // Delete and a screen reader all mean the slide that's shown.
+      if (document.activeElement?.closest("[data-slide-pos]")) {
+        card?.querySelector<HTMLElement>("button[aria-pressed]")?.focus({ preventScroll: true });
+      }
     });
   }, []);
 
@@ -634,12 +638,22 @@ export function ServiceBuilder({
     // to the removed item.
     const unsaved = pendingSlideEdits.current.get(itemId)?.();
     const slides = keptSlides(item, unsaved ?? item.slides_override);
+    // A keyboard user keeps their place in the running order: on the next item.
+    const at = order.indexOf(itemId);
+    const nextId = order[at + 1] ?? order[at - 1];
+    const inRail = !!document.activeElement?.closest("[data-rail-item-id]") || document.activeElement === document.body;
     try {
       await library.removeItem(setlistId, itemId);
       await refresh();
     } catch (err) {
       toast.error(`Remove failed: ${err instanceof Error ? err.message : err}`);
       return;
+    }
+    if (inRail && nextId) {
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        document.querySelector<HTMLElement>(`[data-rail-item-id="${nextId}"] button:not([aria-label^="Move"])`)?.focus();
+      });
     }
     const undo = async () => {
       try {

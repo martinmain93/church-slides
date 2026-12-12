@@ -107,10 +107,18 @@ final class LiveConnection {
 /// what's next; or the chords, at the section being sung.
 struct FollowView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppRouter.self) private var router
     @State var connection: LiveConnection
     @AppStorage("followShowsChords") private var showChords = false
 
     var body: some View {
+        content
+            // A keyboard New Service or Find mustn't take someone out of a live service.
+            .onAppear { router.screensOpen += 1 }
+            .onDisappear { router.screensOpen -= 1 }
+    }
+
+    private var content: some View {
         NavigationStack {
             Group {
                 if let v = connection.view, let title = v.songTitle {

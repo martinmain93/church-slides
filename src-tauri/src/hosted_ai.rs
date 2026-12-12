@@ -66,8 +66,11 @@ pub fn path(app_data: &Path) -> PathBuf {
     app_data.join(FILE)
 }
 
+/// The saved key, unless its address would send it in the clear (a file an
+/// older version wrote).
 fn read(app_data: &Path) -> Option<HostedAi> {
-    serde_json::from_str(&std::fs::read_to_string(path(app_data)).ok()?).ok()
+    let h: HostedAi = serde_json::from_str(&std::fs::read_to_string(path(app_data)).ok()?).ok()?;
+    safe_base_url(&h.base_url).then_some(h)
 }
 
 fn write(app_data: &Path, h: &HostedAi) -> anyhow::Result<()> {
@@ -164,6 +167,8 @@ async fn refresh(db: &Db, app_data: &Path) -> anyhow::Result<()> {
     };
     // The key travels to this address: never in the clear, except to this machine.
     if !safe_base_url(&base_url) {
+        // The engine reads the same file: no key is better than one sent in the clear.
+        forget(app_data);
         anyhow::bail!("the server's AI address isn't https");
     }
     let features = resp
@@ -271,6 +276,22 @@ fn safe_base_url(url: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_key_for_a_plain_http_address_is_not_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = HostedAi {
+            org_id: "o".into(),
+            org_name: "O".into(),
+            base_url: "http://api.example.org/ai/v1".into(),
+            key: "k".into(),
+            expires_at: 1,
+            features: vec![],
+            speech: None,
+        };
+        write(dir.path(), &h).unwrap();
+        assert_eq!(read(dir.path()), None);
+    }
 
     #[test]
     fn ai_key_goes_only_over_https_or_to_this_machine() {

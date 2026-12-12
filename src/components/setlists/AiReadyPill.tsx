@@ -25,7 +25,7 @@ import { AlertTriangle, Sparkles } from "lucide-react";
 import { type AiAvailability, availabilitySummary, useAiAvailability } from "@/lib/aiAvailability";
 import { setAiEnabled, useAiEnabled } from "@/lib/aiPrefs";
 import { AUDIO_PREFS_CHANGED_EVENT, loadAudioInputPrefs } from "@/lib/audioInputPrefs";
-import { hostedProblem, useHostedCheck } from "@/lib/hostedCheck";
+import { hostedProblem, useHostedCheck, useSpokenRequestsOff } from "@/lib/hostedCheck";
 import { cn } from "@/lib/utils";
 
 const OPEN_WIZARD_EVENT = "auto-presenter:open-audio-wizard";
@@ -88,7 +88,8 @@ export function AiReadyPill({ className }: { className?: string }) {
   const { availability } = useAiAvailability();
   const readiness = describeAiReadiness(availability, useAudioChosen());
   const check = useHostedCheck(enabled && readiness.kind === "ready");
-  const online = hostedProblem(check, availability.kind === "ready" && availability.hosted);
+  const spokenOff = useSpokenRequestsOff();
+  const online = hostedProblem(check, availability.kind === "ready" && availability.hosted, spokenOff);
 
   if (readiness.kind === "unavailable") {
     return (
@@ -169,7 +170,7 @@ export function AiReadyPill({ className }: { className?: string }) {
         data-hosted-problem="warning"
         onClick={() => setAiEnabled(false)}
         className={cn(PILL, "border-amber-500/50 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-200", className)}
-        title={`${online.detail}\n\nClick to disable AI Tracking`}
+        title={`${online.detail}\n\nClick to turn the AI off and run the service by hand.`}
       >
         <AlertTriangle className="size-3" />
         AI Ready, no spoken requests
@@ -187,7 +188,7 @@ export function AiReadyPill({ className }: { className?: string }) {
         "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-100",
         className,
       )}
-      title={`Click to disable AI Tracking${readiness.detail ? `\n\n${readiness.detail}` : ""}`}
+      title={`Click to turn the AI off and run the service by hand.${readiness.detail ? `\n\n${readiness.detail}` : ""}`}
     >
       <Sparkles className="size-3" />
       AI Ready

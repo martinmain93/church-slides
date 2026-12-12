@@ -35,4 +35,12 @@ describe("the check before a service", () => {
     // A server with no chat key: the silent switch-off this check is for.
     expect(hostedProblem(answered({ chat: "off" }), false)).toMatchObject({ blocking: false });
   });
+
+  it("says nothing about spoken requests where they're turned off", () => {
+    expect(hostedProblem(answered({ chat: "off" }), false, true)).toBeNull();
+    expect(hostedProblem(answered({ allowance: "used_up" }), false, true)).toBeNull();
+    expect(hostedProblem({ state: "offline" }, false, true)).toBeNull();
+    // Listening online still needs the internet.
+    expect(hostedProblem({ state: "offline" }, true, true)?.blocking).toBe(true);
+  });
 });

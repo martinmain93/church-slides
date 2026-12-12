@@ -119,6 +119,19 @@ describe("a right-click menu from the keyboard", () => {
     expect(behind).not.toHaveBeenCalled();
   });
 
+  it("takes Delete and Enter while open, so they can't act on something else", () => {
+    const behind = vi.fn();
+    window.addEventListener("keydown", behind);
+    const onDelete = vi.fn();
+    render(<Row onOpen={vi.fn()} onDelete={onDelete} />);
+    fireEvent.contextMenu(screen.getByTestId("row"), { clientX: 40, clientY: 50 });
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    window.removeEventListener("keydown", behind);
+    expect(behind).not.toHaveBeenCalled();
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
   it("on the live view, lets an arrow drive the service and closes", () => {
     const behind = vi.fn();
     window.addEventListener("keydown", behind);
