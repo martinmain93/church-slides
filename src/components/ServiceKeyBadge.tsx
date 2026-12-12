@@ -20,7 +20,7 @@ export function ServiceKeyBadge({
   originalKey,
   serviceKey,
   onChange,
-  className = "size-5 text-[10px]",
+  className = "size-6 text-xs",
 }: {
   /** The chart's key, or null when the song has no chart (or no key on it). */
   originalKey: string | null;

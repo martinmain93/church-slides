@@ -18,9 +18,38 @@ struct ChurchSlidesApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .planningError($router.menuProblem)
                 .environment(store)
                 .environment(nearby)
                 .environment(router)
+        }
+        // An iPad's keyboard and menu bar: New Service, New Song and Find,
+        // each doing what its button does.
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Service") {
+                    router.tab = .services
+                    if let error = NewServiceMenu.makeNew(store: store, router: router) {
+                        router.menuProblem = error
+                    }
+                }
+                .keyboardShortcut("n")
+                .disabled(!store.permissions.editServices || router.screensOpen > 0)
+                Button("New Song") {
+                    router.tab = .songs
+                    router.newSongRequested = true
+                }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(!store.permissions.editSongs || router.screensOpen > 0)
+            }
+            CommandGroup(after: .textEditing) {
+                Button("Find Songs") {
+                    router.tab = .songs
+                    router.findRequested = true
+                }
+                .keyboardShortcut("f")
+                .disabled(router.screensOpen > 0)
+            }
         }
     }
 }

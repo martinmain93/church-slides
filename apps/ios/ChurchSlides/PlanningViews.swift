@@ -35,7 +35,14 @@ struct NewServiceMenu: View {
     /// One new service per tap. A second tap while this one is opening, or
     /// while it is still on screen, does nothing.
     private func makeNew() {
-        guard router.beginCreate() else { return }
+        if let error = Self.makeNew(store: store, router: router) { problem = error }
+    }
+
+    /// A new service, opened. The error to show, if it couldn't be made; nil
+    /// also when one is already on its way (a second tap or key press).
+    @discardableResult
+    static func makeNew(store: LibraryStore, router: AppRouter) -> String? {
+        guard store.permissions.editServices, router.beginCreate() else { return nil }
         let (today, offset) = store.today
         switch store.change({ try $0.newService(today: today, utcOffsetMinutes: offset) }) {
         case let .success(id):
@@ -47,9 +54,10 @@ struct NewServiceMenu: View {
             }
             router.createOpened(id: id, draft: draft)
             router.servicesPath.append(.service(id))
+            return nil
         case let .failure(e):
             router.createFailed()
-            problem = LibraryStore.text(e)
+            return LibraryStore.text(e)
         }
     }
 

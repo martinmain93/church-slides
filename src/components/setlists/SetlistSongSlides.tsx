@@ -23,7 +23,7 @@ import {
   arrayMove,
   rectSortingStrategy,
 } from "@dnd-kit/sortable";
-import { BookOpen, ListOrdered, Music, Palette, Pencil, Plus, RotateCcw, Save, Trash2, Type, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, ListOrdered, Music, Palette, Pencil, Plus, RotateCcw, Save, Trash2, Type, Undo2, X } from "lucide-react";
 
 import { sectionLabel, type ParsedSection } from "@/lib/parseSong";
 import { lookForItem, parseLook, type DisplayLook } from "@/lib/look";
@@ -54,9 +54,12 @@ import { KeyBadge } from "@/components/KeyBadge";
 import { ServiceKeyBadge } from "@/components/ServiceKeyBadge";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/lib/confirm";
+import { cn } from "@/lib/utils";
 import { useToast } from "@/lib/toast";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
+import { MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { splitAt } from "@/lib/slideSplit";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 const PERSIST_DEBOUNCE_MS = 600;
 
@@ -88,6 +91,10 @@ interface Props {
   /** Saved: read the service again. `refill`: a passage's reference changed. */
   onChanged: (how?: { refill?: boolean }) => void;
   onRemoveSong?: () => void;
+  /** One place up or down in the service (the header's right-click). */
+  onMoveItem?: (by: -1 | 1) => void;
+  first?: boolean;
+  last?: boolean;
   /** Where the builder can take a slide edit still waiting to save (for Undo). */
   pendingEdits?: Map<string, () => string | undefined>;
   /** Open the song in the full editor. */
@@ -125,6 +132,9 @@ export function SetlistSongSlides({
   onSelectSlide,
   onChanged,
   onRemoveSong,
+  onMoveItem,
+  first,
+  last,
   pendingEdits,
   onEditSong,
   openSongLabel = "Edit song",
@@ -137,8 +147,24 @@ export function SetlistSongSlides({
   const [slides, setSlides] = useState<EditableSlide[]>(() => initialSlides(item));
   const [editingUid, setEditingUid] = useState<string | null>(null);
   const [localSelectedIdx, setLocalSelectedIdx] = useState<number | null>(null);
+  /** Slides picked with Cmd/Ctrl- or Shift-click, as well as the selected one. */
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  /** What a screen reader hears after a move or delete made from the keyboard. */
+  const [said, setSaidText] = useState("");
+  // The same words twice ("Slide deleted.") must be heard twice: clear first.
+  const setSaid = (text: string) => {
+    setSaidText("");
+    requestAnimationFrame(() => setSaidText(text));
+  };
   const activeSelectedIdx =
     selectedSlideIdx !== undefined ? selectedSlideIdx : localSelectedIdx;
+  // Undo works on this list while it's open. Once it closes (another item,
+  // Back, Start service) the edit has been saved and the toast goes with it.
+  const undoToast = useRef<number | null>(null);
+  const dismissToast = toast.dismiss;
+  useEffect(() => () => {
+    if (undoToast.current !== null) dismissToast(undoToast.current);
+  }, [dismissToast]);
 
   useEffect(() => {
     if (selectedSlideIdx === null && editingUid !== null) {
@@ -198,7 +224,7 @@ export function SetlistSongSlides({
     void library.setItemSlides(
       item.setlist_id,
       item.id,
-      serializeSlidesOverride(latestRef.current),
+      matchesLibrary(latestRef.current) ? null : serializeSlidesOverride(latestRef.current),
     )
       .then(() => {
         onChanged();
@@ -244,10 +270,17 @@ export function SetlistSongSlides({
   // The slides just before the last split, for "Undo split" until the next change.
   const [beforeSplit, setBeforeSplit] = useState<EditableSlide[] | null>(null);
 
+  /** A song's slides back exactly as the library has them (an Undo, say):
+   *  no longer an edit for this service. */
+  function matchesLibrary(list: EditableSlide[]): boolean {
+    if (kind !== "song" || !item.song) return false;
+    return serializeSlidesOverride(list) === serializeSlidesOverride(sungSlides(item.song, null));
+  }
+
   function mutate(next: EditableSlide[], keepUndo = false) {
     if (!keepUndo) setBeforeSplit(null);
     dirtyRef.current = true;
-    setHasOverride(true);
+    setHasOverride(!matchesLibrary(next));
     setSlides(next);
   }
 
@@ -259,11 +292,101 @@ export function SetlistSongSlides({
     }
   }
 
+  // The group goes when the selection moves out of it (arrow keys, another
+  // song) or on Escape.
+  useEffect(() => {
+    if (picked.size === 0) return;
+    const active = activeSelectedIdx !== null ? slides[activeSelectedIdx]?.uid : undefined;
+    if (active === undefined || !picked.has(active)) setPicked(new Set());
+  }, [activeSelectedIdx, slides, picked]);
+  useEffect(() => {
+    if (picked.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPicked(new Set());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picked]);
+
+  /** A click on a card: Cmd/Ctrl adds or takes it out of the group, Shift
+   *  picks everything from the selected slide to it, a plain click just it. */
+  const lastClicked = useRef<string | null>(null);
+  function pick(idx: number, mods: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
+    const uid = slides[idx]?.uid;
+    if (!uid) return;
+    const anchor = activeSelectedIdx !== null ? slides[activeSelectedIdx]?.uid : undefined;
+    if ((mods.metaKey || mods.ctrlKey) && anchor !== undefined && !readOnly) {
+      const next = new Set(picked);
+      if (next.size === 0) next.add(anchor);
+      if (next.has(uid) && uid !== anchor) next.delete(uid);
+      else next.add(uid);
+      setPicked(next.size > 1 ? next : new Set());
+      lastClicked.current = uid;
+      return;
+    }
+    if (mods.shiftKey && activeSelectedIdx !== null && !readOnly) {
+      // From the last slide clicked, as Finder does, keeping the slides already picked.
+      const last = slides.findIndex((sl) => sl.uid === lastClicked.current);
+      const from = last >= 0 ? last : activeSelectedIdx;
+      const [lo, hi] = [Math.min(from, idx), Math.max(from, idx)];
+      const next = new Set(picked.size > 1 ? picked : [slides[activeSelectedIdx]!.uid]);
+      for (const sl of slides.slice(lo, hi + 1)) next.add(sl.uid);
+      setPicked(next.size > 1 ? next : new Set());
+      return;
+    }
+    setPicked(new Set());
+    lastClicked.current = uid;
+    selectIndex(idx);
+  }
+
+  /** The slides an action on `uid` applies to: the group, when it's in one. */
+  function groupFor(uid: string): string[] {
+    return picked.size > 1 && picked.has(uid) ? slides.filter((sl) => picked.has(sl.uid)).map((sl) => sl.uid) : [uid];
+  }
+
+  /** Move the selected slide one place (Option/Alt + arrow). */
+  function moveBy(uid: string, by: number) {
+    const idx = slides.findIndex((sl) => sl.uid === uid);
+    const to = idx + by;
+    if (idx < 0 || to < 0 || to >= slides.length) return;
+    // One slide moves: a group picked around it would look as if it moved too.
+    setPicked(new Set());
+    mutate(arrayMove(slides, idx, to));
+    selectIndex(to);
+    setSaid(`Slide moved to ${to + 1} of ${slides.length}.`);
+    requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>(`[data-slide-uid="${uid}"]`)?.scrollIntoView?.({ block: "nearest" });
+    });
+  }
+
   function handleEdit(uid: string, lyrics: string) {
     mutate(slides.map((s) => (s.uid === uid ? { ...s, lyrics } : s)));
   }
 
   function handleDuplicate(uid: string) {
+    const group = groupFor(uid);
+    if (group.length > 1) {
+      // Each picked slide gets its copy straight after it.
+      // The copies become the group, with the selection on the selected
+      // slide's copy, so the next action (Delete, a move) is on them.
+      const copies = new Set<string>();
+      const anchor = activeSelectedIdx !== null ? slides[activeSelectedIdx]?.uid : undefined;
+      let anchorCopy: string | undefined;
+      const next = slides.flatMap((sl) => {
+        if (!group.includes(sl.uid)) return [sl];
+        const copy = { ...sl, uid: nextUid() };
+        copies.add(copy.uid);
+        if (sl.uid === anchor) anchorCopy = copy.uid;
+        return [sl, copy];
+      });
+      mutate(next);
+      const at = next.findIndex((sl) => sl.uid === (anchorCopy ?? [...copies][0]));
+      setLocalSelectedIdx(at);
+      onSelectSlide?.(at);
+      setPicked(copies);
+      setSaid(`${copies.size} slides duplicated.`);
+      return;
+    }
     const idx = slides.findIndex((s) => s.uid === uid);
     if (idx < 0) return;
     const copy: EditableSlide = { ...slides[idx]!, uid: nextUid() };
@@ -300,16 +423,50 @@ export function SetlistSongSlides({
     setEditingUid(added.uid);
   }
 
+  function focusSlide(uid: string) {
+    requestAnimationFrame(() =>
+      document.querySelector<HTMLElement>(`[data-slide-uid="${uid}"] button[aria-pressed]`)?.focus(),
+    );
+  }
+
   function handleDelete(uid: string) {
-    const idx = slides.findIndex((s) => s.uid === uid);
-    if (editingUid === uid) setEditingUid(null);
-    const next = slides.filter((s) => s.uid !== uid);
+    const group = new Set(groupFor(uid));
+    const removed = slides.map((sl, i) => ({ sl, i })).filter(({ sl }) => group.has(sl.uid));
+    if (removed.length === 0) return;
+    if (editingUid !== null && group.has(editingUid)) setEditingUid(null);
+    const next = slides.filter((s) => !group.has(s.uid));
+    // A keyboard user whose slide went keeps their place: on the one after it.
+    const focusedUid = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-slide-uid]")?.dataset.slideUid;
+    const keepFocus = focusedUid !== undefined && group.has(focusedUid);
     mutate(next);
-    if (activeSelectedIdx !== null && next.length > 0 && idx >= 0) {
-      const clamped = Math.min(activeSelectedIdx, next.length - 1);
+    setPicked(new Set());
+    if (keepFocus && next.length > 0) focusSlide(next[Math.min(removed[0]!.i, next.length - 1)]!.uid);
+    const first = removed[0]!.i;
+    if (activeSelectedIdx !== null && next.length > 0) {
+      const clamped = Math.min(first, next.length - 1);
       setLocalSelectedIdx(clamped);
       onSelectSlide?.(clamped);
     }
+    const n = removed.length;
+    setSaid(n === 1 ? "Slide deleted." : `${n} slides deleted.`);
+    if (undoToast.current !== null) toast.dismiss(undoToast.current);
+    undoToast.current = toast.show(n === 1 ? "Deleted a slide." : `Deleted ${n} slides.`, {
+      duration: 10_000,
+      action: {
+        label: "Undo",
+        // Back where they were, among the slides as they are now.
+        onClick: () => {
+          const now = [...latestRef.current];
+          for (const { sl, i } of removed) now.splice(Math.min(i, now.length), 0, sl);
+          mutate(now);
+          setSaid(n === 1 ? "Slide put back." : `${n} slides put back.`);
+          // From the toast, focus would fall to the page: back to the slides.
+          if (document.activeElement === document.body || document.activeElement?.closest("[data-testid=toast]")) {
+            focusSlide(removed[0]!.sl.uid);
+          }
+        },
+      },
+    });
   }
 
   function handleAdd() {
@@ -354,7 +511,7 @@ export function SetlistSongSlides({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-slide-uid="${draggedUid}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
     });
   }
 
@@ -482,6 +639,29 @@ export function SetlistSongSlides({
   }
 
   const slideIds = useMemo(() => slides.map((s) => s.uid), [slides]);
+  // The outline row's menu again, on the item's own header: the outline is
+  // hidden on a narrow window.
+  const headerMenu = useContextMenu(
+    () => (
+      <>
+        {onMoveItem && (
+          <>
+            <MenuItem icon={<ArrowUp />} disabled={first} onSelect={() => onMoveItem(-1)}>
+              Move up
+            </MenuItem>
+            <MenuItem icon={<ArrowDown />} disabled={last} onSelect={() => onMoveItem(1)}>
+              Move down
+            </MenuItem>
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem icon={<X />} destructive onSelect={() => onRemoveSong?.()}>
+          Remove from service
+        </MenuItem>
+      </>
+    ),
+    { disabled: readOnly || !onRemoveSong },
+  );
 
   return (
     <section
@@ -489,7 +669,14 @@ export function SetlistSongSlides({
       data-song-block-id={item.id}
       className="mb-8 scroll-mt-4"
     >
-      <div className="group/song mb-2.5 flex flex-wrap items-baseline gap-2 border-b border-border pb-1.5">
+      {headerMenu.menu}
+      <div
+        className={cn(
+          "group/song mb-2.5 flex flex-wrap items-baseline gap-2 border-b border-border pb-1.5",
+          headerMenu.open && "bg-accent/60",
+        )}
+        onContextMenu={headerMenu.onContextMenu}
+      >
         {number !== undefined && (
           <span className="text-sm font-semibold tabular-nums text-muted-foreground">
             {number.toString().padStart(2, "0")}
@@ -736,9 +923,12 @@ export function SetlistSongSlides({
                 lyrics={slide.lyrics}
                 emptyText="Empty slide"
                 selected={activeSelectedIdx === slideIdx}
+                picked={picked.has(slide.uid)}
                 editing={editingUid === slide.uid}
                 selectLabel="Select slide"
-                onSelect={() => selectIndex(slideIdx)}
+                positionLabel={`${slideIdx + 1} of ${slides.length}`}
+                inGroup={picked.size > 1 && picked.has(slide.uid)}
+                onSelect={(mods) => pick(slideIdx, mods)}
                 onStartEdit={() => {
                   selectIndex(slideIdx);
                   setEditingUid(slide.uid);
@@ -750,6 +940,9 @@ export function SetlistSongSlides({
                 onSplit={() => handleSplit(slide.uid)}
                 splitMidLine={!hasChords}
                 onDelete={() => handleDelete(slide.uid)}
+                onMove={cardsLocked ? undefined : (by) => moveBy(slide.uid, by)}
+                deleteLabel={picked.size > 1 && picked.has(slide.uid) ? `Delete ${picked.size} slides` : "Delete"}
+                duplicateLabel={picked.size > 1 && picked.has(slide.uid) ? `Duplicate ${picked.size} slides` : "Duplicate"}
                 deleteOnKey
                 growWhenSelected
                 readOnly={cardsLocked}
@@ -776,6 +969,9 @@ export function SetlistSongSlides({
           </div>
         </SortableContext>
       </DndContext>
+      <div aria-live="polite" className="sr-only">
+        {said}
+      </div>
     </section>
   );
 }

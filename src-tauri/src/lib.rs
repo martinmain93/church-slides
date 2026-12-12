@@ -1,4 +1,5 @@
 mod account;
+mod app_menu;
 mod assistant;
 mod assistant_link;
 mod band;
@@ -381,6 +382,9 @@ pub fn run() {
         .manage(assistant_link::AssistantLink::default())
         .manage(assistant::Assistant::default())
         .setup(move |app| {
+            if let Err(e) = app_menu::install(app.handle()) {
+                log::warn!("couldn't set up the menu bar: {e:#}");
+            }
             // A development run (`pnpm tauri:dev`) says so on its Dock icon,
             // so it's never mistaken for an installed copy.
             #[cfg(all(debug_assertions, target_os = "macos"))]
@@ -487,6 +491,7 @@ pub fn run() {
             library_sync::library_song_revisions,
             library_sync::library_song_revision,
             hosted_ai::hosted_ai_status,
+            hosted_ai::hosted_ai_check,
             library_sync::library_sync_status,
             library_sync::library_sync_now,
             library_sync::library_sync_ticket,

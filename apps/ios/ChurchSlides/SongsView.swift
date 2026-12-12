@@ -5,6 +5,8 @@ struct SongsView: View {
     @Environment(AppRouter.self) private var router
     @State private var query = ""
     @State private var creation: SongEditorRequest?
+    @State private var searching = false
+    @State private var problem: String?
 
     var body: some View {
         @Bindable var router = router
@@ -12,6 +14,20 @@ struct SongsView: View {
             let songs = store.songs(matching: query)
             List(songs, id: \.id) { song in
                 NavigationLink(value: song.id) { SongRow(song: song) }
+                    // The same as opening it and pressing its buttons.
+                    .contextMenu {
+                        Button("Open", systemImage: "music.note") { router.songsPath.append(song.id) }
+                        if store.permissions.editSongs {
+                            Button("Edit song", systemImage: "pencil") {
+                                do {
+                                    guard let original = try store.library?.editableSong(id: song.id) else { return }
+                                    creation = SongEditorRequest(original: original, start: original, organization: store.organizationId)
+                                } catch {
+                                    problem = LibraryStore.text(error)
+                                }
+                            }
+                        }
+                    }
             }
             .overlay {
                 if songs.isEmpty {
@@ -22,8 +38,9 @@ struct SongsView: View {
                     }
                 }
             }
+            .planningError($problem)
             .refreshable { await store.sync() }
-            .searchable(text: $query, prompt: "Title or words")
+            .searchable(text: $query, isPresented: $searching, prompt: "Title or words")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
             .navigationTitle("Songs")
@@ -36,11 +53,27 @@ struct SongsView: View {
             }
             .sheet(item: $creation) { request in
                 SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords) { id in
+                    // A new song opens once saved; an edit (from a long press) leaves the list as it was.
+                    guard request.start == nil else { return }
                     query = ""
                     router.songsPath.append(id)
                 }
             }
             .navigationDestination(for: String.self) { SongView(id: $0) }
+            .onChange(of: router.newSongRequested, initial: true) { _, asked in
+                guard asked else { return }
+                router.newSongRequested = false
+                guard store.permissions.editSongs, router.screensOpen == 0 else { return }
+                router.songsPath.removeAll()
+                creation = SongEditorRequest(original: .newSong, organization: store.organizationId)
+            }
+            .onChange(of: router.findRequested, initial: true) { _, asked in
+                guard asked else { return }
+                router.findRequested = false
+                guard router.screensOpen == 0 else { return }
+                router.songsPath.removeAll()
+                searching = true
+            }
         }
     }
 }

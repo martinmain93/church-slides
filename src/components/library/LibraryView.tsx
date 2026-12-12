@@ -7,7 +7,7 @@
 
 import { shortcutLabel } from "@/lib/pageShortcuts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Plus, Search, Trash2, Type } from "lucide-react";
+import { CalendarPlus, FolderOpen, Plus, Search, Trash2, Type, X } from "lucide-react";
 
 import type { ChartMetaRow, ReadingRow, SongRow, SongSort } from "@/core/library";
 import { KeyBadge } from "@/components/KeyBadge";
@@ -16,7 +16,9 @@ import { SearchUnderstood } from "@/components/library/SearchUnderstood";
 import { usePlatform, type LibraryTools } from "@/components/platform";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
+import { Menu, MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
+import { useSongActions } from "@/components/library/songActions";
+import type { SetlistRow } from "@/core/library";
 import { useConfirm } from "@/lib/confirm";
 import { parseSong } from "@/lib/parseSong";
 import { withoutPart } from "@/lib/smartSearch/parseQuery";
@@ -26,6 +28,7 @@ import { useToast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
 import { useNarrow } from "@/lib/useNarrow";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 interface Props {
   /** Title the page "Songs" (as Services is titled). */
@@ -162,9 +165,62 @@ export function LibraryView({
     };
   }, [library, searching, sort, loadKey]);
   const { result: found, error: searchError, stale } = useSmartSearch(query, loadKey);
+  const actions = useSongActions(loadKey);
+  const canPlan = permissions.editServices;
+  // Songs picked with Cmd/Ctrl- or Shift-click, to delete or add together.
+  const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
+  const anchor = useRef<string | null>(null);
   // While a search runs, what was showing stays (dimmed), never "Loading…".
   const shown = searching ? (found?.songs ?? songs) : songs;
   const waiting = searching && (stale || !found);
+
+  const pickedSongs = (shown ?? []).filter((s) => picked.has(s.id));
+  const canPick = canAddSongs || canPlan;
+  useEffect(() => {
+    if (picked.size === 0) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPicked(new Set());
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [picked]);
+  // Picks go with the list they were made in.
+  useEffect(() => setPicked(new Set()), [query, sort, showing]);
+  useEffect(() => {
+    if (picked.size === 0) anchor.current = null;
+  }, [picked]);
+
+  function clickRow(song: SongRow, e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) {
+    const list = shown ?? [];
+    if (canPick && (e.metaKey || e.ctrlKey)) {
+      const next = new Set(picked);
+      if (next.has(song.id)) next.delete(song.id);
+      else next.add(song.id);
+      anchor.current = song.id;
+      setPicked(next);
+      return;
+    }
+    if (canPick && e.shiftKey) {
+      const to = list.findIndex((s) => s.id === song.id);
+      // No anchor (or it was deleted): the range is just this song.
+      const found = list.findIndex((s) => s.id === anchor.current);
+      const from = found < 0 ? to : found;
+      const [lo, hi] = [Math.min(from, to), Math.max(from, to)];
+      setPicked(new Set([...picked, ...list.slice(Math.max(lo, 0), hi + 1).map((s) => s.id)]));
+      anchor.current = song.id;
+      return;
+    }
+    onOpenSong(song.id);
+  }
+
+  async function deletePicked(songs: SongRow[]) {
+    const gone = await actions.deleteSongs(songs);
+    if (gone.size > 0) {
+      setPicked(new Set());
+      setSongs((all) => all?.filter((s) => !gone.has(s.id)) ?? all);
+      setImported((n) => n + 1);
+    }
+  }
 
   useEffect(() => {
     if (!justImported || scrolledTo.current || !shown) return;
@@ -172,7 +228,7 @@ export function LibraryView({
     if (!first) return;
     scrolledTo.current = true;
     requestAnimationFrame(() =>
-      document.querySelector(`[data-song-id="${first.id}"]`)?.scrollIntoView?.({ block: "center", behavior: "smooth" }),
+      document.querySelector(`[data-song-id="${first.id}"]`)?.scrollIntoView?.({ block: "center", behavior: scrollBehavior() }),
     );
   }, [shown, justImported]);
 
@@ -320,10 +376,76 @@ export function LibraryView({
                 hasLeadSheet={leadSheets.has(song.id)}
                 justImported={justImported?.has(song.id) ?? false}
                 matched={searching ? found?.reasons[song.id] : undefined}
-                onOpen={() => onOpenSong(song.id)}
+                picked={picked.has(song.id)}
+                onClick={(e) => clickRow(song, e)}
+                menu={() => (
+                  <>
+                    {/* Open is for one song; a group's menu has only what acts on them all. */}
+                    {!(picked.has(song.id) && pickedSongs.length > 1) && (
+                      <MenuItem icon={<FolderOpen />} onSelect={() => onOpenSong(song.id)}>
+                        Open
+                      </MenuItem>
+                    )}
+                    {canPlan && actions.coming.length > 0 && (
+                      <>
+                        <MenuSeparator />
+                        <ComingServices
+                          count={picked.has(song.id) ? pickedSongs.length : 1}
+                          services={actions.coming}
+                          onPick={(sl) => void actions.addToService(sl, picked.has(song.id) ? pickedSongs : [song])}
+                        />
+                      </>
+                    )}
+                    {canAddSongs && (
+                      <>
+                        <MenuSeparator />
+                        <MenuItem icon={<Trash2 />} destructive onSelect={() => void deletePicked(picked.has(song.id) ? pickedSongs : [song])}>
+                          {picked.has(song.id) && pickedSongs.length > 1 ? `Delete ${pickedSongs.length} songs` : "Delete"}
+                        </MenuItem>
+                      </>
+                    )}
+                  </>
+                )}
               />
             ))}
           </ul>
+        )}
+        {!showReadings && pickedSongs.length > 0 && (
+          // Floats over the bottom of the list, so the rows don't move under
+          // the pointer between a Cmd-click and a Shift-click.
+          <div className="pointer-events-none sticky bottom-4 z-10 flex justify-center px-3">
+          <div
+            role="toolbar"
+            aria-label="Picked songs"
+            data-testid="picked-songs"
+            className="pointer-events-auto flex items-center gap-2 rounded-full border border-border bg-popover py-1.5 pl-4 pr-1.5 text-sm shadow-lg"
+          >
+            <span className="font-medium">{pickedSongs.length === 1 ? "1 song" : `${pickedSongs.length} songs`}</span>
+            {canPlan && actions.coming.length > 0 && (
+              <Menu
+                align="right"
+                placement="above"
+                trigger={(toggle) => (
+                  <Button size="sm" variant="outline" onClick={(e) => toggle(e)} aria-haspopup="menu">
+                    <CalendarPlus className="size-4" />
+                    Add to service
+                  </Button>
+                )}
+              >
+                <ComingServices count={pickedSongs.length} services={actions.coming} onPick={(sl) => void actions.addToService(sl, pickedSongs).then(() => setPicked(new Set()))} />
+              </Menu>
+            )}
+            {canAddSongs && (
+              <Button size="sm" variant="outline" className="text-destructive" onClick={() => void deletePicked(pickedSongs)}>
+                <Trash2 className="size-4" />
+                Delete
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())} aria-label="Clear picked songs" title="Clear (Esc)">
+              <X className="size-4" />
+            </Button>
+          </div>
+          </div>
         )}
       </div>
     </div>
@@ -337,7 +459,9 @@ function SongRowItem({
   hasLeadSheet = false,
   justImported = false,
   matched,
-  onOpen,
+  picked = false,
+  onClick,
+  menu,
 }: {
   song: SongRow;
   /** The chart's written key, if it has one. */
@@ -348,20 +472,29 @@ function SongRowItem({
   justImported?: boolean;
   /** The passage a topic search matched, shown instead of the first line. */
   matched?: string;
-  onOpen: () => void;
+  /** Picked with Cmd/Ctrl- or Shift-click. */
+  picked?: boolean;
+  /** A plain click opens it; with Cmd/Ctrl or Shift it's picked. */
+  onClick: (e: { metaKey: boolean; ctrlKey: boolean; shiftKey: boolean }) => void;
+  /** Its right-click menu. */
+  menu: () => React.ReactNode;
 }) {
+  const ctx = useContextMenu(menu);
   const preview = useMemo(() => matched ?? firstLine(song.body_text), [matched, song.body_text]);
   const slideCount = useMemo(() => parseSong(song.body_text).slides.length, [song.body_text]);
 
   return (
-    <li data-song-id={song.id} data-just-imported={justImported || undefined}>
+    <li data-song-id={song.id} data-just-imported={justImported || undefined} data-picked={picked || undefined} className={cn(ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
+      {ctx.menu}
       <button
         type="button"
-        onClick={onOpen}
+        onClick={(e) => onClick({ metaKey: e.metaKey, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey })}
+        aria-pressed={picked || undefined}
         data-result
         className={cn(
           "flex min-h-14 w-full items-center gap-3 px-3 py-3 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none sm:gap-4 sm:px-6",
           justImported && "border-l-4 border-primary bg-primary/10 pl-2 sm:pl-5",
+          picked && "border-l-4 border-primary bg-primary/25 pl-2 hover:bg-primary/30 sm:pl-5",
         )}
       >
         <div className="min-w-0 flex-1">
@@ -400,6 +533,27 @@ function SongRowItem({
         </div>
       </button>
     </li>
+  );
+}
+
+/** "Add to …" for each coming service, in a menu. */
+function ComingServices({
+  services,
+  onPick,
+  count = 1,
+}: {
+  services: SetlistRow[];
+  onPick: (service: SetlistRow) => void;
+  count?: number;
+}) {
+  return (
+    <>
+      {services.map((sl) => (
+        <MenuItem key={sl.id} icon={<CalendarPlus />} onSelect={() => onPick(sl)}>
+          {count > 1 ? `Add ${count} songs to` : "Add to"} {sl.name || "Untitled service"}
+        </MenuItem>
+      ))}
+    </>
   );
 }
 

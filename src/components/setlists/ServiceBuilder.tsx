@@ -32,11 +32,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   BookOpen,
   CalendarPlus,
   Check,
   Copy,
+  FolderOpen,
   GripVertical,
   PanelRightClose,
   Plus,
@@ -56,7 +59,7 @@ import { SetlistSongSlides } from "@/components/setlists/SetlistSongSlides";
 import { usePlatform, type ServiceTools } from "@/components/platform";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
+import { Menu, MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { ResizablePanels } from "@/components/ui/ResizablePanels";
 import { useConfirm } from "@/lib/confirm";
 import {
@@ -80,6 +83,7 @@ import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context
 import { useServiceActions } from "@/components/home/useServiceActions";
 import { useSongFileImport } from "@/components/library/useSongFileImport";
 import type { ScripturePassage } from "@/types/generated";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 /** How many of the most-used songs the search panel offers before any typing. */
 const SUGGESTED_SONGS = 30;
@@ -255,10 +259,14 @@ export function ServiceBuilder({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-rail-item-id="${itemId}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
-      gridRef.current
-        ?.querySelector<HTMLElement>(`[data-slide-pos="${itemId}:${slideIdx}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
+      const card = gridRef.current?.querySelector<HTMLElement>(`[data-slide-pos="${itemId}:${slideIdx}"]`);
+      card?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
+      // A keyboard user's focus follows the highlight, so the menu key,
+      // Delete and a screen reader all mean the slide that's shown.
+      if (document.activeElement?.closest("[data-slide-pos]")) {
+        card?.querySelector<HTMLElement>("button[aria-pressed]")?.focus({ preventScroll: true });
+      }
     });
   }, []);
 
@@ -269,16 +277,16 @@ export function ServiceBuilder({
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-rail-item-id="${itemId}"]`)
-        ?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+        ?.scrollIntoView?.({ behavior: scrollBehavior(), block: "nearest" });
       const el = document.getElementById(`setlist-song-${itemId}`);
       const container = gridRef.current;
       if (el && container) {
-        container.scrollTo({
+        container.scrollTo?.({
           top: Math.max(0, el.offsetTop - 16),
-          behavior: "smooth",
+          behavior: scrollBehavior(),
         });
       } else {
-        el?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+        el?.scrollIntoView?.({ behavior: scrollBehavior(), block: "start" });
       }
     });
   }, []);
@@ -610,6 +618,16 @@ export function ServiceBuilder({
     }
   }
 
+  // An Undo outlives nothing: once this page closes (Start service, Back), the
+  // service may be running, so its toast goes with the page.
+  // Every one of them: each Undo puts back its own item.
+  const undoToasts = useRef(new Set<number>());
+  const dismissToast = toast.dismiss;
+  useEffect(() => {
+    const open = undoToasts.current;
+    return () => open.forEach((t) => dismissToast(t));
+  }, [dismissToast]);
+
   /** Out of the service, with Undo: a stray tap on a phone shouldn't cost a song's key and edits. */
   async function handleRemove(itemId: string) {
     const items = detail?.items ?? [];
@@ -620,12 +638,22 @@ export function ServiceBuilder({
     // to the removed item.
     const unsaved = pendingSlideEdits.current.get(itemId)?.();
     const slides = keptSlides(item, unsaved ?? item.slides_override);
+    // A keyboard user keeps their place in the running order: on the next item.
+    const at = order.indexOf(itemId);
+    const nextId = order[at + 1] ?? order[at - 1];
+    const inRail = !!document.activeElement?.closest("[data-rail-item-id]") || document.activeElement === document.body;
     try {
       await library.removeItem(setlistId, itemId);
       await refresh();
     } catch (err) {
       toast.error(`Remove failed: ${err instanceof Error ? err.message : err}`);
       return;
+    }
+    if (inRail && nextId) {
+      requestAnimationFrame(() => {
+        if (document.activeElement !== document.body) return;
+        document.querySelector<HTMLElement>(`[data-rail-item-id="${nextId}"] button:not([aria-label^="Move"])`)?.focus();
+      });
     }
     const undo = async () => {
       try {
@@ -645,7 +673,7 @@ export function ServiceBuilder({
         toast.error(`Couldn't put it back: ${err instanceof Error ? err.message : err}`);
       }
     };
-    toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } });
+    undoToasts.current.add(toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } }));
   }
 
   async function handleDelete() {
@@ -700,6 +728,15 @@ export function ServiceBuilder({
       // Revert on failure
       void refresh();
     }
+  }
+
+  /** One place up or down: the outline's right-click Move up / Move down. */
+  function moveItem(itemId: string, by: -1 | 1) {
+    const items = detail?.items ?? [];
+    const at = items.findIndex((i) => i.id === itemId);
+    const to = items[at + by];
+    if (at < 0 || !to) return;
+    void handleDragEnd({ active: { id: itemId }, over: { id: to.id } } as unknown as DragEndEvent);
   }
 
   if (error) {
@@ -926,6 +963,9 @@ export function ServiceBuilder({
                     scrollToSong(it.id);
                   }}
                   onRemove={() => void handleRemove(it.id)}
+                  onMove={(by) => moveItem(it.id, by)}
+                  first={idx === 0}
+                  last={idx === detail.items.length - 1}
                 />
               ))}
             </ul>
@@ -981,6 +1021,9 @@ export function ServiceBuilder({
             onSelectSlide={(slideIdx) => selectSlide(it.id, slideIdx)}
             onChanged={(how) => refresh(how?.refill)}
             onRemoveSong={() => void handleRemove(it.id)}
+            onMoveItem={(by) => moveItem(it.id, by)}
+            first={idx === 0}
+            last={idx === detail.items.length - 1}
             pendingEdits={pendingSlideEdits.current}
             onEditSong={onEditSong ? () => void handleEditSong(it) : undefined}
             openSongLabel={openSongLabel}
@@ -1381,6 +1424,9 @@ function SortableRailItem({
   readOnly,
   onSelect,
   onRemove,
+  onMove,
+  first = false,
+  last = false,
 }: {
   item: SetlistItemWithSong;
   number: number;
@@ -1393,6 +1439,9 @@ function SortableRailItem({
   readOnly: boolean;
   onSelect: () => void;
   onRemove: () => void;
+  onMove?: (by: -1 | 1) => void;
+  first?: boolean;
+  last?: boolean;
 }) {
   // With a mouse the whole row is the drag handle; a click still selects,
   // since a drag needs a few pixels of movement first.
@@ -1411,9 +1460,35 @@ function SortableRailItem({
   // A text item's slides are its own; only a song or passage can differ from its source.
   const edited = kind !== "text" && item.slides_override !== null;
   const label = itemLabel(item);
+  // The row's buttons again, plus moving it without a drag.
+  const ctx = useContextMenu(
+    () => (
+      <>
+        <MenuItem icon={<FolderOpen />} onSelect={onSelect}>
+          Open
+        </MenuItem>
+        {onMove && (
+          <>
+            <MenuItem icon={<ArrowUp />} disabled={first} onSelect={() => onMove(-1)}>
+              Move up
+            </MenuItem>
+            <MenuItem icon={<ArrowDown />} disabled={last} onSelect={() => onMove(1)}>
+              Move down
+            </MenuItem>
+          </>
+        )}
+        <MenuSeparator />
+        <MenuItem icon={<X />} destructive onSelect={onRemove}>
+          Remove from service
+        </MenuItem>
+      </>
+    ),
+    { disabled: readOnly },
+  );
 
   return (
-    <li ref={setNodeRef} style={style} data-rail-item-id={item.id} className={cn(large && "bg-background")}>
+    <li ref={setNodeRef} style={style} data-rail-item-id={item.id} className={cn(large && "bg-background", ctx.open && "bg-accent/60")} onContextMenu={ctx.onContextMenu}>
+      {ctx.menu}
       <div
         {...(large || readOnly ? {} : listeners)}
         className={cn(

@@ -183,7 +183,7 @@ Each step is its own user story, approved before it's built.
 | 0 | **Core crate** | `core/` with storage, records and sync moved out of `src-tauri`; the desktop works as before (its tests, the sync e2e, a real service on the slides computer). UniFFI builds for iOS in CI. | 1–2 weeks |
 | 1 | **iPhone and iPad: read and follow** | The phone's own library and, signed in, organizations; Services and Songs (search, a song's slides and chords in any key), offline after the first sync, Follow a live service. In the simulator. | 2–3 weeks |
 | 1b | **Band screen and sharing on the network** (built 2026-12-04) | Join a slides computer's band screen (QR opens the app; services found on the network, with a notification); share a setlist or library with a desktop or phone. No account needed. | 2–3 weeks |
-| 2 | **Planning** | Build and reorder services, keys per service, readings and text slides, the song editor (words, order, credits; chords by tapping a word). The product's rules ported into the core with shared fixtures. | 3–4 weeks |
+| 2 | **Planning** (built 2026-12-07 to 12-10) | Build and reorder services, keys per service, readings and text slides, the song editor (words, order, credits; chords by tapping a word). The product's rules ported into the core with shared fixtures. | 3–4 weeks |
 | 3 | **Ask on the phone** (built 2026-12-09) | Ask's loop on the server; camera, microphone, photos; a shared text chord sheet goes into Ask so it can add the song. | 2 weeks |
 | 4 | **On a real iPhone** | Apple Developer account, signing, TestFlight for the pilot churches; Sign in with Apple; privacy labels. | 1 week |
 | 5 | **Stage microphone** | After measuring that it helps: phone capture, network audio input on the desktop, privacy page. | 2–3 weeks |

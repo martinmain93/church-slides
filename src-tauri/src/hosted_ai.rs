@@ -66,8 +66,11 @@ pub fn path(app_data: &Path) -> PathBuf {
     app_data.join(FILE)
 }
 
+/// The saved key, unless its address would send it in the clear (a file an
+/// older version wrote).
 fn read(app_data: &Path) -> Option<HostedAi> {
-    serde_json::from_str(&std::fs::read_to_string(path(app_data)).ok()?).ok()
+    let h: HostedAi = serde_json::from_str(&std::fs::read_to_string(path(app_data)).ok()?).ok()?;
+    safe_base_url(&h.base_url).then_some(h)
 }
 
 fn write(app_data: &Path, h: &HostedAi) -> anyhow::Result<()> {
@@ -162,6 +165,12 @@ async fn refresh(db: &Db, app_data: &Path) -> anyhow::Result<()> {
     else {
         anyhow::bail!("the server's reply had no key");
     };
+    // The key travels to this address: never in the clear, except to this machine.
+    if !safe_base_url(&base_url) {
+        // The engine reads the same file: no key is better than one sent in the clear.
+        forget(app_data);
+        anyhow::bail!("the server's AI address isn't https");
+    }
     let features = resp
         .get("features")
         .and_then(Value::as_array)
@@ -207,9 +216,93 @@ pub fn hosted_ai_status(app: tauri::AppHandle) -> HostedAiStatus {
     HostedAiStatus { org_name: hosted.map(|h| h.org_name), speech }
 }
 
+/// Whether the hosted features will work right now (the gateway's
+/// `/ready`), asked when a service is opened. `unknown` when there's no key
+/// or the server doesn't answer the question (an older server).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "snake_case", tag = "state")]
+pub enum HostedAiCheck {
+    /// Nothing to check: not signed in to an organization that has the AI.
+    NotUsed,
+    /// The server couldn't be reached at all.
+    Offline,
+    Unknown,
+    Answered { org_name: String, chat: String, speech: String, allowance: String },
+}
+
+#[tauri::command]
+pub async fn hosted_ai_check(app: tauri::AppHandle) -> HostedAiCheck {
+    use tauri::Manager;
+    let Ok(dir) = app.path().app_data_dir() else { return HostedAiCheck::NotUsed };
+    // An expired key still counts: keys last minutes and renew in the
+    // background, so a laptop opened at church with no internet holds an
+    // expired one, and that's the case this check is for. The server refuses
+    // the old key (Unknown, renewal sorts it); no connection is Offline.
+    let Some(hosted) = read(&dir) else { return HostedAiCheck::NotUsed };
+    let Ok(client) = reqwest::Client::builder().timeout(Duration::from_secs(6)).build() else {
+        return HostedAiCheck::Unknown;
+    };
+    let url = format!("{}/ready", hosted.base_url.trim_end_matches('/'));
+    let resp = match client.get(url).bearer_auth(&hosted.key).send().await {
+        Ok(r) => r,
+        // A slow answer isn't "no internet": say nothing rather than a false red.
+        // A connect that timed out is a slow network, not no network.
+        Err(e) if e.is_connect() && !e.is_timeout() => return HostedAiCheck::Offline,
+        Err(_) => return HostedAiCheck::Unknown,
+    };
+    if !resp.status().is_success() {
+        return HostedAiCheck::Unknown;
+    }
+    let Ok(body) = resp.json::<Value>().await else { return HostedAiCheck::Unknown };
+    let field = |k: &str| body.get(k).and_then(Value::as_str).unwrap_or("ok").to_string();
+    HostedAiCheck::Answered {
+        org_name: hosted.org_name,
+        chat: field("chat"),
+        speech: field("speech"),
+        allowance: field("allowance"),
+    }
+}
+
+/// Whether the AI key may be sent to `url`: https, or http to this machine (development).
+fn safe_base_url(url: &str) -> bool {
+    let Ok(u) = reqwest::Url::parse(url) else { return false };
+    match u.scheme() {
+        "https" => true,
+        "http" => matches!(u.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")),
+        _ => false,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_key_for_a_plain_http_address_is_not_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let h = HostedAi {
+            org_id: "o".into(),
+            org_name: "O".into(),
+            base_url: "http://api.example.org/ai/v1".into(),
+            key: "k".into(),
+            expires_at: 1,
+            features: vec![],
+            speech: None,
+        };
+        write(dir.path(), &h).unwrap();
+        assert_eq!(read(dir.path()), None);
+    }
+
+    #[test]
+    fn ai_key_goes_only_over_https_or_to_this_machine() {
+        assert!(safe_base_url("https://api.example.org/ai/v1"));
+        assert!(safe_base_url("http://localhost:8787/ai/v1"));
+        assert!(safe_base_url("http://127.0.0.1:8787/ai/v1"));
+        assert!(!safe_base_url("http://api.example.org/ai/v1"));
+        assert!(!safe_base_url("http://localhost.example.org/ai/v1"));
+        assert!(!safe_base_url("ftp://x/ai"));
+        assert!(!safe_base_url("not a url"));
+    }
     use crate::account::Membership;
 
     fn m(id: &str, role: &str) -> Membership {

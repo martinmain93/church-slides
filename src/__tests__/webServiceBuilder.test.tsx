@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { LibraryProvider } from "@/library/context";
@@ -155,6 +156,227 @@ describe("the web service page is the desktop's builder", () => {
     expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(1);
     expect(screen.getByRole("searchbox", { name: "Search songs" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Slides" })).toBeNull();
+  });
+
+  it("picks several slides with Cmd-click, deletes them together, and Cmd+Z puts them back", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const four = await lib.createSong({ title: "Four", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree\n\nFour" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, four);
+    await open(lib, id);
+
+    const words = () => screen.getAllByTestId("setlist-slide-card").map((c) => c.textContent?.replace(/^verse 1/i, ""));
+    const pick = (i: number, mods: object = {}) =>
+      fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+    expect(words()).toEqual(["One", "Two", "Three", "Four"]);
+    pick(0);
+    pick(2, { metaKey: true });
+    expect(screen.getAllByTestId("setlist-slide-card").filter((c) => c.firstElementChild?.className.includes("ring-2"))).toHaveLength(2);
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    await waitFor(() => expect(words()).toEqual(["Two", "Four"]));
+    expect(await screen.findByText("Deleted 2 slides.")).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await waitFor(() => expect(words()).toEqual(["One", "Two", "Three", "Four"]));
+    // Back as the library has it: no longer an edit for this service.
+    await waitFor(() => expect(screen.queryByText("Edited for this service")).toBeNull());
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items[0]!.slides_override).toBeNull(), { timeout: 3000 });
+  });
+
+  it("extends a Shift-click from the last slide clicked, keeping the ones picked", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const five = await lib.createSong({ title: "Five", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree\n\nFour\n\nFive" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, five);
+    await open(lib, id);
+
+    const cards = () => screen.getAllByTestId("setlist-slide-card");
+    const pick = (i: number, mods: object = {}) =>
+      fireEvent.click(within(cards()[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+    const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
+    pick(0);
+    pick(2, { metaKey: true });
+    pick(4, { shiftKey: true });
+    expect(ringed()).toEqual([0, 2, 3, 4]);
+  });
+
+  it("moves a keyboard user's focus with the highlight, and a menu open takes Delete", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const cards = () => screen.getAllByTestId("setlist-slide-card");
+    const button = (i: number) => within(cards()[i]!).getByRole("button", { name: "Select slide" });
+    fireEvent.click(button(0), { detail: 1 });
+    button(0).focus();
+    fireEvent.keyDown(button(0), { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(button(1)));
+    // Right-click another slide: Delete closes that menu, and deletes nothing.
+    fireEvent.contextMenu(cards()[2]!, { clientX: 20, clientY: 20 });
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(cards()).toHaveLength(3);
+  });
+
+  it("keeps a keyboard user's place when their slide is deleted", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const cards = () => screen.getAllByTestId("setlist-slide-card");
+    const button = (i: number) => within(cards()[i]!).getByRole("button", { name: "Select slide" });
+    fireEvent.click(button(1), { detail: 1 });
+    button(1).focus();
+    fireEvent.contextMenu(cards()[1]!, { clientX: 20, clientY: 20 });
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Delete/ }));
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    await waitFor(() => expect(document.activeElement).toBe(button(1)));
+    expect(cards()[1]!.textContent).toContain("Three");
+  });
+
+  it("duplicates a group, and the copies stay picked for the next action", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const cards = () => screen.getAllByTestId("setlist-slide-card");
+    const words = () => cards().map((c) => c.textContent?.replace(/^verse 1/i, ""));
+    const pick = (i: number, mods: object = {}) =>
+      fireEvent.click(within(cards()[i]!).getByRole("button", { name: "Select slide" }), { detail: 1, ...mods });
+    pick(0);
+    pick(2, { metaKey: true });
+    fireEvent.contextMenu(cards()[0]!, { clientX: 20, clientY: 20 });
+    // Only what acts on the whole group.
+    expect(screen.queryByRole("menuitem", { name: /Edit text/ })).toBeNull();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate 2 slides" }));
+    await waitFor(() => expect(words()).toEqual(["One", "One", "Two", "Three", "Three"]));
+    const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
+    await waitFor(() => expect(ringed()).toEqual([1, 4]));
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    await waitFor(() => expect(words()).toEqual(["One", "Two", "Three"]));
+  });
+
+  it("moves the selected slide with Option and an arrow", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await open(lib, id);
+
+    const words = () => screen.getAllByTestId("setlist-slide-card").map((c) => c.textContent?.replace(/^verse 1/i, ""));
+    fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: "Select slide" }), { detail: 1 });
+    fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true });
+    await waitFor(() => expect(words()).toEqual(["Two", "One", "Three"]));
+    expect(await screen.findByText("Slide moved to 2 of 3.")).toBeInTheDocument();
+  });
+
+  it("moves an outline item from its right-click menu", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await lib.addSong(id, holy);
+    await open(lib, id);
+
+    const rows = within(screen.getByTestId("service-items")).getAllByRole("listitem");
+    fireEvent.contextMenu(rows[0]!, { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items.map((i) => i.song_id)).toEqual([holy, grace]));
+  });
+
+  it("offers the item's menu on its header, where the outline is hidden", async () => {
+    screenWidth(1024);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await lib.addSong(id, holy);
+    await open(lib, id);
+
+    fireEvent.contextMenu(screen.getByRole("heading", { name: "Amazing Grace" }), { clientX: 20, clientY: 20 });
+    expect(screen.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    await waitFor(async () => expect((await lib.getSetlist(id))!.items.map((i) => i.song_id)).toEqual([holy, grace]));
+  });
+
+  it("takes every Undo away with the page, however many items were removed", async () => {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await lib.addSong(id, holy);
+    let close = () => undefined as void;
+    function Page() {
+      const [shown, setShown] = useState(true);
+      close = () => setShown(false);
+      return shown ? <ServicePage id={id} /> : null;
+    }
+    render(
+      <LibraryProvider source={lib}>
+        <ToastProvider>
+          <ConfirmProvider>
+            <Page />
+          </ConfirmProvider>
+        </ToastProvider>
+      </LibraryProvider>,
+    );
+    await screen.findByTestId("setlist-workspace");
+    await settle();
+
+    for (const left of [1, 0]) {
+      fireEvent.click(within(screen.getAllByRole("listitem")[0]!).getByRole("button", { name: "Remove from service" }));
+      await waitFor(() => expect(order()).toHaveLength(left));
+    }
+    // Each removal keeps its own Undo, and none outlives the page.
+    expect(screen.getAllByRole("button", { name: "Undo" })).toHaveLength(2);
+    act(() => close());
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("takes a slide delete's Undo away with the page", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const two = await lib.createSong({ title: "Two", body_text: "[Verse 1]\nOne\n\nTwo" });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, two);
+    let close = () => undefined as void;
+    function Page() {
+      const [shown, setShown] = useState(true);
+      close = () => setShown(false);
+      return shown ? <ServicePage id={id} /> : null;
+    }
+    render(
+      <LibraryProvider source={lib}>
+        <ToastProvider>
+          <ConfirmProvider>
+            <Page />
+          </ConfirmProvider>
+        </ToastProvider>
+      </LibraryProvider>,
+    );
+    await screen.findByTestId("setlist-workspace");
+    await settle();
+    fireEvent.click(within(screen.getAllByTestId("setlist-slide-card")[0]!).getByRole("button", { name: "Select slide" }), { detail: 1 });
+    fireEvent.keyDown(document.body, { key: "Delete" });
+    expect(await screen.findByRole("button", { name: "Undo" })).toBeInTheDocument();
+    act(() => close());
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 
   it("puts a removed item back between the neighbours still there", async () => {

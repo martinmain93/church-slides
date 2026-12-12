@@ -11,6 +11,8 @@ import {
 
 import { DebugPanel } from "@/components/debug/DebugPanel";
 import { usePageShortcuts } from "@/lib/pageShortcuts";
+import { menuFind, useAppMenu } from "@/lib/appMenu";
+import { usePermissions } from "@/library/context";
 import { HomeScreen } from "@/components/home/HomeScreen";
 import { LibraryView } from "@/components/library/LibraryView";
 import { AudioSetupWizard } from "@/components/onboarding/AudioSetupWizard";
@@ -68,7 +70,7 @@ type View =
   | { kind: "home" }
   | { kind: "library" }
   /** `fromSetlist`: opened from a setlist, so back returns there. */
-  | { kind: "editor"; songId: string | null; fromSetlist?: string }
+  | { kind: "editor"; songId: string | null; fromSetlist?: string; fresh?: number }
   /** `justCreated`: opened straight from "New service", so leaving it empty and
    * unnamed discards it. */
   | { kind: "setlist"; id: string; justCreated?: boolean }
@@ -217,6 +219,23 @@ function Inner() {
     toCopy: (id) => setView({ kind: "setlist", id }),
   });
 
+  // The Mac menu bar's items. A live service doesn't change page.
+  const permissions = usePermissions();
+  useAppMenu((item) => {
+    if (view.kind === "presentation" || view.kind === "operator") return;
+    if (item === "new-service") {
+      if (permissions.editServices) void services.create();
+    } else if (item === "new-song") {
+      if (permissions.editSongs) setView({ kind: "editor", songId: null, fresh: Date.now() });
+    }
+    else if (item === "settings") setView({ kind: "settings", page: "ai" });
+    else if (item === "find" && !menuFind()) {
+      // A page with no search (Settings): the songs, with the cursor in theirs.
+      setView({ kind: "library" });
+      setTimeout(() => menuFind(), 50);
+    }
+  });
+
   async function startService(
     setlistId: string,
     how: StartHow = "auto",
@@ -351,6 +370,8 @@ function Inner() {
             )}
             {view.kind === "editor" && (
               <SongEditor
+                // A new song (File > New Song from an open song) is a fresh editor.
+                key={view.songId ?? `new-${view.fresh ?? 0}`}
                 songId={view.songId}
                 backLabel={view.fromSetlist ? "service" : "Songs"}
                 onClose={() => {

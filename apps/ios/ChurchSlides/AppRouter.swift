@@ -17,6 +17,13 @@ final class AppRouter {
     var songsPath: [String] = []
     /// Asked to follow whatever is live (the organization's service, or a band screen nearby).
     var followRequested = false
+    /// The iPad keyboard (or menu bar) asked for a new song, or the song search.
+    var newSongRequested = false
+    var findRequested = false
+    /// Song editors and live services on screen: the keyboard commands that would replace them wait.
+    var screensOpen = 0
+    /// What went wrong with something started from the menu bar, to show.
+    var menuProblem: String?
     /// Text of a chord sheet shared into the app, waiting in Ask's box.
     var sharedSheet: String?
     /// The service on screen, when one is open.
