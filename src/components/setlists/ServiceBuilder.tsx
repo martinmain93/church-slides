@@ -78,6 +78,8 @@ import { withoutPart } from "@/lib/smartSearch/parseQuery";
 import { useSmartSearch } from "@/lib/smartSearch/useSmartSearch";
 import { useToast } from "@/lib/toast";
 import { runUndo, useUndo } from "@/lib/undo";
+import { copyHints } from "@/core/songCopies";
+import { SongTitle } from "@/components/SongTitle";
 import { useServiceDateField } from "@/lib/useServiceDateField";
 import { cn } from "@/lib/utils";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
@@ -240,6 +242,8 @@ export function ServiceBuilder({
   useEffect(() => setSearchOpen(!narrow), [narrow]);
   // Before anything is typed, the search panel offers the songs used most.
   const [suggested, setSuggested] = useState<SongRow[]>([]);
+  // Two songs of one title show what tells them apart.
+  const [hints, setHints] = useState<Map<string, string>>(() => new Map());
   // Readings saved to the library, searched alongside the songs.
   const [readings, setReadings] = useState<ReadingRow[]>([]);
   const [chartKeys, setChartKeys] = useState<Record<string, string | null>>({});
@@ -297,6 +301,7 @@ export function ServiceBuilder({
     library.listSongs("popular")
       .then((rows) => {
         if (cancelled) return;
+        setHints(copyHints(rows));
         // Adding a song makes it more used, which would move it up the list
         // under the pointer: songs already shown keep their places.
         setSuggested((before) => {
@@ -984,6 +989,7 @@ export function ServiceBuilder({
                   item={it}
                   number={idx + 1}
                   chartKey={it.song_id ? (chartKeys[it.song_id] ?? null) : null}
+                  hint={it.song_id ? hints.get(it.song_id) : undefined}
                   onKeyChange={(key) => void handleKeyChange(it, key)}
                   active={!phone && activeItemId === it.id}
                   large={phone}
@@ -1185,7 +1191,9 @@ export function ServiceBuilder({
                     )}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{song.title}</div>
+                      <div className="truncate text-sm font-medium">
+                        <SongTitle title={song.title} hint={hints.get(song.id)} />
+                      </div>
                       {armed ? (
                         <AgainToAdd byKey={armedByKey} />
                       ) : (
@@ -1454,6 +1462,7 @@ function SortableRailItem({
   item,
   number,
   chartKey,
+  hint,
   onKeyChange,
   active,
   large,
@@ -1467,6 +1476,8 @@ function SortableRailItem({
   item: SetlistItemWithSong;
   number: number;
   chartKey: string | null;
+  /** What tells its song from another of the same title. */
+  hint?: string;
   onKeyChange: (key: string | null) => void;
   active: boolean;
   /** A phone's full-width list: bigger rows, and a handle to drag by so a
@@ -1561,7 +1572,7 @@ function SortableRailItem({
           </span>
           {kind === "scripture" && <BookOpen className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" aria-label="Bible passage" />}
           {kind === "text" && <Type className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" aria-label="Text slide" />}
-          <span className="truncate">{label}</span>
+          <span className="truncate">{hint ? <SongTitle title={label} hint={hint} /> : label}</span>
           {edited && (
             <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-normal text-amber-600 dark:text-amber-400">
               edited

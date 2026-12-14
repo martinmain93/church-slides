@@ -1,0 +1,45 @@
+{
+  "about": "Telling copies of a song apart (docs/roadmap/README.md, Library and setup). Every client must give these hints: src/core/songCopies.ts and crates/core/src/song_copies.rs (the iPhone app's lists) test against this file. A song missing from `hints` has none. Words are public domain or invented.",
+  "cases": [
+    {
+      "name": "a title of its own gets no hint",
+      "songs": [
+        { "id": "a", "title": "Amazing Grace", "author": "John Newton", "body_text": "[Verse 1]\nAmazing grace how sweet the sound" },
+        { "id": "b", "title": "Be Thou My Vision", "author": null, "body_text": "[Verse 1]\nBe thou my vision O Lord of my heart" }
+      ],
+      "hints": {}
+    },
+    {
+      "name": "the writer first, then the chorus for the copy with none",
+      "songs": [
+        { "id": "a", "title": "Holy Is the Lamb", "author": "Ann Example, Ben Sample", "body_text": "[Verse 1]\nWorthy the Lamb upon the throne\n[Chorus]\nHoly holy is the Lamb" },
+        { "id": "b", "title": "Holy is the lamb!", "author": null, "body_text": "[Verse 1]\nWorthy the Lamb upon the throne\n[Chorus]\nSing it out to the King of kings" }
+      ],
+      "hints": { "a": "Ann Example", "b": "Sing it out to the King of kings" }
+    },
+    {
+      "name": "the same writer: the chorus tells them apart",
+      "songs": [
+        { "id": "a", "title": "Morning Song", "author": "Ann Example", "body_text": "[V1]\nThe sun is up\n[C]\nLight of the morning, rise" },
+        { "id": "b", "title": "Morning Song", "author": "Ann Example & Ben Sample", "body_text": "[V1]\nThe sun is up\n[C]\nWake up my soul and sing" }
+      ],
+      "hints": { "a": "Light of the morning, rise", "b": "Wake up my soul and sing" }
+    },
+    {
+      "name": "no chorus: the first sung line, cut at a word",
+      "songs": [
+        { "id": "a", "title": "Evening Hymn", "author": null, "body_text": "[Verse 1]\nNow the day is over and the shadows of the evening fall" },
+        { "id": "b", "title": "Evening Hymn", "author": null, "body_text": "Glory to thee my God this night" }
+      ],
+      "hints": { "a": "Now the day is over and the…", "b": "Glory to thee my God this night" }
+    },
+    {
+      "name": "identical copies get none",
+      "songs": [
+        { "id": "a", "title": "Doxology", "author": "Thomas Ken", "body_text": "Praise God from whom all blessings flow" },
+        { "id": "b", "title": "Doxology", "author": "Thomas Ken", "body_text": "Praise God from whom all blessings flow" }
+      ],
+      "hints": {}
+    }
+  ]
+}

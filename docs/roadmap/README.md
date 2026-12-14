@@ -31,8 +31,8 @@ In this order:
 1. **Song keys**: the usual key worked out from services, "Played in",
    keys that work, and one key picker on every platform.
    [SONG_KEYS](../done/SONG_KEYS.md)
-2. **Small wins**: undo for setlist and slide edits (done, [UNDO](../done/UNDO.md)), and
-   telling copies of a song apart (below, under Library and setup).
+2. **Small wins**: undo for setlist and slide edits ([UNDO](../done/UNDO.md)) and
+   telling copies of a song apart. Both done.
 3. **Ask, next**: one kept thread per person, memory that updates itself,
    undo per request, components in the chat.
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)
@@ -104,11 +104,11 @@ released in 0.4.0.
 ### Library and setup
 
 - **EasySlides import.**
-- **Telling copies of a song apart, and tidying quietly.** Two songs with
-  the same title show what differs in brackets wherever songs are listed,
-  such as the author or the chorus's first line: "Agnus Dei (Michael W.
-  Smith)" and "Agnus Dei (Holy, holy)". The stored title doesn't change.
-  Other background tidying in the same spirit, with no new controls:
+- **Tidying quietly.** (Telling copies of a song apart is done: the song
+  lists, a service's outline and its song search show what differs in
+  brackets, by the shared rule in `src/core/songCopies.ts` and
+  `crates/core/src/song_copies.rs`.) Other background tidying in the same
+  spirit, with no new controls:
   - offer to attach an imported chord sheet to the song already called
     that, not make a second copy;
   - point a twin at the song it was merged into;

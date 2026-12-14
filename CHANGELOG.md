@@ -10,6 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **two songs with the same title are told apart** in lists, by their writer or a line of their words: "Agnus Dei (Michael W. Smith)" and "Agnus Dei (Hallelujah)". Their titles don't change.
 - New: **⌘Z undoes your last change to a service** (Ctrl+Z on Windows): moving or editing slides, a song's key, the order, songs and passages you added, and anything removed. Press it again to go further back. Typing in a box still undoes the typing.
 - New: **the usual key.** Each song shows the key your team usually plays it in, learned from your last services, and a song added to a service starts in it. A song's page says where it's been played ("Played in A ×3 · G ×1"), and you can set the keys that work for your leaders, which the key picker lights up. "Chords written in" in the song editor only relabels the chart; Transpose… moves the chords.
 - New: **right-click menus** on slides, songs, services and a service's outline, with the same actions as their buttons (long press on iPhone and iPad). Menus work from the keyboard too.

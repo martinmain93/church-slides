@@ -49,6 +49,9 @@ pub struct SongSummary {
     pub matched_line: Option<String>,
     /// The key its chart is written in, if it has one.
     pub key: Option<String>,
+    /// What tells it from another song of the same title, shown in brackets
+    /// after it: "Agnus Dei (Michael W. Smith)".
+    pub copy_hint: Option<String>,
     pub updated_at: i64,
 }
 
@@ -854,6 +857,7 @@ fn summary(s: church_slides_core::db::SongRow) -> SongSummary {
         first_line,
         matched_line: None,
         key: None,
+        copy_hint: None,
         updated_at: s.updated_at,
     }
 }
@@ -867,6 +871,23 @@ impl Library {
         };
         for s in &mut songs {
             s.key = keys.remove(&s.id);
+        }
+        // Copies are told apart against the whole library, not only the
+        // songs a search found.
+        if let Ok(all) = self.db.list_songs() {
+            let copies: Vec<_> = all
+                .iter()
+                .map(|r| church_slides_core::song_copies::CopySong {
+                    id: &r.id,
+                    title: &r.title,
+                    author: r.author.as_deref(),
+                    body_text: &r.body_text,
+                })
+                .collect();
+            let mut hints = church_slides_core::song_copies::copy_hints(&copies);
+            for s in &mut songs {
+                s.copy_hint = hints.remove(&s.id);
+            }
         }
         songs
     }

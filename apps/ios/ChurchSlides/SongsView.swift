@@ -85,7 +85,12 @@ struct SongRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title)
+                // What tells it from another song of the same title, quieter.
+                if let hint = song.copyHint {
+                    Text(song.title) + Text(" (\(hint))").foregroundStyle(.secondary)
+                } else {
+                    Text(song.title)
+                }
                 // From a search: the line that matched; else its first line, unless that's the title again.
                 if let line = song.matchedLine ?? SongRow.subtitle(song.firstLine, title: song.title) ?? song.author, !line.isEmpty {
                     Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
