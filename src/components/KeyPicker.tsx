@@ -42,9 +42,15 @@ export function KeyPopover({
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
   const [height, setHeight] = useState(200);
+  // Its height once filled in (the song's history arrives after it opens).
   useEffect(() => {
-    if (ref.current) setHeight(ref.current.offsetHeight);
-  });
+    const el = ref.current;
+    if (!el) return;
+    setHeight(el.offsetHeight);
+    const ro = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => setHeight(el.offsetHeight));
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, []);
   useEffect(() => {
     const opened = Date.now();
     const onDown = (e: MouseEvent) => {
