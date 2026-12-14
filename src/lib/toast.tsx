@@ -7,8 +7,9 @@
  *   toast.success("Library exported");
  *   toast.error("Save failed: …");
  *
- * A toast whose action is "Undo" also answers Cmd+Z (Ctrl+Z off a Mac) while
- * it's up, unless the key is typing in a field, which keeps its own undo.
+ * Cmd+Z (Ctrl+Z off a Mac) takes back the page's newest change (`undo.ts`),
+ * else the newest "Undo" toast on screen, unless the key is typing in a
+ * field, which keeps its own undo.
  */
 
 import {
@@ -23,6 +24,7 @@ import {
 
 import { cn } from "@/lib/utils";
 import { pageCovered } from "@/lib/pageShortcuts";
+import { runNewestUndo } from "@/lib/undo";
 
 export type ToastVariant = "info" | "success" | "error";
 
@@ -91,6 +93,11 @@ export function ToastProvider({ children }: ProviderProps) {
       if (e.defaultPrevented || isTextField(e.target)) return;
       // Not behind a dialog or a menu: the question on screen comes first.
       if (pageCovered()) return;
+      // The page's newest change (`undo.ts`), whether or not its toast is up.
+      if (runNewestUndo()) {
+        e.preventDefault();
+        return;
+      }
       const last = [...toastsRef.current].reverse().find((t) => t.action?.label === "Undo");
       if (!last) return;
       e.preventDefault();

@@ -77,6 +77,7 @@ import { isTypingTarget, slideAfterArrow } from "@/lib/slideKeys";
 import { withoutPart } from "@/lib/smartSearch/parseQuery";
 import { useSmartSearch } from "@/lib/smartSearch/useSmartSearch";
 import { useToast } from "@/lib/toast";
+import { runUndo, useUndo } from "@/lib/undo";
 import { useServiceDateField } from "@/lib/useServiceDateField";
 import { cn } from "@/lib/utils";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
@@ -522,7 +523,8 @@ export function ServiceBuilder({
     // because the service was empty: the next song is one click away.
     if (!phone) setSearchOpen(true);
     try {
-      await library.addSong(setlistId, song.id);
+      const itemId = await library.addSong(setlistId, song.id);
+      undo.push(() => takeOut([itemId]));
       setSearchQuery("");
       await refresh();
       if (phone) toast.success(`Added ${song.title}.`, 2000);
@@ -547,7 +549,9 @@ export function ServiceBuilder({
       const fresh = await library.getSetlist(setlistId);
       const inService = new Set((fresh ?? detail)?.items.map((i) => i.song_id) ?? []);
       const toAdd = songIds.filter((id) => !inService.has(id));
-      for (const id of toAdd) await library.addSong(setlistId, id);
+      const added: string[] = [];
+      for (const id of toAdd) added.push(await library.addSong(setlistId, id));
+      if (added.length > 0) undo.push(() => takeOut(added));
       await refresh();
       library.listChartKeys().then(setChartKeys).catch(() => undefined);
       const already = songIds.length - toAdd.length;
@@ -572,6 +576,7 @@ export function ServiceBuilder({
   ): Promise<boolean> {
     let after = selectedSlide?.itemId ?? activeItemId ?? detail?.items[detail.items.length - 1]?.id ?? null;
     let first: string | null = null;
+    const added: string[] = [];
     try {
       for (const a of adds) {
         const id = await library.addServiceItem(setlistId, a.kind, a.content, {
@@ -580,7 +585,9 @@ export function ServiceBuilder({
         });
         first ??= id;
         after = id;
+        added.push(id);
       }
+      undo.push(() => takeOut(added));
       setSearchQuery("");
       await refresh();
       if (first) scrollToSong(first);
@@ -608,13 +615,28 @@ export function ServiceBuilder({
   }
 
   /** Play a song in another key for this service (null: its own key). */
-  async function handleKeyChange(item: SetlistItemWithSong, key: string | null) {
+  async function handleKeyChange(item: SetlistItemWithSong, key: string | null, record = true) {
+    const was = item.song_key ?? null;
+    if (record && was !== key) undo.push(() => handleKeyChange({ ...item, song_key: key }, was, false));
     setDetail((d) => d && { ...d, items: d.items.map((it) => (it.id === item.id ? { ...it, song_key: key } : it)) });
     try {
       await library.setItemKey(setlistId, item.id, key);
     } catch (err) {
       toast.error(`Couldn't change the key: ${err instanceof Error ? err.message : err}`);
       await refresh();
+    }
+  }
+
+  // ⌘Z on this page (`undo.ts`): its entries go when the page closes.
+  const undo = useUndo();
+
+  /** Take out items this page just added (the undo of adding them). */
+  async function takeOut(itemIds: string[]) {
+    try {
+      for (const id of itemIds) await library.removeItem(setlistId, id);
+      await refresh();
+    } catch (err) {
+      toast.error(`Couldn't undo: ${err instanceof Error ? err.message : err}`);
     }
   }
 
@@ -655,7 +677,7 @@ export function ServiceBuilder({
         document.querySelector<HTMLElement>(`[data-rail-item-id="${nextId}"] button:not([aria-label^="Move"])`)?.focus();
       });
     }
-    const undo = async () => {
+    const putItBack = async () => {
       try {
         // Back as it was: same song, key, slide edits and look, in the same place.
         const again =
@@ -673,7 +695,11 @@ export function ServiceBuilder({
         toast.error(`Couldn't put it back: ${err instanceof Error ? err.message : err}`);
       }
     };
-    undoToasts.current.add(toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } }));
+    // The toast's Undo and ⌘Z are the same entry, whichever comes first.
+    let toastId = 0;
+    const entry = undo.push(putItBack, () => toast.dismiss(toastId));
+    toastId = toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void runUndo(entry) } });
+    undoToasts.current.add(toastId);
   }
 
   async function handleDelete() {
@@ -715,6 +741,16 @@ export function ServiceBuilder({
 
     // Optimistic update + follow the dragged song in the center slide grid
     const reordered = arrayMove(detail.items, oldIdx, newIdx);
+    const before = detail.items.map((i) => i.id);
+    undo.push(async () => {
+      try {
+        // Back in the old order; anything added since stays at the end.
+        await library.reorderItems(setlistId, before);
+        await refresh();
+      } catch (err) {
+        toast.error(`Couldn't undo: ${err instanceof Error ? err.message : err}`);
+      }
+    });
     setDetail({ ...detail, items: reordered });
     if (!phone) scrollToSong(draggedId);
 

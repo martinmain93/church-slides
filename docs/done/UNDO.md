@@ -1,6 +1,11 @@
 # Undo support — recommendation
 
-**Status:** design proposal, not yet implemented
+**Status:** built (2026-12-14) as one undo list per page (`src/lib/undo.ts`):
+every change to a service or its slides adds how to take it back, ⌘Z takes
+the newest, and a toast's Undo runs the same entry. Covered: slide edits
+(a run of typing in one slide is one step), moves, duplicates, splits and
+deletes; item order, keys, adds and removes. Not built: redo (⇧⌘Z), undo in
+the song editor, and undo on iPhone.
 **Date:** 2026-06-03
 
 ## TL;DR

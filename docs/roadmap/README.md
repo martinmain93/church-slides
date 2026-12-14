@@ -31,7 +31,7 @@ In this order:
 1. **Song keys**: the usual key worked out from services, "Played in",
    keys that work, and one key picker on every platform.
    [SONG_KEYS](../done/SONG_KEYS.md)
-2. **Small wins**: undo for setlist and slide edits ([UNDO](UNDO.md)), and
+2. **Small wins**: undo for setlist and slide edits (done, [UNDO](../done/UNDO.md)), and
    telling copies of a song apart (below, under Library and setup).
 3. **Ask, next**: one kept thread per person, memory that updates itself,
    undo per request, components in the chat.
@@ -114,8 +114,6 @@ released in 0.4.0.
   - point a twin at the song it was merged into;
   - catch import leftovers like `$1` in a song's words;
   - fold away empty, undated services after a few weeks.
-- **Undo** for setlist and slide edits, which today are immediate. It's
-  partly there in the song editor. [UNDO](UNDO.md)
 - **One workspace component.** Setlist preparation and the live service
   share a layout, but are still two components, so Start service remounts
   the screen. [UX_DESIGN_REVIEW](../done/UX_DESIGN_REVIEW.md)
