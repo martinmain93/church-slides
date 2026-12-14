@@ -226,6 +226,10 @@ fn remember(conn: &Connection, setlist_id: &str, item: &Map<String, Value>) -> R
 }
 
 pub(super) fn clear_pending(conn: &Connection, setlist_id: &str) -> Result<()> {
+    // This computer's own library has no sync tables (an undo writes there too).
+    if !super::is_installed(conn) {
+        return Ok(());
+    }
     conn.execute(
         "DELETE FROM sync_pending_items WHERE setlist_id = ?1",
         [setlist_id],
@@ -263,6 +267,10 @@ pub(super) fn items_for_sync(
         setlist_id,
         "ORDER BY position, id",
     )?;
+    // This computer's own library: nothing waits and nothing's shadowed.
+    if !super::is_installed(conn) {
+        return Ok(items);
+    }
     let have: HashSet<String> = items
         .iter()
         .filter_map(|m| item_id(m).map(str::to_string))

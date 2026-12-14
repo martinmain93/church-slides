@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AskButton, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
 import type { AiKey, AssistantBackend, ToolSpec } from "@/assistant/backend";
 import { Conversation, linkFrom, type TurnHooks } from "@/assistant/conversation";
+import { Thread } from "@/assistant/thread";
 import { keyCache } from "@/assistant/keyCache";
 import { assistantModel } from "@/assistant/models";
 import { ApiError, type BrowserSession } from "@/lib/account/browserSignIn";
@@ -80,7 +81,7 @@ describe("a conversation", () => {
     const h = hooks();
     const reply = await c.send("Make Sunday's service", { serviceId: "setlist_open" }, h);
 
-    expect(reply).toBe("I made Sunday's service.");
+    expect(reply.text).toBe("I made Sunday's service.");
     expect(b.call).toHaveBeenCalledWith("create_setlist", { name: "Sunday" });
     // Only changes are shown, with a link to what changed.
     expect(h.onStep).toHaveBeenCalledTimes(1);
@@ -142,7 +143,7 @@ describe("a conversation", () => {
     const key = vi.fn(async () => KEY);
     const c = new Conversation(backend({ key }), () => "moonshotai/Kimi-K3.1-Pro");
     replies = [Response.json({ error: { code: "unauthorized", message: "This AI key isn't valid." } }, { status: 401 }), said("Hello.")];
-    expect(await c.send("hi", {}, hooks())).toBe("Hello.");
+    expect((await c.send("hi", {}, hooks())).text).toBe("Hello.");
     expect(key).toHaveBeenCalledTimes(2);
     // The second time asks for a new key, not the one that was refused.
     expect(key).toHaveBeenLastCalledWith(true);
@@ -160,8 +161,14 @@ describe("a conversation", () => {
     expect(b.call).not.toHaveBeenCalledWith("delete_song", expect.anything());
   });
 
-  it("remembers what it did before a stop part way through its steps", async () => {
+  it("hands back what undoes the changes it made before a stop", async () => {
     const b = backend();
+    const real = b.call.getMockImplementation()!;
+    const stop = new AbortController();
+    b.call.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === "create_setlist") stop.abort();
+      return { ...(await real(name, args)), undo: [{ made: name }] };
+    });
     const c = new Conversation(b, () => "Qwen/Qwen3.5-397B-A17B");
     replies = [
       message({ tool_calls: [
@@ -169,62 +176,84 @@ describe("a conversation", () => {
         { id: "tu_edit", type: "function", function: { name: "update_song", arguments: JSON.stringify({ id: "song_a", title: "X" }) } },
       ] }, "tool_calls"),
     ];
-    const stop = new AbortController();
-    const real = b.call.getMockImplementation()!;
-    // Stop pressed while the first step runs.
-    b.call.mockImplementation(async (name: string, args: Record<string, unknown>) => {
-      if (name === "create_setlist") stop.abort();
-      return real(name, args);
-    });
-    await expect(c.send("Make Sunday and rename Amazing Grace", {}, hooks({ signal: stop.signal }))).rejects.toThrow();
+    const err = await c.send("Make Sunday and rename Amazing Grace", {}, hooks({ signal: stop.signal })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as { undo?: unknown[] }).undo).toEqual([{ made: "create_setlist" }]);
     expect(b.call).not.toHaveBeenCalledWith("update_song", expect.anything());
-    b.call.mockImplementation(real);
+  });
+
+  it("is sent the kept thread: words and step lines, with long gaps written in", async () => {
+    const thread = Thread.inMemory();
+    const day = 86_400_000;
+    await thread.add({ at: Date.now() - 5 * day, asked: "Make Sunday's service", reply: "Made it.", steps: [{ title: "Made a service", name: "Sunday 6 Dec" }] });
+    await thread.add({ at: Date.now() - 4 * day, asked: "Put Amazing Grace in G", reply: "Done.", steps: [{ title: "Changed keys in", name: "Sunday 6 Dec" }] });
+    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
     replies = [said("OK.")];
-    await c.send("what did you do?", {}, hooks());
-    const sent = JSON.stringify(requests.at(-1)!.body.messages);
-    expect(sent).toContain("Make Sunday and rename Amazing Grace");
-    expect(sent).toContain("tu_make");
-    expect(sent).toContain("Not run: the person pressed Stop.");
+    await c.send("change it to A", {}, hooks());
+    const sent = (requests[0]!.body.messages as { role: string; content: string }[]).filter((m) => m.role !== "system");
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user"]);
+    expect(sent[1]!.content).toBe("Made a service: Sunday 6 Dec\nMade it.");
+    expect(sent[2]!.content).toContain("— 1 day later —");
+    // Last week's "change it" isn't today's.
+    expect(sent[4]!.content).toMatch(/^— 4 days later —/);
+    expect(sent[4]!.content).toContain("change it to A");
   });
 
-  it("keeps the history whole when a reply is cut off mid-call", async () => {
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B");
-    replies = [message({ content: "Let me", tool_calls: [{ id: "tu_x", type: "function", function: { name: "list_setlists", arguments: "{}" } }] }, "length")];
-    expect(await c.send("hi", {}, hooks())).toBe("Let me…");
-    replies = [said("Hello.")];
-    await c.send("again", {}, hooks());
-    expect(JSON.stringify(requests.at(-1)!.body.messages)).not.toContain("tu_x");
+  it("remembers, changes and forgets notes, which go with every request", async () => {
+    const thread = Thread.inMemory();
+    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
+    const onStep = vi.fn();
+    replies = [toolUse("remember", { note: "Services are named like Sunday 6 Dec.", scope: "organization" }), said("Noted.")];
+    await c.send("We always name them Sunday 6 Dec", {}, hooks({ onStep }));
+    expect(onStep).toHaveBeenCalledWith({ title: "Remembered", name: "Services are named like Sunday 6 Dec." });
+    const [note] = await thread.memories();
+    expect(note).toMatchObject({ note: "Services are named like Sunday 6 Dec.", scope: "organization" });
+
+    replies = [toolUse("remember", { note: "Services are named like Sun 6 Dec.", scope: "organization", replaces: note!.id }), said("Changed.")];
+    await c.send("No, Sun 6 Dec", {}, hooks());
+    expect(String(requests.at(-2)!.body.messages && (requests.at(-2)!.body.messages as { content: string }[])[0]!.content)).toContain(`${note!.id} (organization): Services are named like Sunday 6 Dec.`);
+    expect((await thread.memories()).map((m) => m.note)).toEqual(["Services are named like Sun 6 Dec."]);
+
+    replies = [toolUse("forget", { id: note!.id }), said("Forgotten.")];
+    await c.send("Forget that", {}, hooks());
+    expect(await thread.memories()).toEqual([]);
   });
 
-  it("takes one request at a time, and a fresh start during one stays fresh", async () => {
+  it("won't keep more than its share of notes", async () => {
+    const thread = Thread.inMemory();
+    for (let i = 0; i < 40; i++) await thread.remember(`Note ${i}`, "organization");
+    await expect(thread.remember("One more", "me")).rejects.toThrow("Memory is full");
+    // The same note twice is one note.
+    expect((await thread.remember("note 3", "organization")).note).toBe("Note 3");
+  });
+
+  it("searches earlier requests", async () => {
+    const thread = Thread.inMemory();
+    await thread.add({ at: Date.now() - 90 * 86_400_000, asked: "Easter service with Christ the Lord Is Risen Today", reply: "Made it.", steps: [] });
+    await thread.add({ at: Date.now() - 86_400_000, asked: "Put Amazing Grace in G", reply: "Done.", steps: [] });
+    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
+    replies = [toolUse("search_history", { query: "easter risen" }), said("Found it.")];
+    await c.send("What did we do at Easter?", {}, hooks());
+    const answer = (requests[1]!.body.messages as { role: string; content: string }[]).find((m) => m.role === "tool")!;
+    expect(answer.content).toContain("Christ the Lord Is Risen Today");
+    expect(answer.content).not.toContain("Amazing Grace");
+  });
+
+  it("takes one request at a time", async () => {
     const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B");
-    let release: (r: Response) => void = () => undefined;
-    replies = [new Promise<Response>((r) => (release = r)) as unknown as Response];
-    vi.mocked(fetch).mockImplementationOnce(async (url, init) => {
-      const req = new Request(url as string, init);
-      requests.push({ url: req.url, headers: req.headers, body: JSON.parse(await req.text()) });
-      return (replies.shift() as unknown as Promise<Response>);
-    });
+    let release: ((r: Response) => void) | null = null;
+    vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
     const first = c.send("one", {}, hooks());
     await expect(c.send("two", {}, hooks())).rejects.toThrow("Still working");
-    await vi.waitFor(() => expect(requests).toHaveLength(1));
-    c.reset();
-    release(Response.json(said("Done one.")));
-    await first;
-    replies = [said("Fresh.")];
-    await c.send("three", {}, hooks());
-    const sent = JSON.stringify((requests.at(-1)!.body.messages as { role: string }[]).filter((m) => m.role !== "system"));
-    expect(sent).toContain("three");
-    expect(sent).not.toContain("\\n\\none\"");
+    await vi.waitFor(() => expect(release).not.toBeNull());
+    release!(Response.json(said("Done one.")));
+    expect((await first).text).toBe("Done one.");
   });
 
-  it("says why, in the gateway's words, and forgets the failed request", async () => {
+  it("says why, in the gateway's words", async () => {
     const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B");
     replies = [Response.json({ error: { code: "rate_limited", message: "Today's assistant allowance is used up." } }, { status: 429 })];
     await expect(c.send("hi", {}, hooks())).rejects.toThrow("Today's assistant allowance is used up.");
-    replies = [said("Hello.")];
-    await c.send("hello", {}, hooks());
-    expect(JSON.stringify(requests.at(-1)!.body.messages)).not.toContain('"hi"');
   });
 
   it("isn't available without a key", async () => {
@@ -272,7 +301,7 @@ describe("the Ask panel", () => {
   function ui(b: AssistantBackend | null, onOpenLink = vi.fn()) {
     render(
       <LibraryProvider source={stubLibrary}>
-        <AssistantProvider backend={b} where={{}} onOpenLink={onOpenLink}>
+        <AssistantProvider backend={b} threadKey={null} where={{}} onOpenLink={onOpenLink}>
           <AskButton />
           <AssistantModelSetting />
         </AssistantProvider>
@@ -360,7 +389,7 @@ describe("the Ask panel", () => {
     const b = backend();
     const view = (held: boolean) => (
       <LibraryProvider source={stubLibrary}>
-        <AssistantProvider backend={b} where={{}} onOpenLink={vi.fn()} held={held}>
+        <AssistantProvider backend={b} threadKey={null} where={{}} onOpenLink={vi.fn()} held={held}>
           <AskButton />
         </AssistantProvider>
       </LibraryProvider>
@@ -378,6 +407,41 @@ describe("the Ask panel", () => {
     rerender(view(false));
     expect(await screen.findByText("Stopped.")).toBeInTheDocument();
     expect(b.call).not.toHaveBeenCalled();
+  });
+
+  it("undoes one request's changes, and says what it left", async () => {
+    const real = backend();
+    const call = vi.fn(async (name: string, args: Record<string, unknown>) => ({ ...(await real.call(name, args)), undo: [{ rec: name }] }));
+    const undo = vi.fn(async () => ({ undone: 1, skipped: ["Sunday 6 Dec"] }));
+    ui(backend({ call, undo } as never));
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    replies = [toolUse("create_setlist", { name: "Sunday" }), said("I made Sunday's service.")];
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "Make Sunday's service" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    fireEvent.click(await screen.findByTestId("assistant-undo"));
+    expect(await screen.findByTestId("assistant-undone")).toHaveTextContent("Undone, except Sunday 6 Dec: changed since, so I left it.");
+    expect(undo).toHaveBeenCalledWith([{ rec: "create_setlist" }]);
+    expect(screen.queryByTestId("assistant-undo")).toBeNull();
+    expect(screen.getByText("Today")).toBeInTheDocument();
+  });
+
+  it("lists what it remembers in Account, each with a forget", async () => {
+    render(
+      <LibraryProvider source={stubLibrary}>
+        <AssistantProvider backend={backend()} threadKey={null} where={{}} onOpenLink={vi.fn()}>
+          <AskButton />
+          <AssistantMemories />
+        </AssistantProvider>
+      </LibraryProvider>,
+    );
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    expect(screen.getByTestId("assistant-memories")).toHaveTextContent("Nothing yet");
+    replies = [toolUse("remember", { note: "Sarah leads Be Thou My Vision in D.", scope: "organization" }), said("Noted.")];
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "Sarah always does Be Thou My Vision in D" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    expect(await screen.findByText("Remembered: Sarah leads Be Thou My Vision in D.")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: "Forget “Sarah leads Be Thou My Vision in D.”" }));
+    await waitFor(() => expect(screen.getByTestId("assistant-memories")).toHaveTextContent("Nothing yet"));
   });
 
   it("uses the model chosen in Account", async () => {

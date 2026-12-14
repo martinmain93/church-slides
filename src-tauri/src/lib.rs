@@ -470,6 +470,7 @@ pub fn run() {
             get_sidecar_port,
             assistant::assistant_tools,
             assistant::assistant_call,
+            assistant::assistant_undo,
             assistant::assistant_key,
             get_ai_engine_status,
             log_from_ui,

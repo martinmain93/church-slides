@@ -58,6 +58,9 @@ pub fn assistant_tools() -> AssistantTools {
 pub struct ToolAnswer {
     text: String,
     is_error: bool,
+    /// What takes the change back (`mcp::tools::undo`), for `assistant_undo`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    undo: Vec<Value>,
 }
 
 /// Run one tool. A refusal (bad id, a song a service uses) comes back as text
@@ -70,18 +73,18 @@ pub async fn assistant_call(
     arguments: Value,
 ) -> Result<ToolAnswer, String> {
     if NOT_FOR_ASK.contains(&name.as_str()) {
-        return Ok(ToolAnswer { text: "Ask can't look through this computer's files. Drop the song files on Ask instead.".into(), is_error: true });
+        return Ok(ToolAnswer { text: "Ask can't look through this computer's files. Drop the song files on Ask instead.".into(), is_error: true, undo: Vec::new() });
     }
     let reads = is_read_only(&name);
     if !reads {
         if let Some(refusal) = open_role(&app).and_then(|role| refused_for(&role, &name)) {
-            return Ok(ToolAnswer { text: refusal, is_error: true });
+            return Ok(ToolAnswer { text: refusal, is_error: true, undo: Vec::new() });
         }
     }
     let lib = state.library(&app)?;
-    let answer = tauri::async_runtime::spawn_blocking(move || match lib.call(&name, &arguments) {
-        Ok(v) => ToolAnswer { text: serde_json::to_string_pretty(&v).unwrap_or_default(), is_error: false },
-        Err(e) => ToolAnswer { text: format!("{e:#}"), is_error: true },
+    let answer = tauri::async_runtime::spawn_blocking(move || match lib.call_undoable(&name, &arguments) {
+        Ok((v, undo)) => ToolAnswer { text: serde_json::to_string_pretty(&v).unwrap_or_default(), is_error: false, undo },
+        Err(e) => ToolAnswer { text: format!("{e:#}"), is_error: true, undo: Vec::new() },
     })
     .await
     .map_err(|e| e.to_string())?;
@@ -90,6 +93,35 @@ pub async fn assistant_call(
         let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
     }
     Ok(answer)
+}
+
+/// Take back one request's changes (the records `assistant_call` handed
+/// out), as far as nobody has changed them since.
+#[tauri::command]
+pub async fn assistant_undo(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Assistant>,
+    records: Vec<Value>,
+) -> Result<tools::UndoReport, String> {
+    if records.len() > 500 {
+        return Err("That's more than one request's changes.".into());
+    }
+    // The same rule as the changes themselves: a service undo needs services, a song undo songs.
+    if let Some(role) = open_role(&app) {
+        let songs = records.iter().any(|r| r["type"] == "song");
+        if let Some(refusal) = refused_for(&role, if songs { "update_song" } else { "update_setlist" }) {
+            return Err(refusal.replace(" Say so to the person.", ""));
+        }
+    }
+    let lib = state.library(&app)?;
+    let report = tauri::async_runtime::spawn_blocking(move || lib.undo(&records))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("{e:#}"))?;
+    if report.undone > 0 {
+        let _ = app.emit(LIBRARY_CHANGED_EVENT, ());
+    }
+    Ok(report)
 }
 
 /// This person's role in the organization whose library is open; `None` for

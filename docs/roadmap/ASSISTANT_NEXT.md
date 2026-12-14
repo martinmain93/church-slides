@@ -1,5 +1,14 @@
 # Ask: what's next (agreed 2026-12-02)
 
+**Status (2026-12-14):** sections 1–3 built for the desktop and web apps:
+the kept thread, memory and undo per request. Threads and notes live **on
+each device only** (decided 2026-12-14); the web app deletes them on
+sign-out. Not built yet: the iPhone's Ask (its own Swift loop) still keeps
+one session in memory and has no undo; learning from what people change
+afterwards; the consolidation call (a full memory refuses a new note and
+asks the model to merge or forget instead); undo for imports, deletes and
+merges (those still ask first). Sections 4–7 are still to do.
+
 Follow-on design for the assistant in [ASSISTANT.md](ASSISTANT.md), agreed
 with the maintainer in a design session. Everything here is agreed unless
 marked **open**. Judge each piece against
@@ -25,11 +34,14 @@ chat; the power is hidden behind it.
   search on the desktop). The prompt should prefer reading the library first
   ("like we did at Easter" → read the Easter service) and history second.
   No search box in the panel: asking Ask is the search.
-- **Open:** where threads and memories live: each device only (simple; a
-  person's thread doesn't follow them between laptop and web) or on the
-  server per person (follows them; changes the privacy page and stores
-  pastoral content). On the web, at least clear on sign-out: church
-  computers are shared.
+- **Decided (2026-12-14): each device only.** A person's thread doesn't
+  follow them between laptop and web, and nothing pastoral is kept on the
+  server. The desktop keeps one thread per library (IndexedDB in the app's
+  web view); the web app one per person per organization in that browser,
+  deleted on sign-out: church computers are shared.
+- **Built:** `src/assistant/thread.ts` (turns, notes, the history sent:
+  about 28,000 characters of recent turns, words and step lines only, with
+  "— 4 days later —" gaps) and `search_history`, run in the app.
 
 ## 2. Undo, per request
 
@@ -44,6 +56,15 @@ chat; the power is hidden behind it.
 - Imports: remove the new songs; restore songs whose chords were replaced.
 - With undo in place, single deletes no longer need the confirmation tap.
   Keep it for bulk deletes.
+- **Built (2026-12-14):** the desktop's `Library::call_undoable` and
+  `Library::undo` (`src-tauri/src/mcp/tools/undo.rs`) snapshot songs and
+  services as sync records before and after each change; the server's
+  `Tools.callUndoable` / `Tools.undo` record each push's record and number.
+  Both hand the records to the app, which keeps them with the request
+  ("Undo these changes" under its steps) and hands them back. Changed since
+  means a different record (desktop) or number (server). Not yet: deletes
+  and merges (a deleted record can't come back through sync, so they keep
+  their confirmation), imports, Claude over MCP (no undo tool yet), iPhone.
 
 ## 3. Memory that updates itself
 
@@ -63,7 +84,11 @@ chat; the power is hidden behind it.
   quiet step line ("Remembered: Sarah leads Goodness of God in Ab") so it's
   never secret.
 - Privacy page: this is the first thing Ask keeps; it currently says "we
-  don't keep what you asked". Update it in the same change.
+  don't keep what you asked". Update it in the same change. **Done
+  2026-12-14**, with a terms line that Ask can make mistakes.
+- **Built (2026-12-14):** `remember` / `forget` run in the app; 40 notes of
+  up to 200 characters; "What Ask remembers" under Account (desktop and
+  web) with a delete for each; "Remembered: …" as a step line.
 
 ## 4. Long tasks (kept simple)
 

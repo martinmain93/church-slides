@@ -25,6 +25,9 @@ use crate::setlists;
 use super::app_link;
 use super::matching;
 
+mod undo;
+pub use undo::UndoReport;
+
 /// How many pre-AI snapshots to keep before pruning the oldest.
 const BACKUPS_KEPT: usize = 10;
 

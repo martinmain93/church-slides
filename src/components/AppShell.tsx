@@ -41,7 +41,7 @@ import { loadLibraryLook } from "@/lib/displayLook";
 import { useLibrarySync } from "@/lib/librarySync";
 import { useAssistantImport } from "@/lib/assistantImport";
 import { loadAudioInputPrefs } from "@/lib/audioInputPrefs";
-import { getAiEngineStatus, listSongs, type LibrarySyncStatus } from "@/lib/tauri";
+import { getAiEngineStatus, listLibraries, listSongs, type LibrarySyncStatus } from "@/lib/tauri";
 import { fillMissingVerses } from "@/lib/scripture/prepared";
 import { monitorCount } from "@/lib/presentation/projection";
 import { ConfirmProvider } from "@/lib/confirm";
@@ -295,6 +295,8 @@ function Inner() {
     bumpReload();
   };
 
+  const askLibrary = useAskLibrary();
+
   // What "this service" and "this song" mean to Ask.
   const where: Whereabouts =
     view.kind === "setlist" ? { serviceId: view.id } : view.kind === "editor" ? { songId: view.songId ?? undefined, serviceId: view.fromSetlist } : {};
@@ -302,6 +304,7 @@ function Inner() {
   return (
     <AssistantProvider
       backend={desktopAssistant}
+      threadKey={askLibrary}
       where={where}
       held={view.kind === "presentation" || view.kind === "operator"}
       onOpenLink={(l) => setView(l.kind === "service" ? { kind: "setlist", id: l.id } : { kind: "editor", songId: l.id })}
@@ -574,4 +577,17 @@ function SidebarLink({
       {label}
     </button>
   );
+}
+
+/** Ask's thread on this computer: one per library, since its notes ("how
+ * this church names services") belong to the library they were made in. */
+function useAskLibrary(): string | null {
+  const [key, setKey] = useState<string | null>(null);
+  const load = () =>
+    void listLibraries()
+      .then((all) => setKey(`desktop.${all.find((l) => l.open)?.id ?? "computer"}`))
+      .catch(() => setKey("desktop.computer"));
+  useEffect(load, []);
+  useLibraryChanged(load);
+  return key;
 }

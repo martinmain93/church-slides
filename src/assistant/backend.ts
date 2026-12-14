@@ -33,8 +33,19 @@ export interface AssistantBackend {
    * was refused, so ask for a new one. */
   key(fresh?: boolean): Promise<AiKey | null>;
   tools(): Promise<{ tools: ToolSpec[]; instructions: string }>;
-  /** Run one tool. A refusal is text for the model, not a thrown error. */
-  call(name: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean }>;
+  /** Run one tool. A refusal is text for the model, not a thrown error.
+   * `undo`: what takes the change back, to hand to `undo` as it came. */
+  call(name: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean; undo?: unknown[] }>;
+  /** Take back one request's changes, newest first. Anything changed since
+   * by someone else is left alone and named in `skipped`. */
+  undo?(records: unknown[]): Promise<UndoResult>;
+}
+
+export interface UndoResult {
+  /** How many changes were taken back. */
+  undone: number;
+  /** What was left because it changed since: "Sunday 6 Dec". */
+  skipped: string[];
 }
 
 /** Keep a key until it has under this long left. */

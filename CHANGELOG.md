@@ -9,7 +9,9 @@ turns that heading into the new version and its date, and `scripts/release.sh`
 refuses to release a version that has no entry here.
 
 ## Unreleased
-
+- New: **Ask keeps your conversation** on this device, so it follows on from earlier requests and can look back at older ones. The web app forgets it when you sign out.
+- New: **Ask remembers how you do things** (how services are named, a leader's keys). Its notes are under Account, each with a delete.
+- New: **"Undo these changes"** under an Ask request takes back what it changed, leaving anything someone has changed since.
 - New: **two songs with the same title are told apart** in lists, by their writer or a line of their words: "Agnus Dei (Michael W. Smith)" and "Agnus Dei (Hallelujah)". Their titles don't change.
 - New: **⌘Z undoes your last change to a service** (Ctrl+Z on Windows): moving or editing slides, a song's key, the order, songs and passages you added, and anything removed. Press it again to go further back. Typing in a box still undoes the typing.
 - New: **the usual key.** Each song shows the key your team usually plays it in, learned from your last services, and a song added to a service starts in it. A song's page says where it's been played ("Played in A ×3 · G ×1"), and you can set the keys that work for your leaders, which the key picker lights up. "Chords written in" in the song editor only relabels the chart; Transpose… moves the chords.

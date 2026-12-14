@@ -18,7 +18,8 @@ import { returnAfterSignIn, startWebSignIn, WebSession } from "@/web/session";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
 import { LiveNowBar, LivePage, useOrgLive } from "@/web/live";
 import { webAssistant } from "@/web/assistant";
-import { AskButton, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import { askDbName } from "@/assistant/thread";
 import type { Whereabouts } from "@/assistant/conversation";
 import { orgApi } from "@/lib/account/orgApi";
 import { ServicePage } from "@/web/pages/ServicePage";
@@ -102,7 +103,11 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
     setState({ kind: "signing-out" });
     await s.session.signOut();
     remember(null);
-    await clearAllLibraries(s.memberships.map((m) => libraryDbName(s.session.server, m.orgId)));
+    await clearAllLibraries([
+      ...s.memberships.map((m) => libraryDbName(s.session.server, m.orgId)),
+      // Ask's chats and notes go too: church computers are shared.
+      ...s.memberships.map((m) => askDbName(askThreadKey(s.session.server, m.orgId, s.userId))),
+    ]);
     setState({ kind: "signed-out" });
   }, []);
 
@@ -319,6 +324,7 @@ function OrgLibrary({
     <LibraryProvider source={opened.lib}>
       <AssistantProvider
         backend={assistant}
+        threadKey={askThreadKey(session.server, orgId, userId)}
         where={whereabouts(route)}
         onOpenLink={(l) => go(l.kind === "service" ? { page: "service", id: l.id } : perms.editSongs ? { page: "edit-song", id: l.id } : { page: "song", id: l.id, key: null })}
       >
@@ -548,6 +554,7 @@ function AccountPage({
           )}
         </div>
         <AssistantModelSetting />
+        <AssistantMemories />
         <section aria-label="Team">
           <div className="mb-2 text-sm text-muted-foreground">Team</div>
           <OrganizationTeam api={team} membership={org} myUserId={userId} onLeft={onLeft} />
@@ -561,4 +568,9 @@ function AccountPage({
       </div>
     </>
   );
+}
+
+/** Whose Ask thread: one per person per organization, in this browser. */
+function askThreadKey(server: string, orgId: string, userId: string): string {
+  return `web.${new URL(server).host}.${orgId}.${userId}`;
 }
