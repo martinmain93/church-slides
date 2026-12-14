@@ -1,4 +1,4 @@
-//! Song keys (docs/roadmap/SONG_KEYS.md): the key a team usually plays a song
+//! Song keys (docs/done/SONG_KEYS.md): the key a team usually plays a song
 //! in, the keys it has been played in, and the keys that work for its leaders.
 //!
 //! Nobody sets the usual key. Choosing a key for a service is how it's

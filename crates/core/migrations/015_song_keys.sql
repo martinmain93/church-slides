@@ -1,4 +1,4 @@
--- Song keys (docs/roadmap/SONG_KEYS.md).
+-- Song keys (docs/done/SONG_KEYS.md).
 --
 -- The key each song was played in at a service, so the library can show the
 -- key a team usually plays it in ("usual key") and where it's been played

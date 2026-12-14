@@ -693,7 +693,7 @@ struct KeyMenuButton: View {
     }
 }
 
-/// The one key picker (docs/roadmap/SONG_KEYS.md): the song's usual key, the
+/// The one key picker (docs/done/SONG_KEYS.md): the song's usual key, the
 /// keys it's been played in, then all twelve, with its keys that work marked.
 /// `pick` gets nil for the chart's own key.
 struct KeyPickerView: View {

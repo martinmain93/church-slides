@@ -423,7 +423,7 @@ export async function listChartKeys(): Promise<Record<string, string | null>> {
   return invoke<Record<string, string | null>>("list_chart_keys");
 }
 
-/** Song id → the key it's usually played in (docs/roadmap/SONG_KEYS.md). */
+/** Song id → the key it's usually played in (docs/done/SONG_KEYS.md). */
 export async function listUsualKeys(): Promise<Record<string, string>> {
   return invoke<Record<string, string>>("list_usual_keys");
 }

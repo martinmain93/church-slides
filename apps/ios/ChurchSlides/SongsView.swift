@@ -232,32 +232,6 @@ struct SongView: View {
     }
 }
 
-/// The key the chords are in, as a badge; tapping it lists the other keys,
-/// marking the one it's written in and the service's.
-/// Another key for this screen only. It does not change the song or a service.
-private struct KeyMenu: View {
-    let chart: SongChart
-    let shown: String
-    let pick: (String) -> Void
-
-    var body: some View {
-        Menu {
-            Picker("Preview", selection: Binding(get: { shown }, set: pick)) {
-                ForEach(chart.keyChoices, id: \.key) { choice in
-                    Text(label(choice.key)).tag(choice.key)
-                }
-            }
-        } label: {
-            KeyBadge(key: shown, large: true)
-        }
-        .accessibilityLabel("Key \(shown). Preview another key")
-    }
-
-    private func label(_ key: String) -> String {
-        key == chart.writtenKey ? "\(key) · song key" : key
-    }
-}
-
 /// The words, section by section.
 struct WordsView: View {
     let slides: [SongSlide]

@@ -1,5 +1,5 @@
 /**
- * The one key picker (docs/roadmap/SONG_KEYS.md), used for a service's key,
+ * The one key picker (docs/done/SONG_KEYS.md), used for a service's key,
  * the key a chart's chords are written in, and a song's keys that work.
  *
  *   Usual · G              ← the song's usual key (services only)

@@ -311,7 +311,7 @@ pub async fn list_chart_keys(
     charts::list_chart_keys(&state).map_err(|e| e.to_string())
 }
 
-/// Song id → the key it's usually played in (docs/roadmap/SONG_KEYS.md).
+/// Song id → the key it's usually played in (docs/done/SONG_KEYS.md).
 #[tauri::command]
 pub async fn list_usual_keys(state: tauri::State<'_, Arc<Db>>) -> Result<HashMap<String, String>, String> {
     church_slides_core::song_keys::list_usual_keys(&state).map_err(|e| e.to_string())

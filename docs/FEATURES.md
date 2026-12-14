@@ -71,6 +71,8 @@ computers present by hand.
   files: ChordPro, OnSong, OpenLyrics, SongSelect, PDF chord and lead sheets.
 - **Chord editor** with Suggest; a different key for
   one service.
+- **Song keys**: each song's usual key, learned from its services; where
+  it's been played; keys that work for its leaders, lit in the key picker.
 - **Search by meaning**: "songs about victory", "Easter songs we haven't
   played lately".
 - **Hymns** from the Open Hymnal, with each hymn's copyright status.

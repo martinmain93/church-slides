@@ -423,7 +423,7 @@ impl Library {
     }
 
     /// A song's usual key, the keys it's been played in, and its keys that
-    /// work (docs/roadmap/SONG_KEYS.md).
+    /// work (docs/done/SONG_KEYS.md).
     pub fn song_keys(&self, song_id: String) -> Result<SongKeyInfo, CoreError> {
         let k = song_keys::song_keys(&self.db, &song_id)?;
         Ok(SongKeyInfo {

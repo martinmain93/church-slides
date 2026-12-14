@@ -1,5 +1,5 @@
 /**
- * Song keys (docs/roadmap/SONG_KEYS.md): the key a team usually plays a song
+ * Song keys (docs/done/SONG_KEYS.md): the key a team usually plays a song
  * in, the keys it's been played in, and the keys that work for its leaders.
  *
  * The same rules as the desktop and phone (`crates/core/src/song_keys.rs`);

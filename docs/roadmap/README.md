@@ -30,7 +30,7 @@ In this order:
 
 1. **Song keys**: the usual key worked out from services, "Played in",
    keys that work, and one key picker on every platform.
-   [SONG_KEYS](SONG_KEYS.md)
+   [SONG_KEYS](../done/SONG_KEYS.md)
 2. **Small wins**: undo for setlist and slide edits ([UNDO](UNDO.md)), and
    telling copies of a song apart (below, under Library and setup).
 3. **Ask, next**: one kept thread per person, memory that updates itself,

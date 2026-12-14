@@ -1,5 +1,5 @@
 /**
- * The song editor's keys (docs/roadmap/SONG_KEYS.md): the key its chords are
+ * The song editor's keys (docs/done/SONG_KEYS.md): the key its chords are
  * written in (a label; no chord moves), a separate "Transpose…", and, for a
  * saved song, where it's been played and its keys that work.
  */

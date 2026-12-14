@@ -1,5 +1,5 @@
 {
-  "about": "Song keys (docs/roadmap/SONG_KEYS.md). Every client must give these answers: crates/core/src/song_keys.rs, src/core/songKeys.ts and the server's copy test against this file. History is newest first; null is a service whose key isn't known.",
+  "about": "Song keys (docs/done/SONG_KEYS.md). Every client must give these answers: crates/core/src/song_keys.rs, src/core/songKeys.ts and the server's copy test against this file. History is newest first; null is a service whose key isn't known.",
   "usual": [
     { "name": "no history, no chart", "history": [], "written": null, "usual": null },
     { "name": "no history: the chart's key", "history": [], "written": "G", "usual": "G" },
