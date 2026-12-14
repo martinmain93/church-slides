@@ -1539,6 +1539,7 @@ function SortableRailItem({
             )
           ) : (
             <ServiceKeyBadge
+              songId={item.song_id}
               originalKey={chartKey}
               serviceKey={item.song_key ?? null}
               onChange={onKeyChange}

@@ -4,7 +4,7 @@
 //! its triggers like any other change.
 
 use church_slides_core::bible_books::{self, CheckedReference};
-use church_slides_core::{plan_edit, roles, service_copy, service_items, service_list, setlists};
+use church_slides_core::{plan_edit, roles, service_copy, service_items, service_list, setlists, song_keys};
 
 use crate::{CoreError, Library};
 
@@ -422,6 +422,27 @@ impl Library {
         Ok(())
     }
 
+    /// A song's usual key, the keys it's been played in, and its keys that
+    /// work (docs/roadmap/SONG_KEYS.md).
+    pub fn song_keys(&self, song_id: String) -> Result<SongKeyInfo, CoreError> {
+        let k = song_keys::song_keys(&self.db, &song_id)?;
+        Ok(SongKeyInfo {
+            usual_key: k.usual_key,
+            played: k
+                .played
+                .into_iter()
+                .map(|p| PlayedKeyInfo { key: p.key, count: p.count, last_at: p.last_at })
+                .collect(),
+            key_range: k.key_range,
+            written_key: k.written_key,
+        })
+    }
+
+    /// Set (or clear, with None) a song's keys that work: "G-Bb", or "A".
+    pub fn set_key_range(&self, song_id: String, range: Option<String>) -> Result<(), CoreError> {
+        Ok(song_keys::set_key_range(&self.db, &song_id, range.as_deref())?)
+    }
+
     /// Play a song in `key` for this service, or None for its written key.
     pub fn set_service_key(
         &self,
@@ -436,6 +457,41 @@ impl Library {
             key.as_deref(),
         )?)
     }
+}
+
+/// What the library knows about one song's keys.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct SongKeyInfo {
+    /// The key it's usually played in: most used in its last services, else its chart's.
+    pub usual_key: Option<String>,
+    /// Every key it's been played in, most used first.
+    pub played: Vec<PlayedKeyInfo>,
+    /// Keys that work, as stored ("G-Bb", "A"), or None.
+    pub key_range: Option<String>,
+    /// The key its chords are written in, or None without a chart.
+    pub written_key: Option<String>,
+}
+
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct PlayedKeyInfo {
+    pub key: String,
+    pub count: u32,
+    /// When it was last played in this key (unix ms).
+    pub last_at: i64,
+}
+
+/// Whether `key` is in a song's keys that work ("G-Bb"). False when the
+/// range can't be read.
+#[uniffi::export]
+pub fn key_in_range(range: String, key: String) -> bool {
+    song_keys::KeyRange::parse(&range).is_some_and(|r| r.contains(&key))
+}
+
+/// A typed range as it would be stored ("G – Bb" → "G-Bb"), or None if it
+/// isn't one.
+#[uniffi::export]
+pub fn stored_key_range(low: String, high: String) -> Option<String> {
+    song_keys::KeyRange::parse(&format!("{low}-{high}")).map(|r| r.stored())
 }
 
 #[cfg(test)]

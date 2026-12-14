@@ -753,7 +753,7 @@ export function SetlistSongSlides({
           </>
         )}
         {kind === "song" && onKeyChange && !readOnly ? (
-          <ServiceKeyBadge originalKey={chartKey ?? null} serviceKey={item.song_key ?? null} onChange={onKeyChange} />
+          <ServiceKeyBadge songId={item.song_id} originalKey={chartKey ?? null} serviceKey={item.song_key ?? null} onChange={onKeyChange} />
         ) : (
           (item.song_key ?? chartKey) && (
             <KeyBadge songKey={(item.song_key ?? chartKey)!} className="size-5 self-center text-[10px]" />

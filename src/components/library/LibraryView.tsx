@@ -139,8 +139,11 @@ export function LibraryView({
   const [error, setError] = useState<string | null>(null);
   // Song id → the chart's key and whether it has chords, for songs with one.
   const [charts, setCharts] = useState<Record<string, ChartMetaRow>>({});
+  // Song id → the key it's usually played in (its services', else its chart's).
+  const [usualKeys, setUsualKeys] = useState<Record<string, string>>({});
   useEffect(() => {
     library.listChartMeta().then(setCharts, () => setCharts({}));
+    library.listUsualKeys().then(setUsualKeys, () => setUsualKeys({}));
   }, [library, loadKey]);
 
   // An empty box lists the library in the chosen order; anything typed goes
@@ -382,7 +385,7 @@ export function LibraryView({
               <SongRowItem
                 key={song.id}
                 song={song}
-                chartKey={charts[song.id]?.key ?? null}
+                usualKey={usualKeys[song.id] ?? charts[song.id]?.key ?? null}
                 hasChords={charts[song.id]?.has_chords ?? false}
                 hasLeadSheet={leadSheets.has(song.id)}
                 justImported={justImported?.has(song.id) ?? false}
@@ -470,7 +473,7 @@ export function LibraryView({
 
 function SongRowItem({
   song,
-  chartKey,
+  usualKey,
   hasChords,
   hasLeadSheet = false,
   justImported = false,
@@ -481,8 +484,8 @@ function SongRowItem({
   menu,
 }: {
   song: SongRow;
-  /** The chart's written key, if it has one. */
-  chartKey: string | null;
+  /** The key it's usually played in: what its badge shows. */
+  usualKey: string | null;
   hasChords: boolean;
   hasLeadSheet?: boolean;
   /** Brought in by the last import: shown so, to check it over. */
@@ -546,7 +549,7 @@ function SongRowItem({
             chords
           </span>
         )}
-        {chartKey && <KeyBadge songKey={chartKey} className="size-6 text-[11px]" />}
+        {usualKey && <KeyBadge songKey={usualKey} className="size-6 text-[11px]" />}
         {hasLeadSheet && (
           <span
             className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-400"

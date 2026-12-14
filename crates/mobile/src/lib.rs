@@ -859,13 +859,14 @@ fn summary(s: church_slides_core::db::SongRow) -> SongSummary {
 }
 
 impl Library {
-    /// Each song's written key, from its chart (one read for the whole list).
+    /// Each song's usual key: the key its services use most, else its chart's
+    /// written key (one read for the whole list).
     fn with_keys(&self, mut songs: Vec<SongSummary>) -> Vec<SongSummary> {
-        let Ok(mut keys) = charts::list_chart_keys(&self.db) else {
+        let Ok(mut keys) = church_slides_core::song_keys::list_usual_keys(&self.db) else {
             return songs;
         };
         for s in &mut songs {
-            s.key = keys.remove(&s.id).flatten();
+            s.key = keys.remove(&s.id);
         }
         songs
     }

@@ -498,6 +498,7 @@ export function OperatorView({
       ctx.items.map((it) => ({
         itemId: it.itemId,
         title: it.song.title,
+        songId: it.song.id,
         chartKey: chartKeys[it.song.id] ?? null,
         songKey: it.kind === "song" ? (it.songKey ?? null) : undefined,
       })),
@@ -669,6 +670,7 @@ export function OperatorView({
                   showSections={item.kind === "song"}
                   title={item.song.title}
                   author={item.song.author}
+                  songId={item.song.id}
                   chartKey={chartKeys[item.song.id] ?? null}
                   songKey={item.kind === "song" ? (item.songKey ?? null) : undefined}
                   onKeyChange={onKeyChangeAt}
@@ -863,7 +865,7 @@ const SongMinimap = memo(function SongMinimap({
   onReorderSongs,
   onRemoveSong,
 }: {
-  items: { itemId: string; title: string; chartKey: string | null; songKey?: string | null }[];
+  items: { itemId: string; songId: string; title: string; chartKey: string | null; songKey?: string | null }[];
   currentItemIdx: number;
   onSelect: (itemIdx: number) => void;
   onKeyChange: (itemId: string, key: string | null) => void;
@@ -895,10 +897,11 @@ const SongMinimap = memo(function SongMinimap({
           strategy={verticalListSortingStrategy}
         >
           <ul className="space-y-0.5">
-            {items.map(({ itemId, title, chartKey, songKey }, idx) => (
+            {items.map(({ itemId, songId, title, chartKey, songKey }, idx) => (
               <SortableMinimapRow
                 key={itemId}
                 itemId={itemId}
+                songId={songId}
                 idx={idx}
                 title={title}
                 chartKey={chartKey}
@@ -919,6 +922,7 @@ const SongMinimap = memo(function SongMinimap({
 function SortableMinimapRow({
   itemId,
   idx,
+  songId,
   title,
   chartKey,
   songKey,
@@ -928,6 +932,7 @@ function SortableMinimapRow({
   onRemove,
 }: {
   itemId: string;
+  songId: string;
   idx: number;
   title: string;
   chartKey: string | null;
@@ -985,7 +990,7 @@ function SortableMinimapRow({
           <span className="truncate">{title}</span>
         </button>
         {songKey !== undefined && (
-          <ServiceKeyBadge originalKey={chartKey} serviceKey={songKey} onChange={onKeyChange} />
+          <ServiceKeyBadge songId={songId} originalKey={chartKey} serviceKey={songKey} onChange={onKeyChange} />
         )}
         <button
           type="button"
@@ -1005,6 +1010,7 @@ function SortableMinimapRow({
 
 interface SongBlockProps {
   itemIdx: number;
+  songId: string;
   title: string;
   author: string | null;
   chartKey: string | null;
@@ -1035,6 +1041,7 @@ interface SongBlockProps {
 
 const SongBlock = memo(function SongBlock({
   itemIdx,
+  songId,
   showSections,
   title,
   author,
@@ -1103,6 +1110,7 @@ const SongBlock = memo(function SongBlock({
         {author && <span className="text-sm text-muted-foreground">{author}</span>}
         {songKey !== undefined ? (
           <ServiceKeyBadge
+            songId={songId}
             originalKey={chartKey}
             serviceKey={songKey}
             onChange={(key) => onKeyChange(itemIdx, key)}

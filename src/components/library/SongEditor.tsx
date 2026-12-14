@@ -68,7 +68,7 @@ import {
   type SuggestionSnapshot,
 } from "@/lib/chords/suggestions";
 import { KeyBadge } from "@/components/KeyBadge";
-import { KeySignaturePicker } from "@/components/library/KeySignaturePicker";
+import { SongKeysLine, TransposeButton, WrittenKeyButton } from "@/components/library/SongKeyControls";
 
 /**
  * A song: its words as slides, its chords (tap a word to put one over it),
@@ -1197,6 +1197,8 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
         </div>
       </header>
 
+      {idRef.current !== null && <SongKeysLine songId={idRef.current} writtenKey={chart?.key || null} canEdit={editSongs} />}
+
       {historyOpen && idRef.current && SongHistory && (
         <SongHistory
           songId={idRef.current}
@@ -1249,19 +1251,15 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
             <>
               {/* Key & Transpose Control Group */}
               <div className="flex items-center gap-1.5 rounded-md border border-border/80 bg-background/60 px-2 py-0.5">
-                <KeySignaturePicker
-                  value={chart?.key ?? ""}
-                  preferFlats={preferFlats}
-                  hasChords={Boolean(chart && chartHasChords(chart))}
-                  onChange={(nextKey, shouldTranspose) =>
-                    handleKeyChange(nextKey, shouldTranspose)
-                  }
-                />
+                <WrittenKeyButton value={chart?.key || null} onChange={(k) => handleKeyChange(k ?? "", false)} />
                 {chart?.key && parseChord(chart.key) && (
                 <div
                   className="inline-flex items-center gap-0.5 border-l border-border/70 pl-1.5"
                   title="Transpose key and all chords down or up by 1 semitone"
                 >
+                  {chartHasChords(chart!) && (
+                    <TransposeButton from={chart!.key} onTranspose={(k) => handleKeyChange(k, true)} />
+                  )}
                   <button
                     type="button"
                     data-testid="transpose-down"
