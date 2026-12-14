@@ -311,6 +311,31 @@ pub async fn list_chart_keys(
     charts::list_chart_keys(&state).map_err(|e| e.to_string())
 }
 
+/// Song id → the key it's usually played in (docs/roadmap/SONG_KEYS.md).
+#[tauri::command]
+pub async fn list_usual_keys(state: tauri::State<'_, Arc<Db>>) -> Result<HashMap<String, String>, String> {
+    church_slides_core::song_keys::list_usual_keys(&state).map_err(|e| e.to_string())
+}
+
+/// One song's usual key, the keys it's been played in, and its keys that work.
+#[tauri::command]
+pub async fn get_song_keys(
+    state: tauri::State<'_, Arc<Db>>,
+    song_id: String,
+) -> Result<church_slides_core::song_keys::SongKeys, String> {
+    church_slides_core::song_keys::song_keys(&state, &song_id).map_err(|e| e.to_string())
+}
+
+/// Set (or clear) a song's keys that work: "G-Bb", or one key like "A".
+#[tauri::command]
+pub async fn set_song_key_range(
+    state: tauri::State<'_, Arc<Db>>,
+    song_id: String,
+    range: Option<String>,
+) -> Result<(), String> {
+    church_slides_core::song_keys::set_key_range(&state, &song_id, range.as_deref()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn list_chart_meta(
     state: tauri::State<'_, Arc<Db>>,

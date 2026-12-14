@@ -600,6 +600,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_keys_a_service_played_and_a_songs_range_reach_the_other_computer() {
+        let server = MemServer::new();
+        let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let (a, b) = (computer(dir_a.path()), computer(dir_b.path()));
+        let s1 = a.create_song(hymn("Morning Hymn")).unwrap();
+        let list = setlists::create_setlist(&a, "Sunday", None).unwrap();
+        let item = setlists::add_setlist_item(&a, &list, &s1).unwrap();
+        setlists::set_setlist_item_key(&a, &list, &item, Some("Bb")).unwrap();
+        setlists::mark_setlist_used(&a, &list).unwrap();
+        crate::song_keys::set_key_range(&a, &s1, Some("G-C")).unwrap();
+        round(&a, &server).await.unwrap();
+        round(&b, &server).await.unwrap();
+
+        let k = crate::song_keys::song_keys(&b, &s1).unwrap();
+        assert_eq!(k.usual_key.as_deref(), Some("Bb"));
+        assert_eq!(k.played.len(), 1);
+        assert_eq!(k.key_range.as_deref(), Some("G-C"));
+    }
+
+    #[tokio::test]
     async fn a_whole_request_role_denial_rolls_back_and_still_pulls() {
         let server = MemServer::new();
         let (dir_a, dir_b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

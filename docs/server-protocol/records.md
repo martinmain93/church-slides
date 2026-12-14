@@ -30,6 +30,7 @@ either that breaks the other fails a test.
 | `title` | string | Required |
 | `body_text` | string | Required. The words, in the song format (`docs/SONG_FORMAT.md`) |
 | `slide_order` | string | Section order, e.g. `"V1, C, V2, C"`. Absent: each section once |
+| `key_range` | string | Keys that work for its leaders, low to high: `"G-Bb"`, or one key `"A"`. Absent: not set |
 | `author`, `ccli`, `copyright` | string | |
 | `default_tempo_wps` | number | Words a second the AI expects |
 | `created_at`, `updated_at` | number | Required |
@@ -77,7 +78,16 @@ licensed per computer.
 ## `service`
 
 One service that took place (history; never deleted): `setlist_id`,
-`started_at`, `songs` (the song ids sung, sorted).
+`started_at`, `songs` (the song ids sung, sorted), and `keys`: an object of
+song id → the key it was played in (`{"song_…": "Bb"}`), the service key or
+else the chart's written key. A song missing from `keys` was played in a key
+nobody knows. `keys` sits beside `songs` so a client that doesn't know it
+reads `songs` as before.
+
+A song's **usual key** is worked out from these, never stored: the key used
+most in its last 5 services that have one (a tie: the most recent), else its
+chart's written key. Spellings are one key ("A#" is "Bb"). Every client gives
+the answers in [song-keys-cases.json](song-keys-cases.json).
 
 ## `look`
 

@@ -348,12 +348,14 @@ pub fn add_setlist_item(db: &Arc<Db>, setlist_id: &str, song_id: &str) -> Result
         |row| row.get(0),
     )?;
     let item_id = format!("item_{}", ulid::Ulid::new().to_string().to_lowercase());
+    // It comes in its usual key, so the band sees a key straight away.
+    let key = crate::song_keys::key_to_fill(&tx, song_id)?;
     tx.execute(
-        "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position) \
-         VALUES (?1, ?2, 'song', ?3, ?4)",
-        params![item_id, setlist_id, song_id, next_pos],
+        "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position, song_key) \
+         VALUES (?1, ?2, 'song', ?3, ?4, ?5)",
+        params![item_id, setlist_id, song_id, next_pos, key],
     )?;
-    crate::services::record_song_added(&tx, setlist_id, song_id, unix_ms())?;
+    crate::services::record_song_added(&tx, setlist_id, song_id, key.as_deref(), unix_ms())?;
     tx.commit()?;
     Ok(item_id)
 }
@@ -735,8 +737,9 @@ pub fn set_setlist_item_key(
             ));
         }
     }
-    let conn = db.conn().lock().unwrap();
-    let n = conn.execute(
+    let mut conn = db.conn().lock().unwrap();
+    let tx = conn.transaction()?;
+    let n = tx.execute(
         "UPDATE setlist_items SET song_key = ?3 WHERE id = ?1 AND setlist_id = ?2 AND kind = 'song'",
         params![item_id, setlist_id, key],
     )?;
@@ -745,6 +748,9 @@ pub fn set_setlist_item_key(
             "no song item with id {item_id} in setlist {setlist_id}"
         ));
     }
+    let song_id: String = tx.query_row("SELECT song_id FROM setlist_items WHERE id = ?1", [item_id], |r| r.get(0))?;
+    crate::services::record_key_changed(&tx, setlist_id, &song_id, key, unix_ms())?;
+    tx.commit()?;
     Ok(())
 }
 

@@ -6,6 +6,7 @@
  */
 
 import { newId } from "@/core/ids";
+import { keyHistories, keyToFill, parseKeyRange, playedKeys, storedKeyRange, usualKey } from "@/core/songKeys";
 import { rolePermissions } from "@/core/roles";
 import type { ChartImportItem, ChartImportSummary, ChartMetaRow, NewSongInput, ReadingRow, ServiceRow, SetlistDetail, SetlistItemRow, SetlistRow, SongChart, SongRow } from "@/core/library";
 import {
@@ -228,6 +229,41 @@ export function webLibrary(
       return keys;
     },
 
+    async listUsualKeys() {
+      const histories = keyHistories(store.all("service").map(([, f]) => f));
+      const out: Record<string, string> = {};
+      for (const [id, f] of store.all("song")) {
+        const k = usualKey(histories.get(id) ?? [], writtenKey(f));
+        if (k) out[id] = k;
+      }
+      return out;
+    },
+
+    async getSongKeys(songId) {
+      const f = store.get("song", songId);
+      if (!f) throw new Error("That song is gone.");
+      const history = keyHistories(store.all("service").map(([, x]) => x)).get(songId) ?? [];
+      const written = writtenKey(f);
+      const range = typeof f.key_range === "string" && f.key_range.trim() ? f.key_range : null;
+      return { usual_key: usualKey(history, written), played: playedKeys(history), key_range: range, written_key: written };
+    },
+
+    async setSongKeyRange(songId, range) {
+      const before = store.get("song", songId);
+      if (!before) throw new Error("That song is gone.");
+      let stored: string | null = null;
+      if (range?.trim()) {
+        const r = parseKeyRange(range);
+        if (!r) throw new Error(`"${range}" isn't a key range — use one like G-Bb, or one key like A`);
+        stored = storedKeyRange(r);
+      }
+      const next: Fields = { ...before, updated_at: Date.now() };
+      if (stored) next.key_range = stored;
+      else delete next.key_range;
+      await store.write("song", songId, next);
+      notify();
+    },
+
     async listChartMeta() {
       const meta: Record<string, ChartMetaRow> = {};
       for (const [id, f] of store.all("song")) {
@@ -374,9 +410,11 @@ export function webLibrary(
     async addSong(setlistId, songId) {
       if (!song(songId)) throw new Error("That song is gone.");
       const itemId = newId("item");
+      // It comes in its usual key, so the band sees a key straight away.
+      const key = keyToFill(keyHistories(store.all("service").map(([, f]) => f)).get(songId));
       await editItems(setlistId, (items) => [
         ...items,
-        { id: itemId, setlist_id: setlistId, kind: "song", song_id: songId, position: items.length, slides_override: null },
+        { id: itemId, setlist_id: setlistId, kind: "song", song_id: songId, position: items.length, slides_override: null, ...(key ? { song_key: key } : {}) },
       ]);
       return itemId;
     },
@@ -584,4 +622,18 @@ function itemContent(kind: ServiceItemKind, content: object): Pick<SetlistItemRo
   const { title, body } = content as { title?: string; body?: string };
   const t = title?.trim() || "Text";
   return { content: JSON.stringify({ title: t }), slides_override: body?.trim() ? readingSlides(body) : textSlides([t]) };
+}
+
+/** The key a song's chords are written in: its chart's `original_key`, else
+ * the `key` inside the chart. Null without a chart. */
+function writtenKey(song: Fields): string | null {
+  const chart = song.chart as Fields | undefined;
+  if (!chart) return null;
+  if (typeof chart.original_key === "string" && chart.original_key.trim()) return chart.original_key.trim();
+  try {
+    const k = (JSON.parse(String(chart.chart_json ?? "")) as { key?: unknown }).key;
+    return typeof k === "string" && k.trim() ? k.trim() : null;
+  } catch {
+    return null;
+  }
 }

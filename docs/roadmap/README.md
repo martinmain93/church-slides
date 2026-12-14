@@ -24,28 +24,33 @@ Ask) is in pilot. [FEATURES.md](../FEATURES.md) lists what it does today.
 | **Public beta** | A few dozen churches we don't know, on a wide range of computers | Both |
 | **Full launch** | Promote widely once a stranger's church can rely on it every week: no open show-stoppers, 99%+ of services without a crash | Both |
 
-## Next up (set 2026-12-12)
+## Next up (set 2026-12-14)
 
 In this order:
 
-1. **Mobile on a real iPhone.** Steps 0 to 3 of
-   [NATIVE_MOBILE](NATIVE_MOBILE.md) are built: the shared Rust core, the
-   iPhone and iPad app (library, services, following a live service, the
-   band screen and Nearby, planning and the song editor, Ask). Next is
-   step 4: an Apple Developer account, signing, TestFlight for the pilot
-   churches, Sign in with Apple and the privacy labels. Then the stage
-   microphone and display screen (steps 5–6), and Android (step 7).
-2. **Hosted services, beyond the pre-service check.** The service page
-   now asks the server before a service whether the organization's AI is
-   ready (a missing key, spent credit or a lapsed allowance shows on the
-   AI pill, in time to fix it). A periodic check of everything hosted was
-   judged more than needed for now; revisit if a lapse gets past it.
+1. **Song keys**: the usual key worked out from services, "Played in",
+   keys that work, and one key picker on every platform.
+   [SONG_KEYS](SONG_KEYS.md)
+2. **Small wins**: undo for setlist and slide edits ([UNDO](UNDO.md)), and
+   telling copies of a song apart (below, under Library and setup).
+3. **Ask, next**: one kept thread per person, memory that updates itself,
+   undo per request, components in the chat.
+   [ASSISTANT_NEXT](ASSISTANT_NEXT.md)
+4. **The score follower online** (below, under Following the band).
+5. **Mobile on a real iPhone.** Steps 0 to 3 of
+   [NATIVE_MOBILE](NATIVE_MOBILE.md) are built. Step 4 (TestFlight, Sign in
+   with Apple, privacy labels) and notarised Mac builds both wait on an
+   Apple Developer account. Then the stage microphone and display screen
+   (steps 5–6), and Android (step 7).
 
-Done from the last list (2026-12-12): off Groq (chat on DeepInfra, speech
+In its own session alongside: **moves a person wouldn't make** (below).
+
+Done from the last list (2026-12-14): a pre-service check of the
+organization's AI (a periodic check of everything hosted was judged more
+than needed; revisit if a lapse gets past it). Before that (2026-12-12): off Groq (chat on DeepInfra, speech
 to words on Workers AI); keyboard, right-click, multi-select and
 accessibility on all three platforms
-([INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)); a pre-service check
-of the organization's AI. Before that (2026-12-01): the band chart and Ask,
+([INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)). Before that (2026-12-01): the band chart and Ask,
 released in 0.4.0.
 
 ## Open work in this repo

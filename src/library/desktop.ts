@@ -44,6 +44,9 @@ export const desktopLibrary: LibrarySource = {
   },
   listChartKeys: (...a) => tauri.listChartKeys(...a),
   listChartMeta: (...a) => tauri.listChartMeta(...a),
+  listUsualKeys: () => tauri.listUsualKeys(),
+  getSongKeys: (id) => tauri.getSongKeys(id),
+  setSongKeyRange: (id, range) => tauri.setSongKeyRange(id, range),
 
   searchSongs: (...a) => tauri.searchSongs(...a),
   listRecentServices: (...a) => tauri.listRecentServices(...a),

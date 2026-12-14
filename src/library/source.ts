@@ -11,6 +11,7 @@
  */
 
 import type { Permissions } from "@/core/roles";
+import type { SongKeys } from "@/core/songKeys";
 import type { DisplayLook } from "@/lib/look";
 import type { MeaningStatus, SemanticHit } from "@/lib/smartSearch/search";
 import type { ChartImportItem, ChartImportSummary, ChartMetaRow, NewSongInput, ReadingRow, ServiceRow, SetlistDetail, SetlistRow, SongChart, SongRow, SongSort } from "@/core/library";
@@ -42,6 +43,13 @@ export interface LibrarySource {
   importCharts(items: ChartImportItem[]): Promise<ChartImportSummary>;
   /** Song id → its chart's written key, for every song with a chart. */
   listChartKeys(): Promise<Record<string, string | null>>;
+  /** Song id → the key it's usually played in: the one most used in its
+   * last services, else its chart's written key. */
+  listUsualKeys(): Promise<Record<string, string>>;
+  /** A song's usual key, the keys it's been played in, and its keys that work. */
+  getSongKeys(songId: string): Promise<SongKeys>;
+  /** Set (or clear, with null) a song's keys that work: "G-Bb", or "A". */
+  setSongKeyRange(songId: string, range: string | null): Promise<void>;
   /** Song id → the key, tempo and time signature its chart gives. */
   listChartMeta(): Promise<Record<string, ChartMetaRow>>;
 

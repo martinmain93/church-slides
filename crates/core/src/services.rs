@@ -52,23 +52,59 @@ pub fn record_service_start(conn: &Connection, setlist_id: &str, now: i64) -> Re
             id
         }
     };
-    conn.execute(
-        "INSERT OR IGNORE INTO service_songs (service_id, song_id) \
-         SELECT ?1, song_id FROM setlist_items \
-         WHERE setlist_id = ?2 AND song_id IS NOT NULL",
-        params![id, setlist_id],
-    )?;
+    // With the key each song is in now (a restart logs any key changed since).
+    // A song in the setlist twice: its first place's key.
+    let items: Vec<(String, Option<String>)> = {
+        let mut stmt = conn.prepare(
+            "SELECT song_id, song_key FROM setlist_items \
+             WHERE setlist_id = ?1 AND song_id IS NOT NULL ORDER BY position DESC",
+        )?;
+        let rows = stmt.query_map([setlist_id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        rows.collect::<Result<_, _>>()?
+    };
+    for (song_id, key) in items {
+        log_song(conn, &id, &song_id, key.as_deref())?;
+    }
     Ok(id)
+}
+
+/// Log a song in a service with the key it's played in, or update its key.
+fn log_song(conn: &Connection, service_id: &str, song_id: &str, item_key: Option<&str>) -> Result<()> {
+    let key = crate::song_keys::played_key(conn, song_id, item_key)?;
+    conn.execute(
+        "INSERT INTO service_songs (service_id, song_id, song_key) VALUES (?1, ?2, ?3) \
+         ON CONFLICT (service_id, song_id) DO UPDATE SET song_key = excluded.song_key \
+         WHERE song_key IS NOT excluded.song_key",
+        params![service_id, song_id, key],
+    )?;
+    Ok(())
+}
+
+/// A song's service key changed: if its setlist is in a service now, the log
+/// takes the new key (the band played it in that one).
+pub fn record_key_changed(conn: &Connection, setlist_id: &str, song_id: &str, key: Option<&str>, now: i64) -> Result<()> {
+    if let Some(id) = current_service(conn, setlist_id, now)? {
+        log_song(conn, &id, song_id, key)?;
+    }
+    Ok(())
 }
 
 /// A song added to a setlist joins the service it's being presented in, if
 /// any. Adding songs while planning next week's service records nothing.
-pub fn record_song_added(conn: &Connection, setlist_id: &str, song_id: &str, now: i64) -> Result<()> {
+pub fn record_song_added(conn: &Connection, setlist_id: &str, song_id: &str, key: Option<&str>, now: i64) -> Result<()> {
     if let Some(id) = current_service(conn, setlist_id, now)? {
-        conn.execute(
-            "INSERT OR IGNORE INTO service_songs (service_id, song_id) VALUES (?1, ?2)",
-            params![id, song_id],
-        )?;
+        let known: bool = conn
+            .query_row(
+                "SELECT 1 FROM service_songs WHERE service_id = ?1 AND song_id = ?2",
+                params![id, song_id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        // A second copy of a song already logged keeps the first one's key.
+        if !known {
+            log_song(conn, &id, song_id, key)?;
+        }
     }
     Ok(())
 }
