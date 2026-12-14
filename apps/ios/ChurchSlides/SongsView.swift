@@ -118,6 +118,15 @@ struct SongView: View {
     @State private var openProblem: String?
     /// Words only, chosen once for this device (as the web keeps it).
     @AppStorage("songShowsWords") private var showWords = false
+    @State private var keys: SongKeyInfo?
+
+    /// "Played in G ×6 · A ×2 · last 7 Dec": nothing until there's history.
+    private var playedLine: String? {
+        guard let played = keys?.played, !played.isEmpty else { return nil }
+        let last = Date(timeIntervalSince1970: Double(played.map(\.lastAt).max() ?? 0) / 1000)
+        let day = last.formatted(.dateTime.day().month(.abbreviated))
+        return "Played in " + played.map { "\($0.key) ×\($0.count)" }.joined(separator: " · ") + " · last \(day)"
+    }
 
     var body: some View {
         let song = store.song(id)
@@ -137,6 +146,7 @@ struct SongView: View {
                     let credits = [song.author, song.copyright, song.ccli.flatMap { $0.isEmpty ? nil : "CCLI \($0)" }]
                         .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                     if !credits.isEmpty { Text(credits).font(.subheadline).foregroundStyle(.secondary) }
+                    if let line = playedLine { Text(line).font(.footnote).foregroundStyle(.secondary) }
                 }
                 if let chart, !showWords {
                     ChartSectionsView(sections: chart.sections)
@@ -164,21 +174,23 @@ struct SongView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
+        .task(id: id) { keys = try? store.library?.songKeys(songId: id) }
         .navigationTitle(song?.title ?? "Song")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             if let serviceItem, let serviceId, let itemId {
                 ToolbarItem(placement: .topBarTrailing) {
-                    KeyMenuButton(written: serviceItem.writtenKey, key: serviceItem.key, large: true) { chosen in
+                    KeyMenuButton(songId: id, written: serviceItem.writtenKey, key: serviceItem.key, large: true) { chosen in
                         _ = store.change { try $0.setServiceKey(serviceId: serviceId, itemId: itemId, key: chosen) }
                     }
                 }
             } else if let chart, !showWords, chart.shownKey != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
-                        KeyChoiceList(chosen: chart.writtenKey, choices: serviceKeyChoices(writtenKey: "C")) { key in
-                            pickedKey = key == chart.writtenKey ? nil : key
+                        // A preview: it leaves nothing behind.
+                        KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? chart.writtenKey, written: chart.writtenKey) { key in
+                            pickedKey = key
                         }
                     } label: {
                         HStack(spacing: 4) {
@@ -189,8 +201,8 @@ struct SongView: View {
                         }
                     }
                     .accessibilityLabel(pickedKey == nil
-                        ? "Song key \(chart.writtenKey ?? "not set"). Preview another key"
-                        : "Preview \(pickedKey ?? ""). Song key \(chart.writtenKey ?? "not set")")
+                        ? "Chords in \(chart.writtenKey ?? "no key"). Preview in another key"
+                        : "Previewing in \(pickedKey ?? ""). Chords written in \(chart.writtenKey ?? "no key")")
                 }
             }
             if song != nil, store.permissions.editSongs {

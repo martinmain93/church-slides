@@ -122,6 +122,7 @@ impl Library {
 
         let usage = song_usage(&self.db)?;
         let charts = charts::list_chart_meta(&self.db)?;
+        let usual = church_slides_core::song_keys::list_usual_keys(&self.db)?;
         let rows: Vec<SongRow> = self
             .db
             .search_songs(&query)?
@@ -141,6 +142,7 @@ impl Library {
             .take(limit)
             .map(|s| {
                 let mut v = song_summary(s, usage.get(&s.id), charts.get(&s.id));
+                v["usual_key"] = json!(usual.get(&s.id));
                 if !full {
                     // The whole library in one answer is big; sections and
                     // slide order are for when a song is being looked at.
@@ -172,6 +174,10 @@ impl Library {
         out["body_text"] = json!(song.body_text);
         out["copyright"] = json!(song.copyright);
         out["recent_services"] = json!(recent_keys(&self.db, &song.id, charts.get(&song.id), 8)?);
+        let keys = church_slides_core::song_keys::song_keys(&self.db, &song.id)?;
+        out["usual_key"] = json!(keys.usual_key);
+        out["played_in"] = json!(keys.played.iter().map(|p| json!({ "key": p.key, "times": p.count, "last": date(p.last_at) })).collect::<Vec<_>>());
+        out["key_range"] = json!(keys.key_range);
         Ok(out)
     }
 
@@ -384,8 +390,22 @@ impl Library {
             None => None,
             Some(v) => Some(key_arg(v, "chart_key")?),
         };
+        let key_range = if args.contains_key("key_range") {
+            let r = opt_str(args, "key_range")?;
+            if let Some(r) = r.as_deref().filter(|r| !r.trim().is_empty()) {
+                if church_slides_core::song_keys::KeyRange::parse(r).is_none() {
+                    bail!("\"{r}\" isn't a key range — use one like G-Bb, or one key like A");
+                }
+            }
+            Some(r)
+        } else {
+            None
+        };
         self.snapshot()?;
         self.db.update_song(&id, input)?;
+        if let Some(r) = key_range {
+            church_slides_core::song_keys::set_key_range(&self.db, &id, r.as_deref())?;
+        }
         if let Some(key) = chart_key {
             if !charts::set_chart_key(&self.db, &id, key.as_deref())? {
                 bail!("this song has no chord chart to set a key on — import its sheet first (the rest of the edit was saved)");
@@ -649,6 +669,7 @@ impl Library {
         let d = setlists::get_setlist(&self.db, id)?
             .ok_or_else(|| anyhow!("no setlist with id {id}"))?;
         let charts = charts::list_chart_meta(&self.db)?;
+        let usual = church_slides_core::song_keys::list_usual_keys(&self.db)?;
         let items: Vec<Value> = d
             .items
             .iter()
@@ -676,6 +697,7 @@ impl Library {
                         .filter(|s| *s != 0);
                     v["key"] = json!(key);
                     v["original_key"] = json!(original);
+                    v["usual_key"] = json!(i.item.song_id.as_deref().and_then(|sid| usual.get(sid)));
                     v["transpose"] = json!(shift.map(|s| format!("{s:+}")));
                     v["has_chords"] = json!(chart.is_some_and(|c| c.has_chords));
                 }
@@ -912,7 +934,8 @@ pub fn specs() -> Value {
             "description": "Change any of a song's fields. Only the fields you pass change; pass null to clear \
                 slide_order, author, ccli or copyright. Edits apply everywhere the song is used. \
                 chart_key records the key the chord chart is written in when the sheet didn't say \
-                (no chord moves — it's what per-service keys transpose from).",
+                (no chord moves — it's what per-service keys transpose from). key_range sets the \
+                keys that work for the people who lead it, low to high (\"G-Bb\", or one key \"A\"; null clears).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -923,7 +946,8 @@ pub fn specs() -> Value {
                     "author": { "type": ["string", "null"] },
                     "ccli": { "type": ["string", "null"] },
                     "copyright": { "type": ["string", "null"] },
-                    "chart_key": { "type": ["string", "null"], "description": "The key the song's chord chart is written in, e.g. \"D\"" }
+                    "chart_key": { "type": ["string", "null"], "description": "The key the song's chord chart is written in, e.g. \"D\"" },
+                    "key_range": { "type": ["string", "null"], "description": "Keys that work for its leaders, low to high, e.g. \"G-Bb\"" }
                 },
                 "required": ["id"],
                 "additionalProperties": false
@@ -1782,6 +1806,19 @@ mod tests {
         assert!(l
             .call("update_setlist", &json!({ "id": sl["id"], "songs": [a], "song_ids": [a] }))
             .is_err());
+    }
+
+    #[test]
+    fn a_songs_keys_that_work_are_read_and_set() {
+        let (_d, l) = lib();
+        let a = create(&l, "A");
+        l.call("update_song", &json!({ "id": a, "key_range": "G - Bb" })).unwrap();
+        let got = l.call("get_song", &json!({ "id": a })).unwrap();
+        assert_eq!(got["key_range"], json!("G-Bb"));
+        assert_eq!(got["played_in"], json!([]));
+        assert!(l.call("update_song", &json!({ "id": a, "key_range": "high" })).is_err());
+        l.call("update_song", &json!({ "id": a, "key_range": null })).unwrap();
+        assert_eq!(l.call("get_song", &json!({ "id": a })).unwrap()["key_range"], Value::Null);
     }
 
     #[test]
