@@ -90,3 +90,18 @@ def test_only_an_encrypted_speech_server(keys):
     assert api_keys.hosted_speech_url() is None and api_keys.hosted_speech() is None
     write_speech(keys, {"url": "ws://127.0.0.1:8790", "token": "t.sig", "expires_at": time.time() * 1000 + 60_000})
     assert api_keys.hosted_speech_url() == "ws://127.0.0.1:8790"
+
+
+@pytest.mark.parametrize(
+    ("base", "used"),
+    [
+        ("http://api.test/ai/v1", False),
+        ("http://localhost.example.org/ai/v1", False),
+        ("http://localhost:8787/ai/v1", True),
+        ("http://127.0.0.1:8787/ai/v1", True),
+    ],
+)
+def test_the_key_never_goes_in_the_clear(keys, base, used):
+    expires = time.time() * 1000 + 60_000
+    keys.write_text(json.dumps({"base_url": base, "key": "csa_k", "expires_at": expires}))
+    assert (api_keys.endpoint(api_keys.GATEWAY_PROVIDER, "") is not None) is used

@@ -19,7 +19,17 @@ history.
   slides; 1–9 jump to a slide of the song; B or "." blanks; any key hides the one-screen bar; Esc leaves full
   screen and F5 goes back in; "?" on the operator screen lists them. On the
   computer, ⌘F or "/" finds, ↓ and Enter pick a result, and ⌘N makes a new
-  song or service.
+  song or service; on a Mac these are in the menu bar too, and on iPad in
+  its menu bar (⌘N, ⇧⌘N, ⌘F).
+- **Right-click and select several.** Right-click (or long press on iPhone
+  and iPad) a slide, song, service or outline item for the same actions as
+  its buttons. Cmd/Ctrl-click and Shift-click select several slides or
+  songs; Delete removes them and ⌘Z brings deleted slides back. Option/Alt
+  with an arrow moves the selected slide.
+- **Is the AI ready?** A service's AI pill checks the organization's
+  server when the service opens, and says so if spoken requests or the AI
+  won't work (a key missing, the allowance used up), before the service
+  rather than in it.
 
 ## The AI that follows the band
 

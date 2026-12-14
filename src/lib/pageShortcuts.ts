@@ -86,7 +86,7 @@ export function onScreen(selector: string, root: Document = document): HTMLEleme
   return null;
 }
 
-function find(): boolean {
+export function pageFind(): boolean {
   const box = onScreen("[data-page-search]");
   if (box) {
     box.focus();
@@ -119,7 +119,7 @@ export function usePageShortcuts(): void {
       if (which === "find") {
         // Cmd/Ctrl+F is ours even with no search here: on Windows the webview
         // would open its own find bar (over a service's words, too).
-        if (find() || ev.metaKey || ev.ctrlKey) ev.preventDefault();
+        if (pageFind() || ev.metaKey || ev.ctrlKey) ev.preventDefault();
         return;
       }
       const el = onScreen("[data-page-new]");

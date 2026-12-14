@@ -15,6 +15,7 @@ import { alignSlides, transposeLines, type AlignedSlide, type ChartLine, type Ch
 import { transposeKey } from "@/lib/chords/chord";
 import { sectionLabel, type ParsedSection } from "@/lib/parseSong";
 import { isBlankSlide } from "@/lib/slideSequence";
+import { scrollBehavior } from "@/lib/scrollBehavior";
 
 function ChordBlock({ lines, show }: { lines: (ChartLine | AlignedSlide["lines"][number])[]; show: boolean }) {
   return (
@@ -66,7 +67,7 @@ export function SongChart({
     if (currentSlide === undefined) return;
     // Keep the current slide near the top, with the one before it just
     // visible, so the eye has context and the next lines are on screen.
-    refs.current[currentSlide]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    refs.current[currentSlide]?.scrollIntoView({ behavior: scrollBehavior(), block: "start" });
   }, [currentSlide]);
 
   if (slides.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">This song has no words yet.</p>;

@@ -22,6 +22,7 @@ struct SongEditorRequest: Identifiable {
 struct SongEditorView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(LibraryStore.self) private var store
+    @Environment(AppRouter.self) private var router
     let start: EditableSong
     let organization: String?
     var openChords = false
@@ -67,6 +68,14 @@ struct SongEditorView: View {
     }
 
     var body: some View {
+        editor
+            // The keyboard's New Song and Find wait while this is open: either
+            // would throw the editor and its unsaved words away.
+            .onAppear { router.screensOpen += 1 }
+            .onDisappear { router.screensOpen -= 1 }
+    }
+
+    private var editor: some View {
         NavigationStack {
             Group {
             if openChords {

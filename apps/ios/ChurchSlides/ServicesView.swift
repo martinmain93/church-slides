@@ -187,12 +187,25 @@ struct ServiceRow: View {
 
 private struct DeleteServiceAction: ViewModifier {
     @Environment(LibraryStore.self) private var store
+    @Environment(AppRouter.self) private var router
     let service: ServiceSummary
     @State private var confirming = false
     @State private var problem: String?
 
     func body(content: Content) -> some View {
         content
+        // A long press: what its screen and swipe already offer.
+        .contextMenu {
+            Button("Open", systemImage: "calendar") { router.servicesPath.append(.service(service.id)) }
+            if let detail = store.service(service.id) {
+                ShareLink(item: ServiceView.shareText(detail)) { Label("Share", systemImage: "square.and.arrow.up") }
+            }
+            if store.permissions.editServices {
+                Button("Delete", systemImage: "trash", role: .destructive) {
+                    if service.itemNames.isEmpty { delete() } else { confirming = true }
+                }
+            }
+        }
         .swipeActions {
             if store.permissions.editServices {
                 Button(role: service.itemNames.isEmpty ? .destructive : nil) {

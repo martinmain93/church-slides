@@ -24,37 +24,29 @@ Ask) is in pilot. [FEATURES.md](../FEATURES.md) lists what it does today.
 | **Public beta** | A few dozen churches we don't know, on a wide range of computers | Both |
 | **Full launch** | Promote widely once a stranger's church can rely on it every week: no open show-stoppers, 99%+ of services without a crash | Both |
 
-## Next up (set 2026-12-03)
+## Next up (set 2026-12-12)
 
 In this order:
 
-1. **Off Groq.** Groq's free tier can't carry a church's use and it has
-   no paid tier for us, and production has no Groq key, so everything
-   that still uses it through the organization doesn't work: spoken
-   requests, finding Bible verses by voice, chord suggestions, and Ask's
-   microphone. Speech to words moves to Workers AI (Cloudflare's own
-   Whisper, as on staging); chat moves to DeepInfra, measured for speed
-   first, since a spoken request has to land in about a second. The app's
-   own Groq key setting goes, and the privacy page follows.
-2. **Keyboard, right-click, multi-select and accessibility**, on all three
-   platforms. First the two live-service fixes: one stray Escape ends a
-   service with no confirm, and clickers (PageDown/PageUp) don't move the
-   slides. Then shortcuts, right-click menus that repeat the "⋯" menus,
-   multi-select for slides and library songs, and the accessibility gaps
-   (menus, slide dragging by keyboard, tiny text, a contrast warning).
-   [INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)
-3. **Know when a hosted service lapses.** A daily check of everything the
-   hosted features lean on (the speech server and its Modal credits,
-   DeepInfra, speech to words, the website's host) that warns before a
-   Sunday, rather than finding out in one. Missing keys and spent credits
-   have each silently switched a feature off.
-4. **Mobile, native.** iPhone and iPad first (SwiftUI), Android after
-   (Compose), fully offline, over a shared Rust core taken out of the desktop
-   app. Plan and architecture review: [NATIVE_MOBILE](NATIVE_MOBILE.md).
+1. **Mobile on a real iPhone.** Steps 0 to 3 of
+   [NATIVE_MOBILE](NATIVE_MOBILE.md) are built: the shared Rust core, the
+   iPhone and iPad app (library, services, following a live service, the
+   band screen and Nearby, planning and the song editor, Ask). Next is
+   step 4: an Apple Developer account, signing, TestFlight for the pilot
+   churches, Sign in with Apple and the privacy labels. Then the stage
+   microphone and display screen (steps 5–6), and Android (step 7).
+2. **Hosted services, beyond the pre-service check.** The service page
+   now asks the server before a service whether the organization's AI is
+   ready (a missing key, spent credit or a lapsed allowance shows on the
+   AI pill, in time to fix it). A periodic check of everything hosted was
+   judged more than needed for now; revisit if a lapse gets past it.
 
-Done from the last list (2026-12-01): the band chart for practice and live
-([BAND_CHART](BAND_CHART.md)), and Ask, one assistant in both apps
-([ASSISTANT](ASSISTANT.md)), released in 0.4.0.
+Done from the last list (2026-12-12): off Groq (chat on DeepInfra, speech
+to words on Workers AI); keyboard, right-click, multi-select and
+accessibility on all three platforms
+([INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)); a pre-service check
+of the organization's AI. Before that (2026-12-01): the band chart and Ask,
+released in 0.4.0.
 
 ## Open work in this repo
 
@@ -129,7 +121,7 @@ Done from the last list (2026-12-01): the band chart for practice and live
 ### Later, with the server
 
 - A phone and iPad app: the web app is live (app.churchslides.app); the
-  native app is item 3 of "Next up".
+  native app is item 1 of "Next up".
 - **CCLI reporting** from what was actually shown, for the paid tier.
 - **Crash numbers per platform** before the public beta, which asks for
   99%+ of services without a crash. Only official builds report crashes,

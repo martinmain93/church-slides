@@ -28,6 +28,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -59,8 +60,11 @@ interface ProviderProps {
 
 export function ConfirmProvider({ children }: ProviderProps) {
   const [request, setRequest] = useState<ConfirmRequest | null>(null);
+  // Where focus was: it goes back there when the dialog closes (if still on the page).
+  const returnTo = useRef<HTMLElement | null>(null);
 
   const confirm = useCallback((opts: ConfirmOptions): Promise<boolean> => {
+    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     return new Promise<boolean>((resolve) => {
       setRequest({ ...opts, resolve });
     });
@@ -70,6 +74,11 @@ export function ConfirmProvider({ children }: ProviderProps) {
     if (request) {
       request.resolve(ok);
       setRequest(null);
+      const back = returnTo.current;
+      returnTo.current = null;
+      requestAnimationFrame(() => {
+        if (back?.isConnected && back !== document.body && document.activeElement === document.body) back.focus();
+      });
     }
   }
 

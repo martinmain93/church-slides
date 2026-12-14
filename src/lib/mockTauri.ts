@@ -451,6 +451,9 @@ export const mockTauri = {
   async hosted_ai_status() {
     return { org_name: null, speech: false };
   },
+  async hosted_ai_check() {
+    return { state: "not_used" };
+  },
   async library_sync_status() {
     return { org_id: null, state: "off", waiting: 0, message: null };
   },

@@ -1144,7 +1144,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
             size="icon"
             onClick={() => onClose(idRef.current)}
             title={`Back to ${backLabel}`}
-            aria-label="Close"
+            aria-label={`Back to ${backLabel}`}
             className="h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" />

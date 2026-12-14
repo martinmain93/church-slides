@@ -10,17 +10,22 @@
  *   - "AI Not available" — this computer can't run it (too slow, or no
  *                          engine). The reason is on hover.
  *
+ * When the AI is ready it also asks the organization's server whether the
+ * online parts will work (`hostedCheck.ts`): listening online that won't
+ * work makes it "AI Not Ready"; spoken requests that won't turns it amber.
+ *
  * No spinner: this is a glance before a service, not a progress report.
  * While the engine is still answering it reads as ready, which it almost
  * always turns out to be.
  */
 
 import { useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { AlertTriangle, Sparkles } from "lucide-react";
 
 import { type AiAvailability, availabilitySummary, useAiAvailability } from "@/lib/aiAvailability";
 import { setAiEnabled, useAiEnabled } from "@/lib/aiPrefs";
 import { AUDIO_PREFS_CHANGED_EVENT, loadAudioInputPrefs } from "@/lib/audioInputPrefs";
+import { hostedProblem, useHostedCheck, useSpokenRequestsOff } from "@/lib/hostedCheck";
 import { cn } from "@/lib/utils";
 
 const OPEN_WIZARD_EVENT = "auto-presenter:open-audio-wizard";
@@ -82,6 +87,9 @@ export function AiReadyPill({ className }: { className?: string }) {
   const enabled = useAiEnabled();
   const { availability } = useAiAvailability();
   const readiness = describeAiReadiness(availability, useAudioChosen());
+  const check = useHostedCheck(enabled && readiness.kind === "ready");
+  const spokenOff = useSpokenRequestsOff();
+  const online = hostedProblem(check, availability.kind === "ready" && availability.hosted, spokenOff);
 
   if (readiness.kind === "unavailable") {
     return (
@@ -138,6 +146,38 @@ export function AiReadyPill({ className }: { className?: string }) {
     );
   }
 
+  if (online?.blocking) {
+    return (
+      <button
+        type="button"
+        data-testid="ai-ready-pill"
+        data-hosted-problem="blocking"
+        onClick={() => setAiEnabled(false)}
+        className={cn(PILL, "border-red-500/50 bg-red-500/15 text-red-600 hover:bg-red-500/25 dark:text-red-200", className)}
+        title={`${online.detail}\n\nUntil then the AI can't follow the songs. Click to turn the AI off and run the service by hand.`}
+      >
+        <AlertTriangle className="size-3" />
+        AI Not Ready
+      </button>
+    );
+  }
+
+  if (online) {
+    return (
+      <button
+        type="button"
+        data-testid="ai-ready-pill"
+        data-hosted-problem="warning"
+        onClick={() => setAiEnabled(false)}
+        className={cn(PILL, "border-amber-500/50 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-200", className)}
+        title={`${online.detail}\n\nClick to turn the AI off and run the service by hand.`}
+      >
+        <AlertTriangle className="size-3" />
+        AI Ready, no spoken requests
+      </button>
+    );
+  }
+
   return (
     <button
       type="button"
@@ -148,7 +188,7 @@ export function AiReadyPill({ className }: { className?: string }) {
         "border-emerald-500/40 bg-emerald-500/15 text-emerald-700 hover:bg-emerald-500/25 dark:text-emerald-100",
         className,
       )}
-      title={`Click to disable AI Tracking${readiness.detail ? `\n\n${readiness.detail}` : ""}`}
+      title={`Click to turn the AI off and run the service by hand.${readiness.detail ? `\n\n${readiness.detail}` : ""}`}
     >
       <Sparkles className="size-3" />
       AI Ready

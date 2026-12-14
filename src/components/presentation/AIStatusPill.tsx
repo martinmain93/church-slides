@@ -102,7 +102,7 @@ export function behindMessage(health: PipelineHealth): string {
 const OFFLINE_NOTE = "\n\nListening on this computer for now: listening online isn't available.";
 
 function OfflineTag() {
-  return <span className="ml-1 text-[9px] font-normal normal-case opacity-80">on this computer</span>;
+  return <span className="ml-1 text-xs font-normal normal-case opacity-80">on this computer</span>;
 }
 
 export function AIStatusPill({ operator = false }: {
@@ -311,7 +311,7 @@ export function AIStatusPill({ operator = false }: {
 
     if (!status && !startFailure) {
       return (
-        <div className="rounded-full border border-border bg-background/80 px-3 py-1 text-[11px] text-muted-foreground">
+        <div className="rounded-full border border-border bg-background/80 px-3 py-1 text-xs text-muted-foreground">
           AI: starting
         </div>
       );
@@ -350,7 +350,7 @@ export function AIStatusPill({ operator = false }: {
           busy={switching}
         >
           <span>AI: shadow</span>
-          <span className="ml-1 text-[9px] font-normal normal-case opacity-80">
+          <span className="ml-1 text-xs font-normal normal-case opacity-80">
             watching · won't move slides
           </span>
         </Pill>
@@ -394,7 +394,7 @@ export function AIStatusPill({ operator = false }: {
             <span className="relative inline-flex size-1.5 rounded-full bg-amber-300" />
           </span>
           <span>AI: searching</span>
-          <span className="ml-1 text-[9px] font-normal normal-case opacity-80">
+          <span className="ml-1 text-xs font-normal normal-case opacity-80">
             holding slide
           </span>
         </Pill>
@@ -541,7 +541,7 @@ function Pill({ className, children, title, onClick, busy, offline }: PillProps)
     );
   }
   const classes = cn(
-    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-medium",
+    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium",
     className,
   );
   if (!onClick) {

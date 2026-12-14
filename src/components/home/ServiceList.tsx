@@ -5,14 +5,16 @@
  * adds a Start button to each row and its own header buttons.
  */
 
+import { cn } from "@/lib/utils";
 import { shortcutLabel } from "@/lib/pageShortcuts";
 import { resultKeys } from "@/lib/resultKeys";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, Copy, Plus, Search, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, FolderOpen, Plus, Search, Trash2 } from "lucide-react";
 
 import type { SetlistRow } from "@/core/library";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MenuItem, useContextMenu } from "@/components/ui/Menu";
 import { useConfirm } from "@/lib/confirm";
 import { groupServices, lastService, serviceRowDate, serviceRowItems } from "@/lib/setlistName";
 
@@ -123,8 +125,17 @@ export function ServiceList({
       });
       if (!ok) return;
     }
+    // Where focus goes once the row has gone: the next row (or the one above).
+    const rows = [...document.querySelectorAll<HTMLElement>("[data-service-id]")];
+    const at = rows.findIndex((r) => r.dataset.serviceId === sl.id);
+    const nextId = (rows[at + 1] ?? rows[at - 1])?.dataset.serviceId;
     try {
       await library.deleteSetlist(sl.id);
+      if (nextId) {
+        requestAnimationFrame(() =>
+          document.querySelector<HTMLElement>(`[data-service-id="${nextId}"] [data-result]`)?.focus(),
+        );
+      }
       const left = (all ?? []).filter((item) => item.id !== sl.id);
       setAll(left);
       // Home reads the list too (whether there are any services at all).
@@ -255,8 +266,26 @@ function ServiceRowItem({
   onDelete?: () => void;
   action?: ReactNode;
 }) {
+  // The row's buttons, again on a right click.
+  const ctx = useContextMenu(() => (
+    <>
+      <MenuItem icon={<FolderOpen />} onSelect={onOpen}>
+        Open
+      </MenuItem>
+      {onDelete && (
+        <MenuItem icon={<Trash2 />} destructive onSelect={onDelete}>
+          Delete
+        </MenuItem>
+      )}
+    </>
+  ));
   return (
-    <li className="group flex items-center gap-2 pr-3">
+    <li
+      data-service-id={sl.id}
+      className={cn("group flex items-center gap-2 pr-3", ctx.open && "bg-accent/60")}
+      onContextMenu={ctx.onContextMenu}
+    >
+      {ctx.menu}
       <button
         type="button"
         onClick={onOpen}

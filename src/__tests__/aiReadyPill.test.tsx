@@ -59,7 +59,7 @@ describe("AiReadyPill", () => {
     render(<AiReadyPill />);
     const pill = screen.getByTestId("ai-ready-pill");
     expect(pill.textContent).toBe("AI Ready");
-    expect(pill.getAttribute("title")).toMatch(/^Click to disable AI Tracking/);
+    expect(pill.getAttribute("title")).toMatch(/^Click to turn the AI off/);
 
     fireEvent.click(pill);
     expect(screen.getByTestId("ai-ready-pill").textContent).toBe("Turn on AI");
