@@ -650,6 +650,8 @@ class LiveFollowers:
                 slide=r.slide,
                 share=round(r.share, 4),
                 tempo=round(r.tempo_qps, 3),
+                quiet=round(sf.check.quiet, 2) if sf.check is not None else None,
+                band=self.band_playing() if self.band_playing is not None and self._trace else None,
             )
             try:
                 self._flow = flow_evidence(sf, r, self.audio_now)

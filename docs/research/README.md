@@ -26,3 +26,4 @@ public repo.
 | [MUSIC_ONLY_MATCHING](MUSIC_ONLY_MATCHING.md) | Find the song and place from music alone | Works offline; led to the score follower |
 | [STREAMING_ASR_SPIKE](STREAMING_ASR_SPIKE.md) | Streaming speech services (Deepgram, AssemblyAI) or Qwen3-ASR instead of chunked Whisper? | Services are fast but deaf to sung band mixes: dropped. Qwen3-ASR 0.6B hears more than Whisper small.en, 0.5 s sooner: bigger trial |
 | [DECISION_MODELS_2026_11](DECISION_MODELS_2026_11.md) | Do the new small decision / tool-calling models belong in the app? | Not as decision models; the offline spoken-request fallback (20/45) needs re-picking |
+| [UNLIKELY_MOVES_2026-12](UNLIKELY_MOVES_2026-12.md) | Which moves a person wouldn't make can a rule still fix on the Qwen engine? | Anticipate only the next slide: shipped (public jumps −25%); silence hold and two-read-out confirm rejected |

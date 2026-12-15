@@ -142,6 +142,17 @@ SCORES_FRESH_S = 5.0
 #: of it; 32 library songs have such a pair). Real-time: that recording's
 #: wrong-slide 0.183 -> 0.158. AUTO_PRESENTER_TWINS=0 turns it off.
 TWINS_IN_ORDER = os.environ.get("AUTO_PRESENTER_TWINS", "1") != "0"
+#: The read-out projects the belief `lookahead_s` ahead so the screen can
+#: move before the words arrive. An operator anticipates only the next slide:
+#: a move anywhere else must also lead in the belief as it stands now, not
+#: only in the projection. The projection preferred a jump (to the chorus,
+#: say) before a word of it was sung, and the screen went there and came
+#: back. Real time, 20 public songs, the same evidence with the rule off and
+#: on: jumps to a slide nobody sang 38 -> 29, unjustified moves 102 -> 94,
+#: wrong-slide 0.395 -> 0.384, sung line hidden 0.208 -> 0.198; church
+#: recordings flat (docs/research/UNLIKELY_MOVES_2026-12.md).
+#: AUTO_PRESENTER_JUMP_ON_NOW=0 turns it off.
+JUMP_ON_NOW = os.environ.get("AUTO_PRESENTER_JUMP_ON_NOW", "1") != "0"
 #: A read-out more than this far behind its checkpoint jumps it forward
 #: rather than stepping through every frame between.
 MAX_CATCH_UP_S = 30.0
@@ -482,6 +493,7 @@ class OnlineFollower:
         #: the last read-out that wanted to].
         self._leave_wanted: list | None = None
         self.leave_holds = 0
+        self.jump_waits = 0
         self.reset_uniform()
         idx = np.asarray([-1 if x is None else int(x) for x in self.ref.slide_of])
         if self.tr.n_wait:
@@ -909,7 +921,8 @@ class OnlineFollower:
         for f in range(self.ck_frame + 1, now + 1):
             a = self._update(self.tr.step(a), f, wall)
         rate_marg = a.sum(axis=1)
-        marg_now = self._fold(a.sum(axis=0))
+        m_now = a.sum(axis=0)
+        marg_now = self._fold(m_now)
         #: share of the belief at "now" in wait states (diagnostics)
         self.wait_now = (
             float(a[:, self.ref.P :].sum() / max(a.sum(), 1e-12)) if self.tr.n_wait else 0.0
@@ -929,6 +942,7 @@ class OnlineFollower:
             slide = self.shown
         slide = self._wait_for_last_line(slide, wall)
         slide = self._twin_in_order(slide)
+        slide = self._jump_on_now(slide, m_now)
         cells_per_s = float(rate_marg @ self.ref.rates / max(rate_marg.sum(), 1e-12))
         return Readout(slide, share, marg_now, cells_per_s * 0.5, cells_per_s)
 
@@ -977,6 +991,26 @@ class OnlineFollower:
                     self.twin_swaps += 1
                     return to
         return slide
+
+    def _jump_on_now(self, slide: int | None, m_now: np.ndarray) -> int | None:
+        """`slide`, or the shown slide while a move other than one step on
+        leads only in the projected belief (`JUMP_ON_NOW`)."""
+        shown = self.shown
+        words = self.ref.slide_words
+        if (
+            not JUMP_ON_NOW
+            or slide is None
+            or shown is None
+            or slide in (shown, shown + 1)
+            or not (0 <= shown < len(words) and words[shown])
+            or slide in self.identical.get(shown, ())
+        ):
+            return slide
+        now, _share = self._pooled_slide(m_now)
+        if now == slide or (now is not None and now in self.identical.get(slide, ())):
+            return slide
+        self.jump_waits += 1
+        return shown
 
     def _wait_for_last_line(self, slide: int | None, wall: float) -> int | None:
         """`slide`, or the shown slide while a step on from it should wait

@@ -59,11 +59,13 @@ released in 0.4.0.
 
 - **Moves a person wouldn't make.** About one AI move in seven used to be of
   a kind an operator never would, usually corrected within 2–5 seconds.
-  0.2.2 fixed most of leaving a slide early. Still open: jumps to a slide
-  nobody sang, moves while nobody is singing, and stepping on and back
-  through a line the band repeats. Much of what's left comes from the
-  words arriving ~3 s late.
-  [ERROR_HUNT_2026-11-12](ERROR_HUNT_2026-11-12.md)
+  0.2.2 fixed most of leaving a slide early; 2026-12 cut jumps to a slide
+  nobody sang by about a quarter on unfamiliar songs (only the next slide is
+  anticipated). Still open: stepping on and back through a line the band
+  repeats, moves after a song has ended, and quiet singing heard as silence.
+  Much of what's left comes from the words arriving ~3 s late.
+  [ERROR_HUNT_2026-11-12](ERROR_HUNT_2026-11-12.md),
+  [UNLIKELY_MOVES_2026-12](../research/UNLIKELY_MOVES_2026-12.md)
 - **Measurement blind spots.** The headline score rewards switching early,
   and nothing checks that a decision reaches the screen.
   [VISIBILITY_REVIEW_2026-11-10](VISIBILITY_REVIEW_2026-11-10.md)
