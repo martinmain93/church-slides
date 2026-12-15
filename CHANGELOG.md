@@ -9,6 +9,9 @@ turns that heading into the new version and its date, and `scripts/release.sh`
 refuses to release a version that has no entry here.
 
 ## Unreleased
+
+## 0.5.0 — 14 December 2026
+
 - New: **Ask keeps your conversation** on this device, so it follows on from earlier requests and can look back at older ones. It stays when you sign out, kept apart for each person.
 - New: **Delete all my data**, in Settings → Other (Account on the web): everything Church Slides keeps on this computer or browser, and your account too if you choose. You type "delete" to confirm.
 - New: **Ask remembers how you do things** (how services are named, a leader's keys). Its notes are under Account, each with a delete.
