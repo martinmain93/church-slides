@@ -9,6 +9,9 @@ turns that heading into the new version and its date, and `scripts/release.sh`
 refuses to release a version that has no entry here.
 
 ## Unreleased
+
+## 0.5.1 — 15 December 2026
+
 - Changed: **Ask shows what it's doing and for how long** ("Thinking… · 42 s"), says when it's taking longer than usual, and gives up on an answer after 2 minutes instead of spinning. Stop is labelled.
 - New: **type while Ask is working.** Your message waits and sends when Ask finishes, or "Send now" stops Ask and sends it.
 - New: **a failed Ask request shows a reference** to quote when reporting it.
