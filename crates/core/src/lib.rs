@@ -36,3 +36,5 @@ pub mod setlists;
 pub mod song;
 pub mod song_edit;
 pub mod song_edit_order;
+pub mod song_copies;
+pub mod song_keys;

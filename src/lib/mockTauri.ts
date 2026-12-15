@@ -75,6 +75,8 @@ interface MockState {
   readings?: Record<string, ReadingRow>;
   /** song id -> chord chart, mirroring the `song_charts` table. */
   charts?: Record<string, ChartRow>;
+  /** Song id → keys that work ("G-Bb"). */
+  keyRanges?: Record<string, string | null>;
   /** Score-follower references, mirroring the `song_references` table (payloads included). */
   references?: (SongReferenceSummary & { data_json: string })[];
 }
@@ -725,6 +727,24 @@ export const mockTauri = {
     const out: Record<string, string | null> = {};
     for (const [id, c] of Object.entries(get().charts ?? {})) out[id] = c.original_key;
     return out;
+  },
+
+  // No service log here, so the usual key is the chart's written key.
+  async list_usual_keys(): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const [id, c] of Object.entries(get().charts ?? {})) if (c.original_key) out[id] = c.original_key;
+    return out;
+  },
+
+  async get_song_keys(args: { songId: string }): Promise<{ usual_key: string | null; played: []; key_range: string | null; written_key: string | null }> {
+    const written = get().charts?.[args.songId]?.original_key ?? null;
+    return { usual_key: written, played: [], key_range: get().keyRanges?.[args.songId] ?? null, written_key: written };
+  },
+
+  async set_song_key_range(args: { songId: string; range: string | null }): Promise<void> {
+    const st = get();
+    st.keyRanges = { ...(st.keyRanges ?? {}), [args.songId]: args.range?.trim() || null };
+    persist();
   },
 
   async list_chart_meta(): Promise<

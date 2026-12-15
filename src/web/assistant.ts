@@ -4,7 +4,7 @@
  * back to this browser through sync, as anyone else's do.
  */
 
-import type { AssistantBackend, ToolSpec } from "@/assistant/backend";
+import type { AssistantBackend, ToolSpec, UndoResult } from "@/assistant/backend";
 import { keyCache } from "@/assistant/keyCache";
 import { ApiError, type BrowserSession } from "@/lib/account/browserSignIn";
 
@@ -22,6 +22,7 @@ export function webAssistant(session: BrowserSession, orgId: string): AssistantB
       }
     }),
     tools: () => session.api<{ tools: ToolSpec[]; instructions: string }>("GET", `${base}/assistant/tools`),
-    call: (name, args) => session.api<{ text: string; isError: boolean }>("POST", `${base}/assistant/call`, { name, arguments: args }),
+    call: (name, args) => session.api<{ text: string; isError: boolean; undo?: unknown[] }>("POST", `${base}/assistant/call`, { name, arguments: args }),
+    undo: (records) => session.api<UndoResult>("POST", `${base}/assistant/undo`, { records }),
   };
 }

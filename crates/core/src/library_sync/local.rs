@@ -65,6 +65,7 @@ const SONG_COLS: &[&str] = &[
     "copyright",
     "default_tempo_wps",
     "slide_order",
+    "key_range",
     "created_at",
     "updated_at",
 ];
@@ -120,7 +121,7 @@ fn known(ty: &str) -> Vec<&'static str> {
         "song" => (SONG_COLS, &["chart", "scriptures", "references"]),
         "setlist" => (SETLIST_COLS, &["items", "refs"]),
         "reading" => (READING_COLS, &[]),
-        "service" => (SERVICE_COLS, &["songs"]),
+        "service" => (SERVICE_COLS, &["songs", "keys"]),
         "look" => (LOOK_COLS, &[]),
         _ => (&[], &[]),
     };
@@ -335,11 +336,19 @@ pub fn read(conn: &Connection, ty: &str, id: &str) -> Result<Option<Map<String, 
                 let songs = rows(
                     conn,
                     "service_songs",
-                    &["song_id"],
+                    &["song_id", "song_key"],
                     "service_id",
                     id,
                     "ORDER BY song_id",
                 )?;
+                // The key each song was played in: a map beside the plain
+                // list, so clients that don't know keys read `songs` as before.
+                let mut keys = Map::new();
+                for r in &songs {
+                    if let (Some(Value::String(song)), Some(Value::String(key))) = (r.get("song_id"), r.get("song_key")) {
+                        keys.insert(song.clone(), Value::String(key.clone()));
+                    }
+                }
                 put_list(
                     &mut m,
                     "songs",
@@ -348,6 +357,9 @@ pub fn read(conn: &Connection, ty: &str, id: &str) -> Result<Option<Map<String, 
                         .filter_map(|mut r| r.remove("song_id"))
                         .collect(),
                 );
+                if !keys.is_empty() {
+                    m.insert("keys".into(), Value::Object(keys));
+                }
                 Ok(m)
             })
             .transpose()?,
@@ -451,9 +463,10 @@ pub fn write(conn: &Connection, ty: &str, id: &str, m: &Map<String, Value>) -> R
                 .flatten()
                 .filter_map(Value::as_str)
             {
+                let key = m.get("keys").and_then(|k| k.get(s)).and_then(Value::as_str);
                 conn.execute(
-                    "INSERT OR IGNORE INTO service_songs (service_id, song_id) VALUES (?1, ?2)",
-                    params![id, s],
+                    "INSERT OR IGNORE INTO service_songs (service_id, song_id, song_key) VALUES (?1, ?2, ?3)",
+                    params![id, s, key],
                 )?;
             }
         }

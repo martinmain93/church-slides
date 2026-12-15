@@ -168,9 +168,16 @@ struct SongEditorView: View {
             KeyChoiceList(chosen: chosen, choices: choices, pick: chooseKey)
         } label: {
             HStack {
-                Text("Key")
+                Text("Chords written in")
                 Spacer()
                 Text(chosen ?? "Not set").foregroundStyle(chosen.map { KeyBadge.color($0) } ?? Color.secondary)
+            }
+        }
+        if let id = original.id, canEdit {
+            NavigationLink {
+                KeyRangeView(songId: id, modeKey: chosen)
+            } label: {
+                Text("Keys that work")
             }
         }
     }
@@ -281,7 +288,7 @@ struct KeyChoiceList: View {
             Button("Not set") { pick(""); dismiss() }
             ForEach(rows, id: \.self) { keyRow($0) }
         }
-        .navigationTitle("Key")
+        .navigationTitle("Chords written in")
         .navigationBarTitleDisplayMode(.inline)
     }
 
@@ -345,7 +352,7 @@ private struct KeyPairPicker: View {
                 .padding()
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .navigationTitle("Key")
+            .navigationTitle("Chords written in")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

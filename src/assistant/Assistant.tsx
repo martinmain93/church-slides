@@ -5,12 +5,13 @@
  * a service or a song; `AskButton` opens the panel from its navigation.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Camera, FileText, Image as ImageIcon, Loader2, Mic, Paperclip, Sparkles, Square, X } from "lucide-react";
 
 import { ATTACH_ACCEPT, importForAsk, isImage, photoForAsk } from "@/assistant/attachments";
 import type { AssistantBackend } from "@/assistant/backend";
 import { AssistantError, Conversation, type Step, type Whereabouts } from "@/assistant/conversation";
+import { onThreadChange, Thread, undoable, type Memory, type Turn } from "@/assistant/thread";
 import { canListen, startListening, transcribe, type Listening } from "@/assistant/mic";
 import { ASSISTANT_MODELS, assistantModel, setAssistantModel, useAssistantModel, type AssistantModel } from "@/assistant/models";
 import { usePlatform } from "@/components/platform";
@@ -23,9 +24,11 @@ interface AssistantState {
   /** The organization has an assistant allowance (else no Ask anywhere). */
   available: boolean;
   open: () => void;
+  /** This person's kept thread and memory for the library that's open. */
+  thread: Thread | null;
 }
 
-const AssistantContext = createContext<AssistantState>({ available: false, open: () => undefined });
+const AssistantContext = createContext<AssistantState>({ available: false, open: () => undefined, thread: null });
 
 export function useAssistant(): AssistantState {
   return useContext(AssistantContext);
@@ -38,6 +41,7 @@ const RECHECK_OFF_MS = 60_000;
 
 export function AssistantProvider({
   backend,
+  threadKey,
   where,
   onOpenLink,
   held = false,
@@ -45,6 +49,9 @@ export function AssistantProvider({
 }: {
   /** Null: this app or account has no assistant. */
   backend: AssistantBackend | null;
+  /** Whose thread, in which library ("web:host:org:user"): each keeps its
+   * own chat and memory on this device. Null: kept only until reload. */
+  threadKey: string | null;
   /** Kept out of sight (a service is being presented); the conversation stays. */
   held?: boolean;
   where: Whereabouts;
@@ -87,17 +94,19 @@ export function AssistantProvider({
   // On a phone the panel fills the screen: close it to show what a link opens.
   const openLink = useCallback(
     (link: NonNullable<Step["link"]>) => {
-      if (!window.matchMedia?.("(min-width: 1024px)").matches) setShown(false);
+      // The notes are in Account, under where the panel sits: close it to show them.
+      if (link.kind === "notes" || !window.matchMedia?.("(min-width: 1024px)").matches) setShown(false);
       onOpenLink(link);
     },
     [onOpenLink],
   );
-  const value = useMemo(() => ({ available, open }), [available, open]);
+  const thread = useMemo(() => (threadKey ? Thread.open(threadKey) : Thread.inMemory()), [threadKey]);
+  const value = useMemo(() => ({ available, open, thread }), [available, open, thread]);
   return (
     <AssistantContext.Provider value={value}>
       {children}
       {backend && available && (
-        <Panel backend={backend} where={where} shown={shown && !held} held={held} onClose={() => setShown(false)} onOpenLink={openLink} />
+        <Panel key={threadKey ?? ""} backend={backend} thread={thread} where={where} shown={shown && !held} held={held} onClose={() => setShown(false)} onOpenLink={openLink} />
       )}
     </AssistantContext.Provider>
   );
@@ -141,14 +150,8 @@ export function AssistantModelSetting() {
   );
 }
 
-interface Entry {
-  from: "you" | "ask";
-  text: string;
-  /** Names of what came with it (photos, song files). */
-  files?: string[];
-  steps?: Step[];
-  failed?: boolean;
-}
+/** Turns shown at first, and how many more each time you scroll to the top. */
+const PAGE = 30;
 
 interface Pending {
   title: string;
@@ -158,6 +161,7 @@ interface Pending {
 
 function Panel({
   backend,
+  thread,
   where,
   shown,
   held,
@@ -165,6 +169,7 @@ function Panel({
   onOpenLink,
 }: {
   backend: AssistantBackend;
+  thread: Thread;
   where: Whereabouts;
   shown: boolean;
   /** A service is being presented: stop whatever Ask is doing. */
@@ -172,10 +177,25 @@ function Panel({
   onClose: () => void;
   onOpenLink: (link: NonNullable<Step["link"]>) => void;
 }) {
-  const conversation = useMemo(() => new Conversation(backend, assistantModel), [backend]);
-  const [entries, setEntries] = useState<Entry[]>([]);
-  /** Which chat this is: Start over begins the next. */
-  const chatNo = useRef(0);
+  const conversation = useMemo(() => new Conversation(backend, assistantModel, thread), [backend, thread]);
+  /** The kept thread, oldest first. */
+  const [turns, setTurns] = useState<Turn[]>([]);
+  /** The notes Ask still keeps: a "Remembered" line for one forgotten since says so. */
+  const [noteIds, setNoteIds] = useState<ReadonlySet<string>>(new Set());
+  /** How many of the latest turns are shown: more as you scroll up. */
+  const [showing, setShowing] = useState(PAGE);
+  /** The request being carried out, shown until it's kept. */
+  const [asking, setAsking] = useState<{ text: string; files: string[] } | null>(null);
+  const list = useRef<HTMLDivElement>(null);
+  /** The thread's height before an older page was added. */
+  const paging = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el && paging.current !== null) el.scrollTop += el.scrollHeight - paging.current;
+    paging.current = null;
+    // Too short to scroll (a tall screen): there's no way to ask for more, so show more.
+    if (el && el.scrollHeight <= el.clientHeight && showing < turns.length) setShowing((n) => n + PAGE);
+  }, [showing, turns.length]);
   const [draft, setDraft] = useState("");
   const [working, setWorking] = useState(false);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -208,10 +228,25 @@ function Panel({
     if (shown) input.current?.focus();
   }, [shown]);
   useEffect(() => {
+    let live = true;
+    const load = () => {
+      void thread.turns().then((t) => live && setTurns(t));
+      void thread.memories().then((m) => live && setNoteIds(new Set(m.map((n) => n.id))));
+    };
+    load();
+    const off = onThreadChange(load);
+    return () => {
+      live = false;
+      off();
+    };
+  }, [thread]);
+  // To the newest whenever something's added (not when older turns load above).
+  const newest = turns[turns.length - 1]?.id;
+  useEffect(() => {
     // In a block: newer browsers' scrollIntoView returns a promise, which
     // React would take for a broken clean-up.
     end.current?.scrollIntoView?.({ block: "end" });
-  }, [entries, steps, pending, working]);
+  }, [newest, asking, steps, pending, working, shown]);
   /** Stop listening and throw the recording away. */
   const dropMic = useCallback(() => {
     micTurn.current++;
@@ -240,15 +275,27 @@ function Panel({
       busy.current = true;
       setDraft("");
       setAttached([]);
-      setEntries((e) => [...e, { from: "you", text: asked, files: files.map((f) => f.name) }]);
+      const at = Date.now();
+      const names = files.map((f) => f.name);
+      setAsking({ text: asked, files: names });
+      setUndoError(null);
       setWorking(true);
       setSteps([]);
       const done: Step[] = [];
       abort.current = new AbortController();
-      // Start over during the request: its answer (or "Stopped.") isn't for the new chat.
-      const chat = chatNo.current;
-      const answer = (entry: Entry) => {
-        if (chatNo.current === chat) setEntries((e) => [...e, entry]);
+      // Kept whatever happens: the next request should know what this one changed.
+      const answer = async (reply: { text: string; failed?: boolean; undo?: unknown[] }) => {
+        await thread
+          .add({
+            at,
+            asked,
+            ...(names.length ? { files: names } : {}),
+            reply: reply.text,
+            steps: done,
+            ...(reply.failed ? { failed: true } : {}),
+            ...(reply.undo?.length ? { undo: { records: reply.undo } } : {}),
+          })
+          .catch(() => undefined);
       };
       try {
         // Song files go in first, through the app's own importer; photos go to the model.
@@ -275,15 +322,17 @@ function Panel({
           },
           { images, imported },
         );
-        answer({ from: "ask", text: plain(reply), steps: done });
+        await answer({ text: plain(reply.text), undo: reply.undo });
       } catch (err) {
+        const undo = (err as { undo?: unknown[] } | null)?.undo;
         if (abort.current?.signal.aborted) {
-          answer({ from: "ask", text: "Stopped.", steps: done });
+          await answer({ text: "Stopped.", undo });
         } else {
           const text = err instanceof AssistantError ? err.message : "Something went wrong. Try again.";
-          answer({ from: "ask", text, steps: done, failed: true });
+          await answer({ text, failed: true, undo });
         }
       } finally {
+        setAsking(null);
         setStatus(null);
         setWorking(false);
         setSteps([]);
@@ -292,8 +341,36 @@ function Panel({
         busy.current = false;
       }
     },
-    [conversation, library, platform.readLeadSheet],
+    [conversation, thread, library, platform.readLeadSheet],
   );
+
+  /** Which turn is being undone. */
+  const [undoing, setUndoing] = useState<string | null>(null);
+  async function undoTurn(t: Turn) {
+    if (!backend.undo || !undoable(t) || busy.current) return;
+    busy.current = true;
+    setUndoing(t.id);
+    let said: string;
+    let result: "all" | "some" | "none";
+    try {
+      const r = await backend.undo(t.undo!.records);
+      result = !r.skipped.length ? "all" : r.undone ? "some" : "none";
+      said = result === "all" ? "Undone." : result === "some" ? `Undone, except ${listed(r.skipped)}.` : `Not undone: ${listed(r.skipped)}.`;
+    } catch (err) {
+      busy.current = false;
+      setUndoing(null);
+      toastFailed(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    // Used: the copies it kept go. Refused outright: kept, so it can be tried
+    // again once things are back as Ask left them.
+    const undo = result === "none" ? { records: t.undo!.records, refused: said } : { records: [], undone: said, result };
+    await thread.update(t.id, { undo }).catch(() => undefined);
+    busy.current = false;
+    setUndoing(null);
+  }
+  const [undoError, setUndoError] = useState<string | null>(null);
+  const toastFailed = (why: string) => setUndoError(`Couldn't undo: ${why}`);
 
   function attach(files: FileList | File[] | null) {
     // Copied now: a picker's FileList empties when the picker is cleared.
@@ -352,15 +429,6 @@ function Panel({
     }
   }
 
-  function startOver() {
-    chatNo.current += 1;
-    abort.current?.abort();
-    conversation.reset();
-    setEntries([]);
-    setDraft("");
-    input.current?.focus();
-  }
-
   if (!shown) return null;
   return (
     <section
@@ -395,42 +463,49 @@ function Panel({
       <header className="flex items-center gap-2 border-b border-border px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
         <Sparkles className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
         <h2 className="flex-1 text-sm font-semibold">Ask</h2>
-        {entries.length > 0 && !working && (
-          <Button variant="ghost" size="sm" className="h-11 px-3 lg:h-8" onClick={startOver}>
-            New
-          </Button>
-        )}
         <Button variant="ghost" size="sm" className="size-11 p-0 lg:size-8" onClick={onClose} aria-label="Close">
           <X className="size-4" />
         </Button>
       </header>
 
-      <div className="flex-1 overflow-y-auto px-4 py-3 text-sm" aria-live="polite">
-        {entries.length === 0 && !working && (
+      <div
+        ref={list}
+        className="flex-1 overflow-y-auto px-4 py-3 text-sm"
+        aria-live="polite"
+        data-testid="assistant-thread"
+        onScroll={(e) => {
+          // At the top with more above: show the next page, keeping the place
+          // (one page at a time: the height is put right once it's drawn).
+          const el = e.currentTarget;
+          if (el.scrollTop > 40 || showing >= turns.length || paging.current !== null) return;
+          paging.current = el.scrollHeight;
+          setShowing((n) => n + PAGE);
+        }}
+      >
+        {turns.length === 0 && !working && (
           <p className="text-muted-foreground">
             Ask for a service, a song or a change. For example: &ldquo;Make next Sunday&apos;s service from last week&apos;s, with Amazing
             Grace in G.&rdquo;
           </p>
         )}
         <ul className="flex flex-col gap-3">
-          {entries.map((e, i) => (
-            <li key={i} className={cn("flex flex-col gap-1.5", e.from === "you" && "items-end")}>
-              {e.steps && e.steps.length > 0 && <Steps steps={e.steps} onOpen={onOpenLink} />}
-              <div
-                className={cn(
-                  "max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2",
-                  e.from === "you" ? "bg-primary text-primary-foreground" : e.failed ? "bg-destructive/10 text-destructive" : "bg-muted",
-                )}
-              >
-                {e.from === "ask" ? <ReplyText text={e.text} /> : e.text}
-                {e.files && e.files.length > 0 && (
-                  <span className="mt-1 block text-xs opacity-80">
-                    {e.files.length === 1 ? e.files[0] : `${e.files.length} files`}
-                  </span>
-                )}
-              </div>
-            </li>
+          {turns.slice(-showing).map((t, i, shownTurns) => (
+            <TurnView
+              key={t.id}
+              turn={t}
+              day={i === 0 || dayOf(shownTurns[i - 1]!.at) !== dayOf(t.at) ? dayLabel(t.at) : null}
+              onOpen={onOpenLink}
+              onUndo={backend.undo ? () => void undoTurn(t) : undefined}
+              busy={working}
+              noteIds={noteIds}
+              undoing={undoing === t.id}
+            />
           ))}
+          {asking && (
+            <li className="flex flex-col items-end gap-1.5">
+              <Bubble you text={asking.text} files={asking.files} />
+            </li>
+          )}
           {working && (
             <li className="flex flex-col gap-1.5">
               {steps.length > 0 && <Steps steps={steps} onOpen={onOpenLink} />}
@@ -510,6 +585,11 @@ function Panel({
           aria-label="Ask"
         />
         {micError && <p className="text-xs text-destructive">{micError}</p>}
+        {undoError && (
+          <p className="text-xs text-destructive" role="alert">
+            {undoError}
+          </p>
+        )}
         <div className="flex items-center gap-2">
           {/* A phone's picker offers the camera too; the camera button goes straight there. */}
           <input ref={picker} type="file" multiple accept={ATTACH_ACCEPT} className="sr-only" onChange={(e) => (attach(e.target.files), (e.target.value = ""))} data-testid="assistant-files" tabIndex={-1} />
@@ -551,25 +631,180 @@ function Panel({
   );
 }
 
-function Steps({ steps, onOpen }: { steps: Step[]; onOpen: (link: NonNullable<Step["link"]>) => void }) {
+/** One kept request: what was asked, what changed (with Undo), the reply. */
+function TurnView({
+  turn,
+  day,
+  onOpen,
+  onUndo,
+  undoing,
+  busy = false,
+  noteIds,
+}: {
+  turn: Turn;
+  /** A day divider above it ("Today", "Sun 6 Dec"). */
+  day: string | null;
+  onOpen: (link: NonNullable<Step["link"]>) => void;
+  onUndo?: () => void;
+  undoing: boolean;
+  /** Ask is working on a request: Undo waits. */
+  busy?: boolean;
+  noteIds: ReadonlySet<string>;
+}) {
+  const canUndo = !!turn.undo?.undone || undoable(turn);
+  // Only what was really taken back reads as gone.
+  const gone = turn.undo?.result ? turn.undo.result === "all" : !!turn.undo?.undone;
+  return (
+    <>
+      {day && (
+        <li className="flex items-center gap-2 text-xs text-muted-foreground" data-testid="assistant-day">
+          <span className="h-px flex-1 bg-border" />
+          {day}
+          <span className="h-px flex-1 bg-border" />
+        </li>
+      )}
+      <li className="flex flex-col items-end gap-1.5">
+        <Bubble you text={turn.asked} files={turn.files} />
+      </li>
+      <li className="flex flex-col gap-1.5" data-testid="assistant-turn">
+        {turn.steps.length > 0 && <Steps steps={turn.steps} onOpen={onOpen} undone={gone} noteIds={noteIds} />}
+        {canUndo &&
+          (turn.undo!.undone ? (
+            <p className="text-xs text-muted-foreground" data-testid="assistant-undone">
+              {turn.undo!.undone}
+            </p>
+          ) : (
+            onUndo && (
+              <>
+                {turn.undo!.refused && (
+                  <p className="text-xs text-muted-foreground" data-testid="assistant-refused">
+                    {turn.undo!.refused} Put it back as Ask left it to undo, or change it by hand.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="min-h-11 self-start text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-60 lg:min-h-6"
+                  onClick={onUndo}
+                  disabled={undoing || busy}
+                  data-testid="assistant-undo"
+                >
+                  {undoing ? "Undoing…" : turn.steps.length === 1 ? "Undo this change" : "Undo these changes"}
+                </button>
+              </>
+            )
+          ))}
+        <div className={cn("contents", gone && "[&>div]:opacity-60")}>
+          <Bubble text={turn.reply} failed={turn.failed} />
+        </div>
+      </li>
+    </>
+  );
+}
+
+function Bubble({ text, you = false, files, failed = false }: { text: string; you?: boolean; files?: string[]; failed?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2",
+        you ? "bg-primary text-primary-foreground" : failed ? "bg-destructive/10 text-destructive" : "bg-muted",
+      )}
+    >
+      {you ? text : <ReplyText text={text} />}
+      {files && files.length > 0 && <span className="mt-1 block text-xs opacity-80">{files.length === 1 ? files[0] : `${files.length} files`}</span>}
+    </div>
+  );
+}
+
+function dayOf(at: number): string {
+  return new Date(at).toDateString();
+}
+
+/** "Today", "Yesterday", "Sun 6 Dec" (with the year when it isn't this one). */
+function dayLabel(at: number): string {
+  const d = new Date(at);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return "Today";
+  if (d.toDateString() === new Date(now.getTime() - 86_400_000).toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+}
+
+/** "A, B and C". */
+function listed(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** What Ask remembers on this device, for Account: each with a delete. */
+export function AssistantMemories() {
+  const { available, thread } = useAssistant();
+  const [memories, setMemories] = useState<Memory[]>([]);
+  useEffect(() => {
+    if (!thread) return;
+    let live = true;
+    const load = () => void thread.memories().then((m) => live && setMemories(m));
+    load();
+    const off = onThreadChange(load);
+    return () => {
+      live = false;
+      off();
+    };
+  }, [thread]);
+  if (!available || !thread) return null;
+  return (
+    <div className="flex flex-col gap-1.5 text-sm" data-testid="assistant-memories">
+      <span className="font-medium">What Ask remembers</span>
+      {memories.length === 0 ? (
+        <span className="text-xs text-muted-foreground">No notes yet. Ask keeps notes on how you do things, on this device only.</span>
+      ) : (
+        <>
+          <ul className="flex flex-col divide-y divide-border">
+            {memories.map((m) => (
+              <li key={m.id} className="flex items-center gap-2 py-0.5">
+                <span className="flex-1 py-1">{m.note}</span>
+                <button
+                  type="button"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-8"
+                  onClick={() => void thread.forget(m.id)}
+                  aria-label={`Forget “${m.note}”`}
+                  title="Forget this"
+                >
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <span className="text-xs text-muted-foreground">On this device only.</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Steps({ steps, onOpen, undone = false, noteIds }: { steps: Step[]; onOpen: (link: NonNullable<Step["link"]>) => void; undone?: boolean; noteIds?: ReadonlySet<string> }) {
   return (
     <ul className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="assistant-steps">
-      {steps.map((s, i) => (
-        <li key={i} className="flex items-center gap-1.5">
-          <span aria-hidden>✓</span>
-          {s.link ? (
-            <button type="button" className="min-h-11 text-left underline underline-offset-2 hover:text-foreground lg:min-h-6" onClick={() => onOpen(s.link!)}>
-              {s.title}
-              {s.name && `: ${s.name}`}
-            </button>
-          ) : (
-            <span>
-              {s.title}
-              {s.name && `: ${s.name}`}
-            </span>
-          )}
-        </li>
-      ))}
+      {steps.map((s, i) => {
+        // A note forgotten since: history, like an undone change.
+        const forgotten = s.link?.kind === "notes" && !!s.link.id && !!noteIds && !noteIds.has(s.link.id);
+        // Undone or forgotten: what it did is history, no longer a link to follow.
+        const past = forgotten || (undone && s.link?.kind !== "notes");
+        return (
+          <li key={i} className={cn("flex items-center gap-1.5", past && "opacity-70")} data-forgotten={forgotten || undefined}>
+            <span aria-hidden>✓</span>
+            {s.link && !past ? (
+              <button type="button" className="min-h-11 text-left underline underline-offset-2 hover:text-foreground lg:min-h-6" onClick={() => onOpen(s.link!)}>
+                {s.title}
+                {s.name && `: ${s.name}`}
+              </button>
+            ) : (
+              <span className={cn(past && "line-through")}>
+                {s.title}
+                {s.name && `: ${s.name}`}
+              </span>
+            )}
+            {forgotten && <span>(forgotten)</span>}
+          </li>
+        );
+      })}
     </ul>
   );
 }

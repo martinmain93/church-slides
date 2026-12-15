@@ -311,6 +311,31 @@ pub async fn list_chart_keys(
     charts::list_chart_keys(&state).map_err(|e| e.to_string())
 }
 
+/// Song id → the key it's usually played in (docs/done/SONG_KEYS.md).
+#[tauri::command]
+pub async fn list_usual_keys(state: tauri::State<'_, Arc<Db>>) -> Result<HashMap<String, String>, String> {
+    church_slides_core::song_keys::list_usual_keys(&state).map_err(|e| e.to_string())
+}
+
+/// One song's usual key, the keys it's been played in, and its keys that work.
+#[tauri::command]
+pub async fn get_song_keys(
+    state: tauri::State<'_, Arc<Db>>,
+    song_id: String,
+) -> Result<church_slides_core::song_keys::SongKeys, String> {
+    church_slides_core::song_keys::song_keys(&state, &song_id).map_err(|e| e.to_string())
+}
+
+/// Set (or clear) a song's keys that work: "G-Bb", or one key like "A".
+#[tauri::command]
+pub async fn set_song_key_range(
+    state: tauri::State<'_, Arc<Db>>,
+    song_id: String,
+    range: Option<String>,
+) -> Result<(), String> {
+    church_slides_core::song_keys::set_key_range(&state, &song_id, range.as_deref()).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn list_chart_meta(
     state: tauri::State<'_, Arc<Db>>,
@@ -410,6 +435,14 @@ fn app_data(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
 pub async fn account_status(app: tauri::AppHandle) -> Result<crate::account::AccountStatus, String> {
     let dir = app_data(&app)?;
     off_main(move || Ok(crate::account::status(&dir))).await
+}
+
+/// Whose Ask conversation this is: the account file's user, without the
+/// Keychain read `account_status` makes (that can wait on a prompt).
+#[tauri::command]
+pub async fn account_user_id(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = app_data(&app)?;
+    off_main(move || Ok(crate::account::signed_in_user_id(&dir))).await
 }
 
 /// Check the sign-in with the server; offline, returns what's known.

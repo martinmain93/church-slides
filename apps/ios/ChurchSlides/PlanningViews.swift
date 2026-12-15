@@ -237,7 +237,7 @@ struct ServiceView: View {
                     ItemRow(index: index, item: item, showsKey: false).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                KeyMenuButton(written: item.writtenKey, key: item.key) { setKey(item, $0) }
+                KeyMenuButton(songId: songId, written: item.writtenKey, key: item.key) { setKey(item, $0) }
             }
         } else if let songId = item.songId {
             NavigationLink(value: ServiceRoute.song(id: songId, serviceId: id, itemId: item.id)) { ItemRow(index: index, item: item) }
@@ -660,21 +660,18 @@ private struct ServiceItemEditor: View {
 }
 
 /// The service's key belongs to the item, even if nobody's charted the song.
+/// The badge opens the key picker on its own sheet, so a tap can't land on
+/// the row behind a menu.
 struct KeyMenuButton: View {
+    var songId: String? = nil
     let written: String?
     let key: String?
     var large = false
     let pick: (String?) -> Void
+    @State private var open = false
 
     var body: some View {
-        let choices = serviceKeyChoices(writtenKey: written)
-        Menu {
-            Picker("Key for this service", selection: Binding(get: { key == written ? "" : key ?? "" }, set: { pick($0.isEmpty ? nil : $0) })) {
-                Text(written.map { "Song's key (\($0))" } ?? "Not set").tag("")
-                if let key, key != written, !choices.contains(key) { Text(key).tag(key) }
-                ForEach(choices.filter { $0 != written }, id: \.self) { Text($0).tag($0) }
-            }
-        } label: {
+        Button { open = true } label: {
             Group {
                 if let shown = key ?? written { KeyBadge(key: shown, large: large) }
                 else { Text("Key").font(.caption).foregroundStyle(.secondary) }
@@ -683,5 +680,124 @@ struct KeyMenuButton: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Key \(key ?? written ?? "not set"). Change it")
+        .sheet(isPresented: $open) {
+            NavigationStack {
+                KeyPickerView(songId: songId, title: "Key for this service", chosen: key ?? written, written: written) { picked in
+                    pick(picked)
+                    open = false
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { open = false } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
+    }
+}
+
+/// The one key picker (docs/done/SONG_KEYS.md): the song's usual key, the
+/// keys it's been played in, then all twelve, with its keys that work marked.
+/// `pick` gets nil for the chart's own key.
+struct KeyPickerView: View {
+    @Environment(LibraryStore.self) private var store
+    let songId: String?
+    let title: String
+    let chosen: String?
+    let written: String?
+    let pick: (String?) -> Void
+    @State private var info: SongKeyInfo?
+
+    var body: some View {
+        let usual = info?.usualKey ?? written
+        let range = info?.keyRange
+        List {
+            if let usual {
+                Section { row(usual, label: "Usual · \(usual)") }
+            }
+            if let played = info?.played, played.count > 1 {
+                Section("Played") {
+                    ForEach(played, id: \.key) { p in row(p.key, label: "\(p.key)", detail: p.count == 1 ? "once" : "\(p.count) times") }
+                }
+            }
+            Section {
+                ForEach(serviceKeyChoices(writtenKey: chosen ?? usual), id: \.self) { key in
+                    let works = range.map { keyInRange(range: $0, key: key) }
+                    row(key, label: key, detail: works == true ? "Works" : nil, dimmed: works == false)
+                }
+            } header: {
+                Text(range.map { "Keys · \($0.replacingOccurrences(of: "-", with: "–")) work" } ?? "Keys")
+            }
+        }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: songId) {
+            guard let songId else { return }
+            info = try? store.library?.songKeys(songId: songId)
+        }
+    }
+
+    private func row(_ key: String, label: String, detail: String? = nil, dimmed: Bool = false) -> some View {
+        Button {
+            pick(key == written ? nil : key)
+        } label: {
+            HStack {
+                Text(label).foregroundStyle(KeyBadge.color(key))
+                if let detail { Text(detail).font(.footnote).foregroundStyle(.secondary) }
+                Spacer()
+                if key == chosen { Image(systemName: "checkmark") }
+            }
+            .opacity(dimmed ? 0.45 : 1)
+        }
+        .accessibilityValue(dimmed ? "Outside the keys that work" : "")
+    }
+}
+
+/// A song's keys that work, low to high: two pickers, saved as they change.
+struct KeyRangeView: View {
+    @Environment(LibraryStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    let songId: String
+    let modeKey: String?
+    @State private var low = ""
+    @State private var high = ""
+    @State private var problem: String?
+
+    var body: some View {
+        let keys = serviceKeyChoices(writtenKey: modeKey)
+        Form {
+            Section {
+                Picker("Lowest", selection: $low) {
+                    Text("Not set").tag("")
+                    ForEach(keys, id: \.self) { Text($0).tag($0) }
+                }
+                Picker("Highest", selection: $high) {
+                    Text("Same").tag("")
+                    ForEach(keys, id: \.self) { Text($0).tag($0) }
+                }
+            } footer: {
+                Text("The keys this song works in for the people who lead it. Other keys stay pickable.")
+            }
+            if !low.isEmpty {
+                Section { Button("Remove", role: .destructive) { low = ""; high = "" } }
+            }
+        }
+        .navigationTitle("Keys that work")
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            guard let range = (try? store.library?.songKeys(songId: songId))??.keyRange else { return }
+            let parts = range.split(separator: "-").map(String.init)
+            low = parts.first ?? ""
+            high = parts.count > 1 ? parts[1] : ""
+        }
+        .onChange(of: low) { save() }
+        .onChange(of: high) { save() }
+        .planningError($problem)
+    }
+
+    private func save() {
+        let range = low.isEmpty ? nil : storedKeyRange(low: low, high: high.isEmpty ? low : high)
+        let current = (try? store.library?.songKeys(songId: songId))??.keyRange
+        guard range != current else { return }
+        if case let .failure(e) = store.change({ try $0.setKeyRange(songId: songId, range: range) }, songEdit: true) {
+            problem = LibraryStore.text(e)
+        }
     }
 }

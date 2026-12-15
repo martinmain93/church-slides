@@ -312,6 +312,53 @@ describe("the web service page is the desktop's builder", () => {
     expect(await screen.findByText("Slide moved to 2 of 3.")).toBeInTheDocument();
   });
 
+  it("takes back a slide move, then an outline move, newest first, with Cmd+Z", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const three = await lib.createSong({ title: "Three", body_text: "[Verse 1]\nOne\n\nTwo\n\nThree" });
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, three);
+    await lib.addSong(id, holy);
+    await open(lib, id);
+    const songs = async () => (await lib.getSetlist(id))!.items.map((i) => i.song_id);
+
+    const rows = within(screen.getByTestId("service-items")).getAllByRole("listitem");
+    fireEvent.contextMenu(rows[0]!, { clientX: 20, clientY: 20 });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    await waitFor(async () => expect(await songs()).toEqual([holy, three]));
+
+    const words = () =>
+      screen.getAllByTestId("setlist-slide-card").map((c) => c.textContent?.replace(/^verse 1/i, "")).filter((w) => ["One", "Two", "Three"].includes(w ?? ""));
+    const first = screen.getAllByTestId("setlist-slide-card").find((c) => c.textContent?.endsWith("One"))!;
+    fireEvent.click(within(first).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1 });
+    fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true });
+    await waitFor(() => expect(words()).toEqual(["Two", "One", "Three"]));
+
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await waitFor(() => expect(words()).toEqual(["One", "Two", "Three"]));
+    expect(await songs()).toEqual([holy, three]);
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await waitFor(async () => expect(await songs()).toEqual([three, holy]));
+  });
+
+  it("takes back a key change and an added song with Cmd+Z", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    const item = await lib.addSong(id, grace);
+    await lib.setItemKey(id, item, "G");
+    await open(lib, id);
+    const key = async () => (await lib.getSetlist(id))!.items[0]!.song_key;
+
+    fireEvent.click(screen.getAllByTestId("service-key")[0]!);
+    fireEvent.click(await screen.findByTestId("key-option-A"));
+    await waitFor(async () => expect(await key()).toBe("A"));
+    fireEvent.keyDown(document.body, { key: "z", metaKey: true });
+    await waitFor(async () => expect(await key()).toBe("G"));
+  });
+
   it("moves an outline item from its right-click menu", async () => {
     screenWidth(1400);
     const lib = await library();

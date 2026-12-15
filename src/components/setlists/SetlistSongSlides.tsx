@@ -56,6 +56,7 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/lib/toast";
+import { runUndo, useUndo } from "@/lib/undo";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
 import { MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { splitAt } from "@/lib/slideSplit";
@@ -163,6 +164,9 @@ export function SetlistSongSlides({
   // Back, Start service) the edit has been saved and the toast goes with it.
   // One per delete: Cmd+Z, pressed again, puts back the one before.
   const undoToasts = useRef(new Set<number>());
+  const undo = useUndo();
+  /** The slide being typed in, so a run of typing is one undo. */
+  const lastTyped = useRef<string | null>(null);
   const dismissToast = toast.dismiss;
   useEffect(() => {
     const open = undoToasts.current;
@@ -280,7 +284,21 @@ export function SetlistSongSlides({
     return serializeSlidesOverride(list) === serializeSlidesOverride(sungSlides(item.song, null));
   }
 
-  function mutate(next: EditableSlide[], keepUndo = false) {
+  /** Every change to the slides goes through here. `record` adds how to take
+   * it back to the page's ⌘Z (`undo.ts`); a run of typing in one slide is
+   * one change. */
+  function mutate(next: EditableSlide[], keepUndo = false, record: boolean | { typing: string } = true) {
+    if (record) {
+      const typing = typeof record === "object" ? record.typing : null;
+      if (typing === null || lastTyped.current !== typing) {
+        const before = latestRef.current;
+        undo.push(() => {
+          mutate(before, false, false);
+          setSaid("Undone.");
+        });
+      }
+      lastTyped.current = typing;
+    }
     if (!keepUndo) setBeforeSplit(null);
     dirtyRef.current = true;
     setHasOverride(!matchesLibrary(next));
@@ -388,7 +406,7 @@ export function SetlistSongSlides({
   }
 
   function handleEdit(uid: string, lyrics: string) {
-    mutate(slides.map((s) => (s.uid === uid ? { ...s, lyrics } : s)));
+    mutate(slides.map((s) => (s.uid === uid ? { ...s, lyrics } : s)), false, { typing: uid });
   }
 
   function handleDuplicate(uid: string) {
@@ -467,7 +485,7 @@ export function SetlistSongSlides({
     const focusedUid = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-slide-uid]")?.dataset.slideUid;
     // (or, from the keyboard with nothing focused, on the slide now selected)
     const keepFocus = (focusedUid !== undefined && group.has(focusedUid)) || document.activeElement === document.body;
-    mutate(next);
+    mutate(next, false, false);
     setPicked(new Set());
     if (keepFocus && next.length > 0) focusSlide(next[Math.min(removed[0]!.i, next.length - 1)]!.uid);
     const first = removed[0]!.i;
@@ -480,23 +498,32 @@ export function SetlistSongSlides({
     setSaid(n === 1 ? "Slide deleted." : `${n} slides deleted.`);
     const from = item.song?.title ?? textContent(item)?.title;
     const what = n === 1 ? "a slide" : `${n} slides`;
-    undoToasts.current.add(toast.show(from ? `Deleted ${what} from ${from}.` : `Deleted ${what}.`, {
+    // Back where they were, among the slides as they are now. The toast's
+    // Undo and ⌘Z are the same entry, whichever comes first.
+    let toastId = 0;
+    const entry = undo.push(
+      () => {
+        const now = [...latestRef.current];
+        for (const { sl, i } of removed) now.splice(Math.min(i, now.length), 0, sl);
+        mutate(now, false, false);
+        setSaid(n === 1 ? "Slide put back." : `${n} slides put back.`);
+        if (document.activeElement === document.body || document.activeElement?.closest("[data-testid=toast]")) {
+          focusSlide(removed[0]!.sl.uid);
+        }
+      },
+      () => toast.dismiss(toastId),
+    );
+    toastId = toast.show(from ? `Deleted ${what} from ${from}.` : `Deleted ${what}.`, {
       duration: 10_000,
       action: {
         label: "Undo",
-        // Back where they were, among the slides as they are now.
         onClick: () => {
-          const now = [...latestRef.current];
-          for (const { sl, i } of removed) now.splice(Math.min(i, now.length), 0, sl);
-          mutate(now);
-          setSaid(n === 1 ? "Slide put back." : `${n} slides put back.`);
           // From the toast, focus would fall to the page: back to the slides.
-          if (document.activeElement === document.body || document.activeElement?.closest("[data-testid=toast]")) {
-            focusSlide(removed[0]!.sl.uid);
-          }
+          runUndo(entry);
         },
       },
-    }));
+    });
+    undoToasts.current.add(toastId);
   }
 
   function handleAdd() {
@@ -753,7 +780,7 @@ export function SetlistSongSlides({
           </>
         )}
         {kind === "song" && onKeyChange && !readOnly ? (
-          <ServiceKeyBadge originalKey={chartKey ?? null} serviceKey={item.song_key ?? null} onChange={onKeyChange} />
+          <ServiceKeyBadge songId={item.song_id} originalKey={chartKey ?? null} serviceKey={item.song_key ?? null} onChange={onKeyChange} />
         ) : (
           (item.song_key ?? chartKey) && (
             <KeyBadge songKey={(item.song_key ?? chartKey)!} className="size-5 self-center text-[10px]" />
@@ -766,7 +793,7 @@ export function SetlistSongSlides({
               variant="ghost"
               size="sm"
               onClick={() => {
-                mutate(beforeSplit);
+                mutate(beforeSplit, false, false);
                 setBeforeSplit(null);
               }}
               title="Put the slide back as it was before the split"

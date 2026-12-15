@@ -18,7 +18,10 @@ import { returnAfterSignIn, startWebSignIn, WebSession } from "@/web/session";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
 import { LiveNowBar, LivePage, useOrgLive } from "@/web/live";
 import { webAssistant } from "@/web/assistant";
-import { AskButton, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import { tidyAskThreads } from "@/assistant/thread";
+import { DeleteAllData } from "@/components/DeleteAllData";
+import { clearPageStorage } from "@/lib/wipe";
 import type { Whereabouts } from "@/assistant/conversation";
 import { orgApi } from "@/lib/account/orgApi";
 import { ServicePage } from "@/web/pages/ServicePage";
@@ -73,6 +76,8 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
     try {
       const { id, email, memberships } = await session.me();
       const pick = memberships.length === 1 ? memberships[0]! : (memberships.find((m) => m.orgId === remembered()) ?? null);
+      // Old undo copies, and the oldest requests past 50 MB, go.
+      void tidyAskThreads("web.").catch(() => undefined);
       setState({ kind: "signed-in", session, userId: id, email, memberships, org: pick });
     } catch (err) {
       setState({
@@ -102,7 +107,20 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
     setState({ kind: "signing-out" });
     await s.session.signOut();
     remember(null);
+    // Ask's conversations and notes stay: kept per person, so whoever signs
+    // in next doesn't see them ("Delete all my data" removes them).
     await clearAllLibraries(s.memberships.map((m) => libraryDbName(s.session.server, m.orgId)));
+    setState({ kind: "signed-out" });
+  }, []);
+
+  /** "Delete all my data": the account first, if asked (a refusal changes
+   * nothing here), then everything this browser keeps, and signed out. */
+  const deleteAll = useCallback(async (s: SignedIn, account: boolean) => {
+    if (account) await s.session.api("DELETE", "/me", { confirm: "delete" });
+    setState({ kind: "signing-out" });
+    await s.session.signOut().catch(() => undefined);
+    remember(null);
+    await clearPageStorage(s.memberships.map((m) => libraryDbName(s.session.server, m.orgId)));
     setState({ kind: "signed-out" });
   }, []);
 
@@ -165,6 +183,7 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
           onSwitch={() => setState({ ...state, org: null })}
           onLeft={() => void load(state.session)}
           onSignOut={() => void signOut(state)}
+          onDeleteAll={(account) => deleteAll(state, account)}
         />
       )}
       onRemoved={() => void load(state.session)}
@@ -295,7 +314,13 @@ function OrgLibrary({
   // A service being presented: the band chart offers to follow it.
   const live = useOrgLive(session, orgId, route.page === "song");
   // Ask: for anyone who plans services, when the organization's plan has it.
-  const assistant = useMemo(() => (perms.editServices ? webAssistant(session, orgId) : null), [perms.editServices, session, orgId]);
+  // Signed out while open (from another device, or the sign-in ran out): Ask
+  // goes from the screen until they sign in again.
+  const signedOutHere = status?.state === "signed_out";
+  const assistant = useMemo(
+    () => (perms.editServices && !signedOutHere ? webAssistant(session, orgId) : null),
+    [perms.editServices, signedOutHere, session, orgId],
+  );
 
   if (!opened || !status) return <div className={`${centred} text-muted-foreground`}>Opening {org.orgName}…</div>;
   if (!opened.lib.store.downloaded) {
@@ -319,8 +344,19 @@ function OrgLibrary({
     <LibraryProvider source={opened.lib}>
       <AssistantProvider
         backend={assistant}
+        threadKey={askThreadKey(session.server, orgId, userId)}
         where={whereabouts(route)}
-        onOpenLink={(l) => go(l.kind === "service" ? { page: "service", id: l.id } : perms.editSongs ? { page: "edit-song", id: l.id } : { page: "song", id: l.id, key: null })}
+        onOpenLink={(l) =>
+          go(
+            l.kind === "notes"
+              ? { page: "account" }
+              : l.kind === "service"
+                ? { page: "service", id: l.id }
+                : perms.editSongs
+                  ? { page: "edit-song", id: l.id }
+                  : { page: "song", id: l.id, key: null },
+          )
+        }
       >
       <div className="web-app min-h-dvh lg:flex">
         <ToastProvider>
@@ -497,6 +533,7 @@ function AccountPage({
   onSwitch,
   onLeft,
   onSignOut,
+  onDeleteAll,
 }: {
   email: string | null;
   userId: string;
@@ -510,6 +547,8 @@ function AccountPage({
   /** Left this organization (from the team). */
   onLeft: () => void;
   onSignOut: () => void;
+  /** "Delete all my data": throws with a message if the server refuses. */
+  onDeleteAll: (account: boolean) => Promise<void>;
 }) {
   const confirm = useConfirm();
   // The same team view and server calls as the slides computer's Settings → Account.
@@ -548,6 +587,7 @@ function AccountPage({
           )}
         </div>
         <AssistantModelSetting />
+        <AssistantMemories />
         <section aria-label="Team">
           <div className="mb-2 text-sm text-muted-foreground">Team</div>
           <OrganizationTeam api={team} membership={org} myUserId={userId} onLeft={onLeft} />
@@ -558,7 +598,14 @@ function AccountPage({
         <Button variant="outline" className="h-11 px-4 w-full" onClick={() => void signOut()} data-testid="web-sign-out">
           Sign out
         </Button>
+        <DeleteAllData device="browser" signedIn onDelete={onDeleteAll} />
       </div>
     </>
   );
+}
+
+/** Whose Ask thread: one per person per organization, in this browser.
+ * With no user, the start every person's thread in the organization shares. */
+function askThreadKey(server: string, orgId: string, userId: string): string {
+  return `web.${new URL(server).host}.${orgId}.${userId}`;
 }

@@ -18,6 +18,12 @@ export function useLibrary(): LibrarySource {
   return source;
 }
 
+/** The library, or null outside a `LibraryProvider` (a component that can
+ * do without it, such as a key badge's history). */
+export function useOptionalLibrary(): LibrarySource | null {
+  return useContext(LibraryContext);
+}
+
 /** What the signed-in person may change in this library, kept current as
  * the library or the account changes. Everything until it's known: this
  * computer's own library, the usual case, allows it all. */

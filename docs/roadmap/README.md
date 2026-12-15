@@ -24,28 +24,33 @@ Ask) is in pilot. [FEATURES.md](../FEATURES.md) lists what it does today.
 | **Public beta** | A few dozen churches we don't know, on a wide range of computers | Both |
 | **Full launch** | Promote widely once a stranger's church can rely on it every week: no open show-stoppers, 99%+ of services without a crash | Both |
 
-## Next up (set 2026-12-12)
+## Next up (set 2026-12-14)
 
 In this order:
 
-1. **Mobile on a real iPhone.** Steps 0 to 3 of
-   [NATIVE_MOBILE](NATIVE_MOBILE.md) are built: the shared Rust core, the
-   iPhone and iPad app (library, services, following a live service, the
-   band screen and Nearby, planning and the song editor, Ask). Next is
-   step 4: an Apple Developer account, signing, TestFlight for the pilot
-   churches, Sign in with Apple and the privacy labels. Then the stage
-   microphone and display screen (steps 5–6), and Android (step 7).
-2. **Hosted services, beyond the pre-service check.** The service page
-   now asks the server before a service whether the organization's AI is
-   ready (a missing key, spent credit or a lapsed allowance shows on the
-   AI pill, in time to fix it). A periodic check of everything hosted was
-   judged more than needed for now; revisit if a lapse gets past it.
+1. **Song keys**: the usual key worked out from services, "Played in",
+   keys that work, and one key picker on every platform.
+   [SONG_KEYS](../done/SONG_KEYS.md)
+2. **Small wins**: undo for setlist and slide edits ([UNDO](../done/UNDO.md)) and
+   telling copies of a song apart. Both done.
+3. **Ask, next**: one kept thread per person, memory that updates itself,
+   undo per request, components in the chat.
+   [ASSISTANT_NEXT](ASSISTANT_NEXT.md)
+4. **The score follower online** (below, under Following the band).
+5. **Mobile on a real iPhone.** Steps 0 to 3 of
+   [NATIVE_MOBILE](NATIVE_MOBILE.md) are built. Step 4 (TestFlight, Sign in
+   with Apple, privacy labels) and notarised Mac builds both wait on an
+   Apple Developer account. Then the stage microphone and display screen
+   (steps 5–6), and Android (step 7).
 
-Done from the last list (2026-12-12): off Groq (chat on DeepInfra, speech
+In its own session alongside: **moves a person wouldn't make** (below).
+
+Done from the last list (2026-12-14): a pre-service check of the
+organization's AI (a periodic check of everything hosted was judged more
+than needed; revisit if a lapse gets past it). Before that (2026-12-12): off Groq (chat on DeepInfra, speech
 to words on Workers AI); keyboard, right-click, multi-select and
 accessibility on all three platforms
-([INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)); a pre-service check
-of the organization's AI. Before that (2026-12-01): the band chart and Ask,
+([INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)). Before that (2026-12-01): the band chart and Ask,
 released in 0.4.0.
 
 ## Open work in this repo
@@ -54,11 +59,13 @@ released in 0.4.0.
 
 - **Moves a person wouldn't make.** About one AI move in seven used to be of
   a kind an operator never would, usually corrected within 2–5 seconds.
-  0.2.2 fixed most of leaving a slide early. Still open: jumps to a slide
-  nobody sang, moves while nobody is singing, and stepping on and back
-  through a line the band repeats. Much of what's left comes from the
-  words arriving ~3 s late.
-  [ERROR_HUNT_2026-11-12](ERROR_HUNT_2026-11-12.md)
+  0.2.2 fixed most of leaving a slide early; 2026-12 cut jumps to a slide
+  nobody sang by about a quarter on unfamiliar songs (only the next slide is
+  anticipated). Still open: stepping on and back through a line the band
+  repeats, moves after a song has ended, and quiet singing heard as silence.
+  Much of what's left comes from the words arriving ~3 s late.
+  [ERROR_HUNT_2026-11-12](ERROR_HUNT_2026-11-12.md),
+  [UNLIKELY_MOVES_2026-12](../research/UNLIKELY_MOVES_2026-12.md)
 - **Measurement blind spots.** The headline score rewards switching early,
   and nothing checks that a decision reaches the screen.
   [VISIBILITY_REVIEW_2026-11-10](VISIBILITY_REVIEW_2026-11-10.md)
@@ -99,18 +106,16 @@ released in 0.4.0.
 ### Library and setup
 
 - **EasySlides import.**
-- **Telling copies of a song apart, and tidying quietly.** Two songs with
-  the same title show what differs in brackets wherever songs are listed,
-  such as the author or the chorus's first line: "Agnus Dei (Michael W.
-  Smith)" and "Agnus Dei (Holy, holy)". The stored title doesn't change.
-  Other background tidying in the same spirit, with no new controls:
+- **Tidying quietly.** (Telling copies of a song apart is done: the song
+  lists, a service's outline and its song search show what differs in
+  brackets, by the shared rule in `src/core/songCopies.ts` and
+  `crates/core/src/song_copies.rs`.) Other background tidying in the same
+  spirit, with no new controls:
   - offer to attach an imported chord sheet to the song already called
     that, not make a second copy;
   - point a twin at the song it was merged into;
   - catch import leftovers like `$1` in a song's words;
   - fold away empty, undated services after a few weeks.
-- **Undo** for setlist and slide edits, which today are immediate. It's
-  partly there in the song editor. [UNDO](UNDO.md)
 - **One workspace component.** Setlist preparation and the live service
   share a layout, but are still two components, so Start service remounts
   the screen. [UX_DESIGN_REVIEW](../done/UX_DESIGN_REVIEW.md)

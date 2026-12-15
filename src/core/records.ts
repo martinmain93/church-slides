@@ -23,12 +23,12 @@ export interface SyncRecord {
  * are kept and never sent back as removed. Matches `known` in local.rs. */
 export const KNOWN_FIELDS: Record<RecordType, readonly string[]> = {
   song: [
-    "title", "body_text", "ccli", "author", "copyright", "default_tempo_wps", "slide_order", "created_at", "updated_at",
+    "title", "body_text", "ccli", "author", "copyright", "default_tempo_wps", "slide_order", "key_range", "created_at", "updated_at",
     "chart", "scriptures", "references",
   ],
   setlist: ["name", "service_date", "created_at", "last_used_at", "items", "refs"],
   reading: ["title", "body_text", "created_at", "updated_at"],
-  service: ["setlist_id", "started_at", "songs"],
+  service: ["setlist_id", "started_at", "songs", "keys"],
   look: ["display", "scripture", "updated_at"],
   performance: ["song_id", "started_at_ms", "provenance", "weight", "data_json", "updated_at_ms"],
 };
@@ -67,7 +67,7 @@ export function songFromRecord(id: string, f: Fields): SongRow {
 }
 
 /** A song's fields. `kept` is the record as it was: the parts this shape
- * doesn't carry (chords, scripture links, lead-sheet data) come from it
+ * doesn't carry (chords, scripture links, lead-sheet data, keys that work) come from it
  * unchanged. */
 export function songToFields(song: Omit<SongRow, "id">, kept: Fields = {}): Fields {
   return compact({
@@ -78,6 +78,8 @@ export function songToFields(song: Omit<SongRow, "id">, kept: Fields = {}): Fiel
     copyright: song.copyright || null,
     default_tempo_wps: song.default_tempo_wps,
     slide_order: song.slide_order || null,
+    // Set on its own (`setSongKeyRange`), never by the song's editor.
+    key_range: kept.key_range,
     created_at: song.created_at,
     updated_at: song.updated_at,
     chart: kept.chart,

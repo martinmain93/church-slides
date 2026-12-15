@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { AssistantModelSetting, useAssistant } from "@/assistant/Assistant";
+import { AssistantMemories, AssistantModelSetting, useAssistant } from "@/assistant/Assistant";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
 import { Button } from "@/components/ui/button";
 import {
@@ -206,6 +206,10 @@ export function AccountSettings() {
     />
   );
 
+  async function out() {
+    await run("out", signOut);
+  }
+
   async function everywhere() {
     const ok = await confirm({
       title: "Sign out everywhere?",
@@ -333,7 +337,7 @@ export function AccountSettings() {
       </div>
       {server}
       <div className="flex gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void run("out", signOut)}>
+        <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void out()}>
           Sign out
         </Button>
         <Button type="button" variant="ghost" size="sm" disabled={busy !== null} onClick={() => void everywhere()}>
@@ -341,8 +345,9 @@ export function AccountSettings() {
         </Button>
       </div>
       {assistant.available && (
-        <div className="border-t border-border pt-4">
+        <div className="flex flex-col gap-4 border-t border-border pt-4">
           <AssistantModelSetting />
+          <AssistantMemories />
         </div>
       )}
     </div>

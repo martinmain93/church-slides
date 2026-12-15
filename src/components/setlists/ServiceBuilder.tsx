@@ -77,6 +77,9 @@ import { isTypingTarget, slideAfterArrow } from "@/lib/slideKeys";
 import { withoutPart } from "@/lib/smartSearch/parseQuery";
 import { useSmartSearch } from "@/lib/smartSearch/useSmartSearch";
 import { useToast } from "@/lib/toast";
+import { runUndo, useUndo } from "@/lib/undo";
+import { copyHints } from "@/core/songCopies";
+import { SongTitle } from "@/components/SongTitle";
 import { useServiceDateField } from "@/lib/useServiceDateField";
 import { cn } from "@/lib/utils";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
@@ -239,6 +242,8 @@ export function ServiceBuilder({
   useEffect(() => setSearchOpen(!narrow), [narrow]);
   // Before anything is typed, the search panel offers the songs used most.
   const [suggested, setSuggested] = useState<SongRow[]>([]);
+  // Two songs of one title show what tells them apart.
+  const [hints, setHints] = useState<Map<string, string>>(() => new Map());
   // Readings saved to the library, searched alongside the songs.
   const [readings, setReadings] = useState<ReadingRow[]>([]);
   const [chartKeys, setChartKeys] = useState<Record<string, string | null>>({});
@@ -296,6 +301,7 @@ export function ServiceBuilder({
     library.listSongs("popular")
       .then((rows) => {
         if (cancelled) return;
+        setHints(copyHints(rows));
         // Adding a song makes it more used, which would move it up the list
         // under the pointer: songs already shown keep their places.
         setSuggested((before) => {
@@ -522,7 +528,8 @@ export function ServiceBuilder({
     // because the service was empty: the next song is one click away.
     if (!phone) setSearchOpen(true);
     try {
-      await library.addSong(setlistId, song.id);
+      const itemId = await library.addSong(setlistId, song.id);
+      undo.push(() => takeOut([itemId]));
       setSearchQuery("");
       await refresh();
       if (phone) toast.success(`Added ${song.title}.`, 2000);
@@ -547,7 +554,9 @@ export function ServiceBuilder({
       const fresh = await library.getSetlist(setlistId);
       const inService = new Set((fresh ?? detail)?.items.map((i) => i.song_id) ?? []);
       const toAdd = songIds.filter((id) => !inService.has(id));
-      for (const id of toAdd) await library.addSong(setlistId, id);
+      const added: string[] = [];
+      for (const id of toAdd) added.push(await library.addSong(setlistId, id));
+      if (added.length > 0) undo.push(() => takeOut(added));
       await refresh();
       library.listChartKeys().then(setChartKeys).catch(() => undefined);
       const already = songIds.length - toAdd.length;
@@ -572,6 +581,7 @@ export function ServiceBuilder({
   ): Promise<boolean> {
     let after = selectedSlide?.itemId ?? activeItemId ?? detail?.items[detail.items.length - 1]?.id ?? null;
     let first: string | null = null;
+    const added: string[] = [];
     try {
       for (const a of adds) {
         const id = await library.addServiceItem(setlistId, a.kind, a.content, {
@@ -580,7 +590,9 @@ export function ServiceBuilder({
         });
         first ??= id;
         after = id;
+        added.push(id);
       }
+      undo.push(() => takeOut(added));
       setSearchQuery("");
       await refresh();
       if (first) scrollToSong(first);
@@ -608,13 +620,28 @@ export function ServiceBuilder({
   }
 
   /** Play a song in another key for this service (null: its own key). */
-  async function handleKeyChange(item: SetlistItemWithSong, key: string | null) {
+  async function handleKeyChange(item: SetlistItemWithSong, key: string | null, record = true) {
+    const was = item.song_key ?? null;
+    if (record && was !== key) undo.push(() => handleKeyChange({ ...item, song_key: key }, was, false));
     setDetail((d) => d && { ...d, items: d.items.map((it) => (it.id === item.id ? { ...it, song_key: key } : it)) });
     try {
       await library.setItemKey(setlistId, item.id, key);
     } catch (err) {
       toast.error(`Couldn't change the key: ${err instanceof Error ? err.message : err}`);
       await refresh();
+    }
+  }
+
+  // ⌘Z on this page (`undo.ts`): its entries go when the page closes.
+  const undo = useUndo();
+
+  /** Take out items this page just added (the undo of adding them). */
+  async function takeOut(itemIds: string[]) {
+    try {
+      for (const id of itemIds) await library.removeItem(setlistId, id);
+      await refresh();
+    } catch (err) {
+      toast.error(`Couldn't undo: ${err instanceof Error ? err.message : err}`);
     }
   }
 
@@ -655,7 +682,7 @@ export function ServiceBuilder({
         document.querySelector<HTMLElement>(`[data-rail-item-id="${nextId}"] button:not([aria-label^="Move"])`)?.focus();
       });
     }
-    const undo = async () => {
+    const putItBack = async () => {
       try {
         // Back as it was: same song, key, slide edits and look, in the same place.
         const again =
@@ -673,7 +700,11 @@ export function ServiceBuilder({
         toast.error(`Couldn't put it back: ${err instanceof Error ? err.message : err}`);
       }
     };
-    undoToasts.current.add(toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void undo() } }));
+    // The toast's Undo and ⌘Z are the same entry, whichever comes first.
+    let toastId = 0;
+    const entry = undo.push(putItBack, () => toast.dismiss(toastId));
+    toastId = toast.show(`Removed ${itemLabel(item)}.`, { duration: UNDO_MS, action: { label: "Undo", onClick: () => void runUndo(entry) } });
+    undoToasts.current.add(toastId);
   }
 
   async function handleDelete() {
@@ -715,6 +746,16 @@ export function ServiceBuilder({
 
     // Optimistic update + follow the dragged song in the center slide grid
     const reordered = arrayMove(detail.items, oldIdx, newIdx);
+    const before = detail.items.map((i) => i.id);
+    undo.push(async () => {
+      try {
+        // Back in the old order; anything added since stays at the end.
+        await library.reorderItems(setlistId, before);
+        await refresh();
+      } catch (err) {
+        toast.error(`Couldn't undo: ${err instanceof Error ? err.message : err}`);
+      }
+    });
     setDetail({ ...detail, items: reordered });
     if (!phone) scrollToSong(draggedId);
 
@@ -948,6 +989,7 @@ export function ServiceBuilder({
                   item={it}
                   number={idx + 1}
                   chartKey={it.song_id ? (chartKeys[it.song_id] ?? null) : null}
+                  hint={it.song_id ? hints.get(it.song_id) : undefined}
                   onKeyChange={(key) => void handleKeyChange(it, key)}
                   active={!phone && activeItemId === it.id}
                   large={phone}
@@ -1149,7 +1191,9 @@ export function ServiceBuilder({
                     )}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">{song.title}</div>
+                      <div className="truncate text-sm font-medium">
+                        <SongTitle title={song.title} hint={hints.get(song.id)} />
+                      </div>
                       {armed ? (
                         <AgainToAdd byKey={armedByKey} />
                       ) : (
@@ -1418,6 +1462,7 @@ function SortableRailItem({
   item,
   number,
   chartKey,
+  hint,
   onKeyChange,
   active,
   large,
@@ -1431,6 +1476,8 @@ function SortableRailItem({
   item: SetlistItemWithSong;
   number: number;
   chartKey: string | null;
+  /** What tells its song from another of the same title. */
+  hint?: string;
   onKeyChange: (key: string | null) => void;
   active: boolean;
   /** A phone's full-width list: bigger rows, and a handle to drag by so a
@@ -1525,7 +1572,7 @@ function SortableRailItem({
           </span>
           {kind === "scripture" && <BookOpen className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" aria-label="Bible passage" />}
           {kind === "text" && <Type className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" aria-label="Text slide" />}
-          <span className="truncate">{label}</span>
+          <span className="truncate">{hint ? <SongTitle title={label} hint={hint} /> : label}</span>
           {edited && (
             <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-normal text-amber-600 dark:text-amber-400">
               edited
@@ -1539,6 +1586,7 @@ function SortableRailItem({
             )
           ) : (
             <ServiceKeyBadge
+              songId={item.song_id}
               originalKey={chartKey}
               serviceKey={item.song_key ?? null}
               onChange={onKeyChange}

@@ -1,6 +1,6 @@
 # Song keys: the usual key, where it's been played, and keys that work
 
-Status: **agreed** (2026-12-11), not built. Raised in the review of PR #46
+Status: **built** (2026-12-14), as below. Not done: the iOS key picker is a list on a sheet (not a grid), and per-singer ranges were left out on purpose. Raised in the review of PR #46
 (iOS song editor and chords), which asked three things: one shared key
 picker, whether picking a key in the song header saves it, and the "Song's
 key (E)" wording in the iOS service key menu.

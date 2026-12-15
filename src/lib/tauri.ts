@@ -396,6 +396,7 @@ export async function markSetlistUsed(id: string): Promise<void> {
 /** A service: when a setlist was presented and the songs it held then. */
 export type { ServiceRow } from "@/core/library";
 import type { ServiceRow } from "@/core/library";
+import type { SongKeys } from "@/core/songKeys";
 
 /** The most recent services, newest first. */
 export async function listRecentServices(limit: number): Promise<ServiceRow[]> {
@@ -420,6 +421,21 @@ export async function getSongCharts(songIds: string[]): Promise<Record<string, C
 /** Song id → written key, for every song that has a chart. */
 export async function listChartKeys(): Promise<Record<string, string | null>> {
   return invoke<Record<string, string | null>>("list_chart_keys");
+}
+
+/** Song id → the key it's usually played in (docs/done/SONG_KEYS.md). */
+export async function listUsualKeys(): Promise<Record<string, string>> {
+  return invoke<Record<string, string>>("list_usual_keys");
+}
+
+/** A song's usual key, the keys it's been played in, and its keys that work. */
+export async function getSongKeys(songId: string): Promise<SongKeys> {
+  return invoke<SongKeys>("get_song_keys", { songId });
+}
+
+/** Set (or clear, with null) a song's keys that work: "G-Bb", or "A". */
+export async function setSongKeyRange(songId: string, range: string | null): Promise<void> {
+  return invoke<void>("set_song_key_range", { songId, range });
 }
 
 /** Song id -> the chart's key, tempo (bpm) and time signature, for every song

@@ -1,7 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { AskButton, AssistantProvider } from "@/assistant/Assistant";
 import type { Whereabouts } from "@/assistant/conversation";
 import { desktopAssistant } from "@/lib/desktopAssistant";
+import { ASK_CLEARED_EVENT, askDbName, tidyAskThreads } from "@/assistant/thread";
+import { signedInUserId } from "@/lib/account";
 import {
   CalendarDays as ServicesIcon,
   Library as LibraryIcon,
@@ -41,7 +43,7 @@ import { loadLibraryLook } from "@/lib/displayLook";
 import { useLibrarySync } from "@/lib/librarySync";
 import { useAssistantImport } from "@/lib/assistantImport";
 import { loadAudioInputPrefs } from "@/lib/audioInputPrefs";
-import { getAiEngineStatus, listSongs, type LibrarySyncStatus } from "@/lib/tauri";
+import { getAiEngineStatus, listLibraries, listSongs, type LibrarySyncStatus } from "@/lib/tauri";
 import { fillMissingVerses } from "@/lib/scripture/prepared";
 import { monitorCount } from "@/lib/presentation/projection";
 import { ConfirmProvider } from "@/lib/confirm";
@@ -295,6 +297,8 @@ function Inner() {
     bumpReload();
   };
 
+  const askLibrary = useAskLibrary();
+
   // What "this service" and "this song" mean to Ask.
   const where: Whereabouts =
     view.kind === "setlist" ? { serviceId: view.id } : view.kind === "editor" ? { songId: view.songId ?? undefined, serviceId: view.fromSetlist } : {};
@@ -302,9 +306,12 @@ function Inner() {
   return (
     <AssistantProvider
       backend={desktopAssistant}
+      threadKey={askLibrary}
       where={where}
       held={view.kind === "presentation" || view.kind === "operator"}
-      onOpenLink={(l) => setView(l.kind === "service" ? { kind: "setlist", id: l.id } : { kind: "editor", songId: l.id })}
+      onOpenLink={(l) =>
+        setView(l.kind === "notes" ? { kind: "settings", page: "account" } : l.kind === "service" ? { kind: "setlist", id: l.id } : { kind: "editor", songId: l.id })
+      }
     >
       {view.kind === "presentation" ? (
         <PresentationView
@@ -574,4 +581,49 @@ function SidebarLink({
       {label}
     </button>
   );
+}
+
+/** Ask's thread on this computer: one per person per library, since its
+ * notes ("how this church names services") belong to the library they were
+ * made in. Checked again when the window comes back to the front: a sign-out
+ * from another device ("Sign out everywhere") is noticed then, and the
+ * signed-out person's threads are deleted. Kept as it was if the lookup fails. */
+function useAskLibrary(): string | null {
+  const [key, setKey] = useState<string | null>(null);
+  const keyRef = useRef<string | null>(null);
+  keyRef.current = key;
+  const tidied = useRef(0);
+  const load = () =>
+    void Promise.all([listLibraries(), signedInUserId()])
+      .then(async ([all, user]) => {
+        const lib = all.find((l) => l.open)?.id;
+        const who = user ?? "local";
+        if (lib) setKey(`desktop.${who}.${lib}`);
+        // Hourly at most (a slides computer stays on for weeks): old undo
+        // copies, and the oldest requests past 50 MB, go from every thread.
+        if (Date.now() - tidied.current > 3_600_000) {
+          tidied.current = Date.now();
+          await tidyAskThreads("desktop.");
+        }
+      })
+      .catch(() => undefined);
+  useEffect(load, []);
+  useLibraryChanged(load);
+  useEffect(() => {
+    const cleared = (e: Event) => {
+      // Only this panel's own thread going restarts it (a running request
+      // stops then); someone else's leaving doesn't.
+      const gone = (e as CustomEvent<string[] | undefined>).detail;
+      if (gone && keyRef.current && !gone.includes(askDbName(keyRef.current))) return;
+      setKey(null);
+      load();
+    };
+    window.addEventListener(ASK_CLEARED_EVENT, cleared);
+    window.addEventListener("focus", load);
+    return () => {
+      window.removeEventListener(ASK_CLEARED_EVENT, cleared);
+      window.removeEventListener("focus", load);
+    };
+  }, []);
+  return key;
 }

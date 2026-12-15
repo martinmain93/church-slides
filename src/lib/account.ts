@@ -26,11 +26,20 @@ export interface AccountStatus {
 /** What's known locally, instantly. */
 export const accountStatus = () => invoke<AccountStatus>("account_status");
 /** Ask the server; offline, returns what's known. */
+/** Who's signed in on this computer, without the Keychain check (never waits on a prompt). */
+export const signedInUserId = () => invoke<string | null>("account_user_id");
 export const refreshAccount = () => invoke<AccountStatus>("account_refresh");
 /** Opens the system browser and waits (up to 5 minutes) for the reply. With
  * an invite link, a new person needs no pilot passcode and joins that
  * organization as they sign in. */
-export const signIn = (invite?: string) => invoke<AccountStatus>("account_sign_in", { invite: invite ?? null });
+export const signIn = (invite?: string) =>
+  invoke<AccountStatus>("account_sign_in", { invite: invite ?? null }).then((s) => {
+    // Ask's conversation is per person: pick up whose it is now.
+    window.dispatchEvent(new Event("focus"));
+    return s;
+  });
+// Ask's conversations and notes stay: they're kept per person, so whoever
+// signs in next doesn't see them ("Delete all my data" removes them).
 export const signOut = () => invoke<AccountStatus>("account_sign_out");
 export const signOutEverywhere = () => invoke<AccountStatus>("account_sign_out_everywhere");
 

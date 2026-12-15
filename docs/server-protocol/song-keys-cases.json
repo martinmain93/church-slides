@@ -1,0 +1,26 @@
+{
+  "about": "Song keys (docs/done/SONG_KEYS.md). Every client must give these answers: crates/core/src/song_keys.rs, src/core/songKeys.ts and the server's copy test against this file. History is newest first; null is a service whose key isn't known.",
+  "usual": [
+    { "name": "no history, no chart", "history": [], "written": null, "usual": null },
+    { "name": "no history: the chart's key", "history": [], "written": "G", "usual": "G" },
+    { "name": "unknown keys don't count", "history": [null, null], "written": "G", "usual": "G" },
+    { "name": "history beats the chart", "history": ["A"], "written": "G", "usual": "A" },
+    { "name": "the most used", "history": ["G", "A", "A", "G", "A"], "written": "G", "usual": "A" },
+    { "name": "a tie goes to the most recent", "history": ["Bb", "A", "A", "Bb"], "written": null, "usual": "Bb" },
+    { "name": "only the last five keyed services", "history": ["D", "D", null, "E", "E", "E", "C", "C", "C", "C"], "written": null, "usual": "E" },
+    { "name": "spellings are one key, written as most recently", "history": ["A#", "Bb", "G"], "written": null, "usual": "A#" },
+    { "name": "minor and major are different keys", "history": ["Em", "G", "G"], "written": null, "usual": "G" }
+  ],
+  "ranges": [
+    { "range": "G-Bb", "stored": "G-Bb", "in": ["G", "Ab", "A", "Bb", "A#", "Gm"], "out": ["F#", "B", "C"] },
+    { "range": "G – Bb", "stored": "G-Bb", "in": ["A"], "out": ["B"] },
+    { "range": "G to Bb", "stored": "G-Bb", "in": ["G#"], "out": ["F"] },
+    { "range": "A", "stored": "A", "in": ["A"], "out": ["Bb", "G#"] },
+    { "range": "A-A", "stored": "A", "in": ["A"], "out": ["B"] },
+    { "range": "Bb-D", "stored": "Bb-D", "in": ["Bb", "B", "C", "Db", "D"], "out": ["Eb", "A"] },
+    { "range": "Em-Gm", "stored": "Em-Gm", "in": ["Em", "F#m", "G"], "out": ["Dm", "Am"] },
+    { "range": "high", "stored": null },
+    { "range": "G-Bb-C", "stored": null },
+    { "range": "H", "stored": null }
+  ]
+}
