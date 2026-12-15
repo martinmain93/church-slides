@@ -642,3 +642,12 @@ little to gain at song starts by this route; the gain is on songs the
 transcript is slow on.
 
 **2026-11-16: turned on by default** (user's call). `AUTO_PRESENTER_START_ON_LINE=0` turns it off. Changelog line added.
+
+## Follow-up (2026-12-14)
+
+On the current engine (Qwen) the three open families were re-counted and
+attacked in [UNLIKELY_MOVES_2026-12](../research/UNLIKELY_MOVES_2026-12.md).
+Shipped: the follower anticipates only the next slide; a jump must lead in
+its belief now, not only in the projection (`online.JUMP_ON_NOW`). Rejected:
+a hold through silence heard by the check's phones (they hear quiet singing
+as silence) and a two-read-out confirm for weak moves.

@@ -10,6 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Fixed: **fewer jumps to a part nobody is singing.** The AI looks ahead only to the next slide; it jumps elsewhere, to a chorus say, once it hears the band go there.
 - New: **more keys.** During a service, 1–9 go to that slide of the song (1 is its first words), and ? on the operator screen lists the keys. On the computer, ⌘F (or /) jumps to the search and ⌘N makes a new song or service (Ctrl on Windows); Esc leaves the search.
 - New: **search from the keyboard.** ↓ goes from a search into its results and Enter opens one, or adds it to a service at once. A new song or service starts with the cursor where you type first. Typing a passage like "ps 23" into a service's song search offers it from the Bible. While a search runs, the last results stay (dimmed) instead of a blank list or a "New text slide" to click by mistake.
 - Changed: in a one-screen service, any key hides the bar at the bottom, and only moving the mouse brings it back. W no longer blanks to white (B does black). A request from another computer during a service waits for the end, and the Nearby button shows a dot meanwhile.
