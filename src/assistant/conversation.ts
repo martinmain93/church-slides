@@ -55,6 +55,15 @@ export interface TurnHooks {
   /** Ask before a destructive tool. Resolves true to go ahead. */
   confirm: (what: { title: string; name: string | null }) => Promise<boolean>;
   signal?: AbortSignal;
+  /** This request's reference, sent with each call so the server's log line
+   * can be found from what a failure shows. */
+  ref?: string;
+}
+
+/** A short random reference for one request ("k3x9q2ab"). */
+export function newRef(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return Array.from(bytes, (b) => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join("");
 }
 
 /** What a change is called once done, in the apps' words (the tools' own
@@ -97,6 +106,10 @@ const ASK: Record<string, string> = { delete_song: "Delete the song", delete_set
 
 /** Tool calls in one request before it stops and says so. */
 const MAX_ROUNDS = 24;
+/** The longest one answer from the model may take (with files, a long one
+ * can take a minute). */
+export const ANSWER_LIMIT_MS = 120_000;
+const TOO_LONG = "Ask took too long to answer. Try again, or ask for less at once.";
 /** A tool's answer, at most (a page of songs is well under this). */
 const MAX_RESULT_CHARS = 20_000;
 /** Room to think and answer: the models' reasoning counts as output. */
@@ -272,7 +285,9 @@ export class Conversation {
 
       for (let round = 0; round < MAX_ROUNDS; round++) {
         stopIfAsked(hooks.signal);
-        const choice = (await this.ask(system, tools, history, hooks.signal)).choices?.[0];
+        hooks.onWorking?.(round === 0 ? "Thinking…" : "Working out the next step…");
+        const choice = (await this.ask(system, tools, history, hooks.signal, hooks.ref)).choices?.[0];
+        hooks.onWorking?.(null);
         const said = (choice?.message?.content ?? "").trim();
         const calls = choice?.message?.tool_calls ?? [];
         if (calls.length === 0 || choice?.finish_reason === "length") {
@@ -294,22 +309,37 @@ export class Conversation {
       this.running = false;
     }
   }
-  private async ask(system: string, tools: unknown[], messages: Message[], signal?: AbortSignal): Promise<Reply> {
+  private async ask(system: string, tools: unknown[], messages: Message[], signal?: AbortSignal, ref?: string): Promise<Reply> {
     const model = this.model();
     for (let attempt = 0; ; attempt++) {
       const key = await this.backend.key(attempt > 0);
       if (!key) throw new AssistantError("Ask isn't available for your organization right now.");
       let res: Response;
+      // One answer never waits longer than ANSWER_LIMIT_MS: a stuck call
+      // says so instead of spinning. Stop still stops it at once.
+      const limit = new AbortController();
+      const timer = setTimeout(() => limit.abort(), ANSWER_LIMIT_MS);
+      const stop = () => limit.abort();
+      signal?.addEventListener("abort", stop);
       try {
         res = await fetch(`${key.baseUrl.replace(/\/$/, "")}/chat/completions`, {
           method: "POST",
-          headers: { Authorization: `Bearer ${key.key}`, "Content-Type": "application/json", "X-Church-Slides-Feature": "agent" },
+          headers: {
+            Authorization: `Bearer ${key.key}`,
+            "Content-Type": "application/json",
+            "X-Church-Slides-Feature": "agent",
+            ...(ref ? { "X-Church-Slides-Ref": ref } : {}),
+          },
           body: JSON.stringify({ model, reasoning_effort: effortOf(model), max_tokens: MAX_TOKENS, temperature: 0.3, messages: [{ role: "system", content: system }, ...messages], tools }),
-          signal,
+          signal: limit.signal,
         });
       } catch (err) {
         if (signal?.aborted) throw new StoppedError();
+        if (limit.signal.aborted) throw new AssistantError(TOO_LONG, { cause: err });
         throw new AssistantError("Can't reach Church Slides. Check the connection and try again.", { cause: err });
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", stop);
       }
       // The key ran out between asking and sending: once more, with a new one.
       if (res.status === 401 && attempt === 0) continue;

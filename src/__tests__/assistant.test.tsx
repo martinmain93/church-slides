@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
 import type { AiKey, AssistantBackend, ToolSpec } from "@/assistant/backend";
-import { Conversation, linkFrom, type TurnHooks } from "@/assistant/conversation";
+import { ANSWER_LIMIT_MS, Conversation, linkFrom, type TurnHooks } from "@/assistant/conversation";
 import { clearAskThreads, Thread, trimThreads } from "@/assistant/thread";
 import { keyCache } from "@/assistant/keyCache";
 import { assistantModel } from "@/assistant/models";
@@ -126,7 +126,30 @@ describe("a conversation", () => {
     replies = [toolUse("list_setlists", {}), said("Two services.")];
     const onWorking = vi.fn();
     await c.send("What services are there?", {}, hooks({ onWorking }));
-    expect(onWorking.mock.calls).toEqual([["Looking at services…"], [null]]);
+    expect(onWorking.mock.calls).toEqual([
+      ["Thinking…"],
+      [null],
+      ["Looking at services…"],
+      [null],
+      ["Working out the next step…"],
+      [null],
+    ]);
+  });
+
+  it("gives up on an answer that takes too long, and says so", async () => {
+    vi.useFakeTimers();
+    try {
+      const c = new Conversation(backend(), () => "moonshotai/Kimi-K3.1-Pro");
+      vi.stubGlobal("fetch", (_url: string, init: { signal: AbortSignal }) =>
+        new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
+      );
+      const sent = c.send("Add these songs", {}, hooks({})).catch((e: Error) => e.message);
+      await vi.advanceTimersByTimeAsync(ANSWER_LIMIT_MS + 10);
+      expect(await sent).toBe("Ask took too long to answer. Try again, or ask for less at once.");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("asks before merging, naming the copy that goes and the one that stays", async () => {
@@ -534,6 +557,77 @@ describe("the Ask panel", () => {
     // Not all of it was taken back: the changes still read as live.
     expect(screen.getByTestId("assistant-steps").querySelector(".line-through")).toBeNull();
     expect(screen.getByText("Today")).toBeInTheDocument();
+  });
+
+  it("keeps a message sent while Ask is busy, and sends it when Ask finishes", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const asked: string[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { messages: { role: string; content: unknown }[] };
+      const last = body.messages.filter((m) => m.role === "user").at(-1)!;
+      asked.push(JSON.stringify(last.content));
+      if (asked.length === 1) await gate;
+      return Response.json(said(asked.length === 1 ? "First done." : "Second done."));
+    });
+    ui(backend());
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "Make Sunday's service" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    await screen.findByTestId("assistant-working");
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "Call it Advent 1" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    expect(await screen.findByTestId("assistant-queued")).toHaveTextContent("Sends when Ask finishes");
+    release();
+    await waitFor(() => expect(screen.getAllByTestId("assistant-turn")).toHaveLength(2));
+    expect(asked[1]).toContain("Call it Advent 1");
+    expect(screen.queryByTestId("assistant-queued")).toBeNull();
+  });
+
+  it("lists a message's files when its \"2 files\" is clicked", async () => {
+    vi.stubGlobal("fetch", () => new Promise(() => undefined));
+    ui(backend());
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "Make Sunday's service" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    await screen.findByTestId("assistant-working");
+    const files = [new File(["x"], "Amazing Grace.pdf", { type: "application/pdf" }), new File(["x"], "Be Thou My Vision.odt")];
+    fireEvent.change(screen.getByTestId("assistant-files"), { target: { files } });
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "And these" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    const toggle = await screen.findByTestId("assistant-files-toggle");
+    expect(toggle).toHaveTextContent("2 files");
+    expect(screen.queryByTestId("assistant-file-list")).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId("assistant-file-list")).toHaveTextContent("Be Thou My Vision.odt");
+  });
+
+  it("shows a failed request's reference, the one each call sent", async () => {
+    ui(backend());
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    replies = [Response.json({ error: { message: "Ask is busy. Try again in a minute." } }, { status: 429 })];
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "Make Sunday's service" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    const failed = await screen.findByText(/Reference: [a-z0-9]{8}/);
+    const shown = /Reference: ([a-z0-9]{8})/.exec(failed.textContent ?? "")![1];
+    expect(requests.at(-1)!.headers.get("X-Church-Slides-Ref")).toBe(shown);
+    expect(failed).toHaveTextContent("Ask is busy. Try again in a minute.");
+  });
+
+  it("shows a message's time and a copy button when clicked", async () => {
+    ui(backend());
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    replies = [said("Added them.")];
+    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "Add these songs" } });
+    fireEvent.click(screen.getByTestId("assistant-send"));
+    const reply = await screen.findByText("Added them.");
+    expect(screen.queryByTestId("assistant-copy")).toBeNull();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(reply);
+    fireEvent.click(await screen.findByTestId("assistant-copy"));
+    expect(writeText).toHaveBeenCalledWith("Added them.");
+    expect(await screen.findByTestId("assistant-copy")).toHaveTextContent("Copied");
   });
 
   it("keeps Undo after it's refused, to try again", async () => {

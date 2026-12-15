@@ -10,7 +10,8 @@ import { ArrowUp, Camera, FileText, Image as ImageIcon, Loader2, Mic, Paperclip,
 
 import { ATTACH_ACCEPT, importForAsk, isImage, photoForAsk } from "@/assistant/attachments";
 import type { AssistantBackend } from "@/assistant/backend";
-import { AssistantError, Conversation, type Step, type Whereabouts } from "@/assistant/conversation";
+import { AssistantError, Conversation, newRef, type Step, type Whereabouts } from "@/assistant/conversation";
+import { fileKind, reportAskFailure } from "@/lib/webErrorReports";
 import { onThreadChange, Thread, undoable, type Memory, type Turn } from "@/assistant/thread";
 import { canListen, startListening, transcribe, type Listening } from "@/assistant/mic";
 import { ASSISTANT_MODELS, assistantModel, setAssistantModel, useAssistantModel, type AssistantModel } from "@/assistant/models";
@@ -185,7 +186,7 @@ function Panel({
   /** How many of the latest turns are shown: more as you scroll up. */
   const [showing, setShowing] = useState(PAGE);
   /** The request being carried out, shown until it's kept. */
-  const [asking, setAsking] = useState<{ text: string; files: string[] } | null>(null);
+  const [asking, setAsking] = useState<{ text: string; files: string[]; at: number } | null>(null);
   const list = useRef<HTMLDivElement>(null);
   /** The thread's height before an older page was added. */
   const paging = useRef<number | null>(null);
@@ -212,6 +213,10 @@ function Panel({
   const [attached, setAttached] = useState<File[]>([]);
   /** What it's doing before the model answers ("Reading 6 song files…"). */
   const [status, setStatus] = useState<string | null>(null);
+  /** When the request in hand started, for its "· 42 s". */
+  const [startedAt, setStartedAt] = useState(0);
+  /** Sent while Ask was busy: goes when it finishes, or at once with "Send now". */
+  const [queued, setQueued] = useState<{ text: string; files: File[]; at: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
@@ -276,13 +281,17 @@ function Panel({
       setDraft("");
       setAttached([]);
       const at = Date.now();
+      setStartedAt(at);
       const names = files.map((f) => f.name);
-      setAsking({ text: asked, files: names });
+      setAsking({ text: asked, files: names, at });
       setUndoError(null);
       setWorking(true);
       setSteps([]);
       const done: Step[] = [];
       abort.current = new AbortController();
+      const ref = newRef();
+      // What it was doing when it failed, for the error report.
+      let stage: string | null = null;
       // Kept whatever happens: the next request should know what this one changed.
       const answer = async (reply: { text: string; failed?: boolean; undo?: unknown[] }) => {
         await thread
@@ -302,7 +311,7 @@ function Panel({
         const songFiles = files.filter((f) => !isImage(f));
         let imported: string | undefined;
         if (songFiles.length) {
-          setStatus(`Reading ${songFiles.length} song file${songFiles.length === 1 ? "" : "s"}…`);
+          setStatus((stage = `Reading ${songFiles.length} song file${songFiles.length === 1 ? "" : "s"}…`));
           imported = (await importForAsk(library, songFiles, platform.readLeadSheet)).report;
         }
         const images = await Promise.all(files.filter(isImage).map((f) => photoForAsk(f)));
@@ -317,7 +326,8 @@ function Panel({
               done.push(s);
               setSteps([...done]);
             },
-            onWorking: setStatus,
+            onWorking: (what) => (what && (stage = what), setStatus(what)),
+            ref,
             confirm: (what) => new Promise((answer) => setPending({ ...what, answer })),
           },
           { images, imported },
@@ -329,7 +339,15 @@ function Panel({
           await answer({ text: "Stopped.", undo });
         } else {
           const text = err instanceof AssistantError ? err.message : "Something went wrong. Try again.";
-          await answer({ text, failed: true, undo });
+          reportAskFailure({
+            ref,
+            message: err instanceof AssistantError ? text : `${(err as Error | null)?.name ?? "Error"}: ${String((err as Error | null)?.message ?? err).slice(0, 200)}`,
+            stage,
+            seconds: Math.round((Date.now() - at) / 1000),
+            fileKinds: names.map(fileKind),
+            model: assistantModel(),
+          });
+          await answer({ text: `${text}\nReference: ${ref}`, failed: true, undo });
         }
       } finally {
         setAsking(null);
@@ -343,6 +361,24 @@ function Panel({
     },
     [conversation, thread, library, platform.readLeadSheet],
   );
+
+  /** Send, or while Ask is busy keep it to send when it's done. */
+  const submit = useCallback(
+    (text: string, files: File[]) => {
+      if (!text.trim() && files.length === 0) return;
+      if (!busy.current) return void send(text, files);
+      setQueued((q) => ({ text: q?.text ? `${q.text}\n${text.trim()}` : text.trim(), files: [...(q?.files ?? []), ...files], at: Date.now() }));
+      setDraft("");
+      setAttached([]);
+    },
+    [send],
+  );
+  // Ask finished (or was stopped): what was kept goes now.
+  useEffect(() => {
+    if (working || !queued) return;
+    setQueued(null);
+    void send(queued.text, queued.files);
+  }, [working, queued, send]);
 
   /** Which turn is being undone. */
   const [undoing, setUndoing] = useState<string | null>(null);
@@ -503,7 +539,7 @@ function Panel({
           ))}
           {asking && (
             <li className="flex flex-col items-end gap-1.5">
-              <Bubble you text={asking.text} files={asking.files} />
+              <Bubble you text={asking.text} files={asking.files} at={asking.at} />
             </li>
           )}
           {working && (
@@ -525,10 +561,19 @@ function Panel({
                   </div>
                 </div>
               ) : (
-                <p className="flex items-center gap-2 text-muted-foreground">
-                  <Loader2 className="size-4 animate-spin" aria-hidden /> {status ?? "Working…"}
-                </p>
+                <WorkingLine status={status} since={startedAt} />
               )}
+            </li>
+          )}
+          {queued && (
+            <li className="flex flex-col items-end gap-1" data-testid="assistant-queued">
+              <Bubble you text={queued.text} files={queued.files.map((f) => f.name)} at={queued.at} waiting />
+              <p className="text-xs text-muted-foreground">
+                Sends when Ask finishes ·{" "}
+                <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={() => abort.current?.abort()} data-testid="assistant-send-now">
+                  Send now
+                </button>
+              </p>
             </li>
           )}
         </ul>
@@ -539,7 +584,7 @@ function Panel({
         className="flex flex-col gap-2 border-t border-border px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3"
         onSubmit={(e) => {
           e.preventDefault();
-          void send(draft, attached);
+          submit(draft, attached);
         }}
       >
         {attached.length > 0 && (
@@ -567,7 +612,7 @@ function Panel({
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
-              void send(draft, attached);
+              submit(draft, attached);
             }
           }}
           rows={2}
@@ -599,7 +644,7 @@ function Panel({
               <Camera className="size-4" />
             </Button>
           )}
-          <Button type="button" variant="outline" className="size-11 shrink-0 p-0 lg:size-9" onClick={() => picker.current?.click()} disabled={working} aria-label="Add photos or song files" title="Add photos or song files">
+          <Button type="button" variant="outline" className="size-11 shrink-0 p-0 lg:size-9" onClick={() => picker.current?.click()} aria-label="Add photos or song files" title="Add photos or song files">
             <Paperclip className="size-4" />
           </Button>
           {canListen() && (
@@ -616,11 +661,12 @@ function Panel({
             </Button>
           )}
           <span className="flex-1" />
-          {working ? (
-            <Button type="button" variant="outline" className="size-11 shrink-0 p-0 lg:size-9" onClick={() => abort.current?.abort()} aria-label="Stop">
-              <Square className="size-4" />
+          {working && (
+            <Button type="button" variant="outline" className="h-11 shrink-0 gap-1.5 px-3 lg:h-9" onClick={() => abort.current?.abort()} aria-label="Stop" title="Stop" data-testid="assistant-stop">
+              <Square className="size-3.5" /> Stop
             </Button>
-          ) : (
+          )}
+          {(!working || draft.trim() || attached.length > 0) && (
             <Button type="submit" className="size-11 shrink-0 p-0 lg:size-9" disabled={!draft.trim() && attached.length === 0} aria-label="Send" data-testid="assistant-send">
               <ArrowUp className="size-4" />
             </Button>
@@ -664,7 +710,7 @@ function TurnView({
         </li>
       )}
       <li className="flex flex-col items-end gap-1.5">
-        <Bubble you text={turn.asked} files={turn.files} />
+        <Bubble you text={turn.asked} files={turn.files} at={turn.at} />
       </li>
       <li className="flex flex-col gap-1.5" data-testid="assistant-turn">
         {turn.steps.length > 0 && <Steps steps={turn.steps} onOpen={onOpen} undone={gone} noteIds={noteIds} />}
@@ -694,25 +740,130 @@ function TurnView({
             )
           ))}
         <div className={cn("contents", gone && "[&>div]:opacity-60")}>
-          <Bubble text={turn.reply} failed={turn.failed} />
+          <Bubble text={turn.reply} failed={turn.failed} at={turn.at} />
         </div>
       </li>
     </>
   );
 }
 
-function Bubble({ text, you = false, files, failed = false }: { text: string; you?: boolean; files?: string[]; failed?: boolean }) {
+/** A message. Clicked: its time and a copy button above it. Its files
+ * (named, or "3 files") open into a list. */
+function Bubble({
+  text,
+  you = false,
+  files,
+  failed = false,
+  at,
+  waiting = false,
+}: {
+  text: string;
+  you?: boolean;
+  files?: string[];
+  failed?: boolean;
+  at?: number;
+  /** Not sent yet (waiting for Ask to finish). */
+  waiting?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [showFiles, setShowFiles] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const many = !!files && files.length > 1;
   return (
-    <div
-      className={cn(
-        "max-w-[90%] whitespace-pre-wrap rounded-lg px-3 py-2",
-        you ? "bg-primary text-primary-foreground" : failed ? "bg-destructive/10 text-destructive" : "bg-muted",
+    <div className={cn("flex max-w-[90%] flex-col gap-0.5", you && "items-end")}>
+      {open && (
+        <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground" data-testid="assistant-message-details">
+          {at !== undefined && <time dateTime={new Date(at).toISOString()}>{timeLabel(at)}</time>}
+          {text && (
+            <button
+              type="button"
+              className="min-h-8 underline-offset-2 hover:text-foreground hover:underline lg:min-h-0"
+              onClick={() =>
+                void navigator.clipboard?.writeText(text).then(
+                  () => (setCopied(true), setTimeout(() => setCopied(false), 1500)),
+                  () => undefined,
+                )
+              }
+              data-testid="assistant-copy"
+            >
+              {copied ? "Copied" : "Copy"}
+            </button>
+          )}
+        </div>
       )}
-    >
-      {you ? text : <ReplyText text={text} />}
-      {files && files.length > 0 && <span className="mt-1 block text-xs opacity-80">{files.length === 1 ? files[0] : `${files.length} files`}</span>}
+      <div
+        className={cn(
+          "cursor-default whitespace-pre-wrap rounded-lg px-3 py-2",
+          you ? "bg-primary text-primary-foreground" : failed ? "bg-destructive/10 text-destructive" : "bg-muted",
+          waiting && "opacity-60",
+        )}
+        onClick={(e) => {
+          // A link or button inside it does its own thing.
+          if ((e.target as HTMLElement).closest("a,button")) return;
+          if (window.getSelection()?.toString()) return;
+          setOpen((o) => !o);
+        }}
+        data-testid="assistant-bubble"
+      >
+        {you ? text : <ReplyText text={text} />}
+        {files && files.length > 0 &&
+          (many ? (
+            <>
+              <button
+                type="button"
+                className="mt-1 block text-xs underline-offset-2 opacity-80 hover:underline"
+                aria-expanded={showFiles}
+                onClick={() => setShowFiles((l) => !l)}
+                data-testid="assistant-files-toggle"
+              >
+                {files.length} files {showFiles ? "▴" : "▾"}
+              </button>
+              {showFiles && (
+                <ul className="mt-1 flex flex-col gap-0.5 text-xs opacity-90" data-testid="assistant-file-list">
+                  {files.map((f, i) => (
+                    <li key={`${f}-${i}`} className="flex items-center gap-1">
+                      <FileText className="size-3 shrink-0" aria-hidden />
+                      <span className="break-all">{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          ) : (
+            <span className="mt-1 flex items-center gap-1 text-xs opacity-80">
+              <FileText className="size-3 shrink-0" aria-hidden />
+              {files[0]}
+            </span>
+          ))}
+      </div>
     </div>
   );
+}
+
+/** "Thinking… · 42 s", and past a minute, that it's slow and can be stopped. */
+function WorkingLine({ status, since }: { status: string | null; since: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const secs = since ? Math.max(0, Math.floor((now - since) / 1000)) : 0;
+  return (
+    <div className="flex flex-col gap-0.5 text-muted-foreground" data-testid="assistant-working">
+      <p className="flex items-center gap-2" aria-live="polite">
+        <Loader2 className="size-4 animate-spin" aria-hidden /> {status ?? "Working…"}
+        {secs >= 10 && <span className="text-xs tabular-nums">· {secs < 60 ? `${secs} s` : `${Math.floor(secs / 60)} min ${secs % 60} s`}</span>}
+      </p>
+      {secs >= 60 && <p className="pl-6 text-xs">Taking longer than usual. Stop it if you'd rather try again.</p>}
+    </div>
+  );
+}
+
+/** "14:32" today; with the day otherwise. */
+function timeLabel(at: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : `${dayLabel(at)}, ${time}`;
 }
 
 function dayOf(at: number): string {

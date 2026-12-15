@@ -4,8 +4,11 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import { WebApp } from "@/web/App";
+import { startWebErrorReports } from "@/lib/webErrorReports";
 import "@/styles/globals.css";
 import "./web.css";
+
+startWebErrorReports();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

@@ -21,6 +21,8 @@ import { webAssistant } from "@/web/assistant";
 import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
 import { tidyAskThreads } from "@/assistant/thread";
 import { DeleteAllData } from "@/components/DeleteAllData";
+import { setWebErrorReports, webErrorReportsAvailable, webErrorReportsOn } from "@/lib/webErrorReports";
+import { PRIVACY_URL } from "@/lib/siteLinks";
 import { clearPageStorage } from "@/lib/wipe";
 import type { Whereabouts } from "@/assistant/conversation";
 import { orgApi } from "@/lib/account/orgApi";
@@ -598,9 +600,35 @@ function AccountPage({
         <Button variant="outline" className="h-11 px-4 w-full" onClick={() => void signOut()} data-testid="web-sign-out">
           Sign out
         </Button>
+        <ErrorReportsSetting />
         <DeleteAllData device="browser" signedIn onDelete={onDeleteAll} />
       </div>
     </>
+  );
+}
+
+/** Send error reports: on unless turned off, and only in the official web app. */
+function ErrorReportsSetting() {
+  const [on, setOn] = useState(webErrorReportsOn);
+  if (!webErrorReportsAvailable()) return null;
+  return (
+    <label className="flex items-start gap-3 text-sm" data-testid="web-error-reports">
+      <input
+        type="checkbox"
+        className="mt-0.5 size-5 shrink-0 accent-primary"
+        checked={on}
+        onChange={(e) => (setWebErrorReports(e.target.checked), setOn(e.target.checked))}
+      />
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium">Send error reports</span>
+        <span className="text-muted-foreground">
+          When something breaks, tell us what failed, never what you typed or your songs.{" "}
+          <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+            Privacy
+          </a>
+        </span>
+      </span>
+    </label>
   );
 }
 
