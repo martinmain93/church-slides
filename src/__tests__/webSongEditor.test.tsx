@@ -40,6 +40,33 @@ const cards = () => screen.getAllByTestId("preview-slide");
 const SAVED = { timeout: 3000 };
 
 describe("the song editor on the web", () => {
+  it("shows a change made elsewhere (Ask, another device) while it's open", async () => {
+    const store = await RecordStore.open(memoryPersist());
+    const listeners = new Set<() => void>();
+    const lib = webLibrary(store, { changedHere: () => undefined, onChange: (l) => (listeners.add(l), () => listeners.delete(l)) });
+    const id = await lib.createSong({ title: "Amazing Grace", body_text: LONG });
+    await open(lib, id);
+    expect(cards()).toHaveLength(1);
+
+    await lib.updateSong(id, { title: "Amazing Grace", body_text: TWO });
+    await act(async () => listeners.forEach((l) => l()));
+    await waitFor(() => expect(cards()).toHaveLength(2));
+  });
+
+  it("keeps an edit not saved yet over a change made elsewhere", async () => {
+    const store = await RecordStore.open(memoryPersist());
+    const listeners = new Set<() => void>();
+    const lib = webLibrary(store, { changedHere: () => undefined, onChange: (l) => (listeners.add(l), () => listeners.delete(l)) });
+    const id = await lib.createSong({ title: "Amazing Grace", body_text: LONG });
+    await open(lib, id);
+    fireEvent.change(screen.getByTestId("song-title"), { target: { value: "Amazing Grace (mine)" } });
+
+    await lib.updateSong(id, { title: "Amazing Grace (theirs)", body_text: LONG });
+    await act(async () => listeners.forEach((l) => l()));
+    await new Promise((r) => setTimeout(r, 120));
+    expect(screen.getByTestId("song-title")).toHaveValue("Amazing Grace (mine)");
+  });
+
   it("shows a song as slides, and puts a split back with Undo", async () => {
     const lib = await library();
     const id = await lib.createSong({ title: "Amazing Grace", body_text: LONG });

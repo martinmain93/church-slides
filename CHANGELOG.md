@@ -9,6 +9,10 @@ turns that heading into the new version and its date, and `scripts/release.sh`
 refuses to release a version that has no entry here.
 
 ## Unreleased
+- Fixed: **a song open in the editor shows Ask's changes** (and changes from another device) straight away, unless you're in the middle of an edit.
+- Changed: **the Ask button opens and closes Ask**, and the panel slides in from the side.
+- Fixed: the update notice shows its notes formatted, not with stray asterisks.
+- Fixed: delete buttons could stay showing on rows the pointer had left.
 
 ## 0.5.1 — 15 December 2026
 

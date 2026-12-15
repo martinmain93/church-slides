@@ -360,7 +360,7 @@ export function LibraryView({
                       onClick={() => void handleDeleteReading(r)}
                       title="Delete from the library"
                       aria-label={`Delete ${r.title}`}
-                      className="rounded p-1 text-muted-foreground transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:p-2.5"
+                      className="rounded p-1 text-muted-foreground hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0 [@media(pointer:coarse)]:p-2.5"
                     >
                       <Trash2 className="size-4" />
                     </button>

@@ -305,12 +305,14 @@ function ServiceRowItem({
         </div>
       </button>
       {onDelete && (
+        // No fade: WebKit (the Mac app) can leave a fading icon painted
+        // after the pointer has moved on down the list.
         <button
           type="button"
           onClick={onDelete}
           title={`Delete ${sl.name || "service"}`}
           aria-label={`Delete ${sl.name || "service"}`}
-          className="hidden rounded p-1.5 text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:block [@media(hover:hover)]:opacity-0"
+          className="hidden rounded p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:block [@media(hover:hover)]:opacity-0"
         >
           <Trash2 className="size-3.5" />
         </button>

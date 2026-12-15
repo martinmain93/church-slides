@@ -15,7 +15,7 @@
  * GitHub itself, for when the Worker can't be reached.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, Download, RotateCw, TriangleAlert } from "lucide-react";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -237,10 +237,30 @@ function Notes({ text }: { text?: string }) {
   return (
     <ul className="mt-3 max-h-48 list-disc space-y-1 overflow-y-auto pl-5 text-sm">
       {lines.map((l, i) => (
-        <li key={i}>{l}</li>
+        <li key={i}>{inline(l)}</li>
       ))}
     </ul>
   );
+}
+
+/** The changelog's own markdown, inline: **bold**, `code`, *italic* and
+ * [links](…) (as their words). Anything else stays as written. */
+export function inline(text: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  const re = /\*\*(.+?)\*\*|`([^`]+)`|\*([^*\s][^*]*?)\*|\[([^\]]+)\]\([^)]*\)/g;
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    const k = out.length;
+    if (m[1] !== undefined) out.push(<strong key={k}>{m[1]}</strong>);
+    else if (m[2] !== undefined) out.push(<code key={k} className="rounded bg-muted px-1 text-[0.9em]">{m[2]}</code>);
+    else if (m[3] !== undefined) out.push(<em key={k}>{m[3]}</em>);
+    else out.push(m[4]);
+    last = re.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
 }
 
 /** How often the download's progress is shown (ms). */

@@ -517,6 +517,18 @@ describe("the Ask panel", () => {
     expect(await screen.findByText("Deleted Amazing Grace.")).toBeInTheDocument();
   });
 
+  it("opens and closes from the Ask button, sliding out before it goes", async () => {
+    ui(backend());
+    const button = await screen.findByTestId("ask-button");
+    fireEvent.click(button);
+    expect(await screen.findByTestId("assistant-panel")).toBeInTheDocument();
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByTestId("assistant-panel")).toHaveClass("translate-x-full");
+    await waitFor(() => expect(screen.queryByTestId("assistant-panel")).toBeNull());
+  });
+
   it("stops what it's doing when a service starts", async () => {
     const b = backend();
     const view = (held: boolean) => (

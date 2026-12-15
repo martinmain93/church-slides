@@ -15,7 +15,7 @@ import {
 
 import type { NewSongInput, SongRow } from "@/core/library";
 import { useLooks, usePlatform } from "@/components/platform";
-import { useLibrary, usePermissions } from "@/library/context";
+import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
 import { useNarrow } from "@/lib/useNarrow";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -216,6 +216,35 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
       cancelledRef.current = true;
     };
   }, [songId, library]);
+
+  // Changed elsewhere (Ask, another device) while open: show it, unless
+  // there's an edit here not saved yet, which wins.
+  const changedElsewhere = useLibraryVersion();
+  const seenVersionRef = useRef(changedElsewhere);
+  useEffect(() => {
+    if (changedElsewhere === seenVersionRef.current) return;
+    seenVersionRef.current = changedElsewhere;
+    const id = idRef.current;
+    if (id === null || loading) return;
+    const quiet = () => !cancelledRef.current && !dirtyRef.current && !chartDirtyRef.current && !savingRef.current;
+    if (!quiet()) return;
+    void (async () => {
+      const song = await library.getSong(id).catch(() => null);
+      const storedChart = await library.getChart(id).catch(() => null);
+      if (!song || !quiet() || idRef.current !== id) return;
+      openedRef.current = song;
+      setTitle(song.title);
+      setBody(song.body_text ?? "");
+      setAuthor(song.author ?? "");
+      setCcli(song.ccli ?? "");
+      setCopyright(song.copyright ?? null);
+      setSlideOrder(song.slide_order ?? "");
+      const stored = parseStoredChart(storedChart?.chart_json);
+      setChart(stored);
+      setChordText(toChordText(song.body_text ?? "", stored));
+      hadChartRef.current = stored !== null;
+    })();
+  }, [changedElsewhere, library, loading]);
 
   // Debounced autosave
   useEffect(() => {

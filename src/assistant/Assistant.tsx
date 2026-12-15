@@ -25,11 +25,15 @@ interface AssistantState {
   /** The organization has an assistant allowance (else no Ask anywhere). */
   available: boolean;
   open: () => void;
+  /** Open it, or close it if it's open (the Ask button). */
+  toggle: () => void;
+  /** The panel is open. */
+  shown: boolean;
   /** This person's kept thread and memory for the library that's open. */
   thread: Thread | null;
 }
 
-const AssistantContext = createContext<AssistantState>({ available: false, open: () => undefined, thread: null });
+const AssistantContext = createContext<AssistantState>({ available: false, open: () => undefined, toggle: () => undefined, shown: false, thread: null });
 
 export function useAssistant(): AssistantState {
   return useContext(AssistantContext);
@@ -92,6 +96,7 @@ export function AssistantProvider({
   }, [backend]);
 
   const open = useCallback(() => setShown(true), []);
+  const toggle = useCallback(() => setShown((s) => !s), []);
   // On a phone the panel fills the screen: close it to show what a link opens.
   const openLink = useCallback(
     (link: NonNullable<Step["link"]>) => {
@@ -102,7 +107,7 @@ export function AssistantProvider({
     [onOpenLink],
   );
   const thread = useMemo(() => (threadKey ? Thread.open(threadKey) : Thread.inMemory()), [threadKey]);
-  const value = useMemo(() => ({ available, open, thread }), [available, open, thread]);
+  const value = useMemo(() => ({ available, open, toggle, shown: shown && !held, thread }), [available, open, toggle, shown, held, thread]);
   return (
     <AssistantContext.Provider value={value}>
       {children}
@@ -115,10 +120,10 @@ export function AssistantProvider({
 
 /** Ask, in an app's navigation. Nothing when there's no assistant. */
 export function AskButton({ className, label = "Ask" }: { className?: string; label?: string }) {
-  const { available, open } = useAssistant();
+  const { available, toggle, shown } = useAssistant();
   if (!available) return null;
   return (
-    <button type="button" onClick={open} className={className} data-testid="ask-button">
+    <button type="button" onClick={toggle} className={className} aria-expanded={shown} data-testid="ask-button">
       <Sparkles className="size-5 lg:size-4" aria-hidden />
       {label}
     </button>
@@ -150,6 +155,9 @@ export function AssistantModelSetting() {
     </label>
   );
 }
+
+/** How long the panel takes to slide in or out. */
+const SLIDE_MS = 200;
 
 /** Turns shown at first, and how many more each time you scroll to the top. */
 const PAGE = 30;
@@ -229,6 +237,22 @@ function Panel({
   const whereRef = useRef(where);
   whereRef.current = where;
 
+  // Slides in from the right, and out again before it goes.
+  const [mounted, setMounted] = useState(shown);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    if (shown) {
+      setMounted(true);
+      // Placed off to the side first, then moved in.
+      const f = requestAnimationFrame(() => requestAnimationFrame(() => setInView(true)));
+      return () => cancelAnimationFrame(f);
+    }
+    setInView(false);
+    // A service starting: gone at once, not sliding over the slides.
+    if (held) return void setMounted(false);
+    const t = setTimeout(() => setMounted(false), SLIDE_MS);
+    return () => clearTimeout(t);
+  }, [shown, held]);
   useEffect(() => {
     if (shown) input.current?.focus();
   }, [shown]);
@@ -465,10 +489,14 @@ function Panel({
     }
   }
 
-  if (!shown) return null;
+  if (!mounted) return null;
   return (
     <section
-      className="fixed inset-0 z-40 flex flex-col bg-background lg:inset-y-0 lg:left-auto lg:w-[26rem] lg:border-l lg:border-border lg:shadow-xl"
+      className={cn(
+        "fixed inset-0 z-40 flex flex-col bg-background transition-transform duration-200 ease-out motion-reduce:transition-none lg:inset-y-0 lg:left-auto lg:w-[26rem] lg:border-l lg:border-border lg:shadow-xl",
+        inView ? "translate-x-0" : "translate-x-full",
+      )}
+      inert={!shown}
       aria-label="Ask"
       data-testid="assistant-panel"
       onKeyDown={(e) => e.key === "Escape" && onClose()}

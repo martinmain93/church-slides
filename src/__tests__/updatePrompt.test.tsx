@@ -7,7 +7,7 @@ vi.mock("@tauri-apps/plugin-updater", () => ({ check: () => check() }));
 vi.mock("@tauri-apps/plugin-process", () => ({ relaunch: () => relaunch() }));
 vi.mock("@/lib/invoke", () => ({ isInTauri: () => true }));
 
-import { CHECK_FOR_UPDATE_EVENT, UpdatePrompt } from "@/components/UpdatePrompt";
+import { CHECK_FOR_UPDATE_EVENT, inline, UpdatePrompt } from "@/components/UpdatePrompt";
 
 type Progress = (e: { event: string; data?: Record<string, number> }) => void;
 
@@ -139,5 +139,15 @@ describe("UpdatePrompt", () => {
       window.dispatchEvent(new CustomEvent(CHECK_FOR_UPDATE_EVENT));
     });
     expect(await screen.findByText("You have the latest version")).toBeTruthy();
+  });
+});
+
+describe("the update notes' markdown", () => {
+  it("shows bold, code and links as formatting, not symbols", () => {
+    const { container } = render(<p>{inline("New: **Ask shows progress** (`42 s`), see [the page](https://x.test) *now*.")}</p>);
+    expect(container.textContent).toBe("New: Ask shows progress (42 s), see the page now.");
+    expect(container.querySelector("strong")?.textContent).toBe("Ask shows progress");
+    expect(container.querySelector("code")?.textContent).toBe("42 s");
+    expect(container.querySelector("em")?.textContent).toBe("now");
   });
 });

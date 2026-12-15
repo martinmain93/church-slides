@@ -1600,7 +1600,7 @@ function SortableRailItem({
             title="Remove from service"
             aria-label="Remove from service"
             className={cn(
-              "shrink-0 rounded p-0.5 text-muted-foreground transition-opacity hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0",
+              "shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0",
               large && "p-3.5",
             )}
           >
