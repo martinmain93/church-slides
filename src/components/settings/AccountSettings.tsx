@@ -206,6 +206,10 @@ export function AccountSettings() {
     />
   );
 
+  async function out() {
+    await run("out", signOut);
+  }
+
   async function everywhere() {
     const ok = await confirm({
       title: "Sign out everywhere?",
@@ -333,7 +337,7 @@ export function AccountSettings() {
       </div>
       {server}
       <div className="flex gap-2">
-        <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void run("out", signOut)}>
+        <Button type="button" variant="outline" size="sm" disabled={busy !== null} onClick={() => void out()}>
           Sign out
         </Button>
         <Button type="button" variant="ghost" size="sm" disabled={busy !== null} onClick={() => void everywhere()}>

@@ -139,6 +139,14 @@ fn save(app_data: &Path, cfg: &AccountConfig) -> Result<()> {
     Ok(())
 }
 
+/// Who last signed in on this computer, from the account file alone: no
+/// Keychain read, so it never waits on a Keychain prompt. Not proof the
+/// sign-in is still good (`status` checks that); enough to say whose things
+/// on this computer are whose.
+pub fn signed_in_user_id(app_data: &Path) -> Option<String> {
+    load(app_data).map(|cfg| cfg.user_id)
+}
+
 pub fn status(app_data: &Path) -> AccountStatus {
     let server = server_url();
     let server_is_default = server == DEFAULT_SERVER;

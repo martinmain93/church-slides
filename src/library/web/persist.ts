@@ -115,12 +115,13 @@ export async function browserPersist(name: string): Promise<Persist> {
   };
 }
 
-/** Forget every library this browser keeps, and Ask's chats and notes
- * (signing out). `known` are names to delete even where the browser can't
- * list its databases. */
-export async function clearAllLibraries(known: string[] = []): Promise<void> {
+/** Forget every library this browser keeps (signing out); with `ask`, Ask's
+ * conversations and notes too ("Delete all my data"). `known` are names to
+ * delete even where the browser can't list its databases. */
+export async function clearAllLibraries(known: string[] = [], { ask = false } = {}): Promise<void> {
   if (typeof indexedDB === "undefined") return;
   const listed = indexedDB.databases ? await indexedDB.databases().catch(() => []) : [];
   const names = new Set([...known, ...listed.map((d) => d.name ?? "")]);
-  await Promise.all([...names].filter((n) => n.startsWith("church-slides.library.") || n.startsWith("church-slides.ask.")).map(deleteDb));
+  const ours = (n: string) => n.startsWith("church-slides.library.") || (ask && n.startsWith("church-slides.ask."));
+  await Promise.all([...names].filter(ours).map(deleteDb));
 }

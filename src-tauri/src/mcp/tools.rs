@@ -404,15 +404,18 @@ impl Library {
         } else {
             None
         };
+        // Refused whole, before anything is saved (as on the server): a half
+        // saved edit has nothing to undo it.
+        if chart_key.is_some() && !charts::get_charts(&self.db, std::slice::from_ref(&id))?.contains_key(&id) {
+            bail!("this song has no chord chart to set a key on — import its sheet first");
+        }
         self.snapshot()?;
         self.db.update_song(&id, input)?;
         if let Some(r) = key_range {
             church_slides_core::song_keys::set_key_range(&self.db, &id, r.as_deref())?;
         }
         if let Some(key) = chart_key {
-            if !charts::set_chart_key(&self.db, &id, key.as_deref())? {
-                bail!("this song has no chord chart to set a key on — import its sheet first (the rest of the edit was saved)");
-            }
+            charts::set_chart_key(&self.db, &id, key.as_deref())?;
         }
         Ok(json!({
             "id": id,

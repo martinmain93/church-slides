@@ -2,8 +2,10 @@
 
 **Status (2026-12-14):** sections 1–3 built for the desktop and web apps:
 the kept thread, memory and undo per request. Threads and notes live **on
-each device only** (decided 2026-12-14); the web app deletes them on
-sign-out. Not built yet: the iPhone's Ask (its own Swift loop) still keeps
+each device only** (decided 2026-12-14), per person. Signing out keeps
+them (decided 2026-12-14): they're kept apart per person, the oldest requests
+go once a device keeps more than 50 MB, and "Delete all my data" removes
+them. Undo lasts a week. Not built yet: the iPhone's Ask (its own Swift loop) still keeps
 one session in memory and has no undo; learning from what people change
 afterwards; the consolidation call (a full memory refuses a new note and
 asks the model to merge or forget instead); undo for imports, deletes and
@@ -37,8 +39,8 @@ chat; the power is hidden behind it.
 - **Decided (2026-12-14): each device only.** A person's thread doesn't
   follow them between laptop and web, and nothing pastoral is kept on the
   server. The desktop keeps one thread per library (IndexedDB in the app's
-  web view); the web app one per person per organization in that browser,
-  deleted on sign-out: church computers are shared.
+  web view); the web app one per person per organization in that browser.
+  Both stay on sign-out; "Delete all my data" removes them.
 - **Built:** `src/assistant/thread.ts` (turns, notes, the history sent:
   about 28,000 characters of recent turns, words and step lines only, with
   "— 4 days later —" gaps) and `search_history`, run in the app.
@@ -87,7 +89,7 @@ chat; the power is hidden behind it.
   don't keep what you asked". Update it in the same change. **Done
   2026-12-14**, with a terms line that Ask can make mistakes.
 - **Built (2026-12-14):** `remember` / `forget` run in the app; 40 notes of
-  up to 200 characters; "What Ask remembers" under Account (desktop and
+  up to 150 characters; "What Ask remembers" under Account (desktop and
   web) with a delete for each; "Remembered: …" as a step line.
 
 ## 4. Long tasks (kept simple)

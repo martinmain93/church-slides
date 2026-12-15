@@ -1,4 +1,5 @@
 mod account;
+mod dev_secrets;
 mod app_menu;
 mod assistant;
 mod assistant_link;
@@ -30,6 +31,7 @@ mod settings;
 mod system_fonts;
 mod sidecar;
 mod telemetry;
+mod wipe;
 
 use std::sync::Arc;
 
@@ -396,6 +398,12 @@ pub fn run() {
                 .path()
                 .app_data_dir()
                 .expect("app_data_dir resolves on supported platforms");
+            // "Delete all my data" asked for last time: clear the app's folder
+            // (and its logs and caches) before anything opens a file there.
+            let elsewhere: Vec<_> = [app.path().app_log_dir(), app.path().app_cache_dir()].into_iter().flatten().collect();
+            if wipe::finish_pending(&app_data_dir, &elsewhere.iter().map(|p| p.as_path()).collect::<Vec<_>>()) {
+                log::info!("deleted all data on this computer, as asked");
+            }
             account::set_app_identifier(&app.config().identifier);
             let db_path = db::default_db_path(&app_data_dir);
             let db = Arc::new(
@@ -562,6 +570,8 @@ pub fn run() {
             commands::band_clear,
             commands::band_library_index,
             commands::account_status,
+            commands::account_user_id,
+            wipe::delete_all_data,
             commands::account_refresh,
             commands::account_sign_in,
             commands::account_sign_out,

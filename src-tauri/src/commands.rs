@@ -437,6 +437,14 @@ pub async fn account_status(app: tauri::AppHandle) -> Result<crate::account::Acc
     off_main(move || Ok(crate::account::status(&dir))).await
 }
 
+/// Whose Ask conversation this is: the account file's user, without the
+/// Keychain read `account_status` makes (that can wait on a prompt).
+#[tauri::command]
+pub async fn account_user_id(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    let dir = app_data(&app)?;
+    off_main(move || Ok(crate::account::signed_in_user_id(&dir))).await
+}
+
 /// Check the sign-in with the server; offline, returns what's known.
 #[tauri::command]
 pub async fn account_refresh(app: tauri::AppHandle) -> Result<crate::account::AccountStatus, String> {

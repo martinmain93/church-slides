@@ -22,6 +22,11 @@ import {
   type AppSettings,
 } from "@/lib/tauri";
 import { PRIVACY_EMAIL, PRIVACY_URL, TERMS_URL, officialBuild } from "@/lib/usage";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { DeleteAllData } from "@/components/DeleteAllData";
+import { signedInUserId } from "@/lib/account";
+import { invoke } from "@/lib/invoke";
+import { clearPageStorage } from "@/lib/wipe";
 import { useAudioDevices } from "@/lib/audioDevices";
 import { useAudioLevels } from "@/lib/audioLevels";
 import { useTranscriptStream } from "@/lib/transcriptStream";
@@ -79,6 +84,7 @@ export function SettingsPage({
   onInspectRecording?: (recordingId: string) => void;
 }) {
   const toast = useToast();
+  const signedIn = useSignedIn();
   const [settings, setSettings] = useState<AppSettings | null>(null);
 
   useEffect(() => {
@@ -268,6 +274,9 @@ export function SettingsPage({
                     <PrivacyFooter />
                     <div className="mt-3 text-xs text-muted-foreground">
                       <OpenSourceLicencesLink />
+                    </div>
+                    <div className="mt-4">
+                      <DeleteAllData device="computer" signedIn={signedIn} onDelete={deleteAllOnThisComputer} />
                     </div>
                   </Section>
 
@@ -1021,4 +1030,25 @@ function Toggle({
       />
     </button>
   );
+}
+
+/** "Delete all my data" on the desktop: the account first, if asked (a
+ * refusal changes nothing here), then this computer's files on restart. */
+async function deleteAllOnThisComputer(account: boolean): Promise<void> {
+  try {
+    await invoke("delete_all_data", { account });
+  } catch (e) {
+    throw new Error(typeof e === "string" ? e : e instanceof Error ? e.message : "Couldn't delete everything. Try again.", { cause: e });
+  }
+  await clearPageStorage();
+  await relaunch();
+}
+
+/** Whether someone is signed in here (read without the keychain). */
+function useSignedIn(): boolean {
+  const [signedIn, setSignedIn] = useState(false);
+  useEffect(() => {
+    void signedInUserId().then((id) => setSignedIn(!!id), () => undefined);
+  }, []);
+  return signedIn;
 }

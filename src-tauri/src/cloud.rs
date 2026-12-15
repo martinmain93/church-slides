@@ -85,10 +85,10 @@ pub struct Credentials {
 
 // --- Keychain ----------------------------------------------------------------
 
-// Unused in test builds, which swap in an in-memory store.
-#[cfg_attr(test, allow(dead_code))]
+// Unused in tests (memory) and development builds (a file).
+#[cfg_attr(any(test, debug_assertions), allow(dead_code))]
 const KEYCHAIN_SERVICE: &str = "com.churchslides.app.cloud-relay";
-#[cfg_attr(test, allow(dead_code))]
+#[cfg_attr(any(test, debug_assertions), allow(dead_code))]
 const KEYCHAIN_USER: &str = "cloudflare";
 
 /// Somewhere to keep one secret. The keychain in the app; memory in tests.
@@ -98,7 +98,7 @@ trait SecretStore: Send + Sync {
     fn delete(&self) -> Result<()>;
 }
 
-#[cfg_attr(test, allow(dead_code))]
+#[cfg_attr(any(test, debug_assertions), allow(dead_code))]
 struct Keychain;
 
 impl SecretStore for Keychain {
@@ -146,8 +146,28 @@ impl SecretStore for MemoryStore {
 fn secrets() -> Box<dyn SecretStore> {
     #[cfg(test)]
     return Box::new(MemoryStore);
-    #[cfg(not(test))]
+    // Development builds: a file in the app's own data folder, not the
+    // keychain (see `dev_secrets`), and never the released app's token.
+    #[cfg(all(not(test), debug_assertions))]
+    return Box::new(DevFile);
+    #[cfg(all(not(test), not(debug_assertions)))]
     Box::new(Keychain)
+}
+
+#[cfg(all(not(test), debug_assertions))]
+struct DevFile;
+
+#[cfg(all(not(test), debug_assertions))]
+impl SecretStore for DevFile {
+    fn get(&self) -> Result<Option<String>> {
+        crate::dev_secrets::FileSecret { name: "cloud-relay" }.get()
+    }
+    fn set(&self, secret: &str) -> Result<()> {
+        crate::dev_secrets::FileSecret { name: "cloud-relay" }.set(secret)
+    }
+    fn delete(&self) -> Result<()> {
+        crate::dev_secrets::FileSecret { name: "cloud-relay" }.delete()
+    }
 }
 
 fn save_credentials(creds: &Credentials) -> Result<()> {

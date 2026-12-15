@@ -5,13 +5,13 @@
  * a service or a song; `AskButton` opens the panel from its navigation.
  */
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArrowUp, Camera, FileText, Image as ImageIcon, Loader2, Mic, Paperclip, Sparkles, Square, X } from "lucide-react";
 
 import { ATTACH_ACCEPT, importForAsk, isImage, photoForAsk } from "@/assistant/attachments";
 import type { AssistantBackend } from "@/assistant/backend";
 import { AssistantError, Conversation, type Step, type Whereabouts } from "@/assistant/conversation";
-import { onThreadChange, Thread, type Memory, type Turn } from "@/assistant/thread";
+import { onThreadChange, Thread, undoable, type Memory, type Turn } from "@/assistant/thread";
 import { canListen, startListening, transcribe, type Listening } from "@/assistant/mic";
 import { ASSISTANT_MODELS, assistantModel, setAssistantModel, useAssistantModel, type AssistantModel } from "@/assistant/models";
 import { usePlatform } from "@/components/platform";
@@ -94,7 +94,8 @@ export function AssistantProvider({
   // On a phone the panel fills the screen: close it to show what a link opens.
   const openLink = useCallback(
     (link: NonNullable<Step["link"]>) => {
-      if (!window.matchMedia?.("(min-width: 1024px)").matches) setShown(false);
+      // The notes are in Account, under where the panel sits: close it to show them.
+      if (link.kind === "notes" || !window.matchMedia?.("(min-width: 1024px)").matches) setShown(false);
       onOpenLink(link);
     },
     [onOpenLink],
@@ -179,11 +180,22 @@ function Panel({
   const conversation = useMemo(() => new Conversation(backend, assistantModel, thread), [backend, thread]);
   /** The kept thread, oldest first. */
   const [turns, setTurns] = useState<Turn[]>([]);
+  /** The notes Ask still keeps: a "Remembered" line for one forgotten since says so. */
+  const [noteIds, setNoteIds] = useState<ReadonlySet<string>>(new Set());
   /** How many of the latest turns are shown: more as you scroll up. */
   const [showing, setShowing] = useState(PAGE);
   /** The request being carried out, shown until it's kept. */
   const [asking, setAsking] = useState<{ text: string; files: string[] } | null>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** The thread's height before an older page was added. */
+  const paging = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el && paging.current !== null) el.scrollTop += el.scrollHeight - paging.current;
+    paging.current = null;
+    // Too short to scroll (a tall screen): there's no way to ask for more, so show more.
+    if (el && el.scrollHeight <= el.clientHeight && showing < turns.length) setShowing((n) => n + PAGE);
+  }, [showing, turns.length]);
   const [draft, setDraft] = useState("");
   const [working, setWorking] = useState(false);
   const [steps, setSteps] = useState<Step[]>([]);
@@ -217,7 +229,10 @@ function Panel({
   }, [shown]);
   useEffect(() => {
     let live = true;
-    const load = () => void thread.turns().then((t) => live && setTurns(t));
+    const load = () => {
+      void thread.turns().then((t) => live && setTurns(t));
+      void thread.memories().then((m) => live && setNoteIds(new Set(m.map((n) => n.id))));
+    };
     load();
     const off = onThreadChange(load);
     return () => {
@@ -332,24 +347,25 @@ function Panel({
   /** Which turn is being undone. */
   const [undoing, setUndoing] = useState<string | null>(null);
   async function undoTurn(t: Turn) {
-    if (!backend.undo || !t.undo || t.undo.undone || busy.current) return;
+    if (!backend.undo || !undoable(t) || busy.current) return;
     busy.current = true;
     setUndoing(t.id);
     let said: string;
+    let result: "all" | "some" | "none";
     try {
-      const r = await backend.undo(t.undo.records);
-      said = r.skipped.length
-        ? `Undone, except ${listed(r.skipped)}: changed since, so I left ${r.skipped.length === 1 ? "it" : "them"}.`
-        : r.undone
-          ? "Undone."
-          : "Nothing to undo: it had all changed since.";
+      const r = await backend.undo(t.undo!.records);
+      result = !r.skipped.length ? "all" : r.undone ? "some" : "none";
+      said = result === "all" ? "Undone." : result === "some" ? `Undone, except ${listed(r.skipped)}.` : `Not undone: ${listed(r.skipped)}.`;
     } catch (err) {
       busy.current = false;
       setUndoing(null);
       toastFailed(err instanceof Error ? err.message : String(err));
       return;
     }
-    await thread.update(t.id, { undo: { ...t.undo, undone: said } }).catch(() => undefined);
+    // Used: the copies it kept go. Refused outright: kept, so it can be tried
+    // again once things are back as Ask left them.
+    const undo = result === "none" ? { records: t.undo!.records, refused: said } : { records: [], undone: said, result };
+    await thread.update(t.id, { undo }).catch(() => undefined);
     busy.current = false;
     setUndoing(null);
   }
@@ -458,12 +474,12 @@ function Panel({
         aria-live="polite"
         data-testid="assistant-thread"
         onScroll={(e) => {
-          // At the top with more above: show the next page, keeping the place.
+          // At the top with more above: show the next page, keeping the place
+          // (one page at a time: the height is put right once it's drawn).
           const el = e.currentTarget;
-          if (el.scrollTop > 40 || showing >= turns.length) return;
-          const from = el.scrollHeight;
+          if (el.scrollTop > 40 || showing >= turns.length || paging.current !== null) return;
+          paging.current = el.scrollHeight;
           setShowing((n) => n + PAGE);
-          requestAnimationFrame(() => list.current && (list.current.scrollTop += list.current.scrollHeight - from));
         }}
       >
         {turns.length === 0 && !working && (
@@ -479,7 +495,9 @@ function Panel({
               turn={t}
               day={i === 0 || dayOf(shownTurns[i - 1]!.at) !== dayOf(t.at) ? dayLabel(t.at) : null}
               onOpen={onOpenLink}
-              onUndo={backend.undo && !working ? () => void undoTurn(t) : undefined}
+              onUndo={backend.undo ? () => void undoTurn(t) : undefined}
+              busy={working}
+              noteIds={noteIds}
               undoing={undoing === t.id}
             />
           ))}
@@ -620,6 +638,8 @@ function TurnView({
   onOpen,
   onUndo,
   undoing,
+  busy = false,
+  noteIds,
 }: {
   turn: Turn;
   /** A day divider above it ("Today", "Sun 6 Dec"). */
@@ -627,8 +647,13 @@ function TurnView({
   onOpen: (link: NonNullable<Step["link"]>) => void;
   onUndo?: () => void;
   undoing: boolean;
+  /** Ask is working on a request: Undo waits. */
+  busy?: boolean;
+  noteIds: ReadonlySet<string>;
 }) {
-  const canUndo = !!turn.undo?.records.length;
+  const canUndo = !!turn.undo?.undone || undoable(turn);
+  // Only what was really taken back reads as gone.
+  const gone = turn.undo?.result ? turn.undo.result === "all" : !!turn.undo?.undone;
   return (
     <>
       {day && (
@@ -642,7 +667,7 @@ function TurnView({
         <Bubble you text={turn.asked} files={turn.files} />
       </li>
       <li className="flex flex-col gap-1.5" data-testid="assistant-turn">
-        {turn.steps.length > 0 && <Steps steps={turn.steps} onOpen={onOpen} />}
+        {turn.steps.length > 0 && <Steps steps={turn.steps} onOpen={onOpen} undone={gone} noteIds={noteIds} />}
         {canUndo &&
           (turn.undo!.undone ? (
             <p className="text-xs text-muted-foreground" data-testid="assistant-undone">
@@ -650,18 +675,27 @@ function TurnView({
             </p>
           ) : (
             onUndo && (
-              <button
-                type="button"
-                className="min-h-11 self-start text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-60 lg:min-h-6"
-                onClick={onUndo}
-                disabled={undoing}
-                data-testid="assistant-undo"
-              >
-                {undoing ? "Undoing…" : "Undo these changes"}
-              </button>
+              <>
+                {turn.undo!.refused && (
+                  <p className="text-xs text-muted-foreground" data-testid="assistant-refused">
+                    {turn.undo!.refused} Put it back as Ask left it to undo, or change it by hand.
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="min-h-11 self-start text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-60 lg:min-h-6"
+                  onClick={onUndo}
+                  disabled={undoing || busy}
+                  data-testid="assistant-undo"
+                >
+                  {undoing ? "Undoing…" : turn.steps.length === 1 ? "Undo this change" : "Undo these changes"}
+                </button>
+              </>
             )
           ))}
-        <Bubble text={turn.reply} failed={turn.failed} />
+        <div className={cn("contents", gone && "[&>div]:opacity-60")}>
+          <Bubble text={turn.reply} failed={turn.failed} />
+        </div>
       </li>
     </>
   );
@@ -719,18 +753,19 @@ export function AssistantMemories() {
     <div className="flex flex-col gap-1.5 text-sm" data-testid="assistant-memories">
       <span className="font-medium">What Ask remembers</span>
       {memories.length === 0 ? (
-        <span className="text-xs text-muted-foreground">Nothing yet. Ask keeps notes on how you do things, on this device only.</span>
+        <span className="text-xs text-muted-foreground">No notes yet. Ask keeps notes on how you do things, on this device only.</span>
       ) : (
         <>
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col divide-y divide-border">
             {memories.map((m) => (
-              <li key={m.id} className="flex items-start gap-2 rounded-md border border-border px-2 py-1">
+              <li key={m.id} className="flex items-center gap-2 py-0.5">
                 <span className="flex-1 py-1">{m.note}</span>
                 <button
                   type="button"
-                  className="flex size-11 shrink-0 items-center justify-center text-muted-foreground hover:text-foreground lg:size-7"
+                  className="flex size-11 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground lg:size-8"
                   onClick={() => void thread.forget(m.id)}
                   aria-label={`Forget “${m.note}”`}
+                  title="Forget this"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -744,25 +779,32 @@ export function AssistantMemories() {
   );
 }
 
-function Steps({ steps, onOpen }: { steps: Step[]; onOpen: (link: NonNullable<Step["link"]>) => void }) {
+function Steps({ steps, onOpen, undone = false, noteIds }: { steps: Step[]; onOpen: (link: NonNullable<Step["link"]>) => void; undone?: boolean; noteIds?: ReadonlySet<string> }) {
   return (
     <ul className="flex flex-col gap-1 text-xs text-muted-foreground" data-testid="assistant-steps">
-      {steps.map((s, i) => (
-        <li key={i} className="flex items-center gap-1.5">
-          <span aria-hidden>✓</span>
-          {s.link ? (
-            <button type="button" className="min-h-11 text-left underline underline-offset-2 hover:text-foreground lg:min-h-6" onClick={() => onOpen(s.link!)}>
-              {s.title}
-              {s.name && `: ${s.name}`}
-            </button>
-          ) : (
-            <span>
-              {s.title}
-              {s.name && `: ${s.name}`}
-            </span>
-          )}
-        </li>
-      ))}
+      {steps.map((s, i) => {
+        // A note forgotten since: history, like an undone change.
+        const forgotten = s.link?.kind === "notes" && !!s.link.id && !!noteIds && !noteIds.has(s.link.id);
+        // Undone or forgotten: what it did is history, no longer a link to follow.
+        const past = forgotten || (undone && s.link?.kind !== "notes");
+        return (
+          <li key={i} className={cn("flex items-center gap-1.5", past && "opacity-70")} data-forgotten={forgotten || undefined}>
+            <span aria-hidden>✓</span>
+            {s.link && !past ? (
+              <button type="button" className="min-h-11 text-left underline underline-offset-2 hover:text-foreground lg:min-h-6" onClick={() => onOpen(s.link!)}>
+                {s.title}
+                {s.name && `: ${s.name}`}
+              </button>
+            ) : (
+              <span className={cn(past && "line-through")}>
+                {s.title}
+                {s.name && `: ${s.name}`}
+              </span>
+            )}
+            {forgotten && <span>(forgotten)</span>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
