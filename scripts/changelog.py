@@ -73,6 +73,13 @@ def find(version: str) -> tuple[str, str, list[str]] | None:
     return next((e for e in entries(CHANGELOG.read_text()) if e[0] == version), None)
 
 
+def plain(text: str) -> str:
+    """A bullet without its markdown: **bold**, `code`, [links](...) as words."""
+    text = re.sub(r"\*\*(.+?)\*\*", r"\1", text)
+    text = re.sub(r"`(.+?)`", r"\1", text)
+    return re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+
+
 def inline(text: str) -> str:
     out = html.escape(text, quote=False)
     out = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", out)
@@ -260,7 +267,8 @@ def write_manifest(out: Path, version: str, base_url: str) -> None:
     }
     manifest = {
         "version": version,
-        "notes": "\n".join(f"- {b}" for b in e[2]) if e else "",
+        # Plain: versions before 0.5.2 show the notes as typed, asterisks and all.
+        "notes": "\n".join(f"- {plain(b)}" for b in e[2]) if e else "",
         "pub_date": datetime.datetime.now(datetime.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "platforms": platforms,
     }

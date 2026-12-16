@@ -105,7 +105,8 @@ export function layoutLines(items: PdfTextItem[]): Line[] {
   const body = [...bySize.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 10;
   // Only text shaped like a chord extension: headings and footers set in a
   // small font are lines of their own.
-  const EXTENSION = /^\(?(?:sus|maj|ma|add|min|dim|aug|alt|no|m|[#b♯♭+-])?\d{0,2}(?:\(\d+\))?(?:sus\d?)?\)?$/i;
+  // A part in brackets may name what it adds or leaves out: "(4)", "(no3)", "(add9)".
+  const EXTENSION = /^\(?(?:sus|maj|ma|add|min|dim|aug|alt|no|omit|m|[#b♯♭+-])?\d{0,2}(?:\((?:no|omit|add|sus|[#b♯♭])?\d+\))?(?:sus\d?)?\)?$/i;
   const small = (it: PdfTextItem) =>
     it.str.trim() !== "" && it.size < body * 0.85 && EXTENSION.test(it.str.trim());
 

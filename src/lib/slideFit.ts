@@ -25,6 +25,9 @@ export const SCALE_LIMIT = 0.1;
 export const LINE_CAP = 0.12;
 /** The most letters may open or close, in em, before it looks wrong. */
 const MAX_LETTER = 0.05;
+/** The most a gap between words may close, in em (letter spacing counts on
+ * the space too): about a quarter of a space, so words never run together. */
+const MAX_SQUEEZE = 0.06;
 /** The share of the screen's width a line may be fitted to. */
 const MARGIN = 0.97;
 /** Word gaps move this many times as much as letter gaps. */
@@ -117,9 +120,12 @@ export function fitSlide(
     if (Math.abs(delta) > LINE_CAP * (lineTarget / scale)) return null;
     const chars = [...line].length;
     const gaps = line.trim().split(/\s+/).length - 1;
-    const letter = delta / (chars + WORD_TO_LETTER * gaps);
-    if (Math.abs(letter) > MAX_LETTER) return null;
-    return { letter, word: letter * WORD_TO_LETTER };
+    // Spread: words open more than letters. Squeezed: words close no more
+    // than letters do, or the gaps between words disappear.
+    const toLetter = delta > 0 ? WORD_TO_LETTER : 1;
+    const letter = delta / (chars + toLetter * gaps);
+    if (Math.abs(letter) > (delta > 0 ? MAX_LETTER : MAX_SQUEEZE / 2)) return null;
+    return { letter, word: letter * toLetter };
   });
   return { scale, lines: fits };
 }

@@ -42,6 +42,20 @@ describe("PDF chord sheets", () => {
     expect(text).toContain("[G2]");
   });
 
+  it("joins a raised extension in pieces, \"(no3)\" included, back onto its chord", () => {
+    const text = pagesToChartText([[
+      run("Title", 40, 760, 15),
+      run("A long lyric line that sets the body text size nicely", 40, 600),
+      run("Em", 40, 700),
+      { str: "7", x: 54, y: 704.8, width: 5, size: 10 },
+      { str: "sus", x: 59, y: 704.8, width: 14, size: 10 },
+      { str: "2(no3)", x: 73, y: 704.8, width: 26, size: 10 },
+      run("Come thou fount of every blessing", 40, 686),
+    ]]);
+    expect(text).toMatch(/\[Em7sus2\(no3\)\]Come/);
+    expect(text).not.toMatch(/^7 ?sus/m);
+  });
+
   it("reads a two-column page left column first", () => {
     const left = Array.from({ length: 12 }, (_, i) => run(`left line ${i}`, 40, 700 - i * 14));
     const right = Array.from({ length: 12 }, (_, i) => run(`right line ${i}`, 330, 700 - i * 14));

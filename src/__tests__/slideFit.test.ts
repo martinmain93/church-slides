@@ -78,4 +78,16 @@ describe("evening out lines", () => {
     expect(widthAfter(line(42), fit, 1)).toBeCloseTo(20);
     expect(widthAfter(line(40), fit, 0)).toBeCloseTo(20);
   });
+
+  it("never closes the gaps between words so far that words run together", () => {
+    // Slides of one width, and one with longer lines: those get squeezed.
+    const song = [line(40), line(40), line(40)];
+    const lyrics = `${line(47)}\n${line(47)}`;
+    const fit = fitSlide(lyrics, song, measure, AVAIL);
+    expect(fit.lines.some((l) => l && l.word < 0)).toBe(true);
+    for (const l of fit.lines) {
+      // Letter spacing lands on the space too: the gap closes by both.
+      if (l && l.word < 0) expect(-(l.letter + l.word)).toBeLessThanOrEqual(0.06 + 1e-9);
+    }
+  });
 });
