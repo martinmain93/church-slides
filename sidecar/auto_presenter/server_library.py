@@ -150,6 +150,32 @@ async def apply_imported_song(
     return item_idx
 
 
+#: Scorer steps in a row that heard no line of the song on screen before a
+#: words-don't-fit verdict blanks it (`OffSetlistWatcher.lost`). Words alone
+#: blanked 70-160 s of the 9 goldens with one check; the scorer agreeing
+#: kept the guitar run's off-set song and nothing in the goldens but talk.
+LOST_UNHEARD_STEPS = 2
+
+
+def _screen_item(matcher: MatchingEngine) -> int | None:
+    screen = getattr(matcher, "_screen", None)
+    if screen is not None:
+        return screen[0]
+    return getattr(matcher, "current_item_idx", None)
+
+
+def _song_lost(watcher, screen: int | None) -> bool:
+    """`OffSetlistWatcher.lost`, and the follower (when one runs) has stopped
+    hearing the song on screen."""
+    if not watcher.lost or screen is None:
+        return False
+    followers = _state.followers
+    song = followers.songs.get(screen) if followers is not None else None
+    if song is None:
+        return True
+    return getattr(song.follower, "unheard_steps", 0) >= LOST_UNHEARD_STEPS
+
+
 async def observe_off_setlist(
     matcher: MatchingEngine, director: Director, event
 ) -> None:
@@ -175,6 +201,12 @@ async def observe_off_setlist(
             "mode": director.mode,
             "setlist": [i.song_id for i in setlist.items],
         }))
+    screen = _screen_item(matcher)
+    current = (
+        setlist.items[screen].song_id
+        if screen is not None and 0 <= screen < len(setlist.items)
+        else None
+    )
     imported = watcher.observe(
         words=[w.text for w in event.words],
         t_seconds=event.t_end,
@@ -184,7 +216,9 @@ async def observe_off_setlist(
         chord=_state.last_chord,
         chord_t=_state.last_chord_t,
         chords_enabled=_state.music_chords,
+        current_song_id=current,
     )
+    _state.song_lost = _song_lost(watcher, screen)
     if imported is None:
         return
     if director.mode != "active" and imported.reason != "spoken":

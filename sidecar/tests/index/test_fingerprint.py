@@ -206,3 +206,57 @@ def test_watcher_ignores_a_transcription_loop():
     watcher = OffSetlistWatcher(_index(loop, MEADOW))
     words = "hi it's yours hi it's yours hi it's yours hi it's yours".split()
     assert _watch(watcher, _setlist(("meadow", OTHER_SET)), words=words) == []
+
+
+# A library song that quotes another (lines invented).
+QUOTING = catalog_song_from_body(
+    "quoting",
+    "Shore Medley",
+    "[verse 1]\nBright the morning over open sea\n\n"
+    "[verse 2]\nLantern burning on the harbour wall\nguide the weary sailors home tonight\n\n"
+    "[verse 3]\nCalm the water calm the restless tide\n\n"
+    "[verse 4]\nFar beyond the lighthouse beam we row\nevery oar together pulling slow",
+)
+
+
+def test_watcher_imports_a_song_another_library_song_quotes():
+    """Two library songs holding the same sung lines put the same words on
+    screen; tied, neither was ever imported (2026-12-15)."""
+    watcher = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    hits = _watch(watcher, _setlist(("meadow", OTHER_SET)))
+    assert [h.song_id for h in hits] == ["lantern"]  # the song those lines make up most of
+
+
+def test_watcher_votes_for_quoting_songs_count_together():
+    watcher = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,))
+    watcher._wins[-1] = (watcher._wins[-1][0], "quoting")  # the last win went to the quoting song
+    assert [h.song_id for h in _watch(watcher, setlist, times=(3.0,))] == ["lantern"]
+
+
+def test_watcher_marks_the_song_on_screen_lost_when_another_fits():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,), current_song_id="meadow")
+    assert watcher.lost
+    meadow = "golden meadow under silver skies quiet waters where the swallows fly".split()
+    _watch(watcher, setlist, times=(3.0,), words=meadow, current_song_id="meadow")
+    assert not watcher.lost
+
+
+def test_garbled_words_fitting_no_song_are_not_lost():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    words = "arms and your toes gonna love your sister maybe tonight".split()
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,), words=words, current_song_id="meadow")
+    assert not watcher.lost
+
+
+def test_lost_clears_when_the_song_on_screen_changes():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,), current_song_id="meadow")
+    assert watcher.lost
+    _watch(watcher, setlist, times=(1.5,), current_song_id="lantern")
+    assert not watcher.lost

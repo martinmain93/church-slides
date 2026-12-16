@@ -126,6 +126,11 @@ class _ServerState:
         self.song_probation: tuple[int, float, list[float]] | None = None
         #: The song the AI changed to was then not heard: blank until it is.
         self.song_unconfirmed: bool = False
+        #: The words no longer fit the song on screen and the follower has
+        #: stopped hearing it: blank until they fit again, the song changes,
+        #: or the song being sung comes in from the library
+        #: (`server_library.observe_off_setlist`).
+        self.song_lost: bool = False
         #: Whether a band is playing, from the session's chord analyser
         #: (`music.band`).
         self.band = BandPresence()
