@@ -75,6 +75,7 @@ from auto_presenter.eval.metrics import (  # noqa: E402
     wrong_slide_rate,
 )
 from auto_presenter.eval.replay import load_recording  # noqa: E402
+from auto_presenter.eval.speech_check import require_shipped_speech  # noqa: E402
 from auto_presenter.eval.types import Decision  # noqa: E402
 from auto_presenter.leadsheet import parse_lead_sheet  # noqa: E402
 from auto_presenter.protocol import ParticleFilterTunables  # noqa: E402
@@ -393,6 +394,8 @@ def main() -> int:
         if k not in ParticleFilterTunables.model_fields:
             raise SystemExit(f"unknown tunable {k}")
         TUNABLE_OVERRIDES[k] = json.loads(v)
+    if not args.online_speech:
+        require_shipped_speech(args.backend, TUNABLE_OVERRIDES)
     global LEARNING_DB, ONNX_SCORER, ONNX_THREADS, CAPTURE, NO_BLANK, SONG_LIBRARY
     SONG_LIBRARY = args.song_library.expanduser().resolve() if args.song_library else None
     LEARNING_DB = args.learning_db

@@ -47,7 +47,10 @@ say "Installing the AI engine's Python environment (sidecar/.venv)"
   if [[ "$(uname -s)" == "Darwin" && "$(uname -m)" == "arm64" ]]; then
     # Whisper on the Apple-silicon GPU. mlx-whisper declares torch but never
     # imports it while transcribing; removing it saves ~500 MB.
-    uv pip install -e ".[mlx]"
+    # Qwen3-ASR is the Mac app's speech engine (asr_qwen_streaming). Without
+    # it the engine quietly falls back to Whisper, and evals measure the
+    # wrong thing.
+    uv pip install -e ".[mlx,qwen]"
     uv pip uninstall torch 2>/dev/null || true
   fi
   # Used by the evals and the perf scripts, not by the app.
