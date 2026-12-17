@@ -164,16 +164,22 @@ def _screen_item(matcher: MatchingEngine) -> int | None:
     return getattr(matcher, "current_item_idx", None)
 
 
+def _unheard(screen: int | None) -> bool | None:
+    """The follower has stopped hearing the song on screen; None with no
+    follower for it."""
+    followers = _state.followers
+    song = followers.songs.get(screen) if followers is not None and screen is not None else None
+    if song is None:
+        return None
+    return getattr(song.follower, "unheard_steps", 0) >= LOST_UNHEARD_STEPS
+
+
 def _song_lost(watcher, screen: int | None) -> bool:
     """`OffSetlistWatcher.lost`, and the follower (when one runs) has stopped
     hearing the song on screen."""
     if not watcher.lost or screen is None:
         return False
-    followers = _state.followers
-    song = followers.songs.get(screen) if followers is not None else None
-    if song is None:
-        return True
-    return getattr(song.follower, "unheard_steps", 0) >= LOST_UNHEARD_STEPS
+    return _unheard(screen) is not False
 
 
 async def observe_off_setlist(
@@ -217,6 +223,7 @@ async def observe_off_setlist(
         chord_t=_state.last_chord_t,
         chords_enabled=_state.music_chords,
         current_song_id=current,
+        current_unheard=bool(_unheard(screen)),
     )
     _state.song_lost = _song_lost(watcher, screen)
     if imported is None:

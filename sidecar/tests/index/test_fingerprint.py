@@ -245,6 +245,22 @@ def test_watcher_marks_the_song_on_screen_lost_when_another_fits():
     assert not watcher.lost
 
 
+def test_one_check_imports_when_the_song_on_screen_is_unheard_and_lost():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    hits = _watch(watcher, _setlist(("meadow", OTHER_SET)), times=(1.0,),
+                  current_song_id="meadow", current_unheard=True)
+    assert [h.song_id for h in hits] == ["lantern"]
+
+
+def test_unheard_alone_still_needs_two_checks():
+    # the song on screen still holds the words being sung: not lost
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    both = SUNG + "golden meadow under silver skies quiet waters".split()
+    assert _watch(watcher, _setlist(("meadow", OTHER_SET)), times=(1.0,), words=both,
+                  current_song_id="meadow", current_unheard=True) == []
+    assert not watcher.lost
+
+
 def test_garbled_words_fitting_no_song_are_not_lost():
     watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
     words = "arms and your toes gonna love your sister maybe tonight".split()

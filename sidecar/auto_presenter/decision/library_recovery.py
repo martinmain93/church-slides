@@ -128,6 +128,13 @@ class LibrarySearchConfig:
     #: off-setlist song is being sung, and at 0.45 it held recovery back by
     #: up to 100 s. Sung events run p95 0.41 / p99 0.67 (2026-09-28).
     max_talking_score: float = 0.6
+    #: Import on one winning check, not `confirm_checks`, when the song on
+    #: screen is out of the running on both counts: the follower has stopped
+    #: hearing it (`observe(current_unheard=True)`) and the same check finds
+    #: it `lost`. Unheard alone imported a carol sharing "Christ the Lord"
+    #: with the one being sung, and a song in a meeting recording; a lower
+    #: `min_words` while unheard changed nothing (2026-12-16).
+    unheard_lost_confirm: bool = True
     cooldown_seconds: float = 20.0
     #: Chord evidence is required only when the analyser has been producing
     #: it. Rooms with the music panel off still recover from lyrics.
@@ -195,7 +202,10 @@ class OffSetlistWatcher:
         chord_t: float | None,
         chords_enabled: bool,
         current_song_id: str | None = None,
+        current_unheard: bool = False,
     ) -> ImportSong | None:
+        """`current_unheard`: the follower has stopped hearing the song on
+        screen (`LibrarySearchConfig.unheard_lost_confirm`)."""
         cfg = self.config
         if current_song_id != self._lost_for:
             self._lost_for, self.lost = current_song_id, False
@@ -229,9 +239,11 @@ class OffSetlistWatcher:
         if self._wins and self._wins[-1][1] != song_id and self._wins[-1][1] not in self._group:
             self._wins.clear()
         self._wins.append((t_seconds, song_id))
-        if len(self._wins) < cfg.confirm_checks:
+        out_of_running = cfg.unheard_lost_confirm and current_unheard and self.lost
+        confirm = 1 if out_of_running else cfg.confirm_checks
+        if len(self._wins) < confirm:
             return None
-        if t_seconds - self._wins[0][0] < cfg.confirm_span_seconds:
+        if confirm > 1 and t_seconds - self._wins[0][0] < cfg.confirm_span_seconds:
             return None
         self._wins.clear()
         self._cooldown_until = t_seconds + cfg.cooldown_seconds
