@@ -127,6 +127,46 @@ transcript updates. That was other load on the Mac. Compare
 `transcript_partial` counts between paired runs before trusting a
 real-time difference.
 
+## Rerun on Qwen, and warm candidates (2026-12-17)
+
+The numbers above are on Whisper: `setup_dev.sh` never installed the
+sidecar's `qwen` extra, so the evals fell back to Whisper with only a log
+warning, while the Mac app (and the live test) ran Qwen3-ASR. Fixed in
+`5be09fe`: the setup installs it, and both real-time evals stop if it's
+missing unless `--tunable asr_qwen_streaming=false` asks for Whisper.
+
+Guitar recording, real time, Qwen:
+
+| Run | Wrong | Perceived | Anticipation | ASR pass | Off-set song |
+|---|---|---|---|---|---|
+| Whisper, 3 runs | 0.145-0.146 | 0.123-0.128 | +2.5 s | ~600 ms | 641 s / 648 s / none |
+| Qwen `5be09fe` | 0.145 | 0.114 | +2.2 s | 374 ms | blank 631 s, "Everything And Nothing Less" 639 s |
+| Qwen `048f6a6` | 0.136 | 0.122 | +2.2 s | 364 ms | "I Surrender All" 652 s, Maybe: the other two |
+
+Qwen hears the off-set hymn almost word for word ("all to Jesus I
+surrender, all to him I freely give, I will ever love and trust him").
+O Come goes 1 -> 3 at 237 s, which is right for this audio: the corrected
+timeline has verse 3 sung at 234 s (the singer followed the live screen's
+skip), so this recording can't show the weak-jump fix any more.
+
+**Warm candidates (`048f6a6`).** The first Qwen run imported a song that
+quotes "I Surrender All"'s verse; at the chorus it had no slide, and the
+screen drifted onto its scripture slides. The watcher now keeps the
+import's shared-lines rivals as warm candidates (`maybe`, shown beside the
+title as "Maybe: ..."). Every check compares them with the song on screen
+on the same pairs: a candidate holding at least 3 pairs the screen's song
+lacks, and more pairs in all, takes its place in the set; one the screen's
+song beats that way is dropped. This is word-pair voting, not the score
+follower running each candidate; that would cost a follower per candidate.
+Unit tests cover the swap; neither Qwen run needed one.
+
+**Sound-alikes.** Aligning Qwen's words from the 9 church goldens (Nov
+runs) to their lyrics: 83% of aligned words already share the Double
+Metaphone code; the rest are short words (you/are, it/is) and endings
+(could've/could, fights/fight). Matching codes on their first 4 letters
+changed nothing on the replay sets; on 3 it added a false import. Not
+built; recheck on Qwen dumps from the full run.
+
 ## Tried and not kept
 
 All replayed over the same inputs: probes, goldens, talk and the guitar run.
