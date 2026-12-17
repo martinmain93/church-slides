@@ -128,6 +128,13 @@ class LibrarySearchConfig:
     #: against the winner. "My Heart Is Yours" held 6-8 of the 10 pairs "I
     #: Surrender All" held and blocked it at every check.
     rival_own_lines: bool = True
+    #: `shared_lines` and `rival_own_lines` only for a winner holding at least
+    #: this share of the query's pairs. Two phrases of talk ("this is why
+    #: you're") gave an announcement loop 4 of 14 pairs, and two other loops
+    #: holding the same phrase stopped counting as rivals (talk bench on Qwen,
+    #: 2026-12-17: 0.29-0.33). The songs they were made for won with
+    #: 0.56-0.67; 0.45 lost a probe that comes in at 0.4.
+    loose_rivals_share: float = 0.4
     #: Smoothed talking score at or above which no check counts. Not the
     #: 0.45 of the old watcher: the score rises when the setlist match is
     #: lost (low evidence is one of its terms), which is exactly when an
@@ -381,6 +388,7 @@ class OffSetlistWatcher:
         in_set = {item.song_id for item in setlist.items}
         ranked = sorted(pooled.items(), key=lambda kv: (-len(kv[1]), kv[0] not in in_set))
         top, top_m = ranked[0]
+        loose = len(top_m) >= cfg.loose_rivals_share * len(fps)
         if top not in in_set:
             # Library songs tied on the most pairs: the one those lines make
             # up most of ("I Surrender All", not a song quoting its verse).
@@ -400,7 +408,8 @@ class OffSetlistWatcher:
                 # holds only lines the winner holds: either puts the words
                 # being sung on screen, so it is no rival
                 or (
-                    2 * len(m) >= len(top_m)
+                    loose
+                    and 2 * len(m) >= len(top_m)
                     and len(m & top_m) >= cfg.shared_lines * len(m)
                 )
             )
@@ -410,7 +419,7 @@ class OffSetlistWatcher:
             return None
         rival = max(
             (
-                len(m - top_m) if cfg.rival_own_lines else len(m)
+                len(m - top_m) if cfg.rival_own_lines and loose else len(m)
                 for sid, m in ranked
                 if sid not in group
             ),

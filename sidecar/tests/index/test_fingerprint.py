@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from auto_presenter.decision.library_recovery import (
+    LibrarySearchConfig,
     OffSetlistWatcher,
     append_imported_song,
     search_lyrics,
@@ -233,6 +234,22 @@ def test_watcher_votes_for_quoting_songs_count_together():
     _watch(watcher, setlist, times=(1.0,))
     watcher._wins[-1] = (watcher._wins[-1][0], "quoting")  # the last win went to the quoting song
     assert [h.song_id for h in _watch(watcher, setlist, times=(3.0,))] == ["lantern"]
+
+
+def test_a_thin_match_keeps_songs_sharing_its_lines_as_rivals():
+    """A phrase inside talk gave an announcement loop a third of the pairs,
+    and loops holding the same phrase stopped counting against it (talk
+    bench, 2026-12-17)."""
+    talk = ("so then the designer said marketing wants different colours for the "
+            "remote and maybe a bigger button on the side").split()
+    words = SUNG[:10] + talk  # a quarter of the pairs
+    setlist = _setlist(("meadow", OTHER_SET))
+    thin = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    assert _watch(thin, setlist, words=words) == []
+    loose = OffSetlistWatcher(
+        _index(LANTERN, QUOTING, MEADOW), LibrarySearchConfig(loose_rivals_share=0.0)
+    )
+    assert [h.song_id for h in _watch(loose, setlist, words=words)] == ["lantern"]
 
 
 def test_watcher_marks_the_song_on_screen_lost_when_another_fits():

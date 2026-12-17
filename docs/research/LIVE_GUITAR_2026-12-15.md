@@ -164,8 +164,42 @@ Unit tests cover the swap; neither Qwen run needed one.
 runs) to their lyrics: 83% of aligned words already share the Double
 Metaphone code; the rest are short words (you/are, it/is) and endings
 (could've/could, fights/fight). Matching codes on their first 4 letters
-changed nothing on the replay sets; on 3 it added a false import. Not
-built; recheck on Qwen dumps from the full run.
+changed nothing on the replay sets; on 3 it added a false import. The
+same on the full run's Qwen dumps (9 goldens + guitar): 4 letters changed
+nothing, 3 imported a song into rec_20261002-185523_091. Not built: Qwen
+hears well enough that exact codes do the work.
+
+### Full gate on Qwen (`048f6a6` vs main, this Mac, no Modal)
+
+| Set | Wrong (branch / main) | Perceived | Anticipation |
+|---|---|---|---|
+| Church, 9 goldens + guitar | **0.230** / 0.253 | **0.135** / 0.152 | +861 / +1288 ms |
+| Public, 20 songs | 0.379 / 0.382 | 0.225 / 0.229 | +515 / +503 ms |
+
+The church gain is mostly rec_20261002-185523_091 (0.321 vs 0.505) and
+rec_20260818-214054_974 (0.133 vs 0.200). One import in all of it: the
+guitar run's "I Surrender All" at 0.58, Maybe: the two songs sharing its
+lines. Main never brought it in.
+
+**Lost blanks while singing.** rec_20260818-214054_974 blanked twice (8 s
+and 2 s) in the ad-libbed ending after the last scored change: 9 pairs in
+the window, none the song's, 4 another song's, and the follower missing 2-3
+steps. The guitar run's right blank looks the same on pairs (0 of 10, 4
+another song's), and a longer unheard run would delay it too. Left as is.
+
+**Talk bench: 1 false import in 265 min** (Whisper run of `bb165fd`: 0).
+In a meeting recording (IS1000a, 762 s) "The horse ... Yes ... This is why
+you're" brought in an announcement loop holding "this is why" (score
+0.33), with two other loops holding the same phrase as Maybe. The engine
+was 2.8 s behind then, so two checks saw that phrase with nothing after
+it; a rerun heard the same words, plus the next ones in time, and moved
+nothing. Main's watcher doesn't import it: the two looser rival rules
+(`shared_lines`, `rival_own_lines`) each let it through. They now apply
+only when the winner holds at least 40% of the heard pairs
+(`loose_rivals_share`); the songs they were made for win with 0.56-0.67.
+Replays: probes 7/7 (one 7 s later at 428 s; 0.45 lost it), 0 false
+imports on goldens, talk and the Qwen dumps, guitar runs unchanged, and
+the meeting moment no longer imports. Not rerun in real time.
 
 ## Tried and not kept
 
@@ -200,3 +234,4 @@ All replayed over the same inputs: probes, goldens, talk and the guitar run.
   - prefix matches ("serve" for "surrender");
   - runs that allow one wrong word.
 - The lost-song blank logs its reason as "(singing)".
+- Lost blanks during an ad-libbed ending (rec_20260818-214054_974, 10 s).
