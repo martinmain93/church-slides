@@ -298,6 +298,13 @@ export interface Hypothesis {
   marginal: number;
 }
 
+export interface ImportCandidatesMessage {
+  id?: number | null;
+  kind: "import_candidates";
+  song_id: string;
+  maybe?: MaybeSong[];
+}
+
 export interface ImportLibrarySongMessage {
   id?: number | null;
   kind: "import_library_song";
@@ -311,6 +318,8 @@ export interface ImportLibrarySongMessage {
   query?: string;
   reason?: "spoken" | "spontaneous";
   source?: "ai" | "voice";
+  replaces_song_id?: string | null;
+  maybe?: MaybeSong[];
 }
 
 export interface InspectLookbackRequest {
@@ -569,6 +578,11 @@ export interface LookbackWordView {
   pos: number;
   p: number;
   top: SlideProb[];
+}
+
+export interface MaybeSong {
+  song_id: string;
+  title: string;
 }
 
 export interface ModelDownloadProgressMessage {
@@ -1355,7 +1369,7 @@ export interface Word {
 
 export type ClientMessage = PingMessage | GetLearningStateRequest | DeletePerformanceRequest | InspectLookbackRequest | ListAudioDevicesRequest | StartAudioSessionRequest | StopAudioSessionRequest | RecordSlideChangeNotification | LiveScriptureNotification | ListRecordingsRequest | DeleteRecordingRequest | ExportRecordingRequest | LoadRecordingRequest | LoadRecordingAudioRequest | ReplayRecordingRequest | SaveGoldenRequest | InspectMusicRequest | RecommendModelRequest | AssessMachineRequest | ModelStatusRequest | PrepareModelRequest | SetAIModeRequest | AssistDismissRequest | SetBlankWhenIdleRequest | SetMusicAnalysisRequest | SetSpokenInstructionsRequest | SetTunablesRequest | UpdateSetlistContentRequest | ListInstructionModelsRequest | SetInstructionModelRequest | DownloadInstructionModelRequest | SetInstructionModelApiKeyRequest | ResolvePassagesRequest | FindScriptureReferencesRequest | PassageContextsRequest | SearchScriptureRequest | ListScriptureTranslationsRequest | InstallScriptureTranslationRequest | RemoveScriptureTranslationRequest | SearchScriptureCatalogRequest | PreviewScriptureImportRequest | CommitScriptureImportRequest | SuggestChordsRequest | SearchHymnsRequest | GetHymnRequest | SemanticSearchRequest | ParseLeadSheetRequest;
 
-export type ServerMessage = PongMessage | GetLearningStateResponse | InspectLookbackResponse | ErrorMessage | SlideChangeMessage | TranscriptPartialMessage | MusicAnalysisMessage | SingingStateMessage | SpokenInstructionMessage | ImportLibrarySongMessage | ShowScriptureMessage | LibrarySearchMessage | BeliefStateMessage | EngineTelemetryMessage | FlowPositionMessage | ListAudioDevicesResponse | AudioSessionStateMessage | AudioLevelMessage | PipelineHealthMessage | AIStatusEvent | AssistSuggestionMessage | AssistClearMessage | TunablesUpdatedMessage | SetlistContentUpdatedMessage | ModelDownloadProgressMessage | RecommendModelResponse | AssessMachineResponse | ModelStatusResponse | PrepareModelResponse | ListRecordingsResponse | DeleteRecordingResponse | ExportRecordingResponse | LoadRecordingResponse | LoadRecordingAudioResponse | ReplayRecordingResponse | SaveGoldenResponse | InspectMusicResponse | RecordingFinalizedMessage | ListInstructionModelsResponse | InstructionModelDownloadProgressMessage | ResolvePassagesResponse | FindScriptureReferencesResponse | PassageContextsResponse | SearchScriptureResponse | ListScriptureTranslationsResponse | InstallScriptureTranslationResponse | RemoveScriptureTranslationResponse | SearchScriptureCatalogResponse | PreviewScriptureImportResponse | CommitScriptureImportResponse | SuggestChordsResponse | SearchHymnsResponse | GetHymnResponse | SemanticSearchResponse | ParseLeadSheetResponse;
+export type ServerMessage = PongMessage | GetLearningStateResponse | InspectLookbackResponse | ErrorMessage | SlideChangeMessage | TranscriptPartialMessage | MusicAnalysisMessage | SingingStateMessage | SpokenInstructionMessage | ImportLibrarySongMessage | ImportCandidatesMessage | ShowScriptureMessage | LibrarySearchMessage | BeliefStateMessage | EngineTelemetryMessage | FlowPositionMessage | ListAudioDevicesResponse | AudioSessionStateMessage | AudioLevelMessage | PipelineHealthMessage | AIStatusEvent | AssistSuggestionMessage | AssistClearMessage | TunablesUpdatedMessage | SetlistContentUpdatedMessage | ModelDownloadProgressMessage | RecommendModelResponse | AssessMachineResponse | ModelStatusResponse | PrepareModelResponse | ListRecordingsResponse | DeleteRecordingResponse | ExportRecordingResponse | LoadRecordingResponse | LoadRecordingAudioResponse | ReplayRecordingResponse | SaveGoldenResponse | InspectMusicResponse | RecordingFinalizedMessage | ListInstructionModelsResponse | InstructionModelDownloadProgressMessage | ResolvePassagesResponse | FindScriptureReferencesResponse | PassageContextsResponse | SearchScriptureResponse | ListScriptureTranslationsResponse | InstallScriptureTranslationResponse | RemoveScriptureTranslationResponse | SearchScriptureCatalogResponse | PreviewScriptureImportResponse | CommitScriptureImportResponse | SuggestChordsResponse | SearchHymnsResponse | GetHymnResponse | SemanticSearchResponse | ParseLeadSheetResponse;
 
 export const DEFAULT_PARTICLE_FILTER_TUNABLES: ParticleFilterTunables = {
   target_margin_ms: 0,

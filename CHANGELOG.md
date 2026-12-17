@@ -11,6 +11,7 @@ refuses to release a version that has no entry here.
 ## Unreleased
 - Fixed: the AI could skip a verse on a weak match, such as verse 1 to verse 3.
 - Improved: when the band sings a library song that isn't in the set, the screen blanks once the current song stops fitting, and the song comes in sooner.
+- Improved: when another library song shares the lines being sung, its name shows as "Maybe:" beside the song the AI brought in, and the AI swaps it in, in the same place, if it turns out to fit better.
 - Fixed: with Even out lines on, a slightly long line could lose the spaces between its words.
 - Fixed: importing a PDF chord sheet could leave part of a chord (such as "7 sus 2(no3)") as a line of lyrics. Re-import the song, or delete the line, to fix one already in your library.
 - Fixed: update notices from older versions showed stray asterisks.

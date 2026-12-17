@@ -18,7 +18,7 @@ the same append so the operator's grid catches up.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from auto_presenter.index.fingerprint import (
@@ -49,6 +49,12 @@ class ImportSong:
     reason: Literal["spoken", "spontaneous"]
     already_in_setlist: bool = False
     existing_item_idx: int | None = None
+    #: Put this song in place of that one (an earlier import the words have
+    #: since gone against), not after the set.
+    replaces_song_id: str | None = None
+    #: Warm candidates, (song_id, title): library songs that held the same
+    #: lines when this one won. Shown beside the title as "Maybe: ...".
+    maybe: tuple[tuple[str, str], ...] = ()
 
     def item_content(self, item_idx: int) -> SetlistItemContent:
         return SetlistItemContent(
@@ -136,6 +142,16 @@ class LibrarySearchConfig:
     #: `min_words` while unheard changed nothing (2026-12-16).
     unheard_lost_confirm: bool = True
     cooldown_seconds: float = 20.0
+    #: Warm candidates (`OffSetlistWatcher.warm`): an imported song's
+    #: shared-lines rivals stay in the contest. One that holds at least this
+    #: many of the query's pairs the song on screen lacks, and more pairs in
+    #: all, takes its place; one the song on screen beats the same way is
+    #: dropped. "Everything And Nothing Less" won on "I Surrender All"'s
+    #: verse, then had no chorus and the screen drifted onto its scripture
+    #: slides (Qwen, 2026-12-17). 0: off.
+    warm_swap_votes: int = 3
+    #: At most this many warm candidates.
+    warm_max: int = 3
     #: Chord evidence is required only when the analyser has been producing
     #: it. Rooms with the music panel off still recover from lyrics.
     chord_max_age_seconds: float = 2.5
@@ -179,6 +195,13 @@ class OffSetlistWatcher:
     #: on an import.
     lost: bool = field(default=False, init=False)
     _lost_for: str | None = field(default=None, init=False)
+    #: The imported song whose warm candidates these are, and the candidates.
+    _warm_for: str | None = field(default=None, init=False)
+    warm: list[str] = field(default_factory=list, init=False)
+    _slide_of: dict = field(default_factory=dict, init=False)
+    #: Set by `observe` when it dropped a warm candidate: (imported song,
+    #: remaining (song_id, title) pairs). The caller tells the UI and clears it.
+    warm_changed: tuple[str, tuple[tuple[str, str], ...]] | None = field(default=None, init=False)
 
     def reset(self) -> None:
         self._recent.clear()
@@ -189,6 +212,7 @@ class OffSetlistWatcher:
         self._setlist_index = None
         self._fps_cache.clear()
         self.lost = False
+        self._warm_for, self.warm, self.warm_changed = None, [], None
 
     def observe(
         self,
@@ -212,9 +236,13 @@ class OffSetlistWatcher:
         self._recent.extend((t_seconds, w) for w in words)
         self._recent = [(t, w) for t, w in self._recent if t_seconds - t <= cfg.window_seconds]
 
+        if current_song_id != self._warm_for:
+            # the screen left the imported song (an operator, or another song)
+            self._warm_for, self.warm = None, []
         if silent or t_seconds - self._last_check < cfg.check_every_seconds:
             return None
-        if t_seconds < self._cooldown_until:
+        cooling = t_seconds < self._cooldown_until
+        if cooling and not self.warm:
             return None
         if talking_score >= cfg.max_talking_score:
             self._wins.clear()
@@ -228,6 +256,10 @@ class OffSetlistWatcher:
 
         self._pooled, self._fps = {}, frozenset()
         winner = self._contest(query, setlist)
+        if self.warm:
+            swap = self._weigh_warm(current_song_id, setlist, query)
+            if swap is not None or cooling:
+                return swap
         if current_song_id is not None:
             self._update_lost(current_song_id, setlist)
         if winner is None:
@@ -248,11 +280,71 @@ class OffSetlistWatcher:
         self._wins.clear()
         self._cooldown_until = t_seconds + cfg.cooldown_seconds
         self.lost = False
-        return _to_import(
+        in_set = {item.song_id for item in setlist.items}
+        warm = []
+        if cfg.warm_swap_votes > 0:
+            warm = sorted(
+                (s for s in self._group
+                 if s != song_id and s in self.index.songs and s not in in_set
+                 and not self._same_song(song_id, s, setlist)),
+                key=lambda s: -len(self._pooled.get(s, ())),
+            )[: cfg.warm_max]
+        imported = _to_import(
             self.index, song_id, setlist, section_key="", slide_idx=slide_idx,
             query=" ".join(query), score=votes / n_fps, runner_up=rival / n_fps,
             reason="spontaneous",
         )
+        if imported is not None and not imported.already_in_setlist:
+            self._warm_for, self.warm = song_id, warm
+            imported = replace(imported, maybe=self._titles(warm))
+        return imported
+
+    def _titles(self, song_ids) -> tuple[tuple[str, str], ...]:
+        return tuple((s, self.index.songs[s].title) for s in song_ids if s in self.index.songs)
+
+    def _weigh_warm(
+        self, current: str | None, setlist: IndexedSetlist, query: Sequence[str]
+    ) -> ImportSong | None:
+        """Swap the imported song for a warm candidate the words now favour,
+        or drop candidates they have gone against. Uses this check's pairs
+        (`_contest` left them in `_pooled`)."""
+        cfg = self.config
+        if current is None or current != self._warm_for:
+            return None
+        pooled = self._pooled
+        mine_all = pooled.get(current, set())
+        mine_fps = self._song_fps(current, setlist)
+        best, dropped = None, []
+        for sid in self.warm:
+            theirs = pooled.get(sid, set())
+            if (
+                len(theirs - mine_fps) >= cfg.warm_swap_votes
+                and len(theirs) > len(mine_all)
+                and (best is None or len(theirs) > len(pooled.get(best, ())))
+            ):
+                best = sid
+            elif (
+                len(mine_all - self._song_fps(sid, setlist)) >= cfg.warm_swap_votes
+                and len(mine_all) > len(theirs)
+            ):
+                dropped.append(sid)
+        if best is not None:
+            rest = [current] + [s for s in self.warm if s != best and s not in dropped]
+            imported = _to_import(
+                self.index, best, setlist, section_key="",
+                slide_idx=self._slide_of.get(best, (None, 0))[0],
+                query=" ".join(query), score=len(pooled[best]) / max(len(self._fps), 1),
+                runner_up=len(mine_all) / max(len(self._fps), 1), reason="spontaneous",
+            )
+            if imported is None or imported.already_in_setlist:
+                return None
+            self._warm_for, self.warm = best, rest[: cfg.warm_max]
+            self.lost = False
+            return replace(imported, replaces_song_id=current, maybe=self._titles(self.warm))
+        if dropped:
+            self.warm = [s for s in self.warm if s not in dropped]
+            self.warm_changed = (current, self._titles(self.warm))
+        return None
 
     def _contest(
         self, query: Sequence[str], setlist: IndexedSetlist
@@ -283,7 +375,7 @@ class OffSetlistWatcher:
         # The setlist's own slides too: an item may not be a library song, or
         # may have been edited for tonight.
         take(self._setlist_fingerprints(setlist).slide_matches(fps), "set:")
-        self._pooled, self._fps = pooled, fps
+        self._pooled, self._fps, self._slide_of = pooled, fps, slide_of
         if not pooled:
             return None
         in_set = {item.song_id for item in setlist.items}
@@ -549,11 +641,17 @@ def append_imported_song(
 ) -> tuple[IndexedSetlist, int]:
     """Return a new index with `imported` appended, and its item_idx.
 
-    If the song is already in the setlist, the index is unchanged.
+    If the song is already in the setlist, the index is unchanged; one that
+    `replaces_song_id` takes that song's place.
     """
     if imported.existing_item_idx is not None:
         return indexed, imported.existing_item_idx
     content = setlist_content_from_indexed(indexed)
+    if imported.replaces_song_id is not None:
+        at = _item_idx_for_song(indexed, imported.replaces_song_id)
+        if at is not None:
+            content.items[at] = imported.item_content(at)
+            return build_index(content), at
     item_idx = len(content.items)
     content.items.append(imported.item_content(item_idx))
     return build_index(content), item_idx

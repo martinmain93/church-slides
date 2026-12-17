@@ -276,3 +276,58 @@ def test_lost_clears_when_the_song_on_screen_changes():
     assert watcher.lost
     _watch(watcher, setlist, times=(1.5,), current_song_id="lantern")
     assert not watcher.lost
+
+
+# Warm candidates: a song quoting the imported one stays in the running.
+def _imported_lantern():
+    watcher = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    hits = _watch(watcher, _setlist(("meadow", OTHER_SET)), times=(1.0, 3.0),
+                  current_song_id="meadow")
+    assert [h.song_id for h in hits] == ["lantern"]
+    after = _setlist(("meadow", OTHER_SET), ("lantern", [list(s) for s in LANTERN.slides]))
+    return watcher, hits[0], after
+
+
+def test_an_import_names_the_songs_holding_the_same_lines():
+    _watcher, hit, _after = _imported_lantern()
+    assert hit.maybe == (("quoting", "Shore Medley"),)
+    assert hit.replaces_song_id is None
+
+
+def test_a_warm_candidate_takes_the_imported_songs_place_when_the_words_favour_it():
+    watcher, _hit, after = _imported_lantern()
+    only_quoting = "far beyond the lighthouse beam we row every oar together pulling slow".split()
+    # inside the import's cooldown: a swap doesn't wait for it
+    hits = _watch(watcher, after, times=(8.0,), words=only_quoting, current_song_id="lantern")
+    assert [(h.song_id, h.replaces_song_id) for h in hits] == [("quoting", "lantern")]
+    assert hits[0].maybe == (("lantern", "Harbour Lantern"),)  # the old one stays warm
+    assert hits[0].slide_idx == 4  # verse 4, after the leading blank
+
+
+def test_a_warm_candidate_is_dropped_when_the_imported_song_wins_clearly():
+    watcher, _hit, after = _imported_lantern()
+    only_lantern = "shining river carry me along every morning brings a brand new song".split()
+    assert _watch(watcher, after, times=(8.0,), words=only_lantern, current_song_id="lantern") == []
+    assert watcher.warm == []
+    assert watcher.warm_changed == ("lantern", ())
+
+
+def test_shared_lines_keep_every_candidate_warm():
+    watcher, _hit, after = _imported_lantern()
+    assert _watch(watcher, after, times=(8.0,), current_song_id="lantern") == []
+    assert watcher.warm == ["quoting"] and watcher.warm_changed is None
+
+
+def test_warm_candidates_end_when_the_screen_leaves_the_imported_song():
+    watcher, _hit, after = _imported_lantern()
+    _watch(watcher, after, times=(8.0,), current_song_id="meadow")
+    assert watcher.warm == []
+
+
+def test_a_swap_replaces_the_song_in_place():
+    watcher, _hit, after = _imported_lantern()
+    only_quoting = "far beyond the lighthouse beam we row every oar together pulling slow".split()
+    (swap,) = _watch(watcher, after, times=(8.0,), words=only_quoting, current_song_id="lantern")
+    indexed, at = append_imported_song(after, swap)
+    assert at == 1
+    assert [i.song_id for i in indexed.items] == ["meadow", "quoting"]

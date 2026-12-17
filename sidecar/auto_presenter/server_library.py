@@ -23,7 +23,12 @@ from auto_presenter.decision.library_recovery import (
 )
 from auto_presenter.index.catalog import load_catalog
 from auto_presenter.index.fingerprint import FingerprintIndex
-from auto_presenter.protocol import ImportLibrarySongMessage, LibrarySearchMessage
+from auto_presenter.protocol import (
+    ImportCandidatesMessage,
+    ImportLibrarySongMessage,
+    LibrarySearchMessage,
+    MaybeSong,
+)
 from auto_presenter.server_follower import build_session_openings
 from auto_presenter.server_state import (
     _broadcast,
@@ -131,6 +136,8 @@ async def apply_imported_song(
         query=imported.query,
         reason=imported.reason,
         source=source,
+        replaces_song_id=imported.replaces_song_id,
+        maybe=[MaybeSong(song_id=s, title=t) for s, t in imported.maybe],
     ))
     await _broadcast(LibrarySearchMessage(
         t_seconds=t_seconds,
@@ -144,8 +151,10 @@ async def apply_imported_song(
         detail="imported" if not imported.already_in_setlist else "already in set",
     ))
     log.info(
-        "library %s %r -> item %d slide %d (score %.2f)",
+        "library %s %r -> item %d slide %d (score %.2f)%s%s",
         imported.reason, imported.title, item_idx, imported.slide_idx, imported.score,
+        f" in place of {imported.replaces_song_id}" if imported.replaces_song_id else "",
+        f"; maybe {[t for _s, t in imported.maybe]}" if imported.maybe else "",
     )
     return item_idx
 
@@ -226,6 +235,12 @@ async def observe_off_setlist(
         current_unheard=bool(_unheard(screen)),
     )
     _state.song_lost = _song_lost(watcher, screen)
+    if watcher.warm_changed is not None:
+        song_id, maybe = watcher.warm_changed
+        watcher.warm_changed = None
+        await _broadcast(ImportCandidatesMessage(
+            song_id=song_id, maybe=[MaybeSong(song_id=s, title=t) for s, t in maybe],
+        ))
     if imported is None:
         return
     if director.mode != "active" and imported.reason != "spoken":

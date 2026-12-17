@@ -57,8 +57,15 @@ import { aiAnchor, aiKinds, aiMayLeave, type ItemKind } from "@/lib/serviceItems
 import { buildSetlistContent } from "@/lib/setlistContent";
 import { getSharedConnection } from "@/lib/sidecarConnection";
 import { recordUsage, ServiceTally } from "@/lib/usage";
-import { addSetlistItem, getSetlist, markSetlistUsed, type SetlistDetail } from "@/lib/tauri";
-import type { SetlistContent } from "@/types/generated";
+import {
+  addSetlistItem,
+  getSetlist,
+  markSetlistUsed,
+  removeSetlistItem,
+  reorderSetlist,
+  type SetlistDetail,
+} from "@/lib/tauri";
+import type { MaybeSong, SetlistContent } from "@/types/generated";
 
 const NO_KINDS: readonly ItemKind[] = [];
 
@@ -113,6 +120,8 @@ export interface PresentationSessionApi {
   /** What a continuous display should follow. Always set, in either mode, so
    * switching to continuous mid-song starts from the current slide. */
   flowAnchor: FlowAnchor;
+  /** By song id: songs the AI may have meant instead of the one it imported. */
+  maybeBySong: Record<string, MaybeSong[]>;
 }
 
 /**
@@ -266,6 +275,13 @@ export function usePresentationSession(
 
   // Off-setlist import: persist first, jump once the context has the new item.
   const pendingImport = useRef<{ itemIdx: number; slideIdx: number; source: "ai" | "voice" } | null>(null);
+  // Bumped when an import has been persisted: a swap keeps the song count,
+  // so the jump below can't wait on `itemCount` alone.
+  const [importsApplied, setImportsApplied] = useState(0);
+  // An AI-imported song's warm candidates, by the imported song's id: other
+  // library songs that held the same lines, shown as "Maybe: ...". Live
+  // only; nothing is saved.
+  const [maybeBySong, setMaybeBySong] = useState<Record<string, MaybeSong[]>>({});
   const onSetlistMutatedRef = useRef(onSetlistMutated);
   onSetlistMutatedRef.current = onSetlistMutated;
   const jumpToRef = useRef(jumpTo);
@@ -385,7 +401,7 @@ export function usePresentationSession(
       unsub = conn.onMessage("import_library_song", (msg) => {
         if (msg.source !== "voice" && liveAiModeRef.current !== "active") return;
         const runImport = () => void (async () => {
-          pendingImport.current = {
+          const pending = {
             itemIdx: msg.item_idx,
             slideIdx: msg.slide_idx,
             // `source` carries a default on the wire, so codegen types it
@@ -393,15 +409,36 @@ export function usePresentationSession(
             // declares rather than widening this ref's type.
             source: msg.source ?? "ai",
           };
+          // A swap lands where the old song is, so its jump must wait until
+          // the new song is there (`importsApplied`), not just for the slot.
+          if (!msg.replaces_song_id) pendingImport.current = pending;
           try {
             const current = await getSetlist(setlistId);
             const already = current?.items.some((i) => i.song?.id === msg.song_id);
             if (!already) {
-              await addSetlistItem(setlistId, msg.song_id);
+              const added = await addSetlistItem(setlistId, msg.song_id);
+              // A better match for a song the AI imported a moment ago: it
+              // takes that song's place rather than joining the end.
+              const old = msg.replaces_song_id
+                ? current?.items.find((i) => i.song?.id === msg.replaces_song_id)
+                : undefined;
+              if (current && old) {
+                await reorderSetlist(setlistId, current.items.map((i) => (i.id === old.id ? added : i.id)));
+                await removeSetlistItem(setlistId, old.id);
+              }
             }
+            setMaybeBySong((m) => {
+              const next = { ...m };
+              if (msg.replaces_song_id) delete next[msg.replaces_song_id];
+              if (msg.maybe?.length) next[msg.song_id] = msg.maybe;
+              else delete next[msg.song_id];
+              return next;
+            });
             const next = await getSetlist(setlistId);
             if (next) {
+              pendingImport.current = pending;
               onSetlistMutatedRef.current?.(next);
+              setImportsApplied((n) => n + 1);
               // The sidecar appended the song to its own index, but its song
               // follower and its ear for the other songs' openings are built
               // from the setlist it's sent. Without this they never learned
@@ -448,6 +485,26 @@ export function usePresentationSession(
   }, [setlistId]);
 
   useEffect(() => {
+    let cancelled = false;
+    let unsub = () => {};
+    void getSharedConnection().then((conn) => {
+      if (cancelled) return;
+      unsub = conn.onMessage("import_candidates", (msg) => {
+        setMaybeBySong((m) => {
+          const next = { ...m };
+          if (msg.maybe?.length) next[msg.song_id] = msg.maybe;
+          else delete next[msg.song_id];
+          return next;
+        });
+      });
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+      unsub();
+    };
+  }, []);
+
+  useEffect(() => {
     const pending = pendingImport.current;
     if (!pending) return;
     if (itemCount <= pending.itemIdx) return;
@@ -464,7 +521,7 @@ export function usePresentationSession(
       };
     }
     jumpToRef.current(pending.itemIdx, pending.slideIdx);
-  }, [itemCount, itemIdx]);
+  }, [itemCount, itemIdx, importsApplied]);
 
   // Mark the setlist as used so it pops to the top of Recent on Home.
   useEffect(() => {
@@ -531,7 +588,7 @@ export function usePresentationSession(
     tally.slideShown(itemIdx, first ? null : source);
   }, [recording, itemIdx, slideIdx, tally]);
 
-  return { recording, liveAiMode, displayMode, flowAnchor };
+  return { recording, liveAiMode, displayMode, flowAnchor, maybeBySong };
 }
 
 /**

@@ -35,7 +35,7 @@ sys.path.insert(0, str(REPO / "sidecar"))
 import websockets  # noqa: E402
 
 from auto_presenter.protocol import ParticleFilterTunables  # noqa: E402
-from auto_presenter.eval.speech_check import require_shipped_speech  # noqa: E402
+from speech_check import require_shipped_speech  # noqa: E402
 
 #: the research folder sits beside the checkout; a worktree is nested inside it
 DEFAULT_DATA = next(

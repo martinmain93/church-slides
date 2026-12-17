@@ -154,6 +154,14 @@ class SpokenInstructionMessage(_Base):
     scripture_display: str | None = None
 
 
+class MaybeSong(BaseModel):
+    """A warm candidate for an imported song: a library song that held the
+    same lines, still in the running."""
+
+    song_id: str
+    title: str
+
+
 class ImportLibrarySongMessage(_Base):
     """The sidecar found a library song that is not in tonight's set.
 
@@ -175,6 +183,20 @@ class ImportLibrarySongMessage(_Base):
     query: str = ""
     reason: Literal["spoken", "spontaneous"] = "spontaneous"
     source: Literal["ai", "voice"] = "ai"
+    #: Put the song in place of this earlier import (at `item_idx`), not
+    #: after the set: the words went against it.
+    replaces_song_id: str | None = None
+    #: Shown beside the title as "Maybe: ...", until a winner is clear.
+    maybe: list[MaybeSong] = Field(default_factory=list)
+
+
+class ImportCandidatesMessage(_Base):
+    """An imported song's warm candidates changed (`maybe` empty: the song
+    on screen is the clear winner)."""
+
+    kind: Literal["import_candidates"] = "import_candidates"
+    song_id: str
+    maybe: list[MaybeSong] = Field(default_factory=list)
 
 
 class ShowScriptureMessage(_Base):
@@ -2050,6 +2072,7 @@ ServerMessage = Annotated[
         SingingStateMessage,
         SpokenInstructionMessage,
         ImportLibrarySongMessage,
+        ImportCandidatesMessage,
         ShowScriptureMessage,
         LibrarySearchMessage,
         BeliefStateMessage,

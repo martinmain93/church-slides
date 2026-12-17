@@ -75,7 +75,7 @@ from auto_presenter.eval.metrics import (  # noqa: E402
     wrong_slide_rate,
 )
 from auto_presenter.eval.replay import load_recording  # noqa: E402
-from auto_presenter.eval.speech_check import require_shipped_speech  # noqa: E402
+from speech_check import require_shipped_speech  # noqa: E402
 from auto_presenter.eval.types import Decision  # noqa: E402
 from auto_presenter.leadsheet import parse_lead_sheet  # noqa: E402
 from auto_presenter.protocol import ParticleFilterTunables  # noqa: E402
