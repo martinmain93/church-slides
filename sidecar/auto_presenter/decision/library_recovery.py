@@ -18,7 +18,7 @@ the same append so the operator's grid catches up.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from auto_presenter.index.fingerprint import (
@@ -49,6 +49,12 @@ class ImportSong:
     reason: Literal["spoken", "spontaneous"]
     already_in_setlist: bool = False
     existing_item_idx: int | None = None
+    #: Put this song in place of that one (an earlier import the words have
+    #: since gone against), not after the set.
+    replaces_song_id: str | None = None
+    #: Warm candidates, (song_id, title): library songs that held the same
+    #: lines when this one won. Shown beside the title as "Maybe: ...".
+    maybe: tuple[tuple[str, str], ...] = ()
 
     def item_content(self, item_idx: int) -> SetlistItemContent:
         return SetlistItemContent(
@@ -72,7 +78,9 @@ class LibrarySearchConfig:
     check_every_seconds: float = 2.0
     window_seconds: float = 12.0
     #: Content words (3+ letters) in the window before a check is worth it.
-    min_words: int = 8
+    #: 8 -> 6 (2026-12-16, with `shared_lines` and `rival_own_lines`): the
+    #: probes' sung song imported 5 -> 7 of 7, goldens and talk still none.
+    min_words: int = 6
     #: Query fingerprints the winning song must share (over all its slides)...
     min_votes: int = 4
     #: ...spread over at least this many different words. A Whisper loop
@@ -88,20 +96,69 @@ class LibrarySearchConfig:
     #: Consecutive winning checks for the same song, at least this far apart
     #: from first to last, before it goes on screen.
     confirm_checks: int = 2
-    confirm_span_seconds: float = 3.0
+    confirm_span_seconds: float = 2.0
     #: Two songs sharing this share of the smaller one's word pairs are the
     #: same song — the library holds 53 such pairs ("Song", "Song (2)",
     #: "Song - Artist") — and count as one. If any of them is in the setlist,
     #: the setlist song is being sung. Judged on whole songs, not on the
     #: query: a library copy can hold a bridge tonight's copy leaves out.
     same_song: float = 0.5
+    #: A contender (at least half the winner's votes) whose matching word
+    #: pairs are at least this share the winner's own is no rival: the words
+    #: being sung are in both, so either puts them
+    #: on screen. "Everything And Nothing Less" quotes the verse and chorus
+    #: of "I Surrender All"; the two tied on every check and neither was ever
+    #: imported (rec_20261215-143132_011 and the 2026-11-20 probe of
+    #: rec_20260818-215943_266). A setlist song in that position still means
+    #: the setlist song is being sung. 1.01: off.
+    shared_lines: float = 0.8
+    #: The song on screen holds under this share of the query's pairs while
+    #: another song holds at least `lost_other_votes` of them and this share
+    #: (`lost_other_share`): the band has left the song. `OffSetlistWatcher.lost`;
+    #: the server blanks on it when the follower has stopped hearing the song
+    #: too. A song that holds nothing it can be told from (garbled singing on
+    #: room audio) is no other song, so that never blanks (9 goldens: 0 s
+    #: blanked; the 2026-12-15 guitar run's off-set song: blanked 10 s before
+    #: it was imported). 0: off.
+    lost_share: float = 0.1
+    lost_other_votes: int = 4
+    lost_other_share: float = 0.3
+    #: Count a rival's votes only on pairs the winner doesn't hold: common
+    #: phrases ("to him", "i will") match dozens of songs and are no evidence
+    #: against the winner. "My Heart Is Yours" held 6-8 of the 10 pairs "I
+    #: Surrender All" held and blocked it at every check.
+    rival_own_lines: bool = True
+    #: `shared_lines` and `rival_own_lines` only for a winner holding at least
+    #: this share of the query's pairs. Two phrases of talk ("this is why
+    #: you're") gave an announcement loop 4 of 14 pairs, and two other loops
+    #: holding the same phrase stopped counting as rivals (talk bench on Qwen,
+    #: 2026-12-17: 0.29-0.33). The songs they were made for won with
+    #: 0.56-0.67; 0.45 lost a probe that comes in at 0.4.
+    loose_rivals_share: float = 0.4
     #: Smoothed talking score at or above which no check counts. Not the
     #: 0.45 of the old watcher: the score rises when the setlist match is
     #: lost (low evidence is one of its terms), which is exactly when an
     #: off-setlist song is being sung, and at 0.45 it held recovery back by
     #: up to 100 s. Sung events run p95 0.41 / p99 0.67 (2026-09-28).
     max_talking_score: float = 0.6
+    #: Import on one winning check, not `confirm_checks`, when the song on
+    #: screen is out of the running on both counts: the follower has stopped
+    #: hearing it (`observe(current_unheard=True)`) and the same check finds
+    #: it `lost`. Unheard alone imported a carol sharing "Christ the Lord"
+    #: with the one being sung, and a song in a meeting recording; a lower
+    #: `min_words` while unheard changed nothing (2026-12-16).
+    unheard_lost_confirm: bool = True
     cooldown_seconds: float = 20.0
+    #: Warm candidates (`OffSetlistWatcher.warm`): an imported song's
+    #: shared-lines rivals stay in the contest. One that holds at least this
+    #: many of the query's pairs the song on screen lacks, and more pairs in
+    #: all, takes its place; one the song on screen beats the same way is
+    #: dropped. "Everything And Nothing Less" won on "I Surrender All"'s
+    #: verse, then had no chorus and the screen drifted onto its scripture
+    #: slides (Qwen, 2026-12-17). 0: off.
+    warm_swap_votes: int = 3
+    #: At most this many warm candidates.
+    warm_max: int = 3
     #: Chord evidence is required only when the analyser has been producing
     #: it. Rooms with the music panel off still recover from lyrics.
     chord_max_age_seconds: float = 2.5
@@ -137,6 +194,21 @@ class OffSetlistWatcher:
     _setlist_key: object = field(default=None, init=False)
     _setlist_index: FingerprintIndex | None = field(default=None, init=False)
     _fps_cache: dict[tuple[str, int], frozenset] = field(default_factory=dict, init=False)
+    _group: set = field(default_factory=set, init=False)
+    _pooled: dict = field(default_factory=dict, init=False)
+    _fps: frozenset = field(default_factory=frozenset, init=False)
+    #: The words heard no longer fit the song on screen, and fit another
+    #: (`LibrarySearchConfig.lost_share`). Cleared when they fit it again, or
+    #: on an import.
+    lost: bool = field(default=False, init=False)
+    _lost_for: str | None = field(default=None, init=False)
+    #: The imported song whose warm candidates these are, and the candidates.
+    _warm_for: str | None = field(default=None, init=False)
+    warm: list[str] = field(default_factory=list, init=False)
+    _slide_of: dict = field(default_factory=dict, init=False)
+    #: Set by `observe` when it dropped a warm candidate: (imported song,
+    #: remaining (song_id, title) pairs). The caller tells the UI and clears it.
+    warm_changed: tuple[str, tuple[tuple[str, str], ...]] | None = field(default=None, init=False)
 
     def reset(self) -> None:
         self._recent.clear()
@@ -146,6 +218,8 @@ class OffSetlistWatcher:
         self._setlist_key = None
         self._setlist_index = None
         self._fps_cache.clear()
+        self.lost = False
+        self._warm_for, self.warm, self.warm_changed = None, [], None
 
     def observe(
         self,
@@ -158,14 +232,24 @@ class OffSetlistWatcher:
         chord: str | None,
         chord_t: float | None,
         chords_enabled: bool,
+        current_song_id: str | None = None,
+        current_unheard: bool = False,
     ) -> ImportSong | None:
+        """`current_unheard`: the follower has stopped hearing the song on
+        screen (`LibrarySearchConfig.unheard_lost_confirm`)."""
         cfg = self.config
+        if current_song_id != self._lost_for:
+            self._lost_for, self.lost = current_song_id, False
         self._recent.extend((t_seconds, w) for w in words)
         self._recent = [(t, w) for t, w in self._recent if t_seconds - t <= cfg.window_seconds]
 
+        if current_song_id != self._warm_for:
+            # the screen left the imported song (an operator, or another song)
+            self._warm_for, self.warm = None, []
         if silent or t_seconds - self._last_check < cfg.check_every_seconds:
             return None
-        if t_seconds < self._cooldown_until:
+        cooling = t_seconds < self._cooldown_until
+        if cooling and not self.warm:
             return None
         if talking_score >= cfg.max_talking_score:
             self._wins.clear()
@@ -177,25 +261,97 @@ class OffSetlistWatcher:
             return None
         self._last_check = t_seconds
 
+        self._pooled, self._fps = {}, frozenset()
         winner = self._contest(query, setlist)
+        if self.warm:
+            swap = self._weigh_warm(current_song_id, setlist, query)
+            if swap is not None or cooling:
+                return swap
+        if current_song_id is not None:
+            self._update_lost(current_song_id, setlist)
         if winner is None:
             self._wins.clear()
             return None
         song_id, slide_idx, votes, rival, n_fps = winner
-        if self._wins and self._wins[-1][1] != song_id:
+        # a win for a song holding the same lines as the last winner's
+        # (`shared_lines`) carries on its count
+        if self._wins and self._wins[-1][1] != song_id and self._wins[-1][1] not in self._group:
             self._wins.clear()
         self._wins.append((t_seconds, song_id))
-        if len(self._wins) < cfg.confirm_checks:
+        out_of_running = cfg.unheard_lost_confirm and current_unheard and self.lost
+        confirm = 1 if out_of_running else cfg.confirm_checks
+        if len(self._wins) < confirm:
             return None
-        if t_seconds - self._wins[0][0] < cfg.confirm_span_seconds:
+        if confirm > 1 and t_seconds - self._wins[0][0] < cfg.confirm_span_seconds:
             return None
         self._wins.clear()
         self._cooldown_until = t_seconds + cfg.cooldown_seconds
-        return _to_import(
+        self.lost = False
+        in_set = {item.song_id for item in setlist.items}
+        warm = []
+        if cfg.warm_swap_votes > 0:
+            warm = sorted(
+                (s for s in self._group
+                 if s != song_id and s in self.index.songs and s not in in_set
+                 and not self._same_song(song_id, s, setlist)),
+                key=lambda s: -len(self._pooled.get(s, ())),
+            )[: cfg.warm_max]
+        imported = _to_import(
             self.index, song_id, setlist, section_key="", slide_idx=slide_idx,
             query=" ".join(query), score=votes / n_fps, runner_up=rival / n_fps,
             reason="spontaneous",
         )
+        if imported is not None and not imported.already_in_setlist:
+            self._warm_for, self.warm = song_id, warm
+            imported = replace(imported, maybe=self._titles(warm))
+        return imported
+
+    def _titles(self, song_ids) -> tuple[tuple[str, str], ...]:
+        return tuple((s, self.index.songs[s].title) for s in song_ids if s in self.index.songs)
+
+    def _weigh_warm(
+        self, current: str | None, setlist: IndexedSetlist, query: Sequence[str]
+    ) -> ImportSong | None:
+        """Swap the imported song for a warm candidate the words now favour,
+        or drop candidates they have gone against. Uses this check's pairs
+        (`_contest` left them in `_pooled`)."""
+        cfg = self.config
+        if current is None or current != self._warm_for:
+            return None
+        pooled = self._pooled
+        mine_all = pooled.get(current, set())
+        mine_fps = self._song_fps(current, setlist)
+        best, dropped = None, []
+        for sid in self.warm:
+            theirs = pooled.get(sid, set())
+            if (
+                len(theirs - mine_fps) >= cfg.warm_swap_votes
+                and len(theirs) > len(mine_all)
+                and (best is None or len(theirs) > len(pooled.get(best, ())))
+            ):
+                best = sid
+            elif (
+                len(mine_all - self._song_fps(sid, setlist)) >= cfg.warm_swap_votes
+                and len(mine_all) > len(theirs)
+            ):
+                dropped.append(sid)
+        if best is not None:
+            rest = [current] + [s for s in self.warm if s != best and s not in dropped]
+            imported = _to_import(
+                self.index, best, setlist, section_key="",
+                slide_idx=self._slide_of.get(best, (None, 0))[0],
+                query=" ".join(query), score=len(pooled[best]) / max(len(self._fps), 1),
+                runner_up=len(mine_all) / max(len(self._fps), 1), reason="spontaneous",
+            )
+            if imported is None or imported.already_in_setlist:
+                return None
+            self._warm_for, self.warm = best, rest[: cfg.warm_max]
+            self.lost = False
+            return replace(imported, replaces_song_id=current, maybe=self._titles(self.warm))
+        if dropped:
+            self.warm = [s for s in self.warm if s not in dropped]
+            self.warm_changed = (current, self._titles(self.warm))
+        return None
 
     def _contest(
         self, query: Sequence[str], setlist: IndexedSetlist
@@ -226,17 +382,49 @@ class OffSetlistWatcher:
         # The setlist's own slides too: an item may not be a library song, or
         # may have been edited for tonight.
         take(self._setlist_fingerprints(setlist).slide_matches(fps), "set:")
+        self._pooled, self._fps, self._slide_of = pooled, fps, slide_of
         if not pooled:
             return None
         in_set = {item.song_id for item in setlist.items}
         ranked = sorted(pooled.items(), key=lambda kv: (-len(kv[1]), kv[0] not in in_set))
         top, top_m = ranked[0]
+        loose = len(top_m) >= cfg.loose_rivals_share * len(fps)
+        if top not in in_set:
+            # Library songs tied on the most pairs: the one those lines make
+            # up most of ("I Surrender All", not a song quoting its verse).
+            tied = [sid for sid, m in ranked if len(m) == len(top_m) and sid not in in_set]
+            if len(tied) > 1:
+                top = max(
+                    tied,
+                    key=lambda sid: len(pooled[sid]) / max(len(self._song_fps(sid, setlist)), 1),
+                )
+                top_m = pooled[top]
         group = {top} | {
-            sid for sid, _m in ranked[1:] if self._same_song(top, sid, setlist)
+            sid
+            for sid, m in ranked
+            if sid != top
+            and (
+                self._same_song(top, sid, setlist)
+                # holds only lines the winner holds: either puts the words
+                # being sung on screen, so it is no rival
+                or (
+                    loose
+                    and 2 * len(m) >= len(top_m)
+                    and len(m & top_m) >= cfg.shared_lines * len(m)
+                )
+            )
         }
+        self._group = group
         if group & in_set:
             return None
-        rival = max((len(m) for sid, m in ranked if sid not in group), default=0)
+        rival = max(
+            (
+                len(m - top_m) if cfg.rival_own_lines and loose else len(m)
+                for sid, m in ranked
+                if sid not in group
+            ),
+            default=0,
+        )
         votes = len(top_m)
         if votes < cfg.min_votes or votes < cfg.vote_ratio * rival:
             return None
@@ -247,6 +435,30 @@ class OffSetlistWatcher:
         if top not in self.index.songs:
             return None
         return top, slide_of.get(top, (0, 0))[0], votes, rival, len(fps)
+
+    def _update_lost(self, current: str, setlist: IndexedSetlist) -> None:
+        """`lost` from this check's pairs (`_contest` left them in `_pooled`)."""
+        cfg = self.config
+        fps = self._fps
+        if cfg.lost_share <= 0 or not fps:
+            return
+        mine = fps & self._song_fps(current, setlist)
+        share = len(mine) / len(fps)
+        if share >= 2 * cfg.lost_share:
+            self.lost = False
+            return
+        if share >= cfg.lost_share:
+            return
+        other = max(
+            (
+                len(m)
+                for sid, m in self._pooled.items()
+                if sid != current and len(m & mine) < cfg.shared_lines * len(m)
+            ),
+            default=0,
+        )
+        if other >= cfg.lost_other_votes and other >= cfg.lost_other_share * len(fps):
+            self.lost = True
 
     def _same_song(self, a: str, b: str, setlist: IndexedSetlist) -> bool:
         fa, fb = self._song_fps(a, setlist), self._song_fps(b, setlist)
@@ -438,11 +650,17 @@ def append_imported_song(
 ) -> tuple[IndexedSetlist, int]:
     """Return a new index with `imported` appended, and its item_idx.
 
-    If the song is already in the setlist, the index is unchanged.
+    If the song is already in the setlist, the index is unchanged; one that
+    `replaces_song_id` takes that song's place.
     """
     if imported.existing_item_idx is not None:
         return indexed, imported.existing_item_idx
     content = setlist_content_from_indexed(indexed)
+    if imported.replaces_song_id is not None:
+        at = _item_idx_for_song(indexed, imported.replaces_song_id)
+        if at is not None:
+            content.items[at] = imported.item_content(at)
+            return build_index(content), at
     item_idx = len(content.items)
     content.items.append(imported.item_content(item_idx))
     return build_index(content), item_idx

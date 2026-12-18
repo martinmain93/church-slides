@@ -38,6 +38,19 @@ describe("BottomBar", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
+  it("names the songs that may be the one brought in", () => {
+    render(
+      <BottomBar
+        items={[item("a", "Harbour Lantern", ["Lantern burning"])]}
+        currentItemIdx={0}
+        currentSlideIdx={0}
+        onJump={() => undefined}
+        maybeBySong={{ a: [{ title: "Shore Medley" }, { title: "Golden Meadow" }] }}
+      />,
+    );
+    expect(screen.getByText("Maybe: Shore Medley, Golden Meadow")).toBeTruthy();
+  });
+
   it("starts hidden and ignores key presses", () => {
     const bar = renderBar();
     expect(bar.dataset.shown).toBe("false");

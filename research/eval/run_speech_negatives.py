@@ -35,6 +35,7 @@ sys.path.insert(0, str(REPO / "sidecar"))
 import websockets  # noqa: E402
 
 from auto_presenter.protocol import ParticleFilterTunables  # noqa: E402
+from speech_check import require_shipped_speech  # noqa: E402
 
 #: the research folder sits beside the checkout; a worktree is nested inside it
 DEFAULT_DATA = next(
@@ -169,6 +170,7 @@ def main() -> int:
         if k not in ParticleFilterTunables.model_fields:
             raise SystemExit(f"unknown tunable {k}")
         args.overrides[k] = json.loads(v)
+    require_shipped_speech(args.backend, args.overrides)
 
     # smallest first, so the first results arrive early
     files = args.audio or sorted((p for p in DEFAULT_DATA.rglob("*") if p.suffix.lower() in (".wav", ".mp3")),

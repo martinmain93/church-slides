@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from auto_presenter.decision.library_recovery import (
+    LibrarySearchConfig,
     OffSetlistWatcher,
     append_imported_song,
     search_lyrics,
@@ -206,3 +207,144 @@ def test_watcher_ignores_a_transcription_loop():
     watcher = OffSetlistWatcher(_index(loop, MEADOW))
     words = "hi it's yours hi it's yours hi it's yours hi it's yours".split()
     assert _watch(watcher, _setlist(("meadow", OTHER_SET)), words=words) == []
+
+
+# A library song that quotes another (lines invented).
+QUOTING = catalog_song_from_body(
+    "quoting",
+    "Shore Medley",
+    "[verse 1]\nBright the morning over open sea\n\n"
+    "[verse 2]\nLantern burning on the harbour wall\nguide the weary sailors home tonight\n\n"
+    "[verse 3]\nCalm the water calm the restless tide\n\n"
+    "[verse 4]\nFar beyond the lighthouse beam we row\nevery oar together pulling slow",
+)
+
+
+def test_watcher_imports_a_song_another_library_song_quotes():
+    """Two library songs holding the same sung lines put the same words on
+    screen; tied, neither was ever imported (2026-12-15)."""
+    watcher = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    hits = _watch(watcher, _setlist(("meadow", OTHER_SET)))
+    assert [h.song_id for h in hits] == ["lantern"]  # the song those lines make up most of
+
+
+def test_watcher_votes_for_quoting_songs_count_together():
+    watcher = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,))
+    watcher._wins[-1] = (watcher._wins[-1][0], "quoting")  # the last win went to the quoting song
+    assert [h.song_id for h in _watch(watcher, setlist, times=(3.0,))] == ["lantern"]
+
+
+def test_a_thin_match_keeps_songs_sharing_its_lines_as_rivals():
+    """A phrase inside talk gave an announcement loop a third of the pairs,
+    and loops holding the same phrase stopped counting against it (talk
+    bench, 2026-12-17)."""
+    talk = ("so then the designer said marketing wants different colours for the "
+            "remote and maybe a bigger button on the side").split()
+    words = SUNG[:10] + talk  # a quarter of the pairs
+    setlist = _setlist(("meadow", OTHER_SET))
+    thin = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    assert _watch(thin, setlist, words=words) == []
+    loose = OffSetlistWatcher(
+        _index(LANTERN, QUOTING, MEADOW), LibrarySearchConfig(loose_rivals_share=0.0)
+    )
+    assert [h.song_id for h in _watch(loose, setlist, words=words)] == ["lantern"]
+
+
+def test_watcher_marks_the_song_on_screen_lost_when_another_fits():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,), current_song_id="meadow")
+    assert watcher.lost
+    meadow = "golden meadow under silver skies quiet waters where the swallows fly".split()
+    _watch(watcher, setlist, times=(3.0,), words=meadow, current_song_id="meadow")
+    assert not watcher.lost
+
+
+def test_one_check_imports_when_the_song_on_screen_is_unheard_and_lost():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    hits = _watch(watcher, _setlist(("meadow", OTHER_SET)), times=(1.0,),
+                  current_song_id="meadow", current_unheard=True)
+    assert [h.song_id for h in hits] == ["lantern"]
+
+
+def test_unheard_alone_still_needs_two_checks():
+    # the song on screen still holds the words being sung: not lost
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    both = SUNG + "golden meadow under silver skies quiet waters".split()
+    assert _watch(watcher, _setlist(("meadow", OTHER_SET)), times=(1.0,), words=both,
+                  current_song_id="meadow", current_unheard=True) == []
+    assert not watcher.lost
+
+
+def test_garbled_words_fitting_no_song_are_not_lost():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    words = "arms and your toes gonna love your sister maybe tonight".split()
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,), words=words, current_song_id="meadow")
+    assert not watcher.lost
+
+
+def test_lost_clears_when_the_song_on_screen_changes():
+    watcher = OffSetlistWatcher(_index(LANTERN, MEADOW))
+    setlist = _setlist(("meadow", OTHER_SET))
+    _watch(watcher, setlist, times=(1.0,), current_song_id="meadow")
+    assert watcher.lost
+    _watch(watcher, setlist, times=(1.5,), current_song_id="lantern")
+    assert not watcher.lost
+
+
+# Warm candidates: a song quoting the imported one stays in the running.
+def _imported_lantern():
+    watcher = OffSetlistWatcher(_index(LANTERN, QUOTING, MEADOW))
+    hits = _watch(watcher, _setlist(("meadow", OTHER_SET)), times=(1.0, 3.0),
+                  current_song_id="meadow")
+    assert [h.song_id for h in hits] == ["lantern"]
+    after = _setlist(("meadow", OTHER_SET), ("lantern", [list(s) for s in LANTERN.slides]))
+    return watcher, hits[0], after
+
+
+def test_an_import_names_the_songs_holding_the_same_lines():
+    _watcher, hit, _after = _imported_lantern()
+    assert hit.maybe == (("quoting", "Shore Medley"),)
+    assert hit.replaces_song_id is None
+
+
+def test_a_warm_candidate_takes_the_imported_songs_place_when_the_words_favour_it():
+    watcher, _hit, after = _imported_lantern()
+    only_quoting = "far beyond the lighthouse beam we row every oar together pulling slow".split()
+    # inside the import's cooldown: a swap doesn't wait for it
+    hits = _watch(watcher, after, times=(8.0,), words=only_quoting, current_song_id="lantern")
+    assert [(h.song_id, h.replaces_song_id) for h in hits] == [("quoting", "lantern")]
+    assert hits[0].maybe == (("lantern", "Harbour Lantern"),)  # the old one stays warm
+    assert hits[0].slide_idx == 4  # verse 4, after the leading blank
+
+
+def test_a_warm_candidate_is_dropped_when_the_imported_song_wins_clearly():
+    watcher, _hit, after = _imported_lantern()
+    only_lantern = "shining river carry me along every morning brings a brand new song".split()
+    assert _watch(watcher, after, times=(8.0,), words=only_lantern, current_song_id="lantern") == []
+    assert watcher.warm == []
+    assert watcher.warm_changed == ("lantern", ())
+
+
+def test_shared_lines_keep_every_candidate_warm():
+    watcher, _hit, after = _imported_lantern()
+    assert _watch(watcher, after, times=(8.0,), current_song_id="lantern") == []
+    assert watcher.warm == ["quoting"] and watcher.warm_changed is None
+
+
+def test_warm_candidates_end_when_the_screen_leaves_the_imported_song():
+    watcher, _hit, after = _imported_lantern()
+    _watch(watcher, after, times=(8.0,), current_song_id="meadow")
+    assert watcher.warm == []
+
+
+def test_a_swap_replaces_the_song_in_place():
+    watcher, _hit, after = _imported_lantern()
+    only_quoting = "far beyond the lighthouse beam we row every oar together pulling slow".split()
+    (swap,) = _watch(watcher, after, times=(8.0,), words=only_quoting, current_song_id="lantern")
+    indexed, at = append_imported_song(after, swap)
+    assert at == 1
+    assert [i.song_id for i in indexed.items] == ["meadow", "quoting"]

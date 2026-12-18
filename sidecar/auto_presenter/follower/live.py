@@ -564,6 +564,7 @@ class LiveFollowers:
                 weight=SCORED_WEIGHT * sf.ref.reliability(span_score),
                 heard=heard,
                 entropy=sf.ref.step_entropy(span_score),
+                best=max((v for (_s, j), v in span_score.items() if j > 0), default=None),
             )
         elif heard:
             sf.follower.push_heard(arr)

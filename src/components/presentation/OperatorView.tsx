@@ -175,7 +175,7 @@ export function OperatorView({
 
   const itemKinds = useMemo(() => ctx.items.map((i) => i.kind), [ctx.items]);
   const displayPref = useDisplayPref();
-  const { recording, liveAiMode, displayMode, flowAnchor } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong } = usePresentationSession({
     itemKinds,
     screen: "operator",
     displayPref,
@@ -501,8 +501,9 @@ export function OperatorView({
         songId: it.song.id,
         chartKey: chartKeys[it.song.id] ?? null,
         songKey: it.kind === "song" ? (it.songKey ?? null) : undefined,
+        maybe: maybeText(maybeBySong[it.song.id]),
       })),
-    [ctx.items, chartKeys],
+    [ctx.items, chartKeys, maybeBySong],
   );
 
   // Scroll the grid to a given song (the minimap's actuator role).
@@ -670,6 +671,7 @@ export function OperatorView({
                   showSections={item.kind === "song"}
                   title={item.song.title}
                   author={item.song.author}
+                  maybe={maybeText(maybeBySong[item.song.id])}
                   songId={item.song.id}
                   chartKey={chartKeys[item.song.id] ?? null}
                   songKey={item.kind === "song" ? (item.songKey ?? null) : undefined}
@@ -855,6 +857,11 @@ function ProjectionBar({
   );
 }
 
+/** An AI-imported song's warm candidates as one line of titles. */
+function maybeText(maybe: { title: string }[] | undefined): string | undefined {
+  return maybe?.length ? maybe.map((m) => m.title).join(", ") : undefined;
+}
+
 // --- song minimap ------------------------------------------------------------
 
 const SongMinimap = memo(function SongMinimap({
@@ -865,7 +872,7 @@ const SongMinimap = memo(function SongMinimap({
   onReorderSongs,
   onRemoveSong,
 }: {
-  items: { itemId: string; songId: string; title: string; chartKey: string | null; songKey?: string | null }[];
+  items: { itemId: string; songId: string; title: string; chartKey: string | null; songKey?: string | null; maybe?: string }[];
   currentItemIdx: number;
   onSelect: (itemIdx: number) => void;
   onKeyChange: (itemId: string, key: string | null) => void;
@@ -897,13 +904,14 @@ const SongMinimap = memo(function SongMinimap({
           strategy={verticalListSortingStrategy}
         >
           <ul className="space-y-0.5">
-            {items.map(({ itemId, songId, title, chartKey, songKey }, idx) => (
+            {items.map(({ itemId, songId, title, chartKey, songKey, maybe }, idx) => (
               <SortableMinimapRow
                 key={itemId}
                 itemId={itemId}
                 songId={songId}
                 idx={idx}
                 title={title}
+                maybe={maybe}
                 chartKey={chartKey}
                 songKey={songKey}
                 onKeyChange={(key) => onKeyChange(itemId, key)}
@@ -924,6 +932,7 @@ function SortableMinimapRow({
   idx,
   songId,
   title,
+  maybe,
   chartKey,
   songKey,
   onKeyChange,
@@ -935,6 +944,8 @@ function SortableMinimapRow({
   songId: string;
   idx: number;
   title: string;
+  /** "I Surrender All, ...": other songs the AI may have meant. */
+  maybe?: string;
   chartKey: string | null;
   /** Set for a song (null: its own key); undefined for a passage or text. */
   songKey?: string | null;
@@ -980,14 +991,21 @@ function SortableMinimapRow({
       >
         <button
           type="button"
-          title={title}
+          title={maybe ? `${title} (maybe: ${maybe})` : title}
           onClick={onSelect}
           className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
         >
           <span className="w-4 shrink-0 tabular-nums text-xs opacity-60">
             {(idx + 1).toString().padStart(2, "0")}
           </span>
-          <span className="truncate">{title}</span>
+          <span className="min-w-0">
+            <span className="block truncate">{title}</span>
+            {maybe && (
+              <span className="block truncate text-[11px] font-normal text-muted-foreground/70">
+                Maybe: {maybe}
+              </span>
+            )}
+          </span>
         </button>
         {songKey !== undefined && (
           <ServiceKeyBadge songId={songId} originalKey={chartKey} serviceKey={songKey} onChange={onKeyChange} />
@@ -1013,6 +1031,8 @@ interface SongBlockProps {
   songId: string;
   title: string;
   author: string | null;
+  /** Other songs the AI may have meant, while it decides. */
+  maybe?: string;
   chartKey: string | null;
   /** Set for a song (null: its own key); undefined for a passage or text. */
   songKey?: string | null;
@@ -1045,6 +1065,7 @@ const SongBlock = memo(function SongBlock({
   showSections,
   title,
   author,
+  maybe,
   chartKey,
   songKey,
   onKeyChange,
@@ -1108,6 +1129,7 @@ const SongBlock = memo(function SongBlock({
         </span>
         <h3 className="text-xl font-bold tracking-tight">{title}</h3>
         {author && <span className="text-sm text-muted-foreground">{author}</span>}
+        {maybe && <span className="text-sm text-muted-foreground/70">Maybe: {maybe}</span>}
         {songKey !== undefined ? (
           <ServiceKeyBadge
             songId={songId}

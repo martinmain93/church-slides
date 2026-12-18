@@ -1103,6 +1103,7 @@ async def _finish_start_audio_session(
     _state.ai_move_pending = None
     _state.song_probation = None
     _state.song_unconfirmed = False
+    _state.song_lost = False
     _state.last_ai_item = None
     # Each session's audio clock starts at zero. A detector still holding the
     # last session's times would read the new one as long silence — and with
@@ -1917,6 +1918,7 @@ def _make_transcript_handler(
             observe_off_setlist(matcher, director, event),
             server_assist.observe_assist(matcher),
         ))
+        await refresh_blanking()  # the off-setlist watcher may have found the song lost
 
     return handler
 
@@ -1948,6 +1950,7 @@ def _should_blank() -> bool:
     return (
         singing.long_silence
         or _state.song_unconfirmed
+        or _state.song_lost
         or (_state.blank_on_talking and singing.off_book)
     )
 

@@ -23,7 +23,12 @@ from auto_presenter.decision.library_recovery import (
 )
 from auto_presenter.index.catalog import load_catalog
 from auto_presenter.index.fingerprint import FingerprintIndex
-from auto_presenter.protocol import ImportLibrarySongMessage, LibrarySearchMessage
+from auto_presenter.protocol import (
+    ImportCandidatesMessage,
+    ImportLibrarySongMessage,
+    LibrarySearchMessage,
+    MaybeSong,
+)
 from auto_presenter.server_follower import build_session_openings
 from auto_presenter.server_state import (
     _broadcast,
@@ -131,6 +136,8 @@ async def apply_imported_song(
         query=imported.query,
         reason=imported.reason,
         source=source,
+        replaces_song_id=imported.replaces_song_id,
+        maybe=[MaybeSong(song_id=s, title=t) for s, t in imported.maybe],
     ))
     await _broadcast(LibrarySearchMessage(
         t_seconds=t_seconds,
@@ -144,10 +151,44 @@ async def apply_imported_song(
         detail="imported" if not imported.already_in_setlist else "already in set",
     ))
     log.info(
-        "library %s %r -> item %d slide %d (score %.2f)",
+        "library %s %r -> item %d slide %d (score %.2f)%s%s",
         imported.reason, imported.title, item_idx, imported.slide_idx, imported.score,
+        f" in place of {imported.replaces_song_id}" if imported.replaces_song_id else "",
+        f"; maybe {[t for _s, t in imported.maybe]}" if imported.maybe else "",
     )
     return item_idx
+
+
+#: Scorer steps in a row that heard no line of the song on screen before a
+#: words-don't-fit verdict blanks it (`OffSetlistWatcher.lost`). Words alone
+#: blanked 70-160 s of the 9 goldens with one check; the scorer agreeing
+#: kept the guitar run's off-set song and nothing in the goldens but talk.
+LOST_UNHEARD_STEPS = 2
+
+
+def _screen_item(matcher: MatchingEngine) -> int | None:
+    screen = getattr(matcher, "_screen", None)
+    if screen is not None:
+        return screen[0]
+    return getattr(matcher, "current_item_idx", None)
+
+
+def _unheard(screen: int | None) -> bool | None:
+    """The follower has stopped hearing the song on screen; None with no
+    follower for it."""
+    followers = _state.followers
+    song = followers.songs.get(screen) if followers is not None and screen is not None else None
+    if song is None:
+        return None
+    return getattr(song.follower, "unheard_steps", 0) >= LOST_UNHEARD_STEPS
+
+
+def _song_lost(watcher, screen: int | None) -> bool:
+    """`OffSetlistWatcher.lost`, and the follower (when one runs) has stopped
+    hearing the song on screen."""
+    if not watcher.lost or screen is None:
+        return False
+    return _unheard(screen) is not False
 
 
 async def observe_off_setlist(
@@ -175,6 +216,12 @@ async def observe_off_setlist(
             "mode": director.mode,
             "setlist": [i.song_id for i in setlist.items],
         }))
+    screen = _screen_item(matcher)
+    current = (
+        setlist.items[screen].song_id
+        if screen is not None and 0 <= screen < len(setlist.items)
+        else None
+    )
     imported = watcher.observe(
         words=[w.text for w in event.words],
         t_seconds=event.t_end,
@@ -184,7 +231,17 @@ async def observe_off_setlist(
         chord=_state.last_chord,
         chord_t=_state.last_chord_t,
         chords_enabled=_state.music_chords,
+        current_song_id=current,
+        current_unheard=bool(_unheard(screen)),
     )
+    _state.song_lost = _song_lost(watcher, screen)
+    if watcher.warm_changed is not None:
+        song_id, maybe = watcher.warm_changed
+        watcher.warm_changed = None
+        log.info("maybe for %s now %s", song_id, [t for _s, t in maybe])
+        await _broadcast(ImportCandidatesMessage(
+            song_id=song_id, maybe=[MaybeSong(song_id=s, title=t) for s, t in maybe],
+        ))
     if imported is None:
         return
     if director.mode != "active" and imported.reason != "spoken":

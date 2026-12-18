@@ -171,6 +171,19 @@ MAX_CATCH_UP_S = 30.0
 #: Flat from 2% to 10% (held-out 0.266-0.270).
 TARGETED_JUMP = 0.05
 JUMP_SHARPNESS = 1.0
+#: A step whose best line scores under this (mean log-probability per token)
+#: may still seed the step on to the next slide, but a jump anywhere else
+#: only if the step before pointed to the same slide. Its entropy is
+#: relative: on a line no slide holds, every span scores badly, one less
+#: badly than the rest, and the step reads as sure. "...adore Him, Christ the
+#: Lord" scored "we'll give you all the glory" -3.14, the rest worse (entropy
+#: 0.31), and the jump skipped a verse (rec_20261215-143132_011). Replayed on
+#: the same evidence, off -> on: church wrong 0.265 -> 0.263, public 0.384 ->
+#: 0.385, public flips 23 -> 16 (docs/research/LIVE_GUITAR_2026-12-15.md).
+#: AUTO_PRESENTER_JUMP_MIN_SCORE="" turns it off.
+_jms = os.environ.get("AUTO_PRESENTER_JUMP_MIN_SCORE", "-2.0")
+JUMP_MIN_SCORE: float | None = float(_jms) if _jms else None
+JUMP_WEAK_CONFIRM = os.environ.get("AUTO_PRESENTER_JUMP_WEAK_CONFIRM", "1") == "1"
 #: Floor added to each copy's nearby belief when a jump picks among copies of
 #: a repeated slide (`OnlineFollower._near_copies`); smaller favours the
 #: near copy more. 0: off (even spread).
@@ -579,9 +592,12 @@ class OnlineFollower:
         *,
         heard: bool = True,
         entropy: float | None = None,
+        best: float | None = None,
     ) -> None:
         """`heard`: the step's best span reached the null level, i.e. a line
         of this song was sung in it (`SegmentReference.heard`)."""
+        #: scorer steps in a row that heard no line of this song (`heard`)
+        self.unheard_steps = 0 if heard else self.__dict__.get("unheard_steps", 0) + 1
         if heard and (self._heard_at is None or t_arrival > self._heard_at):
             self._heard_at = t_arrival
         if self._heard_at is not None:
@@ -603,6 +619,23 @@ class OnlineFollower:
             if q > 1e-4:
                 d = np.exp(vec - vec.max()).astype(np.float64)
                 d[self.ref.intro_cell] = 0.0
+                if (
+                    JUMP_MIN_SCORE is not None
+                    and best is not None
+                    and best < JUMP_MIN_SCORE
+                    and self.shown is not None
+                ):
+                    # a weak step may still help the step on; a jump away
+                    # needs the step before to have pointed there too
+                    idx = self._slide_idx[: len(d)]
+                    away = (idx != self.shown) & (idx != self.shown + 1)
+                    prev = self.__dict__.get("_weak_to")
+                    target = int(idx[int(np.argmax(d))])
+                    self._weak_to = target
+                    if not (JUMP_WEAK_CONFIRM and prev == target):
+                        d[away] = 0.0
+                else:
+                    self._weak_to = None
                 written = getattr(self.ref, "written_cell", None)
                 if written is not None:
                     d[~written] = 0.0  # land on the line, not on a later pass of it

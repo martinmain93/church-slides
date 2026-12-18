@@ -79,7 +79,7 @@ export function PresentationView({
   // Nobody at the laptop: an AI jump to another song waits for the leader's
   // OK on their screen, while one is unlocked (`useBandHost` says).
   const jumpHold = useJumpHold();
-  const { recording, liveAiMode, displayMode, flowAnchor } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong } = usePresentationSession({
     itemKinds,
     screen: "single",
     displayPref,
@@ -249,6 +249,7 @@ export function PresentationView({
           currentItemIdx={state.itemIdx}
           currentSlideIdx={state.slideIdx}
           onJump={operatorActions.jumpTo}
+          maybeBySong={maybeBySong}
           notice={aiEnabled && <AiHealthNotice className="mb-3" />}
           toolbar={
             <>
