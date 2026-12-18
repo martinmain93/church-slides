@@ -10,6 +10,9 @@ one session in memory and has no undo; learning from what people change
 afterwards; the consolidation call (a full memory refuses a new note and
 asks the model to merge or forget instead); undo for imports, deletes and
 merges (those still ask first). Sections 4–7 are still to do.
+Released in 0.5.0; 0.5.1 added what it's doing and for how long, a 2-minute
+limit on one answer, messages kept while it works ("Send now"), a message's
+time and Copy, and a reference on a failed request (in the server's log).
 
 Follow-on design for the assistant in [ASSISTANT.md](ASSISTANT.md), agreed
 with the maintainer in a design session. Everything here is agreed unless

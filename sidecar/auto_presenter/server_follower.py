@@ -169,12 +169,41 @@ def _whisper_of(backend: object) -> object:
     return whisper if whisper is not None else backend
 
 
+def remote_scorer_for(backend: object):
+    """The speech server's span scorer, when the session listens online and
+    this computer has no GPU scorer of its own (Windows, Intel Macs); forced
+    on Apple silicon by `AUTO_PRESENTER_REMOTE_SCORER` (development, evals).
+    Scoring there costs this computer nothing and is the same model Apple
+    silicon scores with (docs/roadmap/HOSTED_SPEECH.md)."""
+    from auto_presenter.asr.mlx_backend import MLXWhisperBackend
+    from auto_presenter.asr.remote_backend import RemoteStreamingBackend
+
+    if not isinstance(backend, RemoteStreamingBackend):
+        return None
+    if os.environ.get("AUTO_PRESENTER_REMOTE_SCORER") or not isinstance(
+        _whisper_of(backend), MLXWhisperBackend
+    ):
+        return backend.span_scorer()
+    return None
+
+
+def _scores_remotely(followers) -> bool:
+    """The follower's spans are scored on the speech server."""
+    from auto_presenter.asr.remote_backend import RemoteSpanScorer
+
+    return isinstance(followers.scorer, RemoteSpanScorer)
+
+
 def span_scorer_for(backend: object):
-    """The session's span scorer: MLX on Apple silicon; ONNX Runtime elsewhere,
-    when the CPU path is on (`cpu_path_enabled`) and its model is here; else None."""
+    """The session's span scorer: the speech server's when listening online
+    without a GPU here (`remote_scorer_for`); MLX on Apple silicon; ONNX
+    Runtime elsewhere, when the CPU path is on (`cpu_path_enabled`) and its
+    model is here; else None."""
     from auto_presenter.asr.mlx_backend import MLXWhisperBackend
     from auto_presenter.follower.scorer import MLXSpanScorer
 
+    if (remote := remote_scorer_for(backend)) is not None:
+        return remote
     backend = _whisper_of(backend)
     if isinstance(backend, MLXWhisperBackend):
         return MLXSpanScorer(backend._repo)
@@ -201,7 +230,8 @@ def build_session_followers(content: SetlistContent, backend: object) -> LiveFol
         log.info("score follower off (tunable)")
         return None
     on_gpu = isinstance(_whisper_of(backend), MLXWhisperBackend)
-    if not on_gpu and not cpu_path_enabled():
+    remote = remote_scorer_for(backend) is not None
+    if not on_gpu and not remote and not cpu_path_enabled():
         log.info("score follower needs the MLX backend; matcher only this session")
         return None
     without_sheet = tunables is None or tunables.score_follower_without_sheet
@@ -240,6 +270,9 @@ def build_session_followers(content: SetlistContent, backend: object) -> LiveFol
     )
     if not followers.songs:
         return None
+    if remote and followers.scorer is not None:
+        # a round trip per pass: off the audio loop
+        backend.offload_side_pass = True  # type: ignore[attr-defined]
     log.info(
         "score follower engaged for %d of %d songs%s",
         len(followers.songs),
@@ -611,6 +644,13 @@ def build_session_openings(content: SetlistContent, backend: object):
             return None
         if tunables is not None:
             watch.mid_song_nudge = tunables.openings_mid_song_nudge
+        if remote_scorer_for(backend) is not None:
+            # the speech server scores, and there's no stream before the
+            # first audio: it warms up on the side pass (`session_side_pass`)
+            log.info(
+                "listening for %d songs' opening lines (on the speech server)", len(watch.songs)
+            )
+            return watch
         watch.warm_up()
     except Exception:
         log.exception("opening-line watch failed to start; song changes by the matcher only")
@@ -710,6 +750,13 @@ def session_side_pass(loop: asyncio.AbstractEventLoop):
     def side(buffer, t_end: float) -> None:
         followers = _state.followers
         watch = _state.openings
+        if watch is not None and not watch.prior:
+            # scored on the speech server: its priors once a stream is up
+            try:
+                watch.warm_up()
+            except Exception:
+                log.exception("opening-line watch failed to start; off for this session")
+                _state.openings = watch = None
         current = _screen_item()
         want = watch.wanted(current) if watch is not None and watch.due(t_end) else None
         scores = followers.side_pass(buffer, t_end, extra=want) if followers is not None else None
@@ -717,6 +764,8 @@ def session_side_pass(loop: asyncio.AbstractEventLoop):
             return
         if scores is None and followers is not None and followers.load_level > 0:
             return  # the pipeline is behind: listen only when the follower scores
+        if scores is None and followers is not None and _scores_remotely(followers):
+            return  # the server skipped this pass: a second request would be too
         if scores is None and (not buffer or t_end - buffer[0].t_start < WINDOW_S - 0.5):
             return
         try:

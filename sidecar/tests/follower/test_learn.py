@@ -348,7 +348,7 @@ def test_alignments_run_on_the_asr_thread_when_the_scorer_is_idle():
     import threading
 
     class Scorer:
-        def score(self, audio, spans, place_among=None):
+        def score(self, audio, spans, place_among=None, t_end=None):
             raise AssertionError("no song is active: nothing to score")
 
         def word_starts(self, audio, words):
@@ -373,7 +373,7 @@ def test_alignments_also_run_when_the_scorer_scores_every_tick():
     from auto_presenter.audio.types import AudioFrame
 
     class Scorer:
-        def score(self, audio, spans, place_among=None):
+        def score(self, audio, spans, place_among=None, t_end=None):
             from types import SimpleNamespace
 
             return SimpleNamespace(scores=[0.0] * len(spans), place_s=0.0)

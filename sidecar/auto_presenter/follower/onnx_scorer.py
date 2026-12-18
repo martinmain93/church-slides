@@ -142,7 +142,11 @@ class OnnxSpanScorer:
         return enc.run(None, {"mel": mel[None].astype(np.float32)})[0]
 
     def score(
-        self, audio_16k: np.ndarray, spans: list[str], place_among: int | None = None
+        self,
+        audio_16k: np.ndarray,
+        spans: list[str],
+        place_among: int | None = None,
+        t_end: float | None = None,
     ) -> ScoreResult | None:
         """`place_among`: place the best of the first N spans only (others ride along)."""
         if not spans:

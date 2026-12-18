@@ -86,6 +86,7 @@ app ──sign-in──▶ api.churchslides.app  POST /v1/orgs/:id/ai/key
  └─engine──wss /speech/stream, 0.1 s frames──▶ api.churchslides.app (token, role,
           plan and open streams checked) ──Modal proxy token──▶ speech server (GPU)
           ◀── words (Qwen3-ASR streaming), next-line phones every 0.25 s, "alive" every 1 s
+          ──"score" every 2 s (the follower's lines, each sent once)──▶ ◀── "scores"
 ```
 
 1. **One key answer.** The existing AI key (`hosted_ai.rs`, renewed every
@@ -100,7 +101,11 @@ app ──sign-in──▶ api.churchslides.app  POST /v1/orgs/:id/ai/key
    (since 2026-11-28; it used to go straight to the GPU).
 4. **The app's engine** uses `asr/remote_backend.py` with Whisper on the
    processor as the fallback, and the Qwen next-line check fed by the
-   server's phones (`next_line.RemotePhones`, `qwen_tuning()`).
+   server's phones (`next_line.RemotePhones`, `qwen_tuning()`). Since
+   2026-12-16 the score follower scores on the server too
+   (`RemoteSpanScorer`, section 6); before that, computers without Apple
+   silicon had no follower, and so no next-line check, which lives inside
+   it.
 5. **The protocol is public** (`docs/server-protocol/`, a new "Speech"
    section): another server could run its own speech server.
 
@@ -293,6 +298,79 @@ starts. The speech token's renewal follows the gateway key's expiry.
 - CHANGELOG line; `docs/FEATURES.md`; move this file to `docs/done/`.
 - Release with the server change first, so older apps simply see no
   `speech`.
+
+### 6. The score follower on the server (built 2026-12-16)
+
+Windows and Intel Macs listening online had words from the server but no
+score follower: its span scorer runs on Apple silicon's GPU (MLX), and the
+processor path (ONNX base.en) is offered only on Apple silicon. Without
+the follower there's no next-line check either. The 0.243 above was
+measured with the follower forced on, scoring on the Mac's processor, so
+it isn't what these computers got.
+
+**How.** The server already has the room's audio. Every 2 s the app sends
+`"score"`: the follower's lines (each text once per stream, then by index)
+and where its window ends on the audio clock. The server scores the last
+6 s with Whisper small.en (the model Apple silicon uses) under the GPU lock
+and answers `"scores"`. No answer within 1.5 s: that pass is skipped and
+the follower goes on with words and chords. One request at a time per
+stream: the app waits for a late answer before sending another. Scoring
+may use at most half the stream's audio time in GPU time (lock wait not
+counted). An older server's `ready` has no `"scores"`, so either side can
+ship first. The server keeps 8 s of audio and the line texts while the
+stream is open, nothing after (`site/privacy.html` updated).
+
+**Measured** (real time, this M1 with `serve_local.py` sharing its GPU
+between Qwen and scoring, 9 church goldens, no sheets, `--backend whisper
+--tunable asr_remote=true`; work/score_follower_online/):
+
+| Follower | Wrong-slide | Perceived | Anticipation | Dropped |
+|---|---|---|---|---|
+| Off (what Windows got) | 0.352 | 0.183 | -147 ms | 148 |
+| **On the server** | **0.272** | **0.175** | +791 ms | 0 |
+| On this Mac's processor (ONNX base.en) | 0.250 | 0.151 | +788 ms | 0 |
+
+The app's engine went from 125% of a core (processor scorer) to 10%.
+Answers came back 0.82 s after the window's end (median; p90 1.30 s); the
+first version, before three fixes (one request at a time, the openings
+watch not asking again after a skipped pass, the GPU budget counting held
+time only), skipped a third of the passes on a 4-song set and measured
+0.277. The gap to the processor scorer is most likely that lag, on a GPU
+also running Qwen; a Modal L4 should answer faster.
+
+**On Modal** (staging, A10, through the staging relay; 2026-12-16, 3 of
+the goldens, about 25 minutes of GPU): answers 0.24-0.29 s after the
+window's end (median; p90 0.30-0.37 s), against 0.82 s on the shared M1,
+and almost no passes skipped (724 scored, against 735 on the processor).
+
+| Same 3 goldens | Wrong-slide |
+|---|---|
+| Follower off | 0.369 |
+| On the server, M1 | 0.232 |
+| **On the server, Modal** | **0.199** |
+| On this Mac's processor | 0.164 |
+
+So the M1's lag explained part of the gap, not all of it; 3 recordings is
+a small sample. The image (mlx-whisper 0.4.3 without torch) builds and
+loads in 8.4 s.
+
+**Load check (2026-12-17).** Four recordings started at once from one
+organization. The relay lets an organization have 3 live streams
+(`MAX_STREAMS_PER_ORG`), so the fourth was refused with a 429 and ran with
+no server at all (0.528). The other three shared one A10:
+
+| Recording | Answer lag alone (median / p90) | With 3 streams | Wrong-slide alone | With 3 |
+|---|---|---|---|---|
+| 115044 | 0.29 / 0.37 s | 0.37 / 0.69 s | 0.202 | 0.161 |
+| 214054 | 0.24 / 0.30 s | 0.27 / 0.69 s | 0.178 | 0.206 |
+| 214759 | – | 0.36 / 0.67 s | – | 0.308 |
+
+No passes were skipped on the three streams. The p90 roughly doubles but
+stays under the M1's 1.3 s, and wrong-slide moves within run-to-run noise.
+So `max_inputs=4` stays. A fourth stream on the same GPU (only possible
+from a second organization) wasn't measured.
+
+**Left:** release the server to production before the app.
 
 ### Later
 

@@ -286,7 +286,7 @@ def test_scored_spans_reach_the_current_song_only():
         def __init__(self):
             self.calls = []
 
-        def score(self, audio, spans, place_among=None):
+        def score(self, audio, spans, place_among=None, t_end=None):
             from auto_presenter.follower.scorer import ScoreResult
 
             self.calls.append(len(spans))

@@ -21,7 +21,7 @@ class FakeScorer:
     def __init__(self, table: dict[str, float], base: float = -6.0):
         self.table, self.base = table, base
 
-    def score(self, audio, spans, place_among=None):
+    def score(self, audio, spans, place_among=None, t_end=None):
         loud = float(np.abs(audio).max()) > 0.1  # silence/noise vs "the band"
         sc = np.array([self.table.get(s, self.base) if loud else self.base for s in spans])
         return ScoreResult(scores=sc, best=int(np.argmax(sc)), place_s=0.0)
@@ -184,7 +184,7 @@ def test_priors_are_scored_once_per_span_text():
     class Scorer:
         repo = "test-priors"
 
-        def score(self, audio, texts):
+        def score(self, audio, texts, t_end=None):
             calls.append(list(texts))
             return SimpleNamespace(scores=[-1.0] * len(texts))
 

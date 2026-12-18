@@ -33,6 +33,9 @@ MAX_CONTAINERS = {"staging": 2, "production": 10}.get(ENV, 2)
 BEHIND_THE_SERVER = ENV in ("staging", "production")
 
 QWEN = ("Qwen/Qwen3-ASR-0.6B", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0")
+#: The score follower's span scorer: the same Whisper small.en Apple silicon
+#: scores with (`follower.scorer.MLXSpanScorer`), for computers that can't.
+WHISPER = ("mlx-community/whisper-small.en-mlx", "52a88bf6e98b114a210c21bb83e22d6e1505cb73")
 ALIGNER = ("Qwen/Qwen3-ForcedAligner-0.6B", "c7cbfc2048c462b0d63a45797104fc9db3ad62b7")
 
 
@@ -68,7 +71,7 @@ def _fetch_models() -> None:
 
     from huggingface_hub import snapshot_download
 
-    for repo, rev in (QWEN, ALIGNER):
+    for repo, rev in (QWEN, ALIGNER, WHISPER):
         snapshot_download(repo, revision=rev)
     z = urllib.request.urlopen(os.environ["PHONE_URL"]).read()
     got = hashlib.sha256(z).hexdigest()
@@ -98,6 +101,25 @@ def _kernel_dirs() -> str:
     os.environ["MLX_PTX_CACHE_DIR"] = f"/root/kernels/sm{cap}/mlx"
     os.environ["CUDA_CACHE_PATH"] = f"/root/kernels/sm{cap}/nv"
     return out
+
+
+def _span_scorer():
+    """The span scorer, on the pinned small.en snapshot baked into the image."""
+    from huggingface_hub import snapshot_download
+
+    from auto_presenter.follower.scorer import MLXSpanScorer
+
+    return MLXSpanScorer(snapshot_download(WHISPER[0], revision=WHISPER[1]))
+
+
+def _warm_scorer(scorer, pcm, words: list[str]) -> None:
+    """Score a few windows of the hymn against spans of what was heard, 1 to
+    6 words long and in batches of different sizes, as a service does."""
+    n = 6 * 16000
+    spans = [" ".join(words[i : i + k]) for k in range(1, 7) for i in range(0, len(words) - k, 2)]
+    for size in (8, 60, len(spans)):
+        for i in range(n, min(len(pcm), 3 * n), n // 2):
+            scorer.score(pcm[i - n : i], spans[:size], place_among=min(size, 10))
 
 
 def _warm_pcm():
@@ -135,6 +157,7 @@ def _compile_kernels() -> None:
     n = int(next_line.WINDOW_S * 16000)
     for i in range(n, len(pcm), 4000):
         head(encode(pcm[i - n : i]))
+    _warm_scorer(_span_scorer(), pcm, words)
     # gathers the hymn may not reach: every value/index dtype pair
     for vt in (mx.int32, mx.uint32, mx.int64, mx.float16, mx.float32, mx.bfloat16):
         x = mx.arange(64).astype(vt).reshape(8, 8)
@@ -154,6 +177,9 @@ image = (
     modal.Image.from_registry("nvidia/cuda:12.8.1-devel-ubuntu24.04", add_python="3.12")
     .env({"CUDA_HOME": "/usr/local/cuda", "CUDA_PATH": "/usr/local/cuda"})
     .pip_install_from_requirements(str(HERE / "requirements.txt"))
+    # The span scorer's mlx-whisper, without its torch (only its model
+    # conversion uses torch; its other needs are in requirements.txt)
+    .pip_install("mlx-whisper==0.4.3", extra_options="--no-deps")
     # the image's own CUDA libraries are older than the ones MLX's wheels ship:
     # load MLX's first (the image is kept for its headers)
     .env(
@@ -220,6 +246,10 @@ class Speech:
 
         self.backend = QwenStreamingBackend(None)
         self.backend.warm()  # loads both models and runs one step
+        self.scorer = _span_scorer()
+        import numpy as np
+
+        self.scorer.score(np.zeros(6 * 16000, np.float32), ["holy holy holy"])  # loads it
         self.load_s = time.monotonic() - t
         print(f"loaded in {self.load_s:.1f}s on {self.gpu}, build {BUILD}", flush=True)
 
@@ -237,6 +267,7 @@ class Speech:
             load_s=self.load_s,
             build=os.environ.get("SPEECH_BUILD", "dev"),
             phone_head=next_line.PhoneHead.load(Path(PHONE_HEAD)),
+            scorer=self.scorer,
             # the Church Slides server's /internal/speech/usage, in the same
             # Modal Secret: each stream's usage, and whether it may go on
             reporter=UsageReporter(os.environ["SPEECH_TOKEN_SECRET"], os.environ.get("USAGE_URL")),

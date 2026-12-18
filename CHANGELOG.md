@@ -12,6 +12,7 @@ refuses to release a version that has no entry here.
 - Fixed: with Even out lines on, a slightly long line could lose the spaces between its words.
 - Fixed: importing a PDF chord sheet could leave part of a chord (such as "7 sus 2(no3)") as a line of lyrics. Re-import the song, or delete the line, to fix one already in your library.
 - Fixed: update notices from older versions showed stray asterisks.
+- Improved: **listening online on Windows and Intel Macs now follows where the band is in a song**, as Apple silicon Macs do, so slides change sooner and wrong slides are rarer.
 
 ## 0.5.2 — 15 December 2026
 

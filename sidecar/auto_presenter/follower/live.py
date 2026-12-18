@@ -508,7 +508,7 @@ class LiveFollowers:
             -int(WINDOW_S * SAMPLE_RATE) :
         ]
         started = time.monotonic()
-        result = self.scorer.score(audio, all_spans, place_among=len(spans))
+        result = self.scorer.score(audio, all_spans, place_among=len(spans), t_end=t_end)
         elapsed = time.monotonic() - started
         if result is None:
             return None

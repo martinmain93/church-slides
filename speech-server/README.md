@@ -5,7 +5,9 @@ Qwen3-ASR engine (`sidecar/auto_presenter/asr/qwen_backend.py`) and the
 Qwen next-line check, on an NVIDIA GPU rented from Modal, behind a
 websocket. The app streams the service's audio in and gets words and
 next-line phones back (`asr/remote_backend.py`), with Whisper on the
-computer standing in whenever the server is away.
+computer standing in whenever the server is away. It also scores the score
+follower's spans with Whisper small.en (`follower/scorer.py`), for computers
+that can't score themselves.
 
 Design and plan: `docs/roadmap/HOSTED_SPEECH.md`. Measurements:
 `docs/research/HOSTED_SPEECH_GPU.md` (0.243 wrong-slide against 0.295 for
@@ -65,6 +67,9 @@ cd sidecar && uv run --with fastapi==0.165.0 --with httpx==0.28.1 python -m pyte
 
 `GET /health` → `{"ok": true, "load_s", "gpu", "build"}`.
 
+Adding a message kind is backwards compatible: each side ignores kinds it
+doesn't know, and `ready` says what the server offers.
+
 `wss://<host>/stream`, with the token in `Authorization: Bearer <token>`
 (or `X-Speech-Token`, as the Church Slides server relays it), never in the
 URL, which ends up in access logs. A missing, forged or expired token is
@@ -77,12 +82,14 @@ signature is HMAC-SHA256 of the payload text with the shared secret
 
 | Direction | Message |
 |---|---|
-| server → client | `{"type": "ready", "load_s", "gpu", "build"}` once connected |
+| server → client | `{"type": "ready", "load_s", "gpu", "build", "scores": <bool>}` once connected |
 | client → server | `{"type": "start", "t0": <audio seconds of the first sample>, "phones": <bool>}` |
 | client → server | binary: 16 kHz mono int16 little-endian PCM, contiguous from `t0` |
 | server → client | `{"type": "words", "final": bool, "segment_id": int, "ends_segment": bool, "pass_s": float, "words": [[text, t_start, t_end, confidence], …]}` |
 | server → client | `{"type": "phones", "t_end": <audio s>, "shape": [frames, phones], "logits": <base64 float16>, "ms": <server ms>}` every 0.25 s of audio, when `phones` was asked for |
 | server → client | `{"type": "alive", "t": <audio s received up to>, "done": <audio s the engine has taken in>}` every second while audio arrives |
+| client → server | `{"type": "score", "id": int, "add": [<span text>, …], "spans": [<index>, …], "place_among": int \| null, "t_end": <audio s>}`: score spans against the stream's own audio, the 6 s before `t_end`. Each span's text is sent once per stream (`add`, up to 4000 in all, 200 characters each) and then named by its index; up to 1000 a request. With `"audio": <base64 int16>` (up to 8 s) in place of `t_end`, that audio is scored instead (the opening-line watch's priors) |
+| server → client | `{"type": "scores", "id", "t_end", "scores": [mean log-probability per span], "best": <index into spans>, "place_s": <when the best span's last word started, s from the window's start>, "ms": <server ms>}`, or `{"type": "scores", "id", "error": "busy" \| "no audio" \| "no scorer" \| "failed"}`. One request at a time per stream; one sent while another runs, or once scoring has used half the stream's audio length in GPU time, is answered `busy` |
 | client → server | `{"type": "end"}`: flush the last words and close |
 
 Word times are on the audio clock the client set with `t0`. The app drops a
@@ -97,7 +104,7 @@ The server closes a stream:
 | Code | When |
 |---|---|
 | 1000 | after `end`, or no audio for 60 s |
-| 1008 | no `start` within 10 s, a second `start`, a `t0` that isn't a finite clock, audio that isn't 16-bit or is over 1 s a message, audio arriving faster than 1.5× real time, or the engine 10 s behind |
+| 1008 | no `start` within 10 s, a second `start`, a `t0` that isn't a finite clock, audio that isn't 16-bit or is over 1 s a message, audio arriving faster than 1.5× real time, the engine 10 s behind, or a `score` request outside the limits above |
 | 1011 | the engine failed (the app falls back at once rather than wait on a silent socket) |
 | 4402 | the Church Slides server said stop (below) |
 
@@ -129,8 +136,10 @@ carries the totals; a report it refuses (400 or 401) stops the stream.
 
 ## What it keeps
 
-Nothing. It logs connections (organization id, duration, seconds of
-audio, GPU seconds), timings and failures, never words or audio, and
+Nothing. It holds a stream's last 8 s of audio and the span texts it was
+sent (song words) only while the stream is open. It logs connections
+(organization id, duration, seconds of audio, GPU seconds, scoring
+included), timings and failures, never words, songs or audio, and
 reports the same counts to the Church Slides server. Modal sees the
 Church Slides server's address, not the church's.
 

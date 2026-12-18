@@ -20,6 +20,7 @@ from server import make_api
 
 from auto_presenter.asr.qwen_backend import QwenStreamingBackend
 from auto_presenter.follower import next_line
+from auto_presenter.follower.scorer import MLXSpanScorer
 
 t = time.monotonic()
 backend = QwenStreamingBackend(None)
@@ -30,6 +31,7 @@ api = make_api(
     gpu="local-mlx",
     load_s=time.monotonic() - t,
     phone_head=next_line.load_head(next_line.QWEN_MODEL_FILE),
+    scorer=MLXSpanScorer("mlx-community/whisper-small.en-mlx"),
 )
 uvicorn.run(
     api, host="127.0.0.1", port=int(sys.argv[1]) if len(sys.argv) > 1 else 8790, log_level="warning"

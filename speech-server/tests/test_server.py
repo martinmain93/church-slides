@@ -378,3 +378,140 @@ def test_a_refused_report_stops_and_a_failed_one_doesnt(code, expect):
     finally:
         urllib.request.urlopen = real
     assert got is expect
+
+
+class FakeScorer:
+    """Scores a span by its length; remembers the audio it was given."""
+
+    def __init__(self):
+        self.audio = []
+
+    def score(self, audio, spans, place_among=None):
+        from auto_presenter.follower.scorer import ScoreResult
+
+        self.audio.append(np.asarray(audio))
+        scores = np.asarray([float(len(s)) for s in spans], np.float32)
+        best = int(np.argmax(scores[: place_among or len(spans)]))
+        return ScoreResult(scores, best, 1.25)
+
+
+def scores_reply(ws):
+    while True:
+        m = json.loads(ws.receive_text())
+        if m["type"] == "scores":
+            return m
+
+
+def test_ready_says_whether_it_scores():
+    for scorer, want in ((FakeScorer(), True), (None, False)):
+        with client(scorer=scorer).websocket_connect(
+            "/stream", headers=auth(tokens.mint(SECRET, 60))
+        ) as ws:
+            assert json.loads(ws.receive_text())["scores"] is want
+
+
+def test_spans_are_scored_against_the_streams_own_audio():
+    scorer = FakeScorer()
+    with client(scorer=scorer).websocket_connect(
+        "/stream", headers=auth(tokens.mint(SECRET, 60))
+    ) as ws:
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "start", "t0": 10.0}))
+        for k in range(90):  # 9 s, each 0.1 s frame its own level
+            ws.send_bytes(np.full(1600, k, "<i2").tobytes())
+        ws.send_text(json.dumps(
+            {"type": "score", "id": 1, "t_end": 19.0, "add": ["come thou fount", "of every"],
+             "spans": [1, 0], "place_among": 1}
+        ))
+        first = scores_reply(ws)
+        # spans sent once are referred to by index after
+        ws.send_text(json.dumps(
+            {"type": "score", "id": 2, "t_end": 17.0, "add": ["blessing"], "spans": [2, 0]}
+        ))
+        second = scores_reply(ws)
+        ws.send_text(json.dumps({"type": "end"}))
+    assert first["id"] == 1 and first["scores"] == [8.0, 15.0]
+    assert first["best"] == 0, "placed among the first span only"
+    assert first["place_s"] == 1.25 and first["t_end"] == 19.0
+    assert second["scores"] == [8.0, 15.0]
+    level = lambda x: round(float(x) * 32768)  # noqa: E731
+    assert len(scorer.audio[0]) == 6 * 16000, "the trailing 6 s window"
+    assert (level(scorer.audio[0][0]), level(scorer.audio[0][-1])) == (30, 89)
+    assert len(scorer.audio[1]) == 6 * 16000
+    assert (level(scorer.audio[1][0]), level(scorer.audio[1][-1])) == (10, 69), "ends at t_end"
+
+
+def test_audio_sent_with_a_request_is_scored():
+    scorer = FakeScorer()
+    audio = base64.b64encode(np.zeros(16000 * 6, "<i2").tobytes()).decode()
+    with client(scorer=scorer).websocket_connect(
+        "/stream", headers=auth(tokens.mint(SECRET, 60))
+    ) as ws:
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "start", "t0": 0.0}))
+        ws.send_text(
+            json.dumps({"type": "score", "id": 3, "add": ["a"], "spans": [0], "audio": audio})
+        )
+        got = scores_reply(ws)
+        ws.send_text(json.dumps({"type": "end"}))
+    assert got["scores"] == [1.0] and got["t_end"] is None
+    assert len(scorer.audio[0]) == 6 * 16000
+
+
+def test_scoring_without_a_scorer_or_audio_is_refused_not_fatal():
+    with client().websocket_connect("/stream", headers=auth(tokens.mint(SECRET, 60))) as ws:
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "start", "t0": 0.0}))
+        ws.send_text(
+            json.dumps({"type": "score", "id": 1, "t_end": 1.0, "add": ["a"], "spans": [0]})
+        )
+        assert scores_reply(ws)["error"] == "no scorer"
+    with client(scorer=FakeScorer()).websocket_connect(
+        "/stream", headers=auth(tokens.mint(SECRET, 60))
+    ) as ws:
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "start", "t0": 0.0}))
+        ws.send_text(
+            json.dumps({"type": "score", "id": 1, "t_end": 1.0, "add": ["a"], "spans": [0]})
+        )
+        assert scores_reply(ws)["error"] == "no audio"
+
+
+@pytest.mark.parametrize(
+    "req",
+    [
+        {"add": ["x" * 201], "spans": [0]},
+        {"add": ["a"], "spans": [5]},
+        {"add": ["a"] * 4001, "spans": [0]},
+        {"add": ["a"], "spans": []},
+        {"add": ["a"], "spans": [0], "audio": "not base64!"},
+    ],
+)
+def test_a_bad_score_request_closes_the_stream(req):
+    with client(scorer=FakeScorer()).websocket_connect(
+        "/stream", headers=auth(tokens.mint(SECRET, 60))
+    ) as ws:
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "start", "t0": 0.0}))
+        ws.send_text(json.dumps({"type": "score", "id": 1, "t_end": 1.0, **req}))
+        with pytest.raises(WebSocketDisconnect) as e:
+            while True:
+                ws.receive_text()
+    assert e.value.code == 1008
+
+
+def test_scoring_beyond_its_share_of_the_gpu_is_refused(monkeypatch):
+    monkeypatch.setattr(server, "SCORE_SHARE", 0.0)
+    monkeypatch.setattr(server, "SCORE_ALLOWANCE_S", 0.0)
+    with client(scorer=FakeScorer()).websocket_connect(
+        "/stream", headers=auth(tokens.mint(SECRET, 60))
+    ) as ws:
+        ws.receive_text()
+        ws.send_text(json.dumps({"type": "start", "t0": 0.0}))
+        for _ in range(20):
+            ws.send_bytes(pcm())
+        req = {"type": "score", "t_end": 2.0, "add": [], "spans": [0]}
+        ws.send_text(json.dumps({**req, "id": 1, "add": ["a"]}))
+        assert "scores" in scores_reply(ws)
+        ws.send_text(json.dumps({**req, "id": 2}))
+        assert scores_reply(ws)["error"] == "busy"

@@ -57,3 +57,39 @@ def test_with_the_switch_it_follows_without_a_span_scorer(tunables):
 def test_the_kill_switch_still_wins(tunables):
     tunables(score_follower=False, score_follower_cpu=True)
     assert build_session_followers(CONTENT, CpuWhisper()) is None
+
+
+def online(whisper=None):
+    from auto_presenter.asr.remote_backend import RemoteStreamingBackend
+
+    return RemoteStreamingBackend("wss://x", lambda: None, whisper=whisper, fallback=CpuWhisper())
+
+
+def test_listening_online_it_follows_with_the_servers_scorer(tunables, monkeypatch):
+    from auto_presenter.asr.remote_backend import RemoteSpanScorer
+
+    monkeypatch.delenv("AUTO_PRESENTER_REMOTE_SCORER", raising=False)
+    tunables()
+    backend = online()
+    followers = build_session_followers(CONTENT, backend)
+    assert followers is not None
+    assert isinstance(followers.scorer, RemoteSpanScorer)
+    assert backend.offload_side_pass, "a round trip per pass: off the audio loop"
+    # no stream yet: the pass is skipped, quietly
+    assert followers.side_pass([], 2.0) is None
+
+
+def test_the_kill_switch_wins_online_too(tunables):
+    tunables(score_follower=False)
+    assert build_session_followers(CONTENT, online()) is None
+
+
+def test_online_openings_warm_up_once_a_stream_is_up(tunables, monkeypatch):
+    from auto_presenter.server_follower import build_session_openings
+
+    tunables()
+    two = SetlistContent(items=[*CONTENT.items, CONTENT.items[0].model_copy(
+        update={"item_idx": 1, "song_id": "song_b",
+                "slides": [[], "come thou fount of every blessing".split()]})])
+    watch = build_session_openings(two, online())
+    assert watch is not None and not watch.prior, "kept, to warm up on the side pass"

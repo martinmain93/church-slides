@@ -225,7 +225,7 @@ class Server:
     """A speech server on a real local websocket. `behave(ws, n)` handles the
     n-th connection after "ready"; the default answers like the real one."""
 
-    def __init__(self, behave=None, refuse=False):
+    def __init__(self, behave=None, refuse=False, ready=None):
         from websockets.sync.server import serve
 
         self.connects = 0
@@ -239,7 +239,7 @@ class Server:
             if refuse:
                 ws.close(4402)
                 return
-            ws.send(json.dumps({"type": "ready"}))
+            ws.send(json.dumps({"type": "ready", **(ready or {})}))
             try:
                 self.behave(ws, self.connects)
             except Exception:
@@ -485,3 +485,128 @@ def test_the_stand_in_hears_what_the_server_never_answered(quick):
     run(be, 30)
     assert heard and heard[0] == 0.0 and heard == sorted(heard)
     assert len(heard) == len(set(heard)) == 30
+
+
+def scoring_server(answer=True, delay=0.0):
+    """Answers like the real server (after `delay` s), and scores a span by its length."""
+    requests = []
+
+    def behave(ws, n):
+        t = 0.0
+        for m in ws:
+            if isinstance(m, bytes):
+                d = len(m) // 2 / 16000
+                ws.send(json.dumps({"type": "alive", "t": t + d}))
+                ws.send(json.dumps({"type": "words", "final": True, "segment_id": 0,
+                                    "ends_segment": False, "words": [["sung", t, t + d, 0.9]]}))
+                t += d
+                continue
+            msg = json.loads(m)
+            if msg["type"] == "start":
+                t = msg["t0"]
+            elif msg["type"] == "score":
+                requests.append((msg, t))
+                if answer:
+                    known = [s for r, _ in requests for s in r["add"]]
+                    scores = [float(len(known[i])) for i in msg["spans"]]
+                    reply = json.dumps({"type": "scores", "id": msg["id"], "t_end": msg.get("t_end"),
+                                        "scores": scores, "best": 0, "place_s": 2.5, "ms": 40.0})
+                    if delay:
+                        threading.Timer(delay, ws.send, (reply,)).start()
+                    else:
+                        ws.send(reply)
+            else:
+                return
+
+    return Server(behave, ready={"scores": True}), requests
+
+
+def test_the_follower_scores_on_the_server_off_the_audio_loop(quick):
+    srv, requests = scoring_server()
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    be.offload_side_pass = True
+    scorer = be.span_scorer()
+    got, threads = [], []
+
+    def side(frames_, t_end):
+        threads.append(threading.current_thread().name)
+        got.append((t_end, scorer.score(None, ["come thou", "fount of every"], 1, t_end=t_end)))
+
+    s = be.streamer(side_pass=side, side_pass_seconds=0.5)
+    words = [w.text for e in s.transcribe(frames(60, dt=0.05, sleep=0.05)) for w in e.words]
+    srv.stop()
+    assert words.count("sung") >= 40, "transcription carried on"
+    assert set(threads) == {"side-pass"}
+    answered = [(t, r) for t, r in got if r is not None]
+    assert len(answered) >= 3
+    t_end, r = answered[-1]
+    assert list(r.scores) == [9.0, 14.0] and r.best == 0 and r.place_s == 2.5
+    # each span's text goes once per stream, then by index
+    sent = [x for m, _ in requests for x in m["add"]]
+    assert sent == ["come thou", "fount of every"]
+    # asked after the window's audio, so the server has it
+    assert all(m["t_end"] <= server_t + 1e-6 for m, server_t in requests)
+
+
+def test_no_scorer_on_the_server_or_no_answer_skips_the_pass(quick, monkeypatch):
+    monkeypatch.setattr(rb, "SCORE_TIMEOUT_S", 0.2)
+    srv = Server()  # an older server: its ready doesn't offer scores
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    be.offload_side_pass = True
+    scorer = be.span_scorer()
+    results = []
+    s = be.streamer(side_pass=lambda f, t: results.append(scorer.score(None, ["a"], t_end=t)),
+                    side_pass_seconds=0.3)
+    list(s.transcribe(frames(30, dt=0.05, sleep=0.05)))
+    srv.stop()
+    assert results and all(r is None for r in results)
+
+    srv, requests = scoring_server(answer=False)
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    be.offload_side_pass = True
+    scorer = be.span_scorer()
+    results = []
+    s = be.streamer(side_pass=lambda f, t: results.append(scorer.score(None, ["a"], t_end=t)),
+                    side_pass_seconds=0.3)
+    words = [w.text for e in s.transcribe(frames(40, dt=0.05, sleep=0.05)) for w in e.words]
+    srv.stop()
+    assert requests and results and all(r is None for r in results)
+    assert len(requests) == 1, "the server may still be scoring: nothing more is sent"
+    assert words.count("sung") >= 30, "a slow answer never holds up the words"
+
+
+def test_a_late_answer_frees_the_next_request(quick, monkeypatch):
+    monkeypatch.setattr(rb, "SCORE_TIMEOUT_S", 0.15)
+    srv, requests = scoring_server(delay=0.4)
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    be.offload_side_pass = True
+    scorer = be.span_scorer()
+    results = []
+    s = be.streamer(side_pass=lambda f, t: results.append(scorer.score(None, ["a"], t_end=t)),
+                    side_pass_seconds=0.2)
+    list(s.transcribe(frames(60, dt=0.05, sleep=0.05)))
+    srv.stop()
+    assert len(requests) >= 2, "a late answer frees the stream for the next"
+    assert len(requests) < len(results), "never two at once on the server"
+    assert scorer.skips["still scoring"] > 0
+
+
+def test_audio_of_its_own_goes_with_the_request(quick):
+    import base64
+
+    srv, requests = scoring_server()
+    be = RemoteStreamingBackend(srv.url, lambda: "tok")
+    scorer = be.span_scorer()
+    out = []
+
+    def side(frames_, t_end):
+        if not out:  # None until the stream is up, as the openings' warm-up retries
+            if (r := scorer.score(np.full(16000, 0.5, np.float32), ["holy"])) is not None:
+                out.append(r)
+
+    list(be.streamer(side_pass=side, side_pass_seconds=0.5).transcribe(
+        frames(30, dt=0.05, sleep=0.05)))
+    srv.stop()
+    assert out and list(out[0].scores) == [4.0]
+    pcm = np.frombuffer(base64.b64decode(requests[0][0]["audio"]), "<i2")
+    assert len(pcm) == 16000 and abs(int(pcm[0]) - 16383) <= 1

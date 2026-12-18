@@ -71,6 +71,18 @@ FASTER_THAN = 1.5
 MAX_QUEUED_FRAMES = 100
 #: How long a closing stream waits for its engine to finish.
 JOIN_S = 10.0
+#: The score follower's span scoring (`"score"` requests, when the server has
+#: a scorer): the audio kept for it, and the limits on what one stream may ask.
+#: A setlist's spans plus every song's openings came to ~650 on an 8-song set.
+SCORE_KEEP_S = 8.0
+MAX_SPANS = 4000
+MAX_SPAN_CHARS = 200
+MAX_SPANS_PER_SCORE = 1000
+#: A stream's scoring may use at most this share of its audio's length in GPU
+#: time (after `SCORE_ALLOWANCE_S`): the follower uses well under a tenth, so
+#: this only stops an app that asks without pause from slowing everyone else's.
+SCORE_SHARE = 0.5
+SCORE_ALLOWANCE_S = 5.0
 
 
 class UsageReporter:
@@ -151,6 +163,7 @@ def make_api(
     watch: StepWatch | None = None,
     reporter: UsageReporter | None = None,
     report_every_s: float = REPORT_EVERY_S,
+    scorer=None,
 ):
     """`backend`: a loaded `QwenStreamingBackend`. `phone_head`: the Qwen
     next-line phone model (`next_line.PhoneHead`); with it, a stream that
@@ -158,7 +171,10 @@ def make_api(
     `next_line.TICK_S` of audio, the trailing `WINDOW_S` through Qwen's audio
     tower (`encode`, by default `next_line.qwen_encoder(backend)`) and the
     head, as on the Mac. `reporter`: where each stream's usage goes (none:
-    not reported)."""
+    not reported). `scorer`: the score follower's span scorer
+    (`follower.scorer.MLXSpanScorer`, Whisper small.en); with it, the app can
+    send `"score"` requests and the follower runs for computers that can't
+    score themselves (docs/roadmap/HOSTED_SPEECH.md)."""
     import asyncio
     import base64
     import json
@@ -181,7 +197,13 @@ def make_api(
     logging.getLogger("auto_presenter.asr.qwen_backend").addHandler(watch)
 
     api = FastAPI()
-    ready = {"type": "ready", "load_s": round(load_s, 1), "gpu": gpu, "build": build}
+    ready = {
+        "type": "ready",
+        "load_s": round(load_s, 1),
+        "gpu": gpu,
+        "build": build,
+        "scores": scorer is not None,
+    }
 
     @api.get("/health")
     def health():
@@ -288,6 +310,103 @@ def make_api(
             }
             loop.call_soon_threadsafe(outbox.put_nowait, json.dumps(msg))
 
+        #: the last `SCORE_KEEP_S` of audio, as (t_start, samples), and the
+        #: span texts this stream has sent, by index
+        kept: list[tuple[float, np.ndarray]] = []
+        span_texts: list[str] = []
+        scoring = [False]
+        #: GPU seconds this stream's scoring has taken
+        score_s = [0.0]
+        score_tasks: set = set()
+
+        def window(t_end: float):
+            """The trailing `WINDOW_S` of kept audio ending at `t_end`."""
+            from auto_presenter.follower.scorer import WINDOW_S
+
+            if not kept:
+                return None
+            t0 = kept[0][0]
+            audio = np.concatenate([a for _, a in kept])
+            hi = min(len(audio), max(0, round((t_end - t0) * SAMPLE_RATE)))
+            lo = max(0, hi - int(WINDOW_S * SAMPLE_RATE))
+            return audio[lo:hi] if hi - lo >= SAMPLE_RATE else None
+
+        def score_request(m: dict) -> None:
+            """A `"score"` request: score spans against this stream's audio up
+            to `t_end` (or against `audio` sent with it), and answer with
+            `"scores"`. One at a time per stream: another while one runs is
+            answered "busy" (the app scores again at its next tick)."""
+            rid = int(m["id"])
+            add = m.get("add") or []
+            if not isinstance(add, list) or len(span_texts) + len(add) > MAX_SPANS:
+                raise ValueError("too many spans")
+            for text in add:
+                if not isinstance(text, str) or not 0 < len(text) <= MAX_SPAN_CHARS:
+                    raise ValueError("a bad span")
+            span_texts.extend(add)
+            idx = m.get("spans")
+            if not isinstance(idx, list) or not 0 < len(idx) <= MAX_SPANS_PER_SCORE:
+                raise ValueError("bad spans")
+            texts = [span_texts[int(i)] for i in idx]  # IndexError: a bad index
+            among = m.get("place_among")
+            among = None if among is None else max(1, min(int(among), len(texts)))
+
+            def answer(**kw) -> None:
+                outbox.put_nowait(json.dumps({"type": "scores", "id": rid, **kw}))
+
+            if scorer is None:
+                return answer(error="no scorer")
+            if scoring[0] or score_s[0] > SCORE_SHARE * audio_seconds() + SCORE_ALLOWANCE_S:
+                return answer(error="busy")
+            if m.get("audio") is not None:
+                raw = base64.b64decode(m["audio"], validate=True)
+                if len(raw) % 2 or len(raw) > 2 * int(SCORE_KEEP_S * SAMPLE_RATE):
+                    raise ValueError("bad score audio")
+                audio = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768.0
+                t_end = None
+            else:
+                t_end = float(m["t_end"])
+                if not math.isfinite(t_end):
+                    raise ValueError("bad t_end")
+                audio = window(t_end)
+                if audio is None:
+                    return answer(error="no audio")
+            scoring[0] = True
+
+            def work():
+                started = time.monotonic()
+                try:
+                    return scorer.score(audio, texts, place_among=among), time.monotonic() - started
+                except Exception:
+                    log.exception("scoring failed org=%s", org)
+                    return None, time.monotonic() - started
+
+            async def run_score() -> None:
+                try:
+                    result, took = await asyncio.to_thread(work)
+                    # the GPU time itself, not the wait for the lock behind
+                    # this stream's own transcription or other streams
+                    held = took
+                    if result is not None and (t := (result.timings or {}).get("total")):
+                        held = min(took, float(t))
+                    gpu_s[0] += held
+                    score_s[0] += held
+                finally:
+                    scoring[0] = False
+                if result is None:
+                    return answer(error="failed")
+                answer(
+                    t_end=t_end,
+                    scores=[round(float(x), 4) for x in result.scores],
+                    best=int(result.best),
+                    place_s=round(float(result.place_s), 3),
+                    ms=round(took * 1000, 1),
+                )
+
+            task = asyncio.create_task(run_score())
+            score_tasks.add(task)
+            task.add_done_callback(score_tasks.discard)
+
         worker = threading.Thread(target=run, daemon=True)
         send_task = asyncio.create_task(sender())
         #: the stream's clock (the app's, from its "start"), and the audio it
@@ -352,6 +471,8 @@ def make_api(
                         phones = next_line.PhoneListener(encode, phone_head, on_logits)
                     worker.start()
                     started = True
+                elif kind == "score":
+                    score_request(m)
                 elif kind == "end":
                     return False
                 return True
@@ -370,6 +491,9 @@ def make_api(
                 frames.put_nowait(AudioFrame(samples=pcm, t_start=t, t_end=t + n / SAMPLE_RATE))
             except queue.Full:
                 raise OverflowError("the engine is this far behind") from None
+            kept.append((t, pcm))
+            while kept and t + n / SAMPLE_RATE - kept[0][0] > SCORE_KEEP_S + 1.0:
+                kept.pop(0)
             t += n / SAMPLE_RATE
             last_audio = now
             if phones is not None:
@@ -398,7 +522,7 @@ def make_api(
                     break
         except (WebSocketDisconnect, RuntimeError):
             pass  # the app went away
-        except (ValueError, TypeError, KeyError, OverflowError) as exc:
+        except (ValueError, TypeError, KeyError, IndexError, OverflowError) as exc:
             log.warning("stream closed org=%s stream=%s: %s", org, stream_id, exc)
             end(1008)
         finally:
@@ -412,6 +536,8 @@ def make_api(
                 frames.put_nowait(None)
             if phones is not None:
                 phones.stop()
+            for task in list(score_tasks):
+                task.cancel()
             try:
                 if started:
                     if ended.is_set() and close_code[0] != 1000:

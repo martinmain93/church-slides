@@ -7,51 +7,53 @@ of a date. To work on an item, open a
 
 ## Where it stands
 
-Version 0.4 runs real services on Mac and Windows. The AI follows a band
+Version 0.5 runs real services on Mac and Windows. The AI follows a band
 well enough that a volunteer mostly watches rather than drives. The app is
 open source and free, and stays that way. The server is live: churches sign
 in, share a library, plan on the web (app.churchslides.app), practise from
-the band chart, and use Ask, the assistant. Hosted AI (listening online,
-Ask) is in pilot. [FEATURES.md](../FEATURES.md) lists what it does today.
+the band chart, and use Ask, the assistant, which keeps its conversation,
+remembers how a church works and can undo a request. Hosted AI (listening
+online, Ask) is in pilot. [FEATURES.md](../FEATURES.md) lists what it does
+today.
 
 ## The stages
 
 | Stage | Goal | Where the work happens |
 | --- | --- | --- |
 | **Local pilot** (continues) | 3–5 churches of different sizes run real services, one of them with nobody as the regular operator, and their pain points get fixed | This repo |
-| **Server** (now) | A church signs in, invites its team, and shares setlists across devices. The app still runs a whole service with the server unreachable | A separate server; the app gains optional sign-in |
+| **Server** (live) | A church signs in, invites its team, and shares setlists across devices. The app still runs a whole service with the server unreachable | A separate server; the app gains optional sign-in |
 | **Paid tier** (hosted AI in pilot) | Hosted features worth paying for: team sync, sending a setlist to the whole team, a hosted band relay, hosted AI for slow computers, CCLI reporting | The server. Nothing in this app is locked |
 | **Public beta** | A few dozen churches we don't know, on a wide range of computers | Both |
 | **Full launch** | Promote widely once a stranger's church can rely on it every week: no open show-stoppers, 99%+ of services without a crash | Both |
 
-## Next up (set 2026-12-14)
+## Next up (set 2026-12-16)
 
 In this order:
 
-1. **Song keys**: the usual key worked out from services, "Played in",
-   keys that work, and one key picker on every platform.
-   [SONG_KEYS](../done/SONG_KEYS.md)
-2. **Small wins**: undo for setlist and slide edits ([UNDO](../done/UNDO.md)) and
-   telling copies of a song apart. Both done.
-3. **Ask, next**: one kept thread per person, memory that updates itself,
-   undo per request, components in the chat.
-   [ASSISTANT_NEXT](ASSISTANT_NEXT.md)
-4. **The score follower online** (below, under Following the band).
-5. **Mobile on a real iPhone.** Steps 0 to 3 of
+1. **The score follower online** (below, under Following the band): built
+   2026-12-16 and checked on Modal staging, load included; release is left.
+2. **Mobile on a real iPhone.** Steps 0 to 3 of
    [NATIVE_MOBILE](NATIVE_MOBILE.md) are built. Step 4 (TestFlight, Sign in
    with Apple, privacy labels) and notarised Mac builds both wait on an
    Apple Developer account. Then the stage microphone and display screen
    (steps 5–6), and Android (step 7).
+3. **Ask, the rest**: long tasks, help from the docs, fixing lyrics from a
+   source, and the smaller agreed points (sections 4–7 of
+   [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
 
 In its own session alongside: **moves a person wouldn't make** (below).
 
-Done from the last list (2026-12-14): a pre-service check of the
-organization's AI (a periodic check of everything hosted was judged more
-than needed; revisit if a lapse gets past it). Before that (2026-12-12): off Groq (chat on DeepInfra, speech
-to words on Workers AI); keyboard, right-click, multi-select and
-accessibility on all three platforms
-([INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)). Before that (2026-12-01): the band chart and Ask,
-released in 0.4.0.
+Done from the last list (0.5.0–0.5.2, 2026-12-15): song keys
+([SONG_KEYS](../done/SONG_KEYS.md)); undo for setlist and slide edits
+([UNDO](../done/UNDO.md)) and telling copies of a song apart; Ask's kept
+thread, memory and undo per request, with progress, a time limit, queued
+messages and a reference on failures; "Delete all my data"; error reports
+from the web app; only the next slide anticipated (fewer jumps nobody
+sang). Before that (2026-12-14): a pre-service check of the organization's
+AI. Before that (2026-12-12): off Groq (chat on DeepInfra, speech to words
+on Workers AI); keyboard, right-click, multi-select and accessibility on
+all three platforms ([INPUT_AND_ACCESSIBILITY](INPUT_AND_ACCESSIBILITY.md)).
+Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
 
 ## Open work in this repo
 
@@ -78,13 +80,15 @@ released in 0.4.0.
   readings that follow the reader to Intel Macs and Windows, so a computer
   standing in for the speech server (when the internet drops) still
   changes slides on time.
-- **The score follower online.** Windows and Intel Macs listening online get
-  the speech server's words and next-line check, but not the score
-  follower (melody and chords against a lead sheet, or learned from the
-  slides), because its scorer runs on Apple silicon's graphics chip. Run it
-  on the speech server too (or ONNX on the computer), so they get the whole
-  engine. This is the biggest gap between platforms: on Apple silicon the
-  follower took real-time wrong-slide from 0.382 to 0.176.
+- **The score follower online** (built 2026-12-16, not released or
+  deployed). Windows and Intel Macs listening online had no score follower,
+  and so no next-line check either (it lives inside the follower): its
+  scorer runs on Apple silicon's graphics chip. The speech server now
+  scores the follower's lines on its GPU (Whisper small.en, the Mac's own
+  model). Real time on this Mac, 9 church recordings: wrong-slide 0.352
+  without it, 0.272 with it (the follower on this Mac's processor: 0.250).
+  On Modal staging, 3 recordings: 0.199 against 0.369 off, answers in
+  0.25 s, 0.7 s p90 with 3 streams sharing a GPU. Left: release.
   [HOSTED_SPEECH](HOSTED_SPEECH.md)
 
 ### The leader and the band
@@ -126,7 +130,7 @@ released in 0.4.0.
 ### Later, with the server
 
 - A phone and iPad app: the web app is live (app.churchslides.app); the
-  native app is item 1 of "Next up".
+  native app is item 2 of "Next up".
 - **CCLI reporting** from what was actually shown, for the paid tier.
 - **Crash numbers per platform** before the public beta, which asks for
   99%+ of services without a crash. Only official builds report crashes,

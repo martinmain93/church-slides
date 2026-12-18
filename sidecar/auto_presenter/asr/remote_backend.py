@@ -26,6 +26,7 @@ import queue
 import random
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -83,6 +84,14 @@ IDLE_S = 30.0
 FINISH_S = 3.0
 #: Frames waiting to go out before the stream counts as stalled.
 MAX_QUEUED = 100
+#: How long a span-scoring request (`RemoteSpanScorer`) waits for the
+#: server's answer before that pass is skipped: the follower scores every 2 s.
+SCORE_TIMEOUT_S = 1.5
+#: ...and one that sends audio of its own: the opening-line watch's priors,
+#: every song's spans at once, once a session.
+WARM_TIMEOUT_S = 10.0
+#: A request still unanswered this long after it was sent is taken as lost.
+UNANSWERED_GIVE_UP_S = 10.0
 #: Close codes (and the handshake's HTTP 403) that mean "not with this
 #: token": a bad or expired token, or the plan's allowance used up.
 REFUSED_CODES = {4401, 4402}
@@ -113,6 +122,12 @@ class RemoteStreamingBackend:
         self.falling_back = False
         #: The last token the server refused: not tried again.
         self.refused_token: str | None = None
+        #: The stream up now (`RemoteStreamer`), for `RemoteSpanScorer`.
+        self.stream: _Stream | None = None
+        #: Run the session's side pass (the follower's scoring) on a thread of
+        #: its own, not the audio loop: set when the follower scores on the
+        #: server, whose answer takes a round trip.
+        self.offload_side_pass = False
 
     def name(self) -> str:
         return "remote-qwen3-asr"
@@ -147,6 +162,10 @@ class RemoteStreamingBackend:
         for engine in (self.fallback, self.whisper):
             if engine is not None and hasattr(engine, "warm"):
                 engine.warm()
+
+    def span_scorer(self) -> RemoteSpanScorer:
+        """The follower's span scorer, run on the speech server."""
+        return RemoteSpanScorer(self)
 
     def streamer(self, **kwargs: Any) -> RemoteStreamer:
         return RemoteStreamer(self, **kwargs)
@@ -199,6 +218,17 @@ class _Stream:
         self._abandoned = False
         self._out: queue.Queue = queue.Queue(maxsize=MAX_QUEUED)
         self.ws: Any = None
+        #: The server scores spans (its "ready" says so); the span texts sent
+        #: on this stream, by the index the server keeps them under; requests
+        #: waiting for their "scores".
+        self.scores_ok = False
+        self._span_ids: dict[str, int] = {}
+        self._next_id = 0
+        self._waiting: dict[int, tuple[threading.Event, list]] = {}
+        #: A request that timed out here but may still be scoring there:
+        #: (its id, when it was sent). The server scores one at a time per
+        #: stream, so another sent now would only come back "busy".
+        self._unanswered: tuple[int, float] | None = None
         threading.Thread(target=self._run, daemon=True, name="speech-send").start()
 
     def _run(self) -> None:
@@ -209,6 +239,7 @@ class _Stream:
             log.warning("speech server unreachable: %s", type(exc).__name__ if self.refused else exc)
             self.closed.set()
             return
+        self.scores_ok = bool(self.backend.ready_info.get("scores"))
         with self._lock:
             self.ws = ws
             pending, self._pending = self._pending, []
@@ -258,6 +289,14 @@ class _Stream:
                     self.words.put(m)
                 elif kind == "phones" and (on := self.backend.on_phones) is not None:
                     on(float(m["t_end"]), _logits(m), m.get("ms"))
+                elif kind == "scores":
+                    with self._lock:
+                        waiter = self._waiting.pop(int(m["id"]), None)
+                        if self._unanswered and self._unanswered[0] == int(m["id"]):
+                            self._unanswered = None
+                    if waiter is not None:
+                        waiter[1].append(m)
+                        waiter[0].set()
         except Exception as exc:
             if not self.closed.is_set():
                 log.warning("speech stream closed: %s", exc)
@@ -267,6 +306,10 @@ class _Stream:
                 log.warning("speech server stopped the stream (%s)", ws.close_code)
             self.closed.set()
             self._put(None)  # the sender stops too
+            with self._lock:
+                waiting, self._waiting = self._waiting, {}
+            for event, _ in waiting.values():
+                event.set()  # nothing more will come
 
     def _put(self, item) -> bool:
         try:
@@ -292,6 +335,61 @@ class _Stream:
         if not self._put(_pcm(frame)):
             log.warning("speech stream stalled; dropping it")
             self.abandon()
+
+    def score(
+        self,
+        spans: list[str],
+        place_among: int | None,
+        t_end: float | None,
+        audio: np.ndarray | None,
+        timeout: float | None = None,
+    ) -> dict | None:
+        """Ask the server to score `spans` against its audio up to `t_end` (or
+        against `audio`, sent along), and wait for the answer: its "scores"
+        message, or None (not connected, no scorer there, busy, too slow).
+        Goes out in order with the audio, so the server has the window."""
+        import base64
+
+        timeout = SCORE_TIMEOUT_S if timeout is None else timeout
+        if not self.connected.is_set() or self.closed.is_set() or not self.scores_ok:
+            return None
+        event = threading.Event()
+        box: list = []
+        with self._lock:
+            if self._unanswered is not None:
+                if time.monotonic() - self._unanswered[1] < UNANSWERED_GIVE_UP_S:
+                    return {"error": "still scoring"}
+                self._waiting.pop(self._unanswered[0], None)
+                self._unanswered = None
+            rid = self._next_id
+            self._next_id += 1
+            new = [s for s in dict.fromkeys(spans) if s not in self._span_ids]
+            ids = dict(self._span_ids)
+            for s in new:
+                ids[s] = len(ids)
+            msg: dict[str, Any] = {
+                "type": "score",
+                "id": rid,
+                "add": new,
+                "spans": [ids[s] for s in spans],
+                "place_among": place_among,
+            }
+            if t_end is None:
+                pcm = (np.clip(np.asarray(audio), -1.0, 1.0) * 32767.0).astype("<i2")
+                msg["audio"] = base64.b64encode(pcm.tobytes()).decode()
+            else:
+                msg["t_end"] = round(t_end, 4)
+            if not self._put(json.dumps(msg)):
+                return None
+            # only once it's on its way: the server numbers spans as they arrive
+            self._span_ids = ids
+            self._waiting[rid] = (event, box)
+        if not event.wait(timeout) or not box:
+            with self._lock:
+                if rid in self._waiting:  # not answered yet: wait for it before the next
+                    self._unanswered = (rid, time.monotonic() - timeout)
+            return None
+        return box[0]
 
     def healthy(self, now: float) -> bool:
         """Connected, and the server keeps up: heard from lately, and the
@@ -439,6 +537,7 @@ class RemoteStreamer:
         expected_t: float | None = None
         latest_t = 0.0
         ended = False
+        offload: _SidePasses | None = None
         try:
             for frame in frames:
                 if expected_t is not None and frame.t_start - expected_t > GAP_RESET_SECONDS:
@@ -480,6 +579,7 @@ class RemoteStreamer:
                         stream = _Stream(self.backend, words, token)
                     else:
                         next_try = now + 5.0  # no usable token yet: look again soon
+                self.backend.stream = stream
                 if stream is not None:
                     stream.send(frame)
 
@@ -504,13 +604,21 @@ class RemoteStreamer:
 
                 if self.side_pass is not None and frame.t_end - last_side_t >= self.side_pass_seconds:
                     last_side_t = frame.t_end
-                    try:
-                        self.side_pass(side, frame.t_end)
-                    except Exception:
-                        log.exception("side pass failed; transcription carries on")
+                    if self.backend.offload_side_pass:
+                        if offload is None:
+                            offload = _SidePasses(self.side_pass)
+                        offload.submit(list(side), frame.t_end)
+                    else:
+                        try:
+                            self.side_pass(side, frame.t_end)
+                        except Exception:
+                            log.exception("side pass failed; transcription carries on")
                 yield from self._drain(words, latest_t)
             ended = True
         finally:
+            if offload is not None:
+                offload.stop()
+            self.backend.stream = None
             # also when the session stops mid-way (the generator is closed):
             # nothing may stay open on the server or here
             if stream is not None:
@@ -545,3 +653,99 @@ class RemoteStreamer:
                 # when this end could first act: the audio clock as it arrived
                 self.emission_observer(event, now_t)
             yield event
+
+
+class _SidePasses:
+    """The session's side pass on a thread of its own: the newest request
+    only, so a slow answer skips a tick rather than building a queue, and the
+    audio loop never waits on the network."""
+
+    def __init__(self, side_pass: Callable[[list[AudioFrame], float], None]) -> None:
+        self._side_pass = side_pass
+        self._cv = threading.Condition()
+        self._next: tuple[list[AudioFrame], float] | None = None
+        self._stopped = False
+        self._thread = threading.Thread(target=self._run, daemon=True, name="side-pass")
+        self._thread.start()
+
+    def submit(self, frames: list[AudioFrame], t_end: float) -> None:
+        with self._cv:
+            self._next = (frames, t_end)
+            self._cv.notify()
+
+    def stop(self) -> None:
+        with self._cv:
+            self._stopped = True
+            self._cv.notify()
+
+    def _run(self) -> None:
+        while True:
+            with self._cv:
+                while self._next is None and not self._stopped:
+                    self._cv.wait()
+                if self._stopped:
+                    return
+                frames, t_end = self._next
+                self._next = None
+            try:
+                self._side_pass(frames, t_end)
+            except Exception:
+                log.exception("side pass failed; transcription carries on")
+
+
+class RemoteSpanScorer:
+    """The score follower's span scorer on the speech server
+    (`follower.scorer.Scorer`): Whisper small.en on its GPU, the same model
+    Apple silicon scores with, for computers that can't score themselves.
+    The server has the room's audio already, so a pass sends only the spans
+    (each text once per stream) and the window's end on the audio clock.
+    No stream, or no answer in time: that pass is skipped (None), and the
+    follower goes on with words and chords."""
+
+    repo = "speech-server/whisper-small.en"
+
+    #: a line in the log every this many skipped passes, with why
+    SKIP_REPORT_EVERY = 25
+
+    def __init__(self, backend: RemoteStreamingBackend) -> None:
+        self.backend = backend
+        self.skips: Counter[str] = Counter()
+
+    def _skip(self, why: str) -> None:
+        self.skips[why] += 1
+        if self.skips.total() % self.SKIP_REPORT_EVERY == 0:
+            log.info("server scoring skipped %d passes: %s", self.skips.total(), dict(self.skips))
+
+    def score(
+        self,
+        audio_16k: np.ndarray,
+        spans: list[str],
+        place_among: int | None = None,
+        t_end: float | None = None,
+    ):
+        from auto_presenter.follower.scorer import ScoreResult
+
+        stream = self.backend.stream
+        if not spans:
+            return None
+        if stream is None:
+            self._skip("no stream")
+            return None
+        started = time.monotonic()
+        if t_end is not None:
+            m = stream.score(spans, place_among, t_end, None)
+        else:  # audio of its own (the openings' priors): rare, and many spans
+            m = stream.score(spans, place_among, None, audio_16k, timeout=WARM_TIMEOUT_S)
+        if m is None:
+            self._skip("no answer")
+            return None
+        if m.get("error") or len(m.get("scores") or ()) != len(spans):
+            self._skip(str(m.get("error") or "short"))
+            return None
+        total = time.monotonic() - started
+        return ScoreResult(
+            np.asarray(m["scores"], np.float32),
+            int(m["best"]),
+            float(m["place_s"]),
+            {"total": total, "server": float(m.get("ms") or 0.0) / 1000.0},
+        )

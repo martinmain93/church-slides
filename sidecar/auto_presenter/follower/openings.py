@@ -206,7 +206,7 @@ class OpeningsWatch:
         if not texts:
             self._last_t = t_end
             return None
-        result = self.scorer.score(audio, texts)
+        result = self.scorer.score(audio, texts, t_end=t_end)
         if result is None:
             return None
         return self.hear(

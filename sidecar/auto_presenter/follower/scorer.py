@@ -69,8 +69,16 @@ class ScoreResult:
 
 class Scorer(Protocol):
     def score(
-        self, audio_16k: np.ndarray, spans: list[str], place_among: int | None = None
-    ) -> ScoreResult | None: ...
+        self,
+        audio_16k: np.ndarray,
+        spans: list[str],
+        place_among: int | None = None,
+        t_end: float | None = None,
+    ) -> ScoreResult | None:
+        """`t_end`: the session's audio clock at the window's end, for a
+        scorer that has the audio already (the speech server's,
+        `asr.remote_backend.RemoteSpanScorer`); the others score `audio_16k`."""
+        ...
 
 
 #: Spans decoded together: bounds the scorer's peak memory.
@@ -129,7 +137,11 @@ class MLXSpanScorer:
         return enc.ln_post(x)
 
     def score(
-        self, audio_16k: np.ndarray, spans: list[str], place_among: int | None = None
+        self,
+        audio_16k: np.ndarray,
+        spans: list[str],
+        place_among: int | None = None,
+        t_end: float | None = None,
     ) -> ScoreResult | None:
         """`place_among`: time the best of the first N spans only (others ride along)."""
         if not spans:
