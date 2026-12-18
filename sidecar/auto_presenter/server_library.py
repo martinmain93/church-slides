@@ -238,6 +238,7 @@ async def observe_off_setlist(
     if watcher.warm_changed is not None:
         song_id, maybe = watcher.warm_changed
         watcher.warm_changed = None
+        log.info("maybe for %s now %s", song_id, [t for _s, t in maybe])
         await _broadcast(ImportCandidatesMessage(
             song_id=song_id, maybe=[MaybeSong(song_id=s, title=t) for s, t in maybe],
         ))

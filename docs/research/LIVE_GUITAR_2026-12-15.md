@@ -201,6 +201,17 @@ Replays: probes 7/7 (one 7 s later at 428 s; 0.45 lost it), 0 false
 imports on goldens, talk and the Qwen dumps, guitar runs unchanged, and
 the meeting moment no longer imports. Not rerun in real time.
 
+**In the app (2026-12-17).** Dev build of this branch on its own data
+folder (copy of the library), the guitar recording played in with the dev
+tools, Qwen. The whole recording: the screen followed the set to Holy
+Forever, and "I Surrender All" came in at 634 s (14 s into the hymn), with
+the right words on screen. The single-screen panel had no "Maybe:" line:
+only the two-screen operator view had it. Added it to the single-screen
+song list too. Replaying from 560 s: in at 60 s into the clip, Maybe:
+"Everything And Nothing Less" and "My Heart Is Yours"; 4 s later the
+second was dropped, and the panel showed "Maybe: Everything And Nothing
+Less" until the end. No swap, no blank.
+
 ## Tried and not kept
 
 All replayed over the same inputs: probes, goldens, talk and the guitar run.

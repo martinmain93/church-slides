@@ -34,6 +34,9 @@ interface Props {
   /** Above the toolbar: something the operator should know (the AI's
    * problems), seen only when the bar is up. */
   notice?: ReactNode;
+  /** Songs sharing the lines of one the AI brought in, by its song id:
+   * shown as "Maybe: …" beside it. */
+  maybeBySong?: Record<string, { title: string }[]>;
 }
 
 const HIDE_AFTER_MS = 2000;
@@ -46,6 +49,7 @@ export function BottomBar({
   onJump,
   toolbar,
   notice,
+  maybeBySong,
 }: Props) {
   const [shown, setShown] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -168,6 +172,7 @@ export function BottomBar({
                 <SongPill
                   key={it.itemId}
                   song={it.song}
+                  maybe={it.song && maybeBySong?.[it.song.id]}
                   active={active}
                   onClick={active ? undefined : () => onJump(itemIdx, 0)}
                 />
@@ -267,10 +272,12 @@ function SlidePill({
 
 function SongPill({
   song,
+  maybe,
   active,
   onClick,
 }: {
   song: SongRow | undefined;
+  maybe?: { title: string }[];
   active?: boolean;
   onClick?: () => void;
 }) {
@@ -278,6 +285,9 @@ function SongPill({
   return (
     <Pill active={active} onClick={onClick}>
       <span className="font-medium">{song.title}</span>
+      {maybe?.length ? (
+        <span className="ml-2 text-white/40">Maybe: {maybe.map((m) => m.title).join(", ")}</span>
+      ) : null}
     </Pill>
   );
 }
