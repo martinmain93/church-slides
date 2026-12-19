@@ -193,7 +193,7 @@ class OffSetlistWatcher:
     _cooldown_until: float = field(default=0.0, init=False)
     _setlist_key: object = field(default=None, init=False)
     _setlist_index: FingerprintIndex | None = field(default=None, init=False)
-    _fps_cache: dict[tuple[str, int], frozenset] = field(default_factory=dict, init=False)
+    _fps_cache: dict[str, frozenset] = field(default_factory=dict, init=False)
     _group: set = field(default_factory=set, init=False)
     _pooled: dict = field(default_factory=dict, init=False)
     _fps: frozenset = field(default_factory=frozenset, init=False)
@@ -468,10 +468,12 @@ class OffSetlistWatcher:
 
     def _song_fps(self, song_id: str, setlist: IndexedSetlist) -> frozenset:
         """Every word pair in a song: tonight's copy and the library's."""
-        key = (song_id, id(setlist))
+        # keyed on the song alone: a new setlist rebuilds the set's index and
+        # empties this cache (an `id()` key could be reused by a later setlist)
+        set_index = self._setlist_fingerprints(setlist)
+        key = song_id
         if key not in self._fps_cache:
             fps: set = set()
-            set_index = self._setlist_fingerprints(setlist)
             for idx, sid in ((self.index, song_id), (set_index, "set:" + song_id)):
                 song = idx.songs.get(sid)
                 for words in song.slides if song else ():
@@ -484,6 +486,7 @@ class OffSetlistWatcher:
     def _setlist_fingerprints(self, setlist: IndexedSetlist) -> FingerprintIndex:
         if self._setlist_key is not setlist or self._setlist_index is None:
             self._setlist_key = setlist
+            self._fps_cache.clear()
             self._setlist_index = FingerprintIndex.from_songs(
                 CatalogSong(
                     song_id="set:" + item.song_id,

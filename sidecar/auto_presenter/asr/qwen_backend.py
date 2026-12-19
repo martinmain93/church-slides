@@ -297,20 +297,56 @@ def _install_attention_capture() -> None:
     dec.TextAttention.__call__ = call
     dec._scaled_dot_product_attention = sdpa
     dec._ap_attention_capture = True
+    _install_feature_keeper()
+
+
+def _install_feature_keeper() -> None:
+    """Keep the step's audio features on the stream state, so the word
+    times (`_attention_times`) reuse them instead of encoding the same window
+    again (~47 ms of a ~250 ms step on an M1).
+
+    The stream encodes only what isn't cached yet (`_encode_with_prefix_cache`):
+    the window's features are the blocks cached before this step plus the new
+    ones, equal to encoding the window whole up to reduction order."""
+    import mlx.core as mx
+    import mlx_qwen3_asr.streaming as st
+
+    if getattr(st, "_ap_feature_keeper", False):
+        return
+    original_window = st._decode_window
+    original_encode = st._encode_with_prefix_cache
+
+    def decode_window(window_audio, state, model=None):
+        state._ap_feats = None
+        state._ap_feats_len = len(window_audio)
+        return original_window(window_audio, state, model=model)
+
+    def encode(state, model, mel, dtype):
+        cache, new_features, n_new = original_encode(state, model, mel, dtype)
+        old = cache.blocks[: len(cache.blocks) - n_new]
+        feats = mx.concatenate([*old, new_features], axis=0) if old else new_features
+        state._ap_feats = feats[None]
+        return cache, new_features, n_new
+
+    st._decode_window = decode_window
+    st._encode_with_prefix_cache = encode
+    st._ap_feature_keeper = True
 
 
 def _attention_times(
-    model: Any, tok: Any, audio: np.ndarray, text: str
+    model: Any, tok: Any, audio: np.ndarray, text: str, feats: Any = None
 ) -> list[tuple[str, float, float]]:
-    """(word, start, end) for `text`'s words from the attention peaks."""
+    """(word, start, end) for `text`'s words from the attention peaks.
+    `feats`: the audio's encoder features, if the step already has them."""
     import mlx.core as mx
     from mlx_qwen3_asr.audio import compute_features
 
     words = [w.strip(string.punctuation) for w in text.split() if any(c.isalnum() for c in w)]
     if not words or len(audio) < SAMPLE_RATE // 4:
         return []
-    mel, lens = compute_features(audio.astype(np.float32))
-    feats, _ = model.audio_tower(mel.astype(mx.float16), lens)
+    if feats is None:
+        mel, lens = compute_features(audio.astype(np.float32))
+        feats, _ = model.audio_tower(mel.astype(mx.float16), lens)
     n_a = int(feats.shape[1])
     prompt = list(tok.build_prompt_tokens(n_audio_tokens=n_a, language="English", context=""))
     a0 = prompt.index(int(model.audio_token_id))
@@ -507,12 +543,19 @@ class QwenStreamingBackend:
         state.chunk_size_samples = max(1, len(audio))
         feed_audio(audio, state, model=self._model)
 
-    def align(self, audio: np.ndarray, text: str) -> list[tuple[str, float, float]]:
+    def align(
+        self, audio: np.ndarray, text: str, state: Any = None
+    ) -> list[tuple[str, float, float]]:
+        """`state`: the stream that just decoded `audio`; its features are
+        reused when they were computed from exactly this audio."""
         if ATTN_TIMES:
             from mlx_qwen3_asr.tokenizer import _TokenizerHolder
 
             tok = _TokenizerHolder.get(self._model_path)
-            return _attention_times(self._model, tok, audio, text)
+            feats = None
+            if state is not None and getattr(state, "_ap_feats_len", None) == len(audio):
+                feats = getattr(state, "_ap_feats", None)
+            return _attention_times(self._model, tok, audio, text, feats=feats)
         return [
             (w.text, float(w.start_time), float(w.end_time))
             for w in self._aligner.align(audio, text, "English")
@@ -631,7 +674,7 @@ class QwenStreamer:
                 start = self._window_start()
                 committed = start != before
                 text = self._state.window_text.strip()
-                aligned = b.align(self._state.audio_accum, text) if text else []
+                aligned = b.align(self._state.audio_accum, text, self._state) if text else []
         except Exception as exc:
             # a failed step is a gap, never an exception into the ASR thread
             log.warning("qwen step failed: %s", exc)

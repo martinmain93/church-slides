@@ -348,3 +348,17 @@ def test_a_swap_replaces_the_song_in_place():
     indexed, at = append_imported_song(after, swap)
     assert at == 1
     assert [i.song_id for i in indexed.items] == ["meadow", "quoting"]
+
+
+def test_a_new_setlist_uses_its_own_words_for_a_song():
+    # an edited song in a new setlist (a live edit) must not keep the old
+    # copy's word pairs, however the old setlist's memory gets reused
+    watcher = OffSetlistWatcher(index=_index(AGNUS, MERCY, GRACE))
+    old = _setlist(("mercy", [["oh", "the", "deep", "unending", "mercy", "of", "god"]]))
+    new = _setlist(("mercy", [["amazing", "grace", "how", "sweet", "the", "sound"]]))
+    before = watcher._song_fps("mercy", old)
+    after = watcher._song_fps("mercy", new)
+    words = ["amazing", "grace", "how", "sweet", "the", "sound"]
+    edited = {fp for fp, _ in fingerprints_from_words(words)}
+    assert edited <= after
+    assert not edited <= before

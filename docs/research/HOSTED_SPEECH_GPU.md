@@ -183,11 +183,32 @@ The check doesn't lower the 4 streams per GPU: a check is 18–39 ms every
 0.25 s, beside steps that take far longer. Beyond 4, Modal starts a second
 container, as configured, so the cost estimate below stands.
 
+**Batching and the lock (2026-12-18, L4 pinned, research server):** church
+recordings streamed at once, each a Windows PC listening online with the
+follower scored on the server. The same 4 recordings in every 4-stream row.
+The Mac running the 4–6 clients was on battery in Low Power Mode for every
+row.
+
+| Variant | Streams | Wrong slide (same 4) | Score answer wait p50 / p90 / max | Scoring skipped |
+|---|---|---|---|---|
+| Next-line windows one at a time, lock | 4 | 0.232 | 0.28 / 0.76 / 1.46 s | 0 |
+| Batched next-line windows, lock (default) | 4 | 0.232 | 0.19 / 0.58 / 1.39 s | 0 |
+| Batched, no lock (`AUTO_PRESENTER_GPU_LOCK=0`) | 4 | 0.231 | 0.38 / 0.56 / 1.06 s | 0 |
+| Batched, lock, `max_inputs` 6 | 6 | 0.283 | 0.83 / 1.36 / 1.50 s | 150 passes |
+
+- **Batching stays on:** answers a third sooner at the same accuracy.
+- **The lock stays:** without it the median wait is longer; no gain to pay
+  for the risk of MLX threads sharing a GPU.
+- **4 streams per container stays:** at 6, scoring falls behind (150 passes
+  skipped) and accuracy drops 0.05.
+
 ## Cost, rough
 
 - **Price:** an L4 on Modal is about $0.80/h, unpinned.
 - **At 4 churches per L4:** about $0.20 per church-hour, so about $0.40–0.60
-  per Sunday including warm-up and the 20-minute idle window. That's a
+  per Sunday including warm-up and the 20-minute idle window (5 minutes
+  since 2026-12-18: the 20 cost about $0.27 each time, more than a
+  church-hour). That's a
   couple of dollars a month per church.
 - **A dedicated L4 per church:** about $1.60–2.40 per Sunday.
 

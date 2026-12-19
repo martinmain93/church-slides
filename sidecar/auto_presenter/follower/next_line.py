@@ -585,6 +585,130 @@ def qwen_encoder(backend):
     return encode
 
 
+def qwen_encode_batch(model, mels):
+    """Qwen3-ASR's audio tower on several equal-length windows at once, each
+    `(n_mels, n_frames)`: one conv stem, one transformer pass with the
+    windows as the batch. Exact for windows that fit one attention window
+    (`WINDOW_S` is 2.5 s of the tower's 8): no window then attends to another
+    and nothing is masked, as `AudioEncoder._encode_single` does for one.
+    Returns `(B, n_tokens, output_dim)`."""
+    import mlx.core as mx
+    import mlx.nn as nn
+
+    enc = model.audio_tower
+    cfg = enc.config
+    chunk = cfg.n_window * 2
+    n_mels, n_frames = int(mels[0].shape[0]), int(mels[0].shape[1])
+    if n_frames > int(cfg.n_window_infer) or any(m.shape != mels[0].shape for m in mels):
+        raise ValueError("batched encoding needs equal windows inside one attention window")
+    b = len(mels)
+    mel = mx.stack(mels)  # (B, n_mels, F)
+    n_full = n_frames // chunk
+    parts, lens = [], []
+    if n_full:
+        full = mel[:, :, : n_full * chunk].reshape(b, n_mels, n_full, chunk)
+        full = full.transpose(0, 2, 1, 3).reshape(b * n_full, n_mels, chunk)
+        x = enc._apply_conv_stem(full[:, :, :, None])
+        _, f_d, t_d, c_d = x.shape
+        x = x.transpose(0, 2, 3, 1).reshape(b, n_full * t_d, c_d * f_d)
+        parts.append(x)
+        lens += [int(t_d)] * n_full
+    if n_full * chunk < n_frames:
+        tail = mel[:, :, n_full * chunk :]
+        valid = (int(tail.shape[2]) + 7) // 8
+        if n_full:  # padded to a chunk, as the package's `pad_sequence`
+            tail = mx.pad(tail, [(0, 0), (0, 0), (0, chunk - int(tail.shape[2]))])
+        x = enc._apply_conv_stem(tail[:, :, :, None])[:, :, :valid, :]
+        _, f_d, t_d, c_d = x.shape
+        parts.append(x.transpose(0, 2, 3, 1).reshape(b, t_d, c_d * f_d))
+        lens.append(int(t_d))
+    x = enc.conv_out(mx.concatenate(parts, axis=1))
+    pe = enc.embed_positions(max(lens))
+    pe_full = mx.concatenate([pe[:n] for n in lens], axis=0)
+    x = x + pe_full.astype(x.dtype)[None]
+    for layer in enc.layers:
+        x = layer(x, mask=None)
+    x = enc.ln_post(x)
+    x = nn.gelu(enc.proj1(x))
+    return enc.proj2(x)
+
+
+class BatchedQwenEncoder:
+    """One encoder for every stream's next-line check on a speech server.
+
+    Each stream's check thread calls it as `qwen_encoder`'s `encode` and
+    waits; one thread gathers the windows that arrive within `gather_s` of
+    the first and runs them through Qwen's audio tower as one batch
+    (`qwen_encode_batch`), on one MLX stream of its own. Four streams'
+    checks cost about one stream's GPU launches instead of four."""
+
+    def __init__(self, backend, gather_s: float = 0.03, max_batch: int = 16) -> None:
+        import queue
+        import threading
+
+        self._backend = backend
+        self.gather_s, self.max_batch = gather_s, max_batch
+        self._q: queue.Queue = queue.Queue()
+        self.batches = 0
+        self.windows = 0
+        threading.Thread(target=self._run, name="next-line-encoder", daemon=True).start()
+
+    def __call__(self, audio_16k: np.ndarray) -> np.ndarray | None:
+        import threading
+
+        from auto_presenter.asr.qwen_backend import FIRST_STEP
+
+        if not FIRST_STEP.is_set() or self._backend._model is None:
+            return None
+        done = threading.Event()
+        box: list = [None]
+        self._q.put((np.asarray(audio_16k, np.float32), box, done))
+        done.wait()
+        return box[0]
+
+    def _run(self) -> None:
+        import queue
+        import time
+
+        import mlx.core as mx
+        from mlx_qwen3_asr.audio import compute_features
+
+        stream = None
+        while True:
+            jobs = [self._q.get()]
+            until = time.monotonic() + self.gather_s
+            while len(jobs) < self.max_batch:
+                left = until - time.monotonic()
+                if left <= 0:
+                    break
+                try:
+                    jobs.append(self._q.get(timeout=left))
+                except queue.Empty:
+                    break
+            try:
+                if stream is None:
+                    stream = mx.new_stream(mx.gpu)
+                with mx.stream(stream):
+                    model = self._backend._model
+                    by_len: dict[int, list] = {}
+                    for job in jobs:
+                        by_len.setdefault(len(job[0]), []).append(job)
+                    for group in by_len.values():
+                        mels = [compute_features(j[0])[0][0].astype(mx.float16) for j in group]
+                        out = qwen_encode_batch(model, mels).astype(mx.float32)
+                        mx.eval(out)
+                        arr = np.array(out)
+                        for k, job in enumerate(group):
+                            job[1][0] = arr[k]
+                self.batches += 1
+                self.windows += len(jobs)
+            except Exception:
+                log.exception("next-line batch encoding failed; those ticks are skipped")
+            finally:
+                for job in jobs:
+                    job[2].set()
+
+
 class PhoneListener:
     """The check's own thread. The capture thread `feed`s audio; every
     `TICK_S` of it, the trailing `WINDOW_S` go to the thread, which hands

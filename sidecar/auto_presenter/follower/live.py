@@ -525,15 +525,16 @@ class LiveFollowers:
             span_score = {sw: by_text[sp] for sw, sp in sf.owner.items()}
             self._push_scored(sf, win_start + result.place_s, t_end + elapsed, span_score)
             self._keep(sf, ("scored", win_start + result.place_s, t_end + elapsed, span_score))
-            self._log(
-                e="scored",
-                item=item,
-                t=win_start + result.place_s,
-                arr=t_end + elapsed,
-                win_end=t_end,
-                place=result.place_s,
-                scores=[round(float(x), 4) for x in result.scores],
-            )
+            if self._trace is not None:  # the score list only for a trace
+                self._log(
+                    e="scored",
+                    item=item,
+                    t=win_start + result.place_s,
+                    arr=t_end + elapsed,
+                    win_end=t_end,
+                    place=result.place_s,
+                    scores=[round(float(x), 4) for x in result.scores],
+                )
         return every
 
     def _push_scored(self, sf: SongFollower, t: float, arr: float, span_score: dict) -> None:
@@ -624,14 +625,15 @@ class LiveFollowers:
                 for i in range(n):
                     sf.follower.push_chords(t_audio - (n - 1 - i) * 0.1, self.audio_now, probs)
                     self._keep(sf, ("chord", t_audio - (n - 1 - i) * 0.1, self.audio_now, probs))
-                self._log(
-                    e="chords",
-                    item=sf.item_idx,
-                    t=t_audio,
-                    arr=self.audio_now,
-                    n=n,
-                    probs=[round(float(x), 4) for x in probs],
-                )
+                if self._trace is not None:
+                    self._log(
+                        e="chords",
+                        item=sf.item_idx,
+                        t=t_audio,
+                        arr=self.audio_now,
+                        n=n,
+                        probs=[round(float(x), 4) for x in probs],
+                    )
                 sf.chord_log.append((t_audio, np.asarray(probs, np.float32)))
                 self._maybe_set_key(sf)
             if self.audio_now + 1e-9 < self._next_readout:

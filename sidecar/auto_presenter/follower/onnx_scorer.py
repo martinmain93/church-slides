@@ -36,6 +36,7 @@ from pathlib import Path
 import numpy as np
 
 from auto_presenter.follower.scorer import SCORE_CHUNK, WINDOW_S, ScoreResult
+from auto_presenter.follower.scorer import prefix_runs as _prefix_runs
 
 log = logging.getLogger(__name__)
 
@@ -226,21 +227,6 @@ class OnnxSpanScorer:
         i_last = max(0, len(toks) - len(last))
         return float(jump_times[min(i_last, len(jump_times) - 1)])
 
-
-def _prefix_runs(
-    toks: list[list[int]],
-) -> tuple[list[tuple[int, ...]], dict[tuple[int, ...], tuple[int, ...]]]:
-    """The token sequences to run (none a prefix of another) and, for every
-    requested sequence, the run that scores it."""
-    runs: list[tuple[int, ...]] = []
-    owner: dict[tuple[int, ...], tuple[int, ...]] = {}
-    for t in sorted({tuple(t) for t in toks if t}, key=len, reverse=True):
-        if t in owner:
-            continue  # a prefix of a longer run
-        runs.append(t)
-        for k in range(1, len(t) + 1):
-            owner.setdefault(t[:k], t)
-    return runs, owner
 
 
 def median_filter(x: np.ndarray, width: int) -> np.ndarray:

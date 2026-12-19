@@ -169,7 +169,7 @@ def make_api(
     next-line phone model (`next_line.PhoneHead`); with it, a stream that
     starts with `"phones": true` also gets the check's phones: every
     `next_line.TICK_S` of audio, the trailing `WINDOW_S` through Qwen's audio
-    tower (`encode`, by default `next_line.qwen_encoder(backend)`) and the
+    tower (`encode`, by default `next_line.BatchedQwenEncoder(backend)`) and the
     head, as on the Mac. `reporter`: where each stream's usage goes (none:
     not reported). `scorer`: the score follower's span scorer
     (`follower.scorer.MLXSpanScorer`, Whisper small.en); with it, the app can
@@ -187,11 +187,18 @@ def make_api(
     import numpy as np
     from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
+    from auto_presenter.asr.mlx_backend import own_gpu_stream
     from auto_presenter.audio.types import SAMPLE_RATE, AudioFrame
     from auto_presenter.follower import next_line
 
     if phone_head is not None and encode is None:
-        encode = next_line.qwen_encoder(backend)
+        # every stream's checks through one batched encoder (one GPU pass for
+        # all the windows that arrive together); SPEECH_BATCH_PHONES=0: one
+        # encoder pass per stream, as before
+        if os.environ.get("SPEECH_BATCH_PHONES", "1") == "1":
+            encode = next_line.BatchedQwenEncoder(backend)
+        else:
+            encode = next_line.qwen_encoder(backend)
     if watch is None:
         watch = StepWatch()
     logging.getLogger("auto_presenter.asr.qwen_backend").addHandler(watch)
@@ -270,17 +277,18 @@ def make_api(
             streamer = backend.streamer(pass_timer=Timer)
             failed = False
             try:
-                for ev in streamer.transcribe(gen()):
-                    watch.ok()
-                    msg = {
-                        "type": "words",
-                        "final": ev.is_final,
-                        "segment_id": ev.segment_id,
-                        "ends_segment": ev.ends_segment,
-                        "pass_s": round(last_pass[0], 3),
-                        "words": [[w.text, w.t_start, w.t_end, w.confidence] for w in ev.words],
-                    }
-                    loop.call_soon_threadsafe(outbox.put_nowait, json.dumps(msg))
+                with own_gpu_stream():
+                    for ev in streamer.transcribe(gen()):
+                        watch.ok()
+                        msg = {
+                            "type": "words",
+                            "final": ev.is_final,
+                            "segment_id": ev.segment_id,
+                            "ends_segment": ev.ends_segment,
+                            "pass_s": round(last_pass[0], 3),
+                            "words": [[w.text, w.t_start, w.t_end, w.confidence] for w in ev.words],
+                        }
+                        loop.call_soon_threadsafe(outbox.put_nowait, json.dumps(msg))
             except Exception:
                 log.exception("stream failed org=%s", org)
                 failed = True
@@ -376,7 +384,9 @@ def make_api(
             def work():
                 started = time.monotonic()
                 try:
-                    return scorer.score(audio, texts, place_among=among), time.monotonic() - started
+                    with own_gpu_stream():
+                        result = scorer.score(audio, texts, place_among=among)
+                    return result, time.monotonic() - started
                 except Exception:
                     log.exception("scoring failed org=%s", org)
                     return None, time.monotonic() - started

@@ -55,7 +55,38 @@ log = logging.getLogger(__name__)
 #: One MLX caller at a time: Whisper's pass, the score follower's span scorer
 #: and its alignments, and a setlist edit's warm-up (another thread) share the
 #: model and the GPU. The ASR thread takes it in turn for each; re-entrant.
-GPU_LOCK = threading.RLock()
+GPU_LOCK: Any = threading.RLock()
+
+
+class _NoLock:
+    def __enter__(self) -> _NoLock:
+        return self
+
+    def __exit__(self, *exc: object) -> bool:
+        return False
+
+
+#: A speech server trial only (`AUTO_PRESENTER_GPU_LOCK=0`): no lock, so one
+#: stream's host-side work overlaps another's GPU work. Each thread then runs
+#: MLX on a stream of its own (`own_gpu_stream`). Never on the desktop.
+LOCK_FREE = os.environ.get("AUTO_PRESENTER_GPU_LOCK", "1") == "0"
+if LOCK_FREE:
+    GPU_LOCK = _NoLock()
+_THREAD_STREAM = threading.local()
+
+
+def own_gpu_stream():
+    """This thread's own MLX GPU stream when the lock is off; else nothing."""
+    import contextlib
+
+    if not LOCK_FREE:
+        return contextlib.nullcontext()
+    import mlx.core as mx
+
+    stream = getattr(_THREAD_STREAM, "stream", None)
+    if stream is None:
+        stream = _THREAD_STREAM.stream = mx.new_stream(mx.gpu)
+    return mx.stream(stream)
 
 #: Set once a transcription pass has finished in this process. MLX arrays
 #: not yet evaluated belong to the thread that made them (0.32): mlx_whisper's

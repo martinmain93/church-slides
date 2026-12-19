@@ -58,7 +58,7 @@ class FakeQwen(QwenStreamingBackend):
         state.audio_accum = np.concatenate([state.audio_accum, audio])
         state.window_text = self.script[min(i, len(self.script) - 1)]
 
-    def align(self, audio, text):
+    def align(self, audio, text, state=None):
         # evenly spread over the window
         words = text.split()
         dur = len(audio) / SAMPLE_RATE

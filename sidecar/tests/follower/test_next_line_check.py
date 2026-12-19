@@ -308,3 +308,44 @@ def test_a_qwen_session_gets_the_qwen_head(monkeypatch, tmp_path):
     server_follower.start_next_line_check(Followers(), backend)  # type: ignore[arg-type]
     assert started["head"].mu is not None
     assert started["tuning"].g == nl.qwen_tuning().g != nl.G
+
+
+def test_the_batched_encoder_gathers_streams_and_answers_each_its_own(monkeypatch):
+    # a speech server's streams: their windows go through the tower together,
+    # and each caller gets the rows of its own window
+    import sys
+    import threading
+    import types
+
+    import numpy as np
+
+    from auto_presenter.asr import qwen_backend
+    from auto_presenter.follower import next_line as nl
+
+    mx = pytest.importorskip("mlx.core")
+    calls: list[int] = []
+    fake_audio = types.SimpleNamespace(
+        compute_features=lambda a: (mx.full((1, 4, 3), float(a[0])), None)
+    )
+    monkeypatch.setitem(sys.modules, "mlx_qwen3_asr.audio", fake_audio)
+
+    def batch(model, mels):
+        calls.append(len(mels))
+        return mx.stack([m[:1, :2] for m in mels])  # each window's own values
+
+    monkeypatch.setattr(nl, "qwen_encode_batch", batch)
+    monkeypatch.setattr(qwen_backend, "FIRST_STEP", threading.Event())
+    qwen_backend.FIRST_STEP.set()
+    enc = nl.BatchedQwenEncoder(types.SimpleNamespace(_model=object()), gather_s=0.2)
+    out: dict[int, np.ndarray] = {}
+    threads = [
+        threading.Thread(target=lambda k=k: out.__setitem__(k, enc(np.full(8, k, np.float32))))
+        for k in range(4)
+    ]
+    for th in threads:
+        th.start()
+    for th in threads:
+        th.join(5)
+    assert sum(calls) == 4 and len(calls) < 4  # gathered, not one by one
+    for k in range(4):
+        assert np.allclose(out[k], k)

@@ -56,6 +56,22 @@ def spans_for(slides: list[list[str]], span_words: int = SPAN_WORDS) -> dict[tup
     return out
 
 
+
+def prefix_runs(
+    toks: list[list[int]],
+) -> tuple[list[tuple[int, ...]], dict[tuple[int, ...], tuple[int, ...]]]:
+    """The token sequences to run (none a prefix of another) and, for every
+    requested sequence, the run that scores it."""
+    runs: list[tuple[int, ...]] = []
+    owner: dict[tuple[int, ...], tuple[int, ...]] = {}
+    for t in sorted({tuple(t) for t in toks if t}, key=len, reverse=True):
+        if t in owner:
+            continue  # a prefix of a longer run
+        runs.append(t)
+        for k in range(1, len(t) + 1):
+            owner.setdefault(t[:k], t)
+    return runs, owner
+
 @dataclass
 class ScoreResult:
     #: Mean log-probability per token, per span (same order as the request).
@@ -83,6 +99,8 @@ class Scorer(Protocol):
 
 #: Spans decoded together: bounds the scorer's peak memory.
 SCORE_CHUNK = 64
+#: Span texts whose tokens are kept; past it the cache starts again.
+TOKEN_CACHE_MAX = 20_000
 
 
 class MLXSpanScorer:
@@ -117,6 +135,8 @@ class MLXSpanScorer:
 
     def tokens(self, text: str) -> list[int]:
         if text not in self._cache:
+            if len(self._cache) >= TOKEN_CACHE_MAX:  # a speech server's day of streams
+                self._cache.clear()
             self._cache[text] = self._tok.encode(" " + text.strip())
         return self._cache[text]
 
@@ -143,55 +163,90 @@ class MLXSpanScorer:
         place_among: int | None = None,
         t_end: float | None = None,
     ) -> ScoreResult | None:
-        """`place_among`: time the best of the first N spans only (others ride along)."""
+        """`place_among`: time the best of the first N spans only (others ride along).
+
+        Only the GPU work holds `GPU_LOCK` (on the speech server every stream
+        waits on it): tokens and runs are worked out before, the timing's
+        median filter and DTW after. `timings["total"]` is the time under the
+        lock."""
         if not spans:
             return None
         from auto_presenter.asr.mlx_backend import GPU_LOCK
 
+        if self._model is None:
+            with GPU_LOCK:
+                self._load()
+        toks = [self.tokens(s) for s in spans]
+        # A span whose tokens begin another span's is scored by that one: the
+        # decoder is causal, so the longer span's first tokens' log-probabilities
+        # are the shorter's (as `OnnxSpanScorer`). A line's first few spans are
+        # prefixes of its sixth: ~25% fewer token positions on real songs.
+        runs, owner = prefix_runs(toks)
         with GPU_LOCK:
-            return self._score(audio_16k, spans, place_among)
+            t0 = time.perf_counter()
+            xa, cross, per_token = self._run_tokens(audio_16k, runs)
+            scores = np.asarray(
+                [per_token[owner[tuple(t)]][: len(t)].mean() if t else -20.0 for t in toks],
+                np.float32,
+            )
+            t1 = time.perf_counter()
+            best = int(np.argmax(scores[: place_among or len(spans)]))
+            weights = self._place_weights(xa, cross, toks[best])
+            t2 = time.perf_counter()
+        place = self._place_from(weights, toks[best], spans[best])
+        t3 = time.perf_counter()
+        return ScoreResult(
+            scores,
+            best,
+            place,
+            {"score": t1 - t0, "place": t3 - t1, "total": t2 - t0, "after_lock": t3 - t2},
+        )
 
-    def _score(
-        self, audio_16k: np.ndarray, spans: list[str], place_among: int | None
-    ) -> ScoreResult | None:
+    def _run_tokens(self, audio_16k: np.ndarray, runs: list[tuple[int, ...]]):
+        """(audio features, each block's cross-attention keys and values, each
+        run's per-token log-probabilities) for this audio, under the lock.
+
+        Runs of every length share batches: sorted by length and right-padded
+        to the longest in their batch (the causal decoder's real positions
+        can't see the padding), and only real positions reach the
+        vocabulary-wide projection. One graph per batch instead of one per
+        token length."""
         import mlx.core as mx
 
-        t0 = time.perf_counter()
-        model = self._load()
+        model = self._model
         dec = model.decoder
         xa = self._encode(audio_16k)
         cross = [(blk.cross_attn.key(xa), blk.cross_attn.value(xa)) for blk in dec.blocks]
-        toks = [self.tokens(s) for s in spans]
         n0 = len(self._sot)
-        scores = np.zeros(len(spans), np.float32)
-        by_len: dict[int, list[int]] = {}
-        for i, t in enumerate(toks):
-            by_len.setdefault(len(t), []).append(i)
+        pad = int(self._tok.eot)
+        ordered = sorted(runs, key=len)
+        per_token: dict[tuple[int, ...], np.ndarray] = {}
         # in chunks, each evaluated before the next: the vocabulary-wide
         # logits of every span at once took 2.3 GB at 650 spans (an 8-song
         # setlist's openings riding along), against ~1 GB in chunks
-        for n_tok, all_idx in by_len.items():
-            for c in range(0, len(all_idx), SCORE_CHUNK):
-                idx = all_idx[c : c + SCORE_CHUNK]
-                x = mx.array(np.asarray([self._sot + toks[i] for i in idx], np.int32))
-                h = dec.token_embedding(x) + dec.positional_embedding[: x.shape[1]]
-                for blk, kv in zip(dec.blocks, cross, strict=True):
-                    h, _, _ = blk(h, xa, mask=dec._mask, kv_cache=(None, kv))
-                # only the positions that predict the span's tokens
-                h = dec.ln(h[:, n0 - 1 : n0 - 1 + n_tok, :])
-                lg = dec.token_embedding.as_linear(h).astype(mx.float32)
-                target = mx.array(np.asarray([toks[i] for i in idx], np.int32))
-                hit = mx.take_along_axis(lg, target[:, :, None], axis=-1)[:, :, 0]
-                picked = (hit - mx.logsumexp(lg, axis=-1)).mean(axis=1)
-                mx.eval(picked)
-                scores[np.asarray(idx)] = np.array(picked)
-        t1 = time.perf_counter()
-        best = int(np.argmax(scores[: place_among or len(spans)]))
-        place = self._place(xa, toks[best], spans[best])
-        t2 = time.perf_counter()
-        return ScoreResult(
-            scores, best, place, {"score": t1 - t0, "place": t2 - t1, "total": t2 - t0}
-        )
+        for c in range(0, len(ordered), SCORE_CHUNK):
+            chunk = ordered[c : c + SCORE_CHUNK]
+            width = max(len(r) for r in chunk)
+            ids = [self._sot + list(r) + [pad] * (width - len(r)) for r in chunk]
+            x = mx.array(np.asarray(ids, np.int32))
+            h = dec.token_embedding(x) + dec.positional_embedding[: x.shape[1]]
+            for blk, kv in zip(dec.blocks, cross, strict=True):
+                h, _, _ = blk(h, xa, mask=dec._mask, kv_cache=(None, kv))
+            # only the real positions that predict a run's tokens
+            seq = n0 + width
+            rows = [b * seq + n0 - 1 + k for b, r in enumerate(chunk) for k in range(len(r))]
+            flat = h.reshape(-1, h.shape[-1])[mx.array(np.asarray(rows, np.int32))]
+            lg = dec.token_embedding.as_linear(dec.ln(flat)).astype(mx.float32)
+            target = mx.array(np.asarray([tok for r in chunk for tok in r], np.int32))
+            hit = mx.take_along_axis(lg, target[:, None], axis=-1)[:, 0]
+            lp = hit - mx.logsumexp(lg, axis=-1)
+            mx.eval(lp)
+            lp_np = np.array(lp)
+            at = 0
+            for r in chunk:
+                per_token[r] = lp_np[at : at + len(r)]
+                at += len(r)
+        return xa, cross, per_token
 
     def word_starts(self, audio_16k: np.ndarray, words: list[str]) -> list[float] | None:
         """Each word's start (seconds into the audio), under the GPU lock."""
@@ -239,20 +294,35 @@ class MLXSpanScorer:
             return None
         return [float(jt[int(i)]) for i in first]
 
-    def _place(self, xa, toks: list[int], span: str, medfilt_width: int = 7) -> float:
-        """Start of the span's last word in the window, seconds (Whisper's DTW timing)."""
+    def _place_weights(self, xa, cross, toks: list[int]) -> np.ndarray:
+        """The alignment heads' normalised cross-attention for a span, under
+        the lock: the decoder's blocks only, reusing `cross` (no keys or
+        values rebuilt, no vocabulary-wide logits)."""
         import mlx.core as mx
-        from mlx_whisper.timing import dtw, median_filter
 
         model = self._model
+        dec = model.decoder
         x = mx.array(np.asarray([self._sot + toks + [self._tok.eot]], np.int32))
-        _, _, cross_qk = model.decoder(x, xa)
+        h = dec.token_embedding(x) + dec.positional_embedding[: x.shape[1]]
+        cross_qk = []
+        for blk, kv in zip(dec.blocks, cross, strict=True):
+            h, _, qk = blk(h, xa, mask=dec._mask, kv_cache=(None, kv))
+            cross_qk.append(qk)
         heads = np.array(model.alignment_heads)
         w = mx.stack([cross_qk[int(layer)][0, int(head)] for layer, head in heads])
         w = mx.softmax(w.astype(mx.float32), axis=-1, precise=True)
         mean = mx.mean(w, axis=-2, keepdims=True)
         std = mx.var(w, axis=-2, keepdims=True, ddof=0).sqrt()
-        w = median_filter(np.array((w - mean) / std), medfilt_width)
+        return np.array((w - mean) / std)
+
+    def _place_from(
+        self, weights: np.ndarray, toks: list[int], span: str, medfilt_width: int = 7
+    ) -> float:
+        """Start of the span's last word in the window, seconds (Whisper's DTW
+        timing), from `_place_weights`: CPU only, outside the lock."""
+        from mlx_whisper.timing import dtw, median_filter
+
+        w = median_filter(weights, medfilt_width)
         n0 = len(self._sot)
         matrix = w.mean(axis=0)[n0 - 1 : n0 + len(toks)]
         text_idx, time_idx = dtw(-matrix)

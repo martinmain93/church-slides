@@ -57,6 +57,20 @@ them. The app connects to the Church Slides server's `/speech/stream`, which
 checks the token, the person and the organization's open streams first
 (`src/speech.ts` there). Research (`main`) is reached directly.
 
+## GPU sharing
+
+Up to 4 streams share a GPU (`max_inputs` in `app.py`), and a container
+scales down 5 minutes after its last stream closes.
+
+- Every stream's next-line check goes through one batched encoder
+  (`next_line.BatchedQwenEncoder`): the windows that arrive within 30 ms
+  are encoded together. `SPEECH_BATCH_PHONES=0` encodes one window at a
+  time, as before.
+- Transcription and scoring take turns under one GPU lock.
+  `AUTO_PRESENTER_GPU_LOCK=0` is a trial: no lock, and each thread runs on
+  its own MLX stream. Measured 2026-12-18: no faster at 4 streams, so it
+  stays off (`docs/research/HOSTED_SPEECH_GPU.md`).
+
 ## Test
 
 ```sh

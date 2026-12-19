@@ -61,6 +61,17 @@ WARM = "/root/warm/hymn.s16le.gz"
 #: next rather than wait (2026-11-26: queued minutes for one). Kernels are
 #: compiled at build for each architecture: L4 and L40S are 8.9, A10 is 8.6.
 GPUS = ["L4", "A10", "L40S"]
+#: Research deploys only (`main`): pin one GPU (SPEECH_GPU), take more streams
+#: per container (SPEECH_MAX_INPUTS) and set the engine's GPU switches
+#: (SPEECH_BATCH_PHONES, AUTO_PRESENTER_GPU_LOCK) for a load comparison.
+TRIAL = {
+    k: os.environ[k]
+    for k in ("SPEECH_GPU", "SPEECH_MAX_INPUTS", "SPEECH_BATCH_PHONES", "AUTO_PRESENTER_GPU_LOCK")
+    if ENV == "main" and k in os.environ
+}
+if "SPEECH_GPU" in TRIAL:
+    GPUS = [TRIAL["SPEECH_GPU"]]
+MAX_INPUTS = int(TRIAL.get("SPEECH_MAX_INPUTS", 4))
 
 
 def _fetch_models() -> None:
@@ -214,7 +225,7 @@ image = (
     .add_local_file(HERE / "warm" / "hymn.s16le.gz", remote_path=WARM, copy=True)
     .run_function(_compile_kernels, gpu="L4")
     .run_function(_compile_kernels, gpu="A10")
-    .env({"SPEECH_BUILD": BUILD, "SPEECH_ENV": ENV})
+    .env({"SPEECH_BUILD": BUILD, "SPEECH_ENV": ENV, **TRIAL})
     .add_local_file(HERE / "server.py", remote_path="/root/speech/server.py")
     .add_local_file(HERE / "tokens.py", remote_path="/root/speech/tokens.py")
 )
@@ -224,7 +235,11 @@ app = modal.App("church-slides-speech", image=image)
 
 @app.cls(
     gpu=GPUS,
-    scaledown_window=20 * 60,  # a service's quiet stretches never cold-start it
+    # Billed until it scales down after its last stream closes: 20 min cost
+    # more than a church-hour. A start is 4.5-8.5 s and the app listens on
+    # its own engine meanwhile (and resends what it missed), so a session
+    # restarted 5+ minutes later only waits that long once.
+    scaledown_window=5 * 60,
     timeout=4 * 60 * 60,  # one websocket can last a whole service
     max_containers=MAX_CONTAINERS,
     secrets=[modal.Secret.from_name("church-slides-speech")],
@@ -232,7 +247,7 @@ app = modal.App("church-slides-speech", image=image)
 # Steps run one at a time per container (the engine's GPU lock). 4 streams
 # keep final words under 2 s, with the next-line check on (2026-11-27);
 # 8 made them 7.5 s. So 4 per container, then Modal starts another.
-@modal.concurrent(max_inputs=4)
+@modal.concurrent(max_inputs=MAX_INPUTS)
 class Speech:
     @modal.enter()
     def load(self) -> None:
