@@ -9,6 +9,9 @@ turns that heading into the new version and its date, and `scripts/release.sh`
 refuses to release a version that has no entry here.
 
 ## Unreleased
+
+## 0.5.3 — 18 December 2026
+
 - Improved: the AI keeps up faster: the Mac's engine scores lines about 40% faster, and listening online answers about a third sooner when several computers share the server.
 - Fixed: the AI could skip a verse on a weak match, such as verse 1 to verse 3.
 - Improved: when the band sings a library song that isn't in the set, the screen blanks once the current song stops fitting, and the song comes in sooner.
