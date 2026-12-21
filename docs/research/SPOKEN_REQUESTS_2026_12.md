@@ -84,9 +84,23 @@ What it says:
    same 2.7k-token prefix cost $0.00002 against $0.0004 for the first. The
    gateway now prices cached input separately.
 
-Not measured: the slowest calls (only the median), a third run at another
-time of day, and real recordings. The real-time check on recordings with
-spoken moments, and the talk-only false-trigger bench, are still to run.
+**False triggers on talk (2026-12-21).** The transcripts of the 265-minute
+talk-only set (sermons and meetings) were replayed through the real wake gate:
+3,388 utterances pass it. Every third one (1,130, spread over all eight
+recordings) went to both models, straight to DeepInfra, 16 at a time:
+
+| Model | Acted on talk | Failed calls | p50 / p90 / p99 |
+|---|---|---|---|
+| **DeepSeek V4.1 Flash** | **2** | **0** | **0.58 / 0.70 / 1.60 s** |
+| gpt-oss-20b | 4 | 18 (8 s timeout) | 1.96 / 3.82 / 8.19 s |
+
+DeepSeek's two were "Let's start over" in a meeting (moved to verse 1) and a
+preacher reading Psalm 132:17 aloud (it showed 132:7). This is an offline
+replay, so it leaves out the engine's own checks after the model answers. The
+script is `auto-presenter-research/work/spoken_2026_12/talk_replay.py`.
+
+Not measured: a third run at another time of day, and a real-time run on
+recordings with spoken moments.
 
 ## What changed
 
