@@ -13,7 +13,7 @@ import type { AssistantBackend } from "@/assistant/backend";
 import { AssistantError, Conversation, newRef, type Step, type Whereabouts } from "@/assistant/conversation";
 import { fileKind, reportAskFailure } from "@/lib/webErrorReports";
 import { onThreadChange, Thread, undoable, type Memory, type Turn } from "@/assistant/thread";
-import { canListen, startListening, transcribe, type Listening } from "@/assistant/mic";
+import { canRecord, startRecording, transcribe, type Recording } from "@/assistant/mic";
 import { ASSISTANT_MODELS, assistantModel, setAssistantModel, useAssistantModel, type AssistantModel } from "@/assistant/models";
 import { usePlatform } from "@/components/platform";
 import { Button } from "@/components/ui/button";
@@ -211,7 +211,8 @@ function Panel({
   const [pending, setPending] = useState<Pending | null>(null);
   const [mic, setMic] = useState<"off" | "starting" | "listening" | "hearing">("off");
   const [micError, setMicError] = useState<string | null>(null);
-  const recording = useRef<Listening | null>(null);
+  const recording = useRef<Recording | null>(null);
+  const micLevel = useCallback(() => recording.current?.level() ?? 0, []);
   const abort = useRef<AbortController | null>(null);
   /** Set the moment a request starts, before React re-renders. */
   const busy = useRef(false);
@@ -442,6 +443,7 @@ function Panel({
 
   async function toggleMic() {
     setMicError(null);
+    // A second tap stops it; while it's still starting, that's a cancel.
     if (recording.current) {
       recording.current.stop();
       return;
@@ -449,41 +451,38 @@ function Panel({
     if (mic !== "off") return;
     const turn = ++micTurn.current;
     const dropped = () => micTurn.current !== turn;
-    setMic("starting");
-    // What was in the box before: the words heard are added after it.
-    const before = draft.trim();
-    const withWords = (words: string) => (before && words ? `${before} ${words}` : before || words);
+    const failed = (err: unknown) => {
+      const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
+      setMicError(denied ? "__TAURI_INTERNALS__" in window ? "The microphone isn't allowed. Allow it in System Settings, under Privacy & Security." : "The microphone isn't allowed. Allow it in the browser's settings." : err instanceof Error ? err.message : "Couldn't record.");
+    };
+    let r: Recording;
     try {
-      // The browser's own recognition shows the words as they're said.
-      const r = await startListening((words) => !dropped() && setDraft(withWords(words)));
-      if (dropped()) {
-        r.stop();
-        return;
-      }
-      recording.current = r;
-      setMic("listening");
-      const heard = await r.done;
+      // In the tap itself, so nothing said after it is missed. "Listening"
+      // only once sound is actually coming in.
+      r = startRecording({ onCapturing: () => !dropped() && setMic("listening") });
+    } catch (err) {
+      failed(err);
+      return;
+    }
+    recording.current = r;
+    setMic("starting");
+    // Fetched while they speak, so the words come back sooner.
+    const key = backend.key().catch(() => null);
+    try {
+      const audio = await r.done;
       recording.current = null;
-      if (!heard || dropped()) {
-        if (!dropped()) setDraft(before);
-        return;
-      }
-      let words: string;
-      if ("text" in heard) words = heard.text;
-      else {
-        setMic("hearing");
-        const key = await backend.key();
-        if (!key) throw new Error("Ask isn't available right now.");
-        words = await transcribe(key, heard.audio);
-      }
-      if (dropped()) return;
-      setDraft(withWords(words));
+      if (!audio || dropped()) return;
+      setMic("hearing");
+      const k = await key;
+      if (!k) throw new Error("Ask isn't available right now.");
+      const words = await transcribe(k, audio);
+      if (dropped() || !words) return;
+      // After whatever is in the box now (typed while it listened, too).
+      setDraft((d) => (d.trim() ? `${d.trim()} ${words}` : words));
       input.current?.focus();
     } catch (err) {
       recording.current = null;
-      if (dropped()) return;
-      const denied = err instanceof DOMException && (err.name === "NotAllowedError" || err.name === "SecurityError");
-      setMicError(denied ? "The microphone isn't allowed. Allow it in the browser's settings." : err instanceof Error ? err.message : "Couldn't record.");
+      if (!dropped()) failed(err);
     } finally {
       if (!dropped()) setMic("off");
     }
@@ -645,9 +644,11 @@ function Panel({
           }}
           rows={2}
           placeholder={
-            mic === "listening"
-              ? "Listening…"
-              : mic === "hearing"
+            mic === "starting"
+              ? "Starting the microphone…"
+              : mic === "listening"
+                ? "Listening…"
+                : mic === "hearing"
                 ? "Writing down what you said…"
                 : touch
                   ? "What would you like? Or take a photo of the list."
@@ -675,19 +676,22 @@ function Panel({
           <Button type="button" variant="outline" className="size-11 shrink-0 p-0 lg:size-9" onClick={() => picker.current?.click()} aria-label="Add photos or song files" title="Add photos or song files">
             <Paperclip className="size-4" />
           </Button>
-          {canListen() && (
+          {canRecord() && (
             <Button
               type="button"
               variant={mic === "listening" ? "default" : "outline"}
               className="size-11 shrink-0 p-0 lg:size-9"
               onClick={() => void toggleMic()}
-              disabled={mic === "hearing" || mic === "starting" || working}
-              aria-label={mic === "listening" ? "Stop listening" : "Say it"}
+              disabled={mic === "hearing" || working}
+              aria-label={mic === "listening" ? "Stop listening" : mic === "starting" ? "Cancel" : "Say it"}
+              title={mic === "starting" ? "Starting the microphone…" : undefined}
               data-testid="assistant-mic"
+              data-state={mic}
             >
-              {mic === "hearing" ? <Loader2 className="size-4 animate-spin" /> : mic === "listening" ? <Square className="size-4" /> : <Mic className="size-4" />}
+              {mic === "hearing" || mic === "starting" ? <Loader2 className="size-4 animate-spin" /> : mic === "listening" ? <Square className="size-4" /> : <Mic className="size-4" />}
             </Button>
           )}
+          {mic === "listening" && <MicMeter level={micLevel} />}
           <span className="flex-1" />
           {working && (
             <Button type="button" variant="outline" className="h-11 shrink-0 gap-1.5 px-3 lg:h-9" onClick={() => abort.current?.abort()} aria-label="Stop" title="Stop" data-testid="assistant-stop">
@@ -702,6 +706,37 @@ function Panel({
         </div>
       </form>
     </section>
+  );
+}
+
+const METER_BARS = 14;
+
+/** A small moving picture of the microphone's sound, so it's clear it hears.
+ * Drawn straight to the bars each frame, without re-rendering the panel. */
+function MicMeter({ level }: { level: () => number }) {
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const bars = Array.from(box.current?.children ?? []) as HTMLElement[];
+    const recent = new Array<number>(bars.length).fill(0);
+    let frame = 0;
+    let last = 0;
+    const draw = (t: number) => {
+      frame = requestAnimationFrame(draw);
+      if (t - last < 60) return;
+      last = t;
+      recent.shift();
+      recent.push(level());
+      bars.forEach((b, i) => (b.style.height = `${Math.max(12, recent[i]! * 100)}%`));
+    };
+    frame = requestAnimationFrame(draw);
+    return () => cancelAnimationFrame(frame);
+  }, [level]);
+  return (
+    <span ref={box} className="flex h-6 w-16 shrink-0 items-center gap-px" aria-hidden data-testid="assistant-mic-level">
+      {Array.from({ length: METER_BARS }, (_, i) => (
+        <span key={i} className="w-full rounded-full bg-primary transition-[height] duration-75" style={{ height: "12%" }} />
+      ))}
+    </span>
   );
 }
 

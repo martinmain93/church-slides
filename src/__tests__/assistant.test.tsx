@@ -15,6 +15,7 @@ import { LibraryProvider } from "@/library/context";
 import type { LibrarySource } from "@/library/source";
 import { memoryPersist } from "@/library/web/persist";
 import { RecordStore } from "@/library/web/store";
+import { FakeMic, installFakeMic, wavSamples } from "./fakeMic";
 
 const KEY: AiKey = { baseUrl: "https://api.example.test/ai/v1", key: "csa_test", expiresAt: Date.now() + 15 * 60_000 };
 
@@ -472,35 +473,44 @@ describe("the Ask panel", () => {
     expect(screen.getByText("Sunday has:")).toBeInTheDocument();
   });
 
-  it("puts what's said into the box as it's heard, with the browser's own recognition", async () => {
-    class Recognition {
-      onresult: ((e: unknown) => void) | null = null;
-      onerror: ((e: unknown) => void) | null = null;
-      onend: (() => void) | null = null;
-      start() {
-        started.push(this);
-      }
-      stop() {
-        this.onend?.();
-      }
-      abort() {}
-    }
-    const started: Recognition[] = [];
-    (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition = Recognition;
-    try {
-      ui(backend());
-      fireEvent.click(await screen.findByTestId("ask-button"));
-      fireEvent.click(screen.getByTestId("assistant-mic"));
-      await vi.waitFor(() => expect(started).toHaveLength(1));
-      const rec = started[0];
-      act(() => rec!.onresult?.({ results: [Object.assign([{ transcript: "make Sunday" }], { isFinal: false })] }));
-      expect(screen.getByTestId("assistant-input")).toHaveValue("make Sunday");
-      act(() => rec!.onresult?.({ results: [Object.assign([{ transcript: "make Sunday's service" }], { isFinal: true })] }));
-      await act(async () => rec!.onend?.());
-      expect(screen.getByTestId("assistant-input")).toHaveValue("make Sunday's service");
-    } finally {
-      delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
-    }
+  it("says it's starting until sound comes in, then sends the whole clip from the first sound", async () => {
+    const mic = installFakeMic();
+    const sent: { url: string; file: File }[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        sent.push({ url, file: (init.body as FormData).get("file") as File });
+        return Response.json({ text: "make Sunday's service" });
+      }),
+    );
+    ui(backend());
+    fireEvent.click(await screen.findByTestId("ask-button"));
+    const box = screen.getByTestId("assistant-input");
+    fireEvent.change(box, { target: { value: "Please" } });
+    fireEvent.click(screen.getByTestId("assistant-mic"));
+    // Asked for in the tap; until sound comes in it's starting, not listening.
+    expect(mic.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(box).toHaveAttribute("placeholder", "Starting the microphone…");
+    expect(screen.queryByTestId("assistant-mic-level")).toBeNull();
+    await act(mic.open);
+    act(() => FakeMic.last!.feed(0));
+    expect(box).toHaveAttribute("placeholder", "Starting the microphone…");
+    expect(screen.getByTestId("assistant-mic")).toHaveAttribute("data-state", "starting");
+    // Spoken the moment it came on.
+    act(() => FakeMic.last!.feed(0.5));
+    expect(box).toHaveAttribute("placeholder", "Listening…");
+    expect(screen.getByTestId("assistant-mic-level")).toBeInTheDocument();
+    act(() => FakeMic.last!.feed(0.25));
+    fireEvent.click(screen.getByTestId("assistant-mic"));
+    await waitFor(() => expect(box).toHaveValue("Please make Sunday's service"));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.url).toBe("https://api.example.test/ai/v1/audio/transcriptions");
+    expect(sent[0]!.file.name).toBe("request.wav");
+    const { samples } = await wavSamples(sent[0]!.file);
+    expect(samples).toHaveLength(Math.floor((2 * 2048) / 3));
+    expect(samples[0]).toBeCloseTo(0.5, 3);
+    expect(screen.queryByTestId("assistant-mic-level")).toBeNull();
+    expect(FakeMic.last!.tracksStopped).toBe(true);
   });
 
   it("asks before deleting, in the panel", async () => {

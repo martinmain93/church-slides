@@ -2,13 +2,15 @@
  * Ask's microphone: hear one request, stop at a pause (or a second tap), and
  * put the words in the box for the person to check and send.
  *
- * In a browser that has its own speech recognition (Chrome, Edge, Safari),
- * that hears it, and the words appear as they're said. Elsewhere (the desktop
- * app, Firefox), or once the browser's own has failed, the request is
- * recorded and turned into words through the organization's AI gateway.
+ * The same on every surface: the microphone opens the moment it's tapped,
+ * every sound from the first one it delivers is kept, and the whole clip is
+ * turned into words through the organization's AI gateway when it stops.
+ * (The browser's own speech recognition was used before, but it takes a
+ * second or so to start hearing and can't be handed what came before, so
+ * the first words were lost.)
  *
  * The microphone is opened only when the person taps it, and released as
- * soon as it stops listening.
+ * soon as it stops.
  */
 
 import type { AiKey } from "@/assistant/backend";
@@ -18,149 +20,162 @@ const PAUSE_MS = 1_800;
 /** Quieter than this is silence (RMS of the waveform, 0..1). */
 const LOUD = 0.02;
 const MAX_MS = 60_000;
+/** Frames of pure zeros are a microphone still waking up, not sound. Past
+ * this long of them it's taken as on (a muted microphone, say). */
+const WAKE_MS = 1_500;
+/** What the gateway gets: 16 kHz mono, all speech recognition needs. */
+const RATE = 16_000;
 
 export interface Recording {
-  /** Stop now. Resolves with the audio, or null if nothing was said. */
-  stop: () => Promise<Blob | null>;
-  /** Resolves when the recording stops by itself or by `stop`. */
+  /** Stop now; `done` resolves with what was recorded. */
+  stop: () => void;
+  /** The recording (WAV), or null if nothing was said. Rejects if the
+   * microphone couldn't be opened. */
   done: Promise<Blob | null>;
+  /** How loud it is now, 0..1, for the level meter. */
+  level: () => number;
+}
+
+type AudioContextClass = typeof AudioContext;
+
+function audioContextClass(): AudioContextClass | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as { AudioContext?: AudioContextClass; webkitAudioContext?: AudioContextClass };
+  return w.AudioContext ?? w.webkitAudioContext ?? null;
 }
 
 export function canRecord(): boolean {
-  return typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+  return audioContextClass() !== null && typeof navigator !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
 }
 
-export async function startRecording(): Promise<Recording> {
-  if (!canRecord()) throw new Error("This browser can't record.");
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t));
-  const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-  const chunks: Blob[] = [];
-  recorder.addEventListener("dataavailable", (e) => e.data.size > 0 && chunks.push(e.data));
+/**
+ * Open the microphone and record one request. Call it in the tap itself:
+ * nothing is awaited before the microphone is asked for. `onCapturing` is
+ * called once sound is actually coming in, and not before.
+ */
+export function startRecording({ onCapturing }: { onCapturing?: () => void } = {}): Recording {
+  const AC = audioContextClass();
+  if (!AC || !navigator.mediaDevices?.getUserMedia) throw new Error("This browser can't record.");
+  // Made and resumed in the tap, so the browser lets it run.
+  const audio = new AC();
+  void audio.resume?.().catch(() => undefined);
 
-  const audio = new AudioContext();
-  void audio.resume();
-  const analyser = audio.createAnalyser();
-  analyser.fftSize = 512;
-  audio.createMediaStreamSource(stream).connect(analyser);
-  const samples = new Uint8Array(analyser.fftSize);
+  const chunks: Float32Array[] = [];
+  let capturing = false;
+  let wokenMs = 0;
+  let recordedMs = 0;
   let spoke = false;
   let quietMs = 0;
-  const started = Date.now();
+  let loudness = 0;
+  let stopped = false;
+  let stream: MediaStream | null = null;
+  let node: ScriptProcessorNode | null = null;
 
   let finish: (b: Blob | null) => void = () => {};
-  const done = new Promise<Blob | null>((resolve) => (finish = resolve));
-  let stopping: Promise<Blob | null> | null = null;
+  let fail: (e: unknown) => void = () => {};
+  const done = new Promise<Blob | null>((resolve, reject) => ((finish = resolve), (fail = reject)));
 
-  const timer = window.setInterval(() => {
-    analyser.getByteTimeDomainData(samples);
-    let sum = 0;
-    for (const v of samples) sum += ((v - 128) / 128) ** 2;
-    if (Math.sqrt(sum / samples.length) >= LOUD) {
-      spoke = true;
-      quietMs = 0;
-    } else if (spoke) quietMs += 100;
-    if ((spoke && quietMs >= PAUSE_MS) || Date.now() - started > MAX_MS) void stop();
-  }, 100);
+  const release = () => {
+    if (node) node.onaudioprocess = null;
+    node?.disconnect();
+    stream?.getTracks().forEach((t) => t.stop());
+    void audio.close?.().catch(() => undefined);
+  };
 
-  function stop(): Promise<Blob | null> {
-    stopping ??= (async () => {
-      window.clearInterval(timer);
-      if (recorder.state === "recording") {
-        const stopped = new Promise((r) => recorder.addEventListener("stop", r, { once: true }));
-        recorder.stop();
-        await stopped;
-      }
-      stream.getTracks().forEach((t) => t.stop());
-      await audio.close().catch(() => undefined);
-      const blob = spoke && chunks.length > 0 ? new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" }) : null;
-      finish(blob);
-      return blob;
-    })();
-    return stopping;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    release();
+    finish(spoke && chunks.length > 0 ? toWav(chunks, audio.sampleRate) : null);
   }
 
-  // A timeslice flushes the first frames, so the opening words aren't lost.
-  recorder.start(100);
-  return { stop, done };
+  navigator.mediaDevices
+    .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+    .then((s) => {
+      stream = s;
+      if (stopped) return release();
+      const source = audio.createMediaStreamSource(s);
+      // A script processor, not a worklet: it needs no module to load, and
+      // the work in it is a copy and a sum.
+      node = audio.createScriptProcessor(2048, 1, 1);
+      node.onaudioprocess = (e) => {
+        if (stopped) return;
+        const data = e.inputBuffer.getChannelData(0);
+        const ms = (data.length / audio.sampleRate) * 1000;
+        if (!capturing) {
+          wokenMs += ms;
+          if (!data.some((v) => v !== 0) && wokenMs < WAKE_MS) return;
+          capturing = true;
+          onCapturing?.();
+        }
+        chunks.push(new Float32Array(data));
+        recordedMs += ms;
+        let sum = 0;
+        for (const v of data) sum += v * v;
+        const rms = Math.sqrt(sum / data.length);
+        loudness = rms;
+        if (rms >= LOUD) {
+          spoke = true;
+          quietMs = 0;
+        } else if (spoke) quietMs += ms;
+        if ((spoke && quietMs >= PAUSE_MS) || recordedMs > MAX_MS) stop();
+      };
+      source.connect(node);
+      // A script processor only runs while connected; it outputs silence.
+      node.connect(audio.destination);
+    })
+    .catch((err) => {
+      stopped = true;
+      release();
+      fail(err);
+    });
+
+  // Speech sits around 0.02–0.3 RMS: a square root spreads it over the meter.
+  const level = () => (stopped ? 0 : Math.min(1, Math.max(0, (Math.sqrt(loudness) - 0.05) * 2.2)));
+  return { stop, done, level };
 }
 
-/** What was heard: the words, when the browser recognised them itself, or
- * the audio, to be turned into words by the gateway (`transcribe`). */
-export type Heard = { text: string } | { audio: Blob };
-
-export interface Listening {
-  /** Stop now; `done` resolves with what was heard so far. */
-  stop: () => void;
-  /** What was heard, or null if nothing was said. */
-  done: Promise<Heard | null>;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-
-/** The browser's own speech recognition, on the web only: the desktop app's
- * web views list it but can't use it. */
-function recognitionClass(): (new () => SpeechRecognitionLike) | null {
-  if (typeof window === "undefined" || "__TAURI_INTERNALS__" in window) return null;
-  const w = window as unknown as { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-
-/** Set when the browser's own recognition fails in a way that will keep
- * failing (no service behind it, as in Brave, or Siri off in Safari): from
- * then on this page records and uses the gateway. */
-let browserSpeechBroken = false;
-
-/** Errors that mean the browser's recognition can't work here at all. */
-const BROKEN = new Set(["network", "service-not-allowed", "language-not-supported", "audio-capture"]);
-
-export function canListen(): boolean {
-  return (recognitionClass() !== null && !browserSpeechBroken) || canRecord();
-}
-
-/** Start hearing one request. `onWords` gets the words so far while the
- * browser recognises them itself. */
-export async function startListening(onWords: (text: string) => void = () => {}): Promise<Listening> {
-  const Recognition = browserSpeechBroken ? null : recognitionClass();
-  if (!Recognition) {
-    const r = await startRecording();
-    return { stop: () => void r.stop(), done: r.done.then((audio) => (audio ? { audio } : null)) };
+/** Mono samples at `rate` as a 16-bit WAV at 16 kHz. */
+export function toWav(chunks: Float32Array[], rate: number): Blob {
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const all = new Float32Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.length;
   }
-  const rec = new Recognition();
-  rec.lang = navigator.language?.toLowerCase().startsWith("en") ? navigator.language : "en-US";
-  rec.continuous = false;
-  rec.interimResults = true;
-  rec.maxAlternatives = 1;
-  let text = "";
-  let failure: Error | null = null;
-  const done = new Promise<Heard | null>((resolve, reject) => {
-    rec.onresult = (e) => {
-      text = Array.from(e.results, (r) => r[0]?.transcript ?? "").join("").trim();
-      onWords(text);
-    };
-    rec.onerror = (e) => {
-      if (e.error === "not-allowed") failure = new DOMException("Microphone not allowed", "NotAllowedError");
-      else if (BROKEN.has(e.error)) {
-        browserSpeechBroken = true;
-        failure = new Error("Couldn't hear that. Tap the microphone to try again.");
-      }
-      // "no-speech" and "aborted" just end with whatever was heard
-    };
-    rec.onend = () => (failure ? reject(failure) : resolve(text ? { text } : null));
-  });
-  rec.start();
-  return { stop: () => rec.stop(), done };
+  // Down to 16 kHz by averaging each step's samples (enough of a filter for speech).
+  const step = rate / RATE;
+  const out = step > 1 ? Math.floor(total / step) : total;
+  const pcm = new Int16Array(out);
+  for (let i = 0; i < out; i++) {
+    let v: number;
+    if (step > 1) {
+      const from = Math.floor(i * step);
+      const to = Math.max(from + 1, Math.floor((i + 1) * step));
+      let sum = 0;
+      for (let j = from; j < to; j++) sum += all[j]!;
+      v = sum / (to - from);
+    } else v = all[i]!;
+    pcm[i] = Math.max(-1, Math.min(1, v)) * 0x7fff;
+  }
+  const outRate = step > 1 ? RATE : rate;
+  const header = new DataView(new ArrayBuffer(44));
+  const text = (o: number, s: string) => [...s].forEach((ch, i) => header.setUint8(o + i, ch.charCodeAt(0)));
+  text(0, "RIFF");
+  header.setUint32(4, 36 + pcm.byteLength, true);
+  text(8, "WAVE");
+  text(12, "fmt ");
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true); // PCM
+  header.setUint16(22, 1, true); // mono
+  header.setUint32(24, outRate, true);
+  header.setUint32(28, outRate * 2, true);
+  header.setUint16(32, 2, true);
+  header.setUint16(34, 16, true);
+  text(36, "data");
+  header.setUint32(40, pcm.byteLength, true);
+  return new Blob([header.buffer, pcm.buffer], { type: "audio/wav" });
 }
 
 /** The words in a recording, through the gateway's speech recognition. */
@@ -168,7 +183,8 @@ export async function transcribe(key: AiKey, audio: Blob): Promise<string> {
   const form = new FormData();
   form.set("model", "whisper-large-v3-turbo");
   form.set("language", "en");
-  form.set("file", new File([audio], audio.type.includes("mp4") ? "request.mp4" : "request.webm", { type: audio.type }));
+  const name = audio.type.includes("wav") ? "request.wav" : audio.type.includes("mp4") ? "request.mp4" : "request.webm";
+  form.set("file", new File([audio], name, { type: audio.type }));
   let res: Response;
   try {
     res = await fetch(`${key.baseUrl.replace(/\/$/, "")}/audio/transcriptions`, {

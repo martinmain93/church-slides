@@ -224,10 +224,8 @@
       (a song list), and the songs and services it reads to do it, go through our server to DeepInfra,
       which runs the AI for us. Song files you give it are read on your device and added to your
       library like any import. What
-      you say into its microphone is turned into words by your browser’s own speech recognition
-      where it has one, under the browser’s terms (in Chrome that’s Google, in Edge Microsoft, in
-      Safari Apple); on iPhone and iPad, by the device’s own speech recognition (Apple), and only when the device can do that without sending the audio anywhere; otherwise (in the desktop app, or Firefox) it goes through our server to
-      Cloudflare’s Workers AI. Either way the words come back to you to check before they’re sent. A chord sheet you share into the iPhone app is read on the phone, and its text is sent with your request so Ask can add the song; the phone doesn’t keep a copy of the file. The changes it
+      you say into its microphone goes through our server to Cloudflare’s Workers AI to be turned
+      into words (in the app and the web app), and isn’t kept; on iPhone and iPad it’s turned into words by the device’s own speech recognition (Apple), and only when the device can do that without sending the audio anywhere. Either way the words come back to you to check before they’re sent. A chord sheet you share into the iPhone app is read on the phone, and its text is sent with your request so Ask can add the song; the phone doesn’t keep a copy of the file. The changes it
       makes are yours, made with your role, and you can undo one request’s changes from Ask.
       Your conversation with Ask, and the short notes it keeps on how you do things (for example,
       how your services are named), stay on your device: in the app on that computer, in the web
