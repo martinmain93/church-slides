@@ -181,11 +181,10 @@ class _ServerState:
         #: holds up; this stays for when the talking signal does.
         self.blank_on_talking: bool = False
         self.blanking: bool = False
-        #: Spoken instructions ("let's go back to verse one"). Off by
-        #: default and unmeasured on real utterances — see
-        #: `decision.instructions`. `instruction_engine` is built lazily on
-        #: first enable, since it needs a model name and there is no point
-        #: paying ollama's connection setup for a feature nobody turned on.
+        #: Spoken instructions ("let's go back to verse one"). Decided at
+        #: each service start (`apply_session_spoken_instructions`): on when
+        #: the hosted model can be reached. `instruction_engine` is built
+        #: when it is turned on.
         self.spoken_instructions_enabled: bool = False
         #: The passage a person has on screen ("" for none), and the last one
         #: shown, so a spoken request can be relative to it ("the next few

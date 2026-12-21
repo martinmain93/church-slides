@@ -1,16 +1,15 @@
 /**
- * `lib/instructionModels` — the model catalog (request/response) and
- * download progress (broadcast) stores.
+ * `lib/instructionModels` — the model catalog store (request/response).
  *
  * Separate mock setup from `liveStore.test.tsx`: this module's actions call
  * `conn.request(...)` and need a real (fake) response, not just the
  * broadcast fan-out the other stores use.
  */
 
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { handlers, conn } = vi.hoisted(() => {
+const { conn } = vi.hoisted(() => {
   const handlers = new Map<string, ((raw: unknown) => void)[]>();
   return {
     handlers,
@@ -33,39 +32,30 @@ vi.mock("@/lib/sidecarConnection", () => ({
 }));
 
 import {
-  downloadInstructionModel,
   refreshInstructionModels,
   setInstructionModel,
   setInstructionModelApiKey,
-  useInstructionModelDownload,
   useInstructionModels,
 } from "@/lib/instructionModels";
-
-function broadcast(kind: string, raw: unknown) {
-  act(() => (handlers.get(kind) ?? []).forEach((h) => h(raw)));
-}
 
 const CATALOG_REPLY = {
   models: [
     {
-      id: "qwen2.5:3b-instruct",
-      label: "Qwen 2.5 Instruct (3B)",
-      model_kind: "local",
-      size_mb: 1900,
-      installed: true,
-      note: "shipped default",
+      id: "deepseek-v4.1-flash",
+      label: "DeepSeek V4.1 Flash (through your organization)",
+      provider: "church-slides",
+      has_api_key: true,
+      note: "the default",
     },
     {
-      id: "groq-llama-3.1-8b-instant",
-      label: "Llama 3.1 8B Instant (Groq)",
-      model_kind: "hosted",
-      provider: "groq",
+      id: "gemini-flash",
+      label: "Gemini Flash (Google)",
+      provider: "gemini",
       has_api_key: false,
       note: "needs a key",
     },
   ],
-  active_model_id: "qwen2.5:3b-instruct",
-  ollama_available: true,
+  active_model_id: "deepseek-v4.1-flash",
 };
 
 beforeEach(() => {
@@ -89,24 +79,23 @@ describe("useInstructionModels", () => {
     });
 
     expect(result.current.seen).toBe(true);
-    expect(result.current.activeModelId).toBe("qwen2.5:3b-instruct");
-    expect(result.current.ollamaAvailable).toBe(true);
+    expect(result.current.activeModelId).toBe("deepseek-v4.1-flash");
     expect(result.current.models).toHaveLength(2);
     expect(conn.request).toHaveBeenCalledWith({ kind: "list_instruction_models" }, undefined);
   });
 
   it("setInstructionModel sends the model id and refreshes", async () => {
     conn.request.mockResolvedValueOnce({}); // set_instruction_model ack
-    conn.request.mockResolvedValueOnce({ ...CATALOG_REPLY, active_model_id: "llama3.2:3b" });
+    conn.request.mockResolvedValueOnce({ ...CATALOG_REPLY, active_model_id: "gpt-oss-20b" });
 
-    await setInstructionModel("llama3.2:3b");
+    await setInstructionModel("gpt-oss-20b");
 
     // The switch itself is a direct, single-argument `conn.request` call;
     // only the internal `refreshInstructionModels()` afterward goes through
     // `requestSidecar`, which adds a trailing timeout argument.
     expect(conn.request).toHaveBeenNthCalledWith(1, {
       kind: "set_instruction_model",
-      model_id: "llama3.2:3b",
+      model_id: "gpt-oss-20b",
     });
     expect(conn.request).toHaveBeenNthCalledWith(
       2,
@@ -119,45 +108,12 @@ describe("useInstructionModels", () => {
     conn.request.mockResolvedValueOnce({});
     conn.request.mockResolvedValueOnce(CATALOG_REPLY);
 
-    await setInstructionModelApiKey("groq", "gk_test");
+    await setInstructionModelApiKey("gemini", "gm_test");
 
     expect(conn.request).toHaveBeenNthCalledWith(1, {
       kind: "set_instruction_model_api_key",
-      provider: "groq",
-      api_key: "gk_test",
+      provider: "gemini",
+      api_key: "gm_test",
     });
-  });
-});
-
-describe("downloadInstructionModel", () => {
-  it("sends the request but does not itself refresh — completion arrives via broadcast", async () => {
-    conn.request.mockResolvedValueOnce({});
-    await downloadInstructionModel("qwen2.5:7b-instruct");
-    expect(conn.request).toHaveBeenCalledTimes(1);
-    expect(conn.request).toHaveBeenCalledWith({
-      kind: "download_instruction_model",
-      model_id: "qwen2.5:7b-instruct",
-    });
-  });
-});
-
-describe("useInstructionModelDownload", () => {
-  it("reflects progress broadcasts, camelCased", async () => {
-    const { result } = renderHook(() => useInstructionModelDownload());
-
-    broadcast("instruction_model_download_progress", {
-      model_id: "qwen2.5:7b-instruct",
-      bytes_downloaded: 512,
-      bytes_total: 4700,
-      fraction: 0.109,
-      state: "downloading",
-      detail: "pulling manifest",
-    });
-
-    await waitFor(() => {
-      expect(result.current?.modelId).toBe("qwen2.5:7b-instruct");
-    });
-    expect(result.current?.bytesDownloaded).toBe(512);
-    expect(result.current?.state).toBe("downloading");
   });
 });

@@ -1,17 +1,8 @@
 /**
- * Spoken instructions — "let's go back to verse one" as a slide change,
+ * Spoken instructions: "let's go back to verse one" as a slide change,
  * instead of the tracker trying (and failing) to match spoken words against
- * sung lyrics.
- *
- * Off by default and unmeasured on real utterances — the roadmap's own gate
- * on this feature ("collect real utterances first") hasn't been met. What
- * *is* measured, on synthetic typed utterances against the shipped model
- * (llama3.2:3b via a local ollama): 10/10 correctly silent on ordinary
- * between-songs talk, 7/10 correct on genuine commands. See
- * `docs/done/SPOKEN_INSTRUCTIONS.md` and `decision.instructions`'s module
- * docstring for the full write-up, including the finding that an explicit
- * "do nothing" tool is not optional — without one, the same model called a
- * tool on 10 of 10 sentences that weren't requests at all.
+ * sung lyrics. A hosted model decides (`decision.instruction_models`); it is
+ * on by default for anyone signed in to an organization.
  *
  * Module-scoped like the other live stores, so switching debug tabs does not
  * throw the history away. See `lib/liveStore`.
@@ -94,10 +85,8 @@ export function resetSpokenInstructions(): void {
 }
 
 /**
- * Let a local model act on things said between songs. Off by default: it
- * needs an ollama server running locally with a model already pulled (see
- * `docs/done/SPOKEN_INSTRUCTIONS.md`), and it moves the slide on its own
- * judgement — the same authority as an operator override.
+ * Let the hosted model act on things said between songs. It moves the slide
+ * on its own judgement: the same authority as an operator override.
  */
 export async function setSpokenInstructions(enabled: boolean): Promise<void> {
   const conn = await getSharedConnection();

@@ -1,7 +1,7 @@
 """Shared plumbing for this app's few hand-rolled `urllib` HTTP clients.
 
-Three call sites (`decision.instructions.GenericLLMBackend`,
-`decision.ollama_manager`, `asr.groq_backend`) each built their own thin
+Three call sites (`decision.instructions.GenericLLMBackend`, a since-removed
+ollama manager, and a since-removed Groq speech backend) each built their own thin
 wrapper around `urllib.request`, and each independently rediscovered the
 same real bug: Cloudflare, sitting in front of Groq's API, blocks
 `urllib`'s default User-Agent (`Python-urllib/3.x`) as a bot signature —
@@ -10,17 +10,12 @@ key. One place for the header (and the request-building it sits in) means
 that fix, and the next one like it, only has to land once.
 
 Deliberately low-level: this returns the open `urlopen` response, not a
-parsed body. `GenericLLMBackend`/`GroqWhisperBackend` want the whole
-response read and parsed as one JSON object; `ollama_manager.pull()` wants
-to iterate the same response line-by-line as it streams. Forcing a single
-"read and parse" shape here would have meant `pull()` reimplementing this
-module's header logic on the side anyway — the exact duplication this
-exists to remove.
+parsed body, so a caller can read it whole (`read_json`) or as a stream
+(the scripture and model downloads).
 
 None of these functions catch anything. Every call site already had its
 own idea of what "the request failed" should mean for it — `decide()`
-returns `None`, `is_available()` returns `False`, `pull()` raises after
-emitting a `failed` progress event — and centralizing the exception
+returns `None`, a download raises after reporting it — and centralizing the exception
 handling here would have flattened that back out. Catch `REQUEST_ERRORS`
 at the call site.
 
@@ -31,8 +26,8 @@ copied exactly that — which omits `json.JSONDecodeError`, a `ValueError`
 and so outside all three. A body that is not JSON (a proxy's HTML error
 page, a truncated response, an empty one) therefore escaped a `decide()`
 whose own docstring promised it never raises, and the exception unwound
-into the transcript handler and took a real slide change with it. Only
-`ollama_manager` had listed it. One name for the set means the next
+into the transcript handler and took a real slide change with it. One
+name for the set means the next
 consumer inherits the complete answer.
 """
 
@@ -46,8 +41,7 @@ import urllib.request
 import uuid
 from typing import Any
 
-#: See the module docstring. Harmless to send to a local server (ollama)
-#: that has no reason to care.
+#: See the module docstring.
 USER_AGENT = "church-slides-sidecar/1.0"
 
 #: Everything a request through this module can fail with, including reading
@@ -69,8 +63,7 @@ def _ssl_context() -> ssl.SSLContext:
 
     A frozen (PyInstaller) sidecar carries the build machine's idea of where
     the system CA file lives, which on another machine is often nowhere — every
-    HTTPS call then fails verification. Local plain-HTTP servers (ollama) never
-    consult this.
+    HTTPS call then fails verification. Plain-HTTP calls never consult this.
     """
     import certifi
 

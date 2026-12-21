@@ -5,13 +5,12 @@ Split out of `server.py` — see that module's docstring, and
 `server_state.py`'s, for why. `_observe_spoken_instructions` is called from
 `server.py`'s transcript handler (audio-session core, which stays there for
 now); everything else here — enabling the feature, picking a model,
-downloading one, saving a hosted key — is reached only from `_dispatch`.
+saving a hosted key — is reached only from `_dispatch`.
 """
 
 from __future__ import annotations
 
 import asyncio
-import concurrent.futures
 import logging
 import time
 
@@ -21,23 +20,17 @@ from auto_presenter.api_keys import get_key as get_instruction_api_key
 from auto_presenter.api_keys import GATEWAY_PROVIDER, gateway_for
 from auto_presenter.api_keys import save_key as save_instruction_api_key
 from auto_presenter.asr.types import TranscriptEvent
-from auto_presenter.decision import ollama_manager
 from auto_presenter.decision.director import Director
 from auto_presenter.decision.engine import MatchingEngine
 from auto_presenter.decision.instruction_models import (
     CATALOG as INSTRUCTION_MODEL_CATALOG,
 )
-from auto_presenter.decision.instruction_models import (
-    FALLBACK_MODEL_ID,
-)
 from auto_presenter.decision.instruction_models import find_model as find_instruction_model
 from auto_presenter.decision.instructions import (
-    FallbackBackend,
     GenericLLMBackend,
     GoToSlide,
     InstructionBackend,
     InstructionEngine,
-    OllamaBackend,
     ShowScripture,
     WaitForMore,
     looks_like_instruction,
@@ -46,8 +39,6 @@ from auto_presenter.decision.instructions import (
 from auto_presenter.decision.library_recovery import ImportSong
 from auto_presenter.index.types import IndexedSetlist
 from auto_presenter.protocol import (
-    DownloadInstructionModelRequest,
-    InstructionModelDownloadProgressMessage,
     InstructionModelInfo,
     ListInstructionModelsRequest,
     ListInstructionModelsResponse,
@@ -342,21 +333,21 @@ def hosted_key_on_file() -> bool:
     key on file, or the organization's AI allowance. What "on by default"
     means for spoken requests."""
     spec = find_instruction_model(_state.instruction_model_id)
-    return spec is not None and spec.kind == "hosted" and _hosted_endpoint(spec) is not None
+    return spec is not None and _hosted_endpoint(spec) is not None
 
 
 def apply_session_spoken_instructions(choice: bool | None) -> bool:
     """Set spoken requests for a starting service, and say what was chosen.
 
     `choice` is the operator's saved setting; None means they never chose,
-    and the feature is on when a hosted model can run (its key is on file).
-    The hosted model is the one measured good enough to act on what is heard
-    (15/15, 0.5 s); with no key there would be only the on-device fallback,
-    which nobody asked to have listening.
+    and the feature is on when the model can be reached: a computer signed in
+    to an organization (its AI key is on file) or a key of the person's own.
     """
     enabled = choice if choice is not None else hosted_key_on_file()
     _state.spoken_instructions_enabled = enabled
-    if enabled and _state.instruction_engine is None:
+    if enabled:
+        # Every service, not only the first: an engine built while signed
+        # out would otherwise keep that for as long as the app stays open.
         _rebuild_instruction_engine()
     if not enabled:
         _state.utterance_buffer.reset()
@@ -383,64 +374,29 @@ async def _handle_set_spoken_instructions(
     await _send(ws, PongMessage(id=msg.id))
 
 
-#: `qwen2.5:3b-instruct` (`_state.instruction_model_id`'s default) is a
-#: strict upgrade over the first model measured (llama3.2:3b), found
-#: 2026-09-03 after the initial "qwen is too slow" reading turned out to be
-#: resource contention from a long session, not the model — re-tested
-#: uncontended at the same ~0.7-1.5 s/call as llama3.2:3b, one size class,
-#: same tool-calling API. 8/10 synthetic commands correct (vs 7/10) and
-#: 10/10 correctly silent, and it resolves the one case prompt-engineering
-#: could not fix on llama3.2:3b ("let's do the second verse one more time"
-#: -> verse:2, not a confidently-wrong verse:1). Still only synthetic, typed
-#: utterances — see `docs/done/SPOKEN_INSTRUCTIONS.md`.
 def _build_instruction_backend(model_id: str) -> InstructionBackend | None:
     """Turn a catalog id into a callable backend, or `None` with a logged
-    reason if it can't be built right now (unknown id, hosted model with no
-    key on file). `None` is the same "nothing to do" signal the backend
-    protocol already uses for a failed call — building no backend and
-    failing every call are the same outcome from the engine's point of view,
-    so callers can treat this exactly like an unreachable server.
+    reason if it can't be built right now (unknown id, no key on file and no
+    organization). `None` is the same "nothing to do" signal the backend
+    protocol already uses for a failed call, so callers can treat it exactly
+    like an unreachable server.
     """
     spec = find_instruction_model(model_id)
     if spec is None:
         log.warning("unknown instruction model id %r", model_id)
         return None
-    if spec.kind == "local":
-        return OllamaBackend(model=spec.model_name, host=ollama_manager.DEFAULT_HOST)
-    where = _hosted_endpoint(spec)
-    if where is None:
-        # No key: fall all the way back rather than disabling the feature.
-        # A hosted default that silently does nothing when no key was ever
-        # entered is worse than quietly running on-device.
+    if _hosted_endpoint(spec) is None:
         log.warning(
-            "instruction model %r needs a %s API key — none on file; "
-            "falling back to %s", model_id, spec.provider, FALLBACK_MODEL_ID
+            "instruction model %r needs a %s key or an organization's AI; none on file",
+            model_id, spec.provider,
         )
-        return _build_local_fallback()
-    base_url, api_key = where
-    hosted = GenericLLMBackend(
-        base_url=base_url, model=spec.model_name, api_key=api_key
+        return None
+    # The key is looked up on every call, not copied in here: the
+    # organization's lasts 15 minutes and is renewed under the engine.
+    return GenericLLMBackend(
+        base_url=spec.base_url, model=spec.model_name,
+        endpoint=lambda: _hosted_endpoint(spec),
     )
-    local = _build_local_fallback()
-    if local is None:
-        return hosted
-    # A worship service is exactly where the wifi fails and the failure is
-    # public, which is why the catalog long refused to default to a hosted
-    # model. The objection is against *depending* on a network, not against
-    # using one: with a fallback, losing the connection costs accuracy rather
-    # than the feature.
-    return FallbackBackend(primary=hosted, secondary=local)
-
-
-def _build_local_fallback() -> InstructionBackend | None:
-    """The on-device model, if it is actually installed."""
-    spec = find_instruction_model(FALLBACK_MODEL_ID)
-    if spec is None or spec.kind != "local":
-        return None
-    if spec.pull_name and spec.pull_name not in ollama_manager.installed_models():
-        log.warning("fallback model %r is not installed", FALLBACK_MODEL_ID)
-        return None
-    return OllamaBackend(model=spec.model_name, host=ollama_manager.DEFAULT_HOST)
 
 
 def _rebuild_instruction_engine() -> None:
@@ -461,25 +417,22 @@ def _instruction_model_info(model_id: str) -> InstructionModelInfo | None:
     spec = find_instruction_model(model_id)
     if spec is None:
         return None
-    installed = spec.kind == "local" and spec.pull_name in ollama_manager.installed_models()
     # The organization's AI allowance counts: nothing to enter.
-    has_key = spec.kind == "hosted" and _hosted_endpoint(spec) is not None
+    has_key = _hosted_endpoint(spec) is not None
     return InstructionModelInfo(
-        id=spec.id, label=spec.label, model_kind=spec.kind, size_mb=spec.size_mb,
-        provider=spec.provider, note=spec.note, installed=installed, has_api_key=has_key,
+        id=spec.id, label=spec.label, provider=spec.provider, note=spec.note,
+        has_api_key=has_key,
     )
 
 
 async def _handle_list_instruction_models(
     ws: ServerConnection, msg: ListInstructionModelsRequest
 ) -> None:
-    ollama_available = await asyncio.to_thread(ollama_manager.is_available)
     models = [_instruction_model_info(spec.id) for spec in INSTRUCTION_MODEL_CATALOG]
     await _send(ws, ListInstructionModelsResponse(
         id=msg.id,
         models=[m for m in models if m is not None],
         active_model_id=_state.instruction_model_id,
-        ollama_available=ollama_available,
     ))
 
 
@@ -494,46 +447,6 @@ async def _handle_set_instruction_model(
         _rebuild_instruction_engine()
     log.info("spoken instructions model set to %s", msg.model_id)
     await _send(ws, PongMessage(id=msg.id))
-
-
-async def _handle_download_instruction_model(
-    ws: ServerConnection, msg: DownloadInstructionModelRequest
-) -> None:
-    spec = find_instruction_model(msg.model_id)
-    if spec is None or spec.kind != "local":
-        await _send_error(ws, msg.id, f"not a downloadable local model: {msg.model_id!r}")
-        return
-    loop = asyncio.get_running_loop()
-    sent: list[concurrent.futures.Future[None]] = []
-
-    def on_progress(event: ollama_manager.PullProgressEvent) -> None:
-        # Runs on the worker thread `pull()` blocks in — hop back onto the
-        # event loop to broadcast, same pattern the audio capture thread
-        # uses for its own cross-thread broadcasts.
-        sent.append(asyncio.run_coroutine_threadsafe(
-            _broadcast(InstructionModelDownloadProgressMessage(
-                model_id=msg.model_id,
-                bytes_downloaded=event.bytes_downloaded,
-                bytes_total=event.bytes_total,
-                fraction=event.fraction,
-                state=event.state,
-                detail=event.detail,
-            )),
-            loop,
-        ))
-
-    await _send(ws, PongMessage(id=msg.id))
-    try:
-        await asyncio.to_thread(
-            ollama_manager.pull, spec.pull_name, progress_callback=on_progress
-        )
-    except Exception:  # pragma: no cover - defensive; on_progress already
-        # broadcast a "failed" event with the real reason before this raised.
-        log.exception("download of %s failed", msg.model_id)
-    # The last progress message ("completed" or "failed") was handed to the
-    # loop from the worker thread; finish sending it before this returns, or
-    # it can arrive after the download is reported done (seen on Linux CI).
-    await asyncio.gather(*(asyncio.wrap_future(f) for f in sent), return_exceptions=True)
 
 
 async def _handle_set_instruction_model_api_key(

@@ -311,7 +311,7 @@ def test_a_service_starts_with_spoken_requests_on_with_the_organizations_ai(
 ):
     monkeypatch.setattr(server_mod, "gateway_for", lambda provider: key)
     monkeypatch.setattr(server_mod, "_rebuild_instruction_engine", lambda: None)
-    monkeypatch.setattr(server_mod._state, "instruction_model_id", "groq-llama-3.1-8b-instant")
+    monkeypatch.setattr(server_mod._state, "instruction_model_id", "deepseek-v4.1-flash")
     assert server_mod.apply_session_spoken_instructions(choice) is on
     assert server_mod._state.spoken_instructions_enabled is on
 

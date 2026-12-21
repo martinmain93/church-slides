@@ -183,11 +183,11 @@ export function SettingsPage({
                           value={settings.spoken_requests ?? null}
                           onChange={(on) => void saveSettings({ spoken_requests: on })}
                         />
-                        {/* Which model, local or hosted: for developers. */}
+                        {/* Which model: for developers. */}
                         {import.meta.env.DEV && (
                           <details className="mt-2 rounded-md border border-border bg-muted/20 text-xs">
                             <summary className="cursor-pointer select-none px-3 py-2 font-medium text-muted-foreground hover:text-foreground">
-                              Developer: choose spoken-request model (local / hosted)
+                              Developer: choose spoken-request model
                             </summary>
                             <div className="border-t border-border px-3 pt-2">
                               <InstructionModelPicker />
@@ -907,7 +907,7 @@ function formatDuration(seconds: number): string {
 }
 
 /** Act on spoken requests. Unset, the engine decides at each service: on when
- * the chosen model is hosted and its key is saved — shown here the same way. */
+ * the model can be reached (signed in to an organization) — shown here the same way. */
 function SpokenRequestsToggle({
   value,
   onChange,
@@ -921,7 +921,7 @@ function SpokenRequestsToggle({
   }, [models.seen]);
   const active = models.models.find((m) => m.id === models.activeModelId);
   // The engine counts an organization's AI as a key: nothing to enter.
-  const keyed = active?.model_kind === "hosted" && active.has_api_key === true;
+  const keyed = active?.has_api_key === true;
   const allowanceOf = useOrgAllowance();
   const on = value ?? keyed;
   // The same answer as the service page's AI pill, in the same words.

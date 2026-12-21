@@ -144,8 +144,8 @@ function modelRow(a: AiAvailability, preparing: boolean): { tone: Tone; text: st
   }
 }
 
-/** Only shown when spoken commands are on: they have their own model, and a
- * hosted one needs internet all service long. */
+/** Only shown when spoken commands are on: their model is hosted, so it
+ * needs internet all service long. */
 function SpokenCommandsRow() {
   const spoken = useSpokenInstructions();
   const models = useInstructionModels();
@@ -157,28 +157,13 @@ function SpokenCommandsRow() {
   if (!spoken.enabled || !models.seen) return null;
   const active = models.models.find((m) => m.id === models.activeModelId);
   if (!active) return null;
-
-  if (active.model_kind === "hosted") {
-    const keyed = active.has_api_key === true;
-    return (
-      <Row
-        label="Spoken commands"
-        tone="warn"
-        text={
-          `Hosted (${active.label}) — needs internet during the service` +
-          (keyed ? "." : ", and an API key, which isn't set yet.")
-        }
-      />
-    );
-  }
   return (
     <Row
       label="Spoken commands"
-      tone={active.installed ? "ok" : "warn"}
+      tone="warn"
       text={
-        active.installed
-          ? `On this computer (${active.label}) — works offline.`
-          : `${active.label} isn't downloaded yet${active.size_mb ? ` (about ${active.size_mb} MB)` : ""} — needs internet once.`
+        `Online (${active.label}): needs internet during the service` +
+        (active.has_api_key ? "." : ", and an organization or a key, which isn't set up yet.")
       }
     />
   );

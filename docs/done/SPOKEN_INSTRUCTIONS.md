@@ -6,6 +6,10 @@ against lyrics, which is the worst possible interpretation — they are not
 sung, they do not appear on any slide, and matching them anyway is exactly
 the *off-book* case `decision.singing` already detects.
 
+> **Update 2026-12-19:** hosted only now. The default is DeepSeek V4.1 Flash
+> through the organization's AI, and the ollama models and fallback described
+> below are removed. See [SPOKEN_REQUESTS_2026_12](../research/SPOKEN_REQUESTS_2026_12.md).
+
 ## Definitions
 
 | Term | Meaning |

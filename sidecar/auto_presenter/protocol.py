@@ -110,18 +110,13 @@ class SingingStateMessage(_Base):
 
 
 class SetSpokenInstructionsRequest(_Base):
-    """Let a local LLM act on things said between songs — "let's go back to
-    verse one" — as a slide change, instead of the tracker trying (and
+    """Let a hosted model act on things said between songs ("let's go back
+    to verse one") as a slide change, instead of the tracker trying (and
     failing) to match spoken words against sung lyrics.
 
-    Off by default, and unmeasured on real utterances — the roadmap's own
-    gate on this feature is "collect real utterances first," which hasn't
-    happened yet. `RuleBasedBackend` measurements are not a substitute; see
-    `decision.instructions`.
-
-    Assumes no network: the shipped path is a local model via ollama, run at
-    session start alongside Whisper. A worship service is exactly the
-    setting where the wifi fails and the failure is public.
+    Needs a network: the model is hosted (`decision.instruction_models`).
+    Without one, spoken requests simply do nothing; the slides still follow
+    the singing.
     """
 
     kind: Literal["set_spoken_instructions"] = "set_spoken_instructions"
@@ -251,20 +246,16 @@ class LibrarySearchMessage(_Base):
 
 class InstructionModelInfo(BaseModel):
     """One entry from `decision.instruction_models.CATALOG`, with runtime
-    status the catalog itself can't know (whether it's downloaded, whether
-    a key is on file). Embedded in `ListInstructionModelsResponse`, never
+    status the catalog itself can't know (whether a key is on file). Embedded in `ListInstructionModelsResponse`, never
     dispatched on its own — no `kind`, same convention as `Word`/`Hypothesis`.
     """
 
     id: str
     label: str
-    model_kind: Literal["local", "hosted"]
-    size_mb: int = 0
     provider: str = ""
     note: str = ""
-    #: Local models only: whether ollama already has this pulled.
-    installed: bool = False
-    #: Hosted models only: whether a key is on file (env var or saved).
+    #: Whether it can be reached: a key on file (env var or saved), or the
+    #: organization's AI.
     has_api_key: bool = False
 
 
@@ -276,43 +267,18 @@ class ListInstructionModelsResponse(_Base):
     kind: Literal["list_instruction_models_response"] = "list_instruction_models_response"
     models: list[InstructionModelInfo]
     active_model_id: str
-    #: Whether a local ollama server answered at all — distinct from any
-    #: individual model's `installed` flag, since "ollama itself isn't
-    #: running" needs a different message than "this one model isn't pulled".
-    ollama_available: bool
 
 
 class SetInstructionModelRequest(_Base):
     """Switch which catalog entry spoken instructions runs on.
 
     Takes effect immediately if the feature is currently enabled — the
-    engine is rebuilt against the new model on the next utterance. Setting
-    an uninstalled local model is allowed; it will simply produce no
-    decisions (with a logged warning) until it's downloaded.
+    engine is rebuilt against the new model on the next utterance. A model
+    with no key on file produces no decisions (with a logged warning).
     """
 
     kind: Literal["set_instruction_model"] = "set_instruction_model"
     model_id: str
-
-
-class DownloadInstructionModelRequest(_Base):
-    """Pull a local model's weights via ollama. No-op (with an error) if
-    `model_id` isn't a local catalog entry, or ollama isn't reachable."""
-
-    kind: Literal["download_instruction_model"] = "download_instruction_model"
-    model_id: str
-
-
-class InstructionModelDownloadProgressMessage(_Base):
-    """Broadcast while `download_instruction_model` is in flight."""
-
-    kind: Literal["instruction_model_download_progress"] = "instruction_model_download_progress"
-    model_id: str
-    bytes_downloaded: int
-    bytes_total: int
-    fraction: float
-    state: Literal["starting", "downloading", "completed", "failed"]
-    detail: str = ""
 
 
 class SetInstructionModelApiKeyRequest(_Base):
@@ -2039,7 +2005,6 @@ ClientMessage = Annotated[
         UpdateSetlistContentRequest,
         ListInstructionModelsRequest,
         SetInstructionModelRequest,
-        DownloadInstructionModelRequest,
         SetInstructionModelApiKeyRequest,
         ResolvePassagesRequest,
         FindScriptureReferencesRequest,
@@ -2102,7 +2067,6 @@ ServerMessage = Annotated[
         InspectMusicResponse,
         RecordingFinalizedMessage,
         ListInstructionModelsResponse,
-        InstructionModelDownloadProgressMessage,
         ResolvePassagesResponse,
         FindScriptureReferencesResponse,
         PassageContextsResponse,

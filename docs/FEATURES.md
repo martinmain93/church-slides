@@ -50,7 +50,10 @@ computers present by hand.
 - **Assist**: the operator changes the slides and the AI highlights where the
   band has gone. ([AI_ASSISTED_MODE](done/AI_ASSISTED_MODE.md))
 - **Spoken requests**: "go to the chorus", "let's sing Way Maker", "bring up
-  John 3:16". ([SPOKEN_INSTRUCTIONS](done/SPOKEN_INSTRUCTIONS.md))
+  John 3:16". On for anyone signed in to an organization; hosted only
+  (DeepSeek V4.1 Flash through the organization's AI).
+  ([SPOKEN_INSTRUCTIONS](done/SPOKEN_INSTRUCTIONS.md),
+  [SPOKEN_REQUESTS_2026_12](research/SPOKEN_REQUESTS_2026_12.md))
 - **Songs not in the setlist** are found from the whole library.
   ([PHASE_8](done/PHASE_8.md))
 - **No moves on talk**: sermons and announcements don't change slides.

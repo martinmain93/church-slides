@@ -16,7 +16,7 @@ separately, never as a refusal: `decide()` returning None for both has caused
 wrong conclusions in this project twice.
 
     uv run --project sidecar python research/eval/bench_spoken_requests.py
-    uv run --project sidecar python research/eval/bench_spoken_requests.py --model qwen2.5:3b-instruct
+    uv run --project sidecar python research/eval/bench_spoken_requests.py --model gpt-oss-20b
     uv run --project sidecar python research/eval/bench_spoken_requests.py --no-scripture   # old tool set
 """
 
@@ -193,7 +193,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", default=DEFAULT_MODEL_ID, help="instruction model catalog id")
     ap.add_argument("--no-scripture", action="store_true", help="offer only the old tools")
-    ap.add_argument("--pace", type=float, default=2.5, help="seconds between calls (Groq free tier: 30/min)")
+    ap.add_argument("--pace", type=float, default=2.5, help="seconds between calls")
     ap.add_argument("--retries", type=int, default=3, help="retries after a 429, 20 s apart")
     args = ap.parse_args()
 
@@ -201,9 +201,6 @@ def main() -> int:
     if backend is None:
         print(f"could not build {args.model} (no key on file?)")
         return 2
-    # Score the model asked for, not its fallback: a fallback answering would
-    # make a network failure look like the primary model's accuracy.
-    backend = getattr(backend, "primary", backend)
     strict = getattr(backend, "decide_strict", backend.decide)
 
     check = None if args.no_scripture else _scripture_checker()

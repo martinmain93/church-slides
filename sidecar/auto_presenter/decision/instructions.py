@@ -53,7 +53,7 @@ from auto_presenter.index.types import IndexedSetlist
 
 log = logging.getLogger(__name__)
 
-#: The tool's name and JSON schema, in OpenAI/Ollama function-calling shape.
+#: The tool's name and JSON schema, in OpenAI function-calling shape.
 #: `section_key` is genuinely open-ended text (not an enum) because the valid
 #: keys differ per song and are listed in the prompt itself, not in the
 #: schema — enumerating them here would mean rebuilding the schema on every
@@ -475,9 +475,9 @@ class InstructionBackend(Protocol):
 
     A backend whose call can fail over a network should also offer
     `decide_strict`, which raises `BackendUnavailable` rather than flattening
-    an unreachable server into "no action" — `FallbackBackend` needs that
-    distinction to know whether retrying elsewhere is warranted. Optional: a
-    backend with no transport cannot be unavailable.
+    an unreachable server into "no action", so a failed call can be told
+    apart from a considered refusal. Optional: a backend with no transport
+    cannot be unavailable.
     """
 
     def decide(
@@ -488,12 +488,10 @@ class InstructionBackend(Protocol):
 @dataclass
 class RuleBasedBackend:
     """No model — keyword + title matching. Deterministic, for tests and for
-    running the harness with no network and no local model installed.
+    running the harness with no network.
 
     Not the shipped brain. It exists so `resolve()` and the wiring around it
-    are testable without ollama, and as a documented floor: whatever local
-    model ships must clear this by a wide margin to be worth the added
-    complexity and the download.
+    are testable without a model, and as a documented floor.
     """
 
     #: word -> the section-key prefix it names.
@@ -532,8 +530,8 @@ class RuleBasedBackend:
 
 
 #: Shared by every backend below. Extracted to a module constant 2026-09-03
-#: when the local-only `OllamaBackend` grew a hosted-provider sibling — one
-#: wording, not N copies to keep in sync.
+#: when the local backend grew a hosted-provider sibling — one wording, not N
+#: copies to keep in sync.
 #:
 #: Strengthening this to specifically discourage guessing a section on an
 #: ambiguous request was tried twice on llama3.2:3b (2026-09-03) — the
@@ -574,10 +572,9 @@ def _parse_tool_call(calls: list[dict]) -> ToolCall | None:
     """Extract a `ToolCall` from an OpenAI-shaped tool-call list, or `None`
     if there's nothing usable — never raises.
 
-    Shared by every backend: local and hosted models alike return the same
-    `choices[0].message.tool_calls` shape once behind an OpenAI-compatible
-    endpoint (verified against ollama, and documented for Groq and Gemini's
-    compatibility layer), so this parsing only needs to exist once.
+    Shared by every backend: the providers all return the same
+    `choices[0].message.tool_calls` shape behind an OpenAI-compatible
+    endpoint, so this parsing only needs to exist once.
     """
     if not calls:
         # No call at all is the same failure mode `no_action` exists to
@@ -653,25 +650,20 @@ class BackendUnavailable(Exception):
     declined every command", once a fast 503 read as a considered
     `no_action`.
 
-    It is also what decides whether a fallback fires. Retrying a *refusal* on
-    a weaker model invites it to invent an action the better one correctly
-    declined; retrying an unreachable server is exactly what a fallback is
-    for.
+    The engine logs the two differently, so a lapsed key or a dead network
+    shows in the log as what it is rather than as a run of "no action".
     """
 
 
 @dataclass
 class GenericLLMBackend:
-    """Calls any OpenAI-compatible tool-calling endpoint — local or hosted.
+    """Calls any OpenAI-compatible tool-calling endpoint.
 
     One class instead of one-per-provider because the wire format is the
-    same once you're behind `/chat/completions`: ollama, Groq, and Gemini's
-    OpenAI-compatibility layer all accept the same request shape and return
-    `choices[0].message.tool_calls` in the same shape. Verified directly
-    against ollama's `/v1/chat/completions` (2026-09-03); Groq and Gemini
-    are implemented to the same documented contract but not yet verified
-    end-to-end — see `decision.instruction_models` for provider entries and
-    `docs/done/SPOKEN_INSTRUCTIONS.md` for what's confirmed vs. assumed.
+    same once you're behind `/chat/completions`: the organization's gateway
+    (DeepInfra) and Gemini's OpenAI-compatibility layer accept the same
+    request shape and return `choices[0].message.tool_calls` in the same
+    shape. See `decision.instruction_models` for the entries.
 
     Never raises: connection failure, timeout, auth failure, or a response
     that doesn't parse as the tool schema all return `None`. A missed
@@ -681,13 +673,22 @@ class GenericLLMBackend:
 
     base_url: str
     model: str
-    #: `None` for a local server with no auth (ollama). Hosted providers
-    #: reject the request with 401 if this is missing or wrong, which
+    #: Used when `endpoint` is not given. Providers reject the request with
+    #: 401 if this is missing or wrong, which
     #: surfaces as a `None` decision + a logged warning, same as any other
     #: failure — there is no separate "bad key" signal today.
     api_key: str | None = None
     timeout_seconds: float = 8.0
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
+    #: Where to call, asked afresh on every call: (base_url, key), or `None`
+    #: while there is no usable key. Overrides `base_url` / `api_key`.
+    #:
+    #: The organization's AI key lasts 15 minutes and the app renews it in a
+    #: file every few; the engine lives for the whole app session. A key
+    #: copied in when the engine was built was refused (401) from fifteen
+    #: minutes on, and every spoken request read as "no action" — seen live
+    #: 2026-12-19, "Go to the first slide of Holy Forever" among them.
+    endpoint: Callable[[], tuple[str, str] | None] | None = None
 
     def decide(self, utterance: str, context: InstructionContext) -> ToolCall | None:
         """Never raises — the transcript handler relies on that."""
@@ -723,11 +724,19 @@ class GenericLLMBackend:
             # generation — sampling only adds variance no one wants here.
             "temperature": 0.0,
         }
+        base_url, api_key = self.base_url, self.api_key
+        if self.endpoint is not None:
+            where = self.endpoint()
+            if where is None:
+                # No key right now (signed out, or a renewal not in yet): the
+                # call can't happen.
+                raise BackendUnavailable("no key for the hosted model")
+            base_url, api_key = where
         try:
             with open_json_post(
-                f"{self.base_url.rstrip('/')}/chat/completions",
+                f"{base_url.rstrip('/')}/chat/completions",
                 payload,
-                api_key=self.api_key,
+                api_key=api_key,
                 timeout_seconds=self.timeout_seconds,
             ) as resp:
                 body = read_json(resp)
@@ -737,88 +746,16 @@ class GenericLLMBackend:
             # past the old URLError/TimeoutError/OSError list — see
             # `http_client.REQUEST_ERRORS`. The docstring above promises this
             # never raises, and the transcript handler relies on it.
-            log.warning("model call to %s failed: %s", self.base_url, exc)
+            log.warning("model call to %s failed: %s", base_url, exc)
             raise BackendUnavailable(str(exc)) from exc
 
         try:
             calls = body["choices"][0]["message"].get("tool_calls") or []
         except (KeyError, IndexError, TypeError) as exc:
             log.warning("model response from %s had no usable choice: %s («%s»)",
-                       self.base_url, type(exc).__name__, said(body))
+                       base_url, type(exc).__name__, said(body))
             return None
         return _parse_tool_call(calls)
-
-
-@dataclass
-class OllamaBackend:
-    """`GenericLLMBackend` pointed at a local ollama server.
-
-    Kept as a distinct, named entry point — most callers want "the local
-    model," not "an OpenAI-compatible endpoint at this particular URL" —
-    but it is a thin convenience over the same generic implementation now
-    that ollama's `/v1/chat/completions` endpoint is confirmed to behave
-    identically to its native `/api/chat`. `host` is the bare origin
-    (`http://localhost:11434`), not the `/v1` API root.
-    """
-
-    model: str
-    host: str = "http://localhost:11434"
-    timeout_seconds: float = 8.0
-    system_prompt: str = DEFAULT_SYSTEM_PROMPT
-
-    def _inner(self) -> GenericLLMBackend:
-        return GenericLLMBackend(
-            base_url=f"{self.host}/v1",
-            model=self.model,
-            timeout_seconds=self.timeout_seconds,
-            system_prompt=self.system_prompt,
-        )
-
-    def decide(self, utterance: str, context: InstructionContext) -> ToolCall | None:
-        return self._inner().decide(utterance, context)
-
-    def decide_strict(
-        self, utterance: str, context: InstructionContext
-    ) -> ToolCall | None:
-        return self._inner().decide_strict(utterance, context)
-
-
-@dataclass
-class FallbackBackend:
-    """Ask a better model first; ask the on-device one if the call fails.
-
-    This is what makes a hosted default defensible. The catalog's standing
-    objection is sound — a worship service is exactly where the wifi fails and
-    the failure is public — and it argues against *depending* on a network,
-    not against using one. With a fallback, losing the connection costs
-    accuracy, not the feature.
-
-    Measured 2026-09-17 over 15 utterances: the hosted 20B scored 15/15 at
-    ~0.5 s a call against the shipped local 7B's 14/15 at 1.8-2.8 s, and got
-    right the one case no local model of any size managed — a request whose
-    opening word the ASR had mis-heard. Better *and* faster, because the cost
-    is a network round trip rather than local compute.
-
-    Only a `BackendUnavailable` falls through. A refusal does not: re-asking a
-    weaker model to second-guess a considered `no_action` invites it to invent
-    an action the better one correctly declined, and most of what this feature
-    hears is not a request.
-    """
-
-    primary: InstructionBackend
-    secondary: InstructionBackend
-
-    def decide(self, utterance: str, context: InstructionContext) -> ToolCall | None:
-        strict = getattr(self.primary, "decide_strict", None)
-        if strict is None:
-            # A backend with no transport to fail (the rule-based one) cannot
-            # be unavailable, so there is nothing to fall back from.
-            return self.primary.decide(utterance, context)
-        try:
-            return strict(utterance, context)
-        except BackendUnavailable as exc:
-            log.warning("primary instruction model unavailable (%s); using fallback", exc)
-            return self.secondary.decide(utterance, context)
 
 
 @dataclass

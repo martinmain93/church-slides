@@ -155,7 +155,7 @@ def test_the_hosted_model_is_found_only_with_its_key(monkeypatch):
 
     monkeypatch.setattr(_state, "instruction_model_id", DEFAULT_MODEL_ID)
     spec = find_model(DEFAULT_MODEL_ID)
-    assert spec is not None and spec.kind == "hosted"
+    assert spec is not None
     # through the organization's AI gateway only: a saved key of one's own isn't used
     monkeypatch.setattr(api_keys, "get_key", lambda provider: "k")
     monkeypatch.setattr(api_keys, "hosted_gateway", lambda: None)

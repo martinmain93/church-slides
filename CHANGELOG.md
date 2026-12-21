@@ -10,6 +10,10 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Fixed: **spoken requests stopped working about 15 minutes into a session**, and every request showed "no action".
+- Improved: spoken requests use a more accurate, faster AI model, and are on for anyone signed in to an organization. They no longer fall back to a model downloaded to this computer: without the internet, the slides just keep following the singing.
+- Fixed: Ask's microphone could miss your first words. It now says "Starting the microphone…" until it can hear, keeps everything from then on, and shows a small level meter while it listens.
+
 ## 0.5.3 — 18 December 2026
 
 - Improved: the AI keeps up faster: the Mac's engine scores lines about 40% faster, and listening online answers about a third sooner when several computers share the server.

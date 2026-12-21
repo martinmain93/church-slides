@@ -79,7 +79,6 @@ from auto_presenter.protocol import (
     CommitScriptureImportRequest,
     DeletePerformanceRequest,
     DeleteRecordingRequest,
-    DownloadInstructionModelRequest,
     EngineTelemetryMessage,
     ExportRecordingRequest,
     FindScriptureReferencesRequest,
@@ -163,7 +162,6 @@ from auto_presenter.server_follower import (
 from auto_presenter.server_follower import observe_health as observe_follower_health
 from auto_presenter.server_hymns import _handle_get_hymn, _handle_search_hymns
 from auto_presenter.server_instructions import (
-    _handle_download_instruction_model,
     _handle_list_instruction_models,
     _handle_set_instruction_model,
     _handle_set_instruction_model_api_key,
@@ -406,7 +404,6 @@ CONCURRENT_KINDS = frozenset(
         "get_hymn",
         "semantic_search",
         "list_instruction_models",
-        "download_instruction_model",
         # Editor-time and read-only: the recordings list, the golden editor,
         # the learning inspector.
         "get_learning_state",
@@ -736,10 +733,6 @@ async def _dispatch(ws: ServerConnection, raw: Any) -> None:
 
     if isinstance(msg, SetInstructionModelRequest):
         await _handle_set_instruction_model(ws, msg)
-        return
-
-    if isinstance(msg, DownloadInstructionModelRequest):
-        await _handle_download_instruction_model(ws, msg)
         return
 
     if isinstance(msg, SetInstructionModelApiKeyRequest):

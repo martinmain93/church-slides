@@ -19,17 +19,13 @@ import json
 import pytest
 
 from auto_presenter import server_instructions as server_mod
-from auto_presenter.decision import ollama_manager
 from auto_presenter.decision.instruction_models import DEFAULT_MODEL_ID
 from auto_presenter.decision.instructions import (
     BackendUnavailable,
-    FallbackBackend,
     GenericLLMBackend,
     InstructionEngine,
-    OllamaBackend,
 )
 from auto_presenter.protocol import (
-    DownloadInstructionModelRequest,
     ListInstructionModelsRequest,
     SetInstructionModelApiKeyRequest,
     SetInstructionModelRequest,
@@ -46,7 +42,7 @@ class _FakeWS:
 
 @pytest.fixture(autouse=True)
 def _isolated_state(tmp_path, monkeypatch):
-    """Keep every test off the real ollama server and the real app data dir."""
+    """Keep every test off the real app data dir and the real organization key."""
     monkeypatch.setattr(
         "auto_presenter.api_keys.app_data_dir", lambda: tmp_path
     )
@@ -55,38 +51,25 @@ def _isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(server_mod._state, "instruction_model_id", DEFAULT_MODEL_ID)
     monkeypatch.setattr(server_mod._state, "spoken_instructions_enabled", False)
     monkeypatch.setattr(server_mod._state, "instruction_engine", None)
+    monkeypatch.setattr(server_mod, "gateway_for", lambda _p: None)
+
+
+_ORG = lambda _p: ("https://api.test/ai/v1", "csa_k")  # noqa: E731 - signed in to an organization
 
 
 class TestListInstructionModels:
     @pytest.mark.asyncio
-    async def test_reports_every_catalog_entry_and_the_active_id(self, monkeypatch):
-        monkeypatch.setattr(ollama_manager, "is_available", lambda: True)
-        monkeypatch.setattr(ollama_manager, "installed_models", lambda: {"llama3.2:3b"})
+    async def test_reports_every_catalog_entry_and_the_active_id(self):
         ws = _FakeWS()
         await server_mod._handle_list_instruction_models(ws, ListInstructionModelsRequest(id=1))
         body = ws.sent[0]
         assert body["kind"] == "list_instruction_models_response"
         assert body["active_model_id"] == DEFAULT_MODEL_ID
-        assert body["ollama_available"] is True
-        by_id = {m["id"]: m for m in body["models"]}
-        assert by_id["llama3.2:3b"]["installed"] is True
-        assert by_id["qwen2.5:3b-instruct"]["installed"] is False
-
-    @pytest.mark.asyncio
-    async def test_reports_ollama_unavailable_distinctly_from_a_model_not_installed(
-        self, monkeypatch
-    ):
-        monkeypatch.setattr(ollama_manager, "is_available", lambda: False)
-        monkeypatch.setattr(ollama_manager, "installed_models", lambda: set())
-        ws = _FakeWS()
-        await server_mod._handle_list_instruction_models(ws, ListInstructionModelsRequest(id=1))
-        body = ws.sent[0]
-        assert body["ollama_available"] is False
+        ids = {m["id"] for m in body["models"]}
+        assert ids == {"deepseek-v4.1-flash", "gpt-oss-20b", "gemini-flash"}
 
     @pytest.mark.asyncio
     async def test_hosted_models_report_whether_a_key_is_on_file(self, monkeypatch):
-        monkeypatch.setattr(ollama_manager, "is_available", lambda: True)
-        monkeypatch.setattr(ollama_manager, "installed_models", lambda: set())
         from auto_presenter.api_keys import GATEWAY_PROVIDER, save_key
 
         # a Groq key saved by an older version doesn't count; the organization's allowance does
@@ -96,7 +79,7 @@ class TestListInstructionModels:
         await server_mod._handle_list_instruction_models(ws, ListInstructionModelsRequest(id=1))
         entries = [m for m in ws.sent[0]["models"] if m["provider"] == GATEWAY_PROVIDER]
         assert entries and entries[0]["has_api_key"] is False
-        monkeypatch.setattr(server_mod, "gateway_for", lambda _p: ("https://api.test/ai/v1", "csa_k"))
+        monkeypatch.setattr(server_mod, "gateway_for", _ORG)
         ws = _FakeWS()
         await server_mod._handle_list_instruction_models(ws, ListInstructionModelsRequest(id=1))
         entries = [m for m in ws.sent[0]["models"] if m["provider"] == GATEWAY_PROVIDER]
@@ -108,9 +91,9 @@ class TestSetInstructionModel:
     async def test_switches_the_active_model(self):
         ws = _FakeWS()
         await server_mod._handle_set_instruction_model(
-            ws, SetInstructionModelRequest(id=1, model_id="qwen2.5:7b-instruct")
+            ws, SetInstructionModelRequest(id=1, model_id="gpt-oss-20b")
         )
-        assert server_mod._state.instruction_model_id == "qwen2.5:7b-instruct"
+        assert server_mod._state.instruction_model_id == "gpt-oss-20b"
         assert ws.sent[0]["kind"] == "pong"
 
     @pytest.mark.asyncio
@@ -124,74 +107,27 @@ class TestSetInstructionModel:
 
     @pytest.mark.asyncio
     async def test_rebuilds_the_engine_immediately_if_already_enabled(self, monkeypatch):
+        monkeypatch.setattr(server_mod, "gateway_for", _ORG)
         monkeypatch.setattr(server_mod._state, "spoken_instructions_enabled", True)
         monkeypatch.setattr(
             server_mod._state, "instruction_engine", InstructionEngine(backend=None)
         )
         ws = _FakeWS()
         await server_mod._handle_set_instruction_model(
-            ws, SetInstructionModelRequest(id=1, model_id="llama3.2:3b")
+            ws, SetInstructionModelRequest(id=1, model_id="gpt-oss-20b")
         )
-        # A local model needs no key or availability check to *build* a
-        # backend for — only calling it can fail — so the engine should be
-        # a fresh, real one now, not the placeholder.
-        assert server_mod._state.instruction_engine is not None
-        assert server_mod._state.instruction_engine.backend is not None
+        # A fresh, real engine on the new model, not the placeholder.
+        engine = server_mod._state.instruction_engine
+        assert engine is not None and isinstance(engine.backend, GenericLLMBackend)
+        assert engine.backend.model == "openai/gpt-oss-20b"
 
     @pytest.mark.asyncio
     async def test_does_not_build_an_engine_if_the_feature_is_off(self):
         ws = _FakeWS()
         await server_mod._handle_set_instruction_model(
-            ws, SetInstructionModelRequest(id=1, model_id="llama3.2:3b")
+            ws, SetInstructionModelRequest(id=1, model_id="gpt-oss-20b")
         )
         assert server_mod._state.instruction_engine is None
-
-
-class TestDownloadInstructionModel:
-    @pytest.mark.asyncio
-    async def test_rejects_a_hosted_model_id(self):
-        ws = _FakeWS()
-        await server_mod._handle_download_instruction_model(
-            ws, DownloadInstructionModelRequest(id=1, model_id="groq-llama-3.1-8b-instant")
-        )
-        assert ws.sent[0]["kind"] == "error"
-
-    @pytest.mark.asyncio
-    async def test_rejects_an_unknown_model_id(self):
-        ws = _FakeWS()
-        await server_mod._handle_download_instruction_model(
-            ws, DownloadInstructionModelRequest(id=1, model_id="not-a-real-model")
-        )
-        assert ws.sent[0]["kind"] == "error"
-
-    @pytest.mark.asyncio
-    async def test_pulls_the_local_model_and_broadcasts_progress(self, monkeypatch):
-        calls = []
-
-        def fake_pull(pull_name, *, progress_callback=None):
-            calls.append(pull_name)
-            if progress_callback:
-                progress_callback(
-                    ollama_manager.PullProgressEvent("llama3.2:3b", 1, 1, "completed", "done")
-                )
-
-        monkeypatch.setattr(ollama_manager, "pull", fake_pull)
-        broadcasts = []
-
-        async def fake_broadcast(msg):
-            broadcasts.append(msg)
-
-        monkeypatch.setattr(server_mod, "_broadcast", fake_broadcast)
-        ws = _FakeWS()
-        await server_mod._handle_download_instruction_model(
-            ws, DownloadInstructionModelRequest(id=1, model_id="llama3.2:3b")
-        )
-        assert calls == ["llama3.2:3b"]
-        assert any(
-            getattr(b, "kind", None) == "instruction_model_download_progress"
-            and b.state == "completed"
-            for b in broadcasts
-        )
 
 
 class TestSetInstructionModelApiKey:
@@ -231,69 +167,65 @@ class TestSetInstructionModelApiKey:
         assert server_mod._state.instruction_engine is None
 
 
-def test_the_default_still_works_with_no_key_and_no_network(monkeypatch):
-    """The invariant the old `test_default_model_is_local` was protecting.
+def test_the_default_is_deepseek_through_the_organization(monkeypatch):
+    monkeypatch.setattr(server_mod, "gateway_for", _ORG)
+    backend = server_mod._build_instruction_backend(DEFAULT_MODEL_ID)
+    assert isinstance(backend, GenericLLMBackend)
+    assert backend.model == "deepseek-ai/DeepSeek-V4.1-Flash"
 
-    The shipped default is hosted now — it measured 15/15 against the best
-    local model's 14/15 and four times faster — but trying the feature must
-    still not require a key. With none on file the builder falls all the way
-    back to the local model rather than returning nothing, because a hosted
-    default that silently does nothing until someone pastes a key is worse
-    than quietly running on-device.
-    """
+
+def test_no_organization_and_no_key_means_no_backend_and_off_by_default(monkeypatch):
+    """No on-device model any more: with nothing to call, there is no
+    backend, and a service that never chose starts with spoken requests off."""
     monkeypatch.setattr(server_mod, "get_instruction_api_key", lambda _p: None)
-    monkeypatch.setattr(
-        ollama_manager, "installed_models", lambda: {server_mod.FALLBACK_MODEL_ID}
-    )
-
-    backend = server_mod._build_instruction_backend(DEFAULT_MODEL_ID)
-    assert backend is not None, "no key must not disable the feature"
-    assert isinstance(backend, OllamaBackend)
+    assert server_mod._build_instruction_backend(DEFAULT_MODEL_ID) is None
+    assert server_mod.apply_session_spoken_instructions(None) is False
 
 
-def test_the_organizations_allowance_gets_the_hosted_model_with_the_local_one_behind_it(monkeypatch):
-    monkeypatch.setattr(server_mod, "gateway_for", lambda _p: ("https://api.test/ai/v1", "csa_k"))
-    monkeypatch.setattr(
-        ollama_manager, "installed_models", lambda: {server_mod.FALLBACK_MODEL_ID}
-    )
-
-    backend = server_mod._build_instruction_backend(DEFAULT_MODEL_ID)
-    assert isinstance(backend, FallbackBackend)
-    assert isinstance(backend.primary, GenericLLMBackend)
-    assert isinstance(backend.secondary, OllamaBackend)
+def test_signed_in_to_an_organization_turns_it_on_by_default(monkeypatch):
+    monkeypatch.setattr(server_mod, "gateway_for", _ORG)
+    assert server_mod.apply_session_spoken_instructions(None) is True
+    assert server_mod._state.instruction_engine is not None
+    # A saved "off" still wins.
+    assert server_mod.apply_session_spoken_instructions(False) is False
 
 
-def test_an_unreachable_hosted_model_falls_through_but_a_refusal_does_not(monkeypatch):
-    """The distinction the whole fallback rests on.
+def test_the_organizations_key_is_read_afresh_on_every_call(monkeypatch):
+    """Its key lasts 15 minutes and the app renews it under a running engine.
 
-    `decide` returns None both when the model declines and when the request
-    never reached it. Re-asking a weaker model to second-guess a considered
-    refusal invites it to invent an action the better one correctly declined —
-    and most of what this feature hears is not a request.
+    Live 2026-12-19: the engine kept the key it was built with, the gateway
+    refused it (401) from then on, and every spoken request — "Go to the
+    first slide of Holy Forever" — read as "no action".
     """
-    asked: list[str] = []
+    from auto_presenter.decision import instructions as ins
 
-    class Primary:
-        def decide_strict(self, utterance, context):
-            asked.append("primary")
-            if utterance == "unreachable":
-                raise BackendUnavailable("503")
-            return None  # a considered refusal
+    keys = iter([("https://api.test/ai/v1", "csa_old"), ("https://api.test/ai/v1", "csa_new")])
+    current = {"where": next(keys)}
+    monkeypatch.setattr(server_mod, "gateway_for", lambda _p: current["where"])
+    used: list[str | None] = []
 
-        def decide(self, utterance, context):  # pragma: no cover - unused
-            raise AssertionError("FallbackBackend must use the strict path")
+    class _Resp:
+        def __enter__(self):
+            return self
 
-    class Secondary:
-        def decide(self, utterance, context):
-            asked.append("secondary")
-            return None
+        def __exit__(self, *exc):
+            return False
 
-    backend = FallbackBackend(primary=Primary(), secondary=Secondary())
+    def fake_post(url, payload, *, api_key=None, timeout_seconds=None):
+        used.append(api_key)
+        return _Resp()
 
-    asked.clear()
-    backend.decide("unreachable", None)
-    assert asked == ["primary", "secondary"], "an unreachable primary must fall through"
+    monkeypatch.setattr(ins, "open_json_post", fake_post)
+    monkeypatch.setattr(ins, "read_json", lambda _r: {"choices": [{"message": {}}]})
 
-    asked.clear()
-    backend.decide("just chatting", None)
-    assert asked == ["primary"], "a refusal must not be second-guessed"
+    backend = server_mod._build_instruction_backend(DEFAULT_MODEL_ID)
+    assert isinstance(backend, GenericLLMBackend)
+    context = ins.InstructionContext(items=(), current_item_idx=0)
+    backend.decide_strict("go to the chorus", context)
+    current["where"] = next(keys)  # renewed by the app
+    backend.decide_strict("go to the chorus", context)
+    assert used == ["csa_old", "csa_new"]
+
+    current["where"] = None  # signed out mid-service: a failed call, not a refusal
+    with pytest.raises(BackendUnavailable):
+        backend.decide_strict("go to the chorus", context)

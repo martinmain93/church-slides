@@ -1,10 +1,7 @@
 """`GenericLLMBackend` against a mocked OpenAI-compatible endpoint.
 
-Never tested with mocks before this — `OllamaBackend` was only ever
-measured against a real, running ollama server, which is why the response
-parsing changed shape without a single test file needing to change (see
-`GenericLLMBackend`'s docstring). Adding real unit coverage now that this
-is genuinely reused across local and hosted providers.
+The one backend every hosted provider runs through: request shape,
+response parsing, and failures.
 """
 
 from __future__ import annotations
@@ -21,7 +18,6 @@ from auto_presenter.decision.instructions import (
     GenericLLMBackend,
     InstructionContext,
     InstructionItem,
-    OllamaBackend,
     ToolCall,
 )
 
@@ -181,20 +177,6 @@ class TestNetworkFailure:
         with _mock_urlopen(monkeypatch, raises=TimeoutError()):
             backend = GenericLLMBackend(base_url="https://x/v1", model="m")
             assert backend.decide("go back to verse one", _ctx()) is None
-
-
-class TestOllamaBackendDelegation:
-    def test_ollama_backend_hits_the_v1_path_under_its_host(self, monkeypatch):
-        """`OllamaBackend` is a thin, named convenience over the generic
-        backend — confirms it still points at the right URL after the
-        2026-09-03 refactor that consolidated both onto one implementation."""
-        with _mock_urlopen(monkeypatch, _openai_response(None)) as captured:
-            OllamaBackend(model="qwen2.5:3b-instruct", host="http://localhost:11434").decide(
-                "hello", _ctx()
-            )
-        assert captured["url"] == "http://localhost:11434/v1/chat/completions"
-        assert captured["body"]["model"] == "qwen2.5:3b-instruct"
-        assert "Authorization" not in captured["headers"]
 
 
 class TestABodyThatIsNotJSON:
