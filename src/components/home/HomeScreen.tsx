@@ -18,6 +18,8 @@ import { useLibrary } from "@/library/context";
 
 interface Props {
   reloadKey?: number;
+  /** What an empty list says, when it isn't the usual "No services yet". */
+  emptyHint?: string;
   onCreateSetlist: () => void;
   /** A new setlist starting as a copy of this one ("Copy last service"). */
   onCopySetlist: (id: string) => void;
@@ -33,6 +35,7 @@ interface Props {
 
 export function HomeScreen({
   reloadKey = 0,
+  emptyHint,
   onCreateSetlist,
   onCopySetlist,
   onOpenSetlist,
@@ -105,6 +108,7 @@ export function HomeScreen({
         )}
         <ServiceList
           reloadKey={reloadKey + synced}
+          emptyHint={emptyHint}
           onOpen={onOpenSetlist}
           onCreate={onCreateSetlist}
           onCopy={onCopySetlist}

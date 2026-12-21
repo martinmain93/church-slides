@@ -19,6 +19,15 @@ export interface Member {
   joinedAt: number;
 }
 
+/** Someone added by email who hasn't signed in with that address yet. */
+export interface PendingMember {
+  id: string;
+  email: string;
+  role: Role;
+  createdAt: number;
+  expiresAt: number;
+}
+
 export interface BandLink {
   device: { id: string; name: string; canLead: boolean };
   /** Open on a phone or tablet; shown once. */
@@ -46,10 +55,17 @@ export function orgApi(api: ApiCall) {
       api<null>("PATCH", `${org(orgId)}/members/${encodeURIComponent(userId)}`, { role }),
     /** Remove someone, or leave (your own user id). */
     removeMember: (orgId: string, userId: string) => api<null>("DELETE", `${org(orgId)}/members/${encodeURIComponent(userId)}`),
+    /** Added by email and not signed in yet (owners and admins). */
+    listPendingMembers: (orgId: string) => api<{ pending: PendingMember[] }>("GET", `${org(orgId)}/pending-members`),
+    /** Whoever signs in with this address joins with `role`. */
+    addPendingMember: (orgId: string, email: string, role: Role) =>
+      api<{ pending: PendingMember }>("POST", `${org(orgId)}/pending-members`, { email: email.trim(), role }),
+    removePendingMember: (orgId: string, id: string) =>
+      api<null>("DELETE", `${org(orgId)}/pending-members/${encodeURIComponent(id)}`),
     /** A link anyone can use to join with `role`, for 14 days. */
     createInvite: (orgId: string, role: Role) => api<{ url: string }>("POST", `${org(orgId)}/invites`, { role }),
     acceptInvite: (invite: string) =>
-      api<{ membership: { orgName: string; role: Role }; joined: boolean }>("POST", "/invites/accept", { invite: invite.trim() }),
+      api<{ membership: { orgId: string; orgName: string; role: Role }; joined: boolean }>("POST", "/invites/accept", { invite: invite.trim() }),
     /** A one-use address for this computer to connect to the live room as the operator. */
     createLiveTicket: (orgId: string) => api<{ url: string }>("POST", `${org(orgId)}/live/ticket`),
     /** Whether the organization's service is live now. */

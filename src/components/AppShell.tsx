@@ -39,8 +39,9 @@ import { UpdatePrompt } from "@/components/UpdatePrompt";
 import { SongEditor } from "@/components/library/SongEditor";
 import { useLibraryChanged } from "@/lib/assistantConnect";
 import { LibrarySwitcher } from "@/components/LibrarySwitcher";
+import { TeamLibraryOpener } from "@/components/TeamLibraryOpener";
 import { loadLibraryLook } from "@/lib/displayLook";
-import { useLibrarySync } from "@/lib/librarySync";
+import { downloadingHint, useLibrarySync } from "@/lib/librarySync";
 import { useAssistantImport } from "@/lib/assistantImport";
 import { loadAudioInputPrefs } from "@/lib/audioInputPrefs";
 import { getAiEngineStatus, listLibraries, listSongs, type LibrarySyncStatus } from "@/lib/tauri";
@@ -365,6 +366,7 @@ function Inner() {
             {view.kind === "home" && (
               <HomeScreen
                 reloadKey={reloadKey}
+                emptyHint={librarySync.downloading ? downloadingHint(librarySync) : undefined}
                 onCreateSetlist={() => void services.create()}
                 onCopySetlist={(id) => void services.copy(id)}
                 onOpenSetlist={(id) => setView({ kind: "setlist", id })}
@@ -378,6 +380,7 @@ function Inner() {
             {view.kind === "library" && (
               <LibraryView
                 title
+                emptyHint={librarySync.downloading ? downloadingHint(librarySync) : undefined}
                 onOpenSong={(id) => setView({ kind: "editor", songId: id })}
                 reloadKey={reloadKey}
                 onAfterImport={bumpReload}
@@ -441,6 +444,13 @@ function Inner() {
           bumpReload();
         }}
         onError={(m) => toast.error(m)}
+      />
+      <TeamLibraryOpener
+        held={wizardOpen || !["home", "library", "settings"].includes(view.kind)}
+        onOpened={() => {
+          setView({ kind: "home" });
+          bumpReload();
+        }}
       />
       {wizardOpen && (
         <AudioSetupWizard onClose={() => setWizardOpen(false)} />

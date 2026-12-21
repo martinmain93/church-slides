@@ -35,7 +35,7 @@ struct AccountView: View {
                         Text("Organizations")
                     } footer: {
                         if state.organizations.isEmpty {
-                            Text("You're not in an organization yet. Ask its owner for an invite.")
+                            Text("You're not in an organization yet. Ask an owner or admin to add your email address to the team.")
                         } else {
                             Text("Choose which library you're looking at from the top of Services.")
                         }

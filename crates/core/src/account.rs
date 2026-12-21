@@ -750,7 +750,8 @@ async fn access_token(app_data: &Path, cfg: &AccountConfig) -> Result<String> {
             ("resource", cfg.resource.as_str()),
         ])
         .send()
-        .await?;
+        .await
+        .context("Couldn't reach the server")?;
     let status = resp.status();
     let body: Value = resp.json().await.unwrap_or(Value::Null);
     if status.is_client_error() && str_field(&body, "error").as_deref() == Some("invalid_grant") {

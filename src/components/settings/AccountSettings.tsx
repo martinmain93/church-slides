@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { AssistantMemories, AssistantModelSetting, useAssistant } from "@/assistant/Assistant";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
@@ -17,6 +17,8 @@ import {
 } from "@/lib/account";
 import { useConfirm } from "@/lib/confirm";
 import { canMoveLibrary, listLibraries, moveLibraryInto, openLink } from "@/lib/tauri";
+import { useLibraryChanged } from "@/lib/assistantConnect";
+import { movedMessage, moveOffer, showTeamLibrary, showTeamLibraryAfterSignIn } from "@/lib/teamLibrary";
 import { PRIVACY_EMAIL } from "@/lib/usage";
 import { useToast } from "@/lib/toast";
 
@@ -90,11 +92,34 @@ export function AccountSettings() {
   const assistant = useAssistant();
   // The organization whose library is open on this computer, to mark it.
   const [openLibrary, setOpenLibrary] = useState<string | null>(null);
-  useEffect(() => {
+  const loadOpenLibrary = useCallback(() => {
     listLibraries()
       .then((ls) => setOpenLibrary(ls.find((l) => l.open && l.kind === "organization")?.id ?? null))
       .catch(() => undefined);
-  }, [status]);
+  }, []);
+  useEffect(loadOpenLibrary, [status, loadOpenLibrary]);
+  useLibraryChanged(loadOpenLibrary);
+
+  /** The account as the server has it now; if someone added this person to an
+   * organization since, it shows, as it does after signing in. */
+  function joinedMeanwhile(before: AccountStatus, fresh: AccountStatus) {
+    setStatus(fresh);
+    const joined = fresh.memberships.some((m) => !before.memberships.some((b) => b.orgId === m.orgId));
+    if (joined) void showTeamLibraryAfterSignIn(fresh.memberships);
+  }
+
+  // Waiting to be added: look again whenever they come back to the app.
+  const waiting = status?.signedIn && status.memberships.length === 0 ? status : null;
+  useEffect(() => {
+    if (!waiting) return;
+    let live = true;
+    const check = () => void refreshAccount().then((fresh) => live && joinedMeanwhile(waiting, fresh), () => {});
+    window.addEventListener("focus", check);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", check);
+    };
+  }, [waiting]);
 
   useEffect(() => {
     let live = true;
@@ -104,7 +129,7 @@ export function AccountSettings() {
         setStatus(s);
         // Then check with the server, quietly: it may have signed this
         // computer out, or added an organization.
-        if (s.signedIn) void refreshAccount().then((fresh) => live && setStatus(fresh), () => {});
+        if (s.signedIn) void refreshAccount().then((fresh) => live && joinedMeanwhile(s, fresh), () => {});
       })
       .catch(() => live && setUnavailable(true));
     return () => {
@@ -140,17 +165,12 @@ export function AccountSettings() {
 
   /** The one-time offer: this computer's library becomes the organization's. */
   async function offerMove(orgId: string, orgName: string) {
-    const ok = await confirm({
-      title: `Use this computer's library for ${orgName}?`,
-      message: `Its songs, charts, services, history and look move into ${orgName}, so everyone on the team gets them. This computer's own library starts empty (a backup is kept). This can only be done while ${orgName} has no songs.`,
-      confirmLabel: "Move the library",
-    });
-    if (!ok) return;
+    if (!(await confirm(moveOffer(orgName)))) return;
     setBusy("org");
     try {
       await moveLibraryInto(orgId);
       setMovable((m) => m.filter((id) => id !== orgId));
-      toast.success(`This computer's songs are now ${orgName}'s. They're going up now.`);
+      toast.success(movedMessage(orgName));
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -186,7 +206,9 @@ export function AccountSettings() {
           // server adds them as they sign in.
           setBusy("in");
           try {
-            setStatus(await signIn(link));
+            const s = await signIn(link);
+            setStatus(s);
+            void showTeamLibraryAfterSignIn(s.memberships);
             return true;
           } catch (err) {
             toast.error(err instanceof Error ? err.message : String(err));
@@ -196,7 +218,11 @@ export function AccountSettings() {
           }
         }
         return orgAction(
-          () => acceptInvite(link),
+          async () => {
+            const r = await acceptInvite(link);
+            showTeamLibrary([r.membership]);
+            return r;
+          },
           (r) =>
             r.joined
               ? `Joined ${r.membership.orgName} as ${roleLabel(r.membership.role).toLowerCase()}.`
@@ -206,7 +232,16 @@ export function AccountSettings() {
     />
   );
 
+  async function signInHere() {
+    await run("in", async () => {
+      const s = await signIn();
+      void showTeamLibraryAfterSignIn(s.memberships);
+      return s;
+    });
+  }
+
   async function out() {
+    showTeamLibrary([]);
     await run("out", signOut);
   }
 
@@ -217,7 +252,9 @@ export function AccountSettings() {
       confirmLabel: "Sign out everywhere",
       variant: "destructive",
     });
-    if (ok) await run("everywhere", signOutEverywhere);
+    if (!ok) return;
+    showTeamLibrary([]);
+    await run("everywhere", signOutEverywhere);
   }
 
   if (unavailable) return <div className="text-xs text-muted-foreground">Available in the desktop app.</div>;
@@ -236,7 +273,7 @@ export function AccountSettings() {
               ? "Finish signing in in your browser…"
               : "Sign in to work with your team's library and live set."}
           </p>
-          <Button type="button" size="sm" disabled={busy !== null} onClick={() => void run("in", () => signIn())}>
+          <Button type="button" size="sm" disabled={busy !== null} onClick={() => void signInHere()}>
             {busy === "in" ? "Waiting…" : "Sign in"}
           </Button>
         </div>
@@ -250,7 +287,7 @@ export function AccountSettings() {
           >
             Ask us to join
           </button>
-          , or use an invite from your team.
+          , or ask your team to add your email address, then sign in.
         </p>
         {joinForm}
         {server}
@@ -267,7 +304,9 @@ export function AccountSettings() {
         {status.displayName && <p className="text-xs text-muted-foreground">{status.email}</p>}
       </div>
       {status.memberships.length === 0 ? (
-        <p className="text-sm text-muted-foreground">You&apos;re not in an organization yet.</p>
+        <p className="text-sm text-muted-foreground">
+          You&apos;re not in an organization yet. Ask an owner or admin to add {status.email ?? "you"} to theirs.
+        </p>
       ) : (
         <ul className="space-y-2 text-sm">
           {status.memberships.map((m) => (
@@ -327,9 +366,9 @@ export function AccountSettings() {
             const done = await orgAction(async () => {
               made = (await createOrganization(name)).org;
             });
-            // A new organization on a computer with songs: offer them once.
+            // Shown now; on a computer with songs, they're offered to it once.
             const org = made as { id: string; name: string } | null;
-            if (done && org && (await canMoveLibrary(org.id).catch(() => false))) void offerMove(org.id, org.name);
+            if (done && org) showTeamLibrary([{ orgId: org.id, orgName: org.name }]);
             return done;
           }}
         />

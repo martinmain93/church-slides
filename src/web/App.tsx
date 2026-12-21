@@ -217,8 +217,8 @@ function OrgPicker({
         <>
           <h1 className="text-xl font-semibold">You&apos;re not in an organization yet</h1>
           <p className="w-full max-w-sm text-sm leading-relaxed text-muted-foreground">
-            Ask whoever runs your slides to invite you{email ? ` (${email})` : ""}, then open the link they send. Or create one in the
-            Church Slides app under Settings → Account.
+            Ask an owner or admin to add {email ?? "your email address"} to the team, then check again. Or create one in the Church
+            Slides app under Settings → Account.
           </p>
           <Button className="h-11 px-4 min-w-40" onClick={onCheckAgain}>
             Check again

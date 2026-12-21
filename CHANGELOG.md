@@ -10,6 +10,11 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **add people to your organization by email.** In Settings → Account → Team, type the address; whoever signs in with it is in, with no link to send. Good for the church's own computer. Invite links still work.
+- Improved: **signing in shows your organization's library** right away, and says so. Before, the computer stayed on its own songs until you switched libraries. In several organizations, it asks which. The computer's own songs stay, one switch away.
+- Improved: the first time an organization's library downloads, the app says it's downloading rather than looking empty.
+- Fixed: starting the app without the internet could show a technical network message under the library's name instead of "Offline".
+
 ## 0.5.4 — 21 December 2026
 
 - Fixed: **spoken requests stopped working about 15 minutes into a session**, and every request showed "no action".

@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { BandLinkMaker } from "@/components/band/BandLinkMaker";
 import { Button } from "@/components/ui/button";
 import { ASSIGNABLE_ROLES, canManageBandLinks, canManageTeam, roleLabel, type Role } from "@/core/roles";
-import type { Member, OrgApi } from "@/lib/account/orgApi";
+import type { Member, OrgApi, PendingMember } from "@/lib/account/orgApi";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 
@@ -11,7 +11,8 @@ const selectClass = "h-8 rounded-md border border-border bg-background px-2 text
 
 /**
  * One organization's team, opened from Settings → Account: who's in it and
- * their roles. Owners and admins also invite people, change roles and
+ * their roles. Owners and admins also add people (by email, or with a link
+ * anyone can use), change roles and
  * remove members; everyone else can leave.
  */
 export function OrganizationTeam({
@@ -30,6 +31,10 @@ export function OrganizationTeam({
   const confirm = useConfirm();
   const manage = canManageTeam(membership.role);
   const [members, setMembers] = useState<Member[] | null>(null);
+  // Added by email, not signed in yet. Null until known, and on a server that
+  // can't add by email: then only the link is offered.
+  const [pending, setPending] = useState<PendingMember[] | null>(null);
+  const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<Role>("member");
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,11 +44,13 @@ export function OrganizationTeam({
   useEffect(() => {
     let live = true;
     api.listMembers(membership.orgId).then((r) => live && setMembers(r.members), fail);
+    setPending(null);
+    if (manage) api.listPendingMembers(membership.orgId).then((r) => live && setPending(r.pending), () => undefined);
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the organization changes
-  }, [membership.orgId]);
+  }, [membership.orgId, manage]);
 
   async function step(action: () => Promise<unknown>) {
     setBusy(true);
@@ -52,6 +59,35 @@ export function OrganizationTeam({
       setMembers((await api.listMembers(membership.orgId)).members);
     } catch (err) {
       fail(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function add() {
+    setBusy(true);
+    try {
+      const { pending: added } = await api.addPendingMember(membership.orgId, email, inviteRole);
+      setPending((p) => [...(p ?? []).filter((x) => x.id !== added.id), added]);
+      setEmail("");
+      toast.success(`Added. They join when they sign in as ${added.email}.`);
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function withdraw(p: PendingMember) {
+    setBusy(true);
+    try {
+      await api.removePendingMember(membership.orgId, p.id);
+      setPending((all) => (all ?? []).filter((x) => x.id !== p.id));
+    } catch (err) {
+      fail(err);
+      // Most likely they just joined: show how things stand.
+      api.listMembers(membership.orgId).then((r) => setMembers(r.members), () => undefined);
+      api.listPendingMembers(membership.orgId).then((r) => setPending(r.pending), () => undefined);
     } finally {
       setBusy(false);
     }
@@ -91,7 +127,7 @@ export function OrganizationTeam({
     if (!myUserId) return;
     const ok = await confirm({
       title: `Leave ${membership.orgName}?`,
-      message: "You'll need a new invite to join again.",
+      message: "An owner or admin has to add you again before you can come back.",
       confirmLabel: "Leave",
       variant: "destructive",
     });
@@ -148,12 +184,43 @@ export function OrganizationTeam({
               </li>
             );
           })}
+          {pending?.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate">{p.email}</p>
+                <p className="text-xs text-muted-foreground">Joins when they sign in</p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <span className="text-muted-foreground">{roleLabel(p.role)}</span>
+                <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Remove ${p.email}`} onClick={() => void withdraw(p)}>
+                  Remove
+                </Button>
+              </div>
+            </li>
+          ))}
         </ul>
       )}
 
       {manage && (
         <div className="space-y-2 border-t border-border pt-3">
-          <div className="flex items-center gap-2">
+          <form
+            className="flex flex-wrap items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (email.trim()) void add();
+            }}
+          >
+            {pending && (
+              <input
+                type="email"
+                aria-label="Email to add"
+                placeholder="Add someone by email"
+                autoComplete="off"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="h-8 min-w-40 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+              />
+            )}
             <select
               aria-label="Role for new people"
               value={inviteRole}
@@ -170,10 +237,15 @@ export function OrganizationTeam({
                 </option>
               ))}
             </select>
-            <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void invite()}>
-              Invite people
+            {pending && (
+              <Button type="submit" size="sm" disabled={busy || !email.trim()}>
+                Add
+              </Button>
+            )}
+            <Button type="button" size="sm" variant={pending ? "ghost" : "outline"} disabled={busy} onClick={() => void invite()}>
+              Invite with a link
             </Button>
-          </div>
+          </form>
           {inviteUrl && (
             <div className="space-y-1">
               <div className="flex items-center gap-2">

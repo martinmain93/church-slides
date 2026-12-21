@@ -264,6 +264,8 @@ export interface LibrarySyncStatus {
   /** Changes made here that haven't gone up yet. */
   waiting: number;
   message: string | null;
+  /** The library's first download hasn't finished: nothing's here yet. */
+  downloading: boolean;
 }
 
 export const LIBRARY_SYNC_EVENT = "library-sync";

@@ -246,6 +246,32 @@ and becomes an admin. `204`.
 - `DELETE /orgs/{orgId}/members/{userId}` (admin), or your own `userId` to
   leave (anyone but the owner). `204`.
 
+### People added by email
+
+An admin adds an email address; whoever signs in with it joins with that
+role, with no link to pass on.
+
+- `POST /orgs/{orgId}/pending-members` (admin) with
+  `{ "email": "slides@example.org", "role": "operator" }` (`role` defaults to
+  `member` and can't be `owner`). `201`:
+  ```json
+  { "pending": { "id": "…", "email": "slides@example.org", "role": "operator", "createdAt": 1700000000000, "expiresAt": 1707776000000 } }
+  ```
+  Adding a waiting address again changes its role. An address already in the
+  organization is `400 bad_request`. The answer never says whether the
+  address has an account elsewhere.
+- `GET /orgs/{orgId}/pending-members` (admin): `{ "pending": [...] }`.
+- `DELETE /orgs/{orgId}/pending-members/{id}` (admin): take it off the list.
+  `204`, or `404 not_found` if they've joined.
+
+A server compares only the address the sign-in provider **verified**, without
+regard to case. The person joins as they sign in, or, if they already are, at
+their app's next `GET /me`. Someone already in the organization keeps their
+role. A server that limits new accounts lets in an added address, as it does
+an invite. It forgets an address nobody signs in with after a while
+(ours: 90 days). A server without these routes answers `404`, and the app
+offers only invite links.
+
 ### Invites
 
 An admin makes an invite link; anyone who has it can join with its role

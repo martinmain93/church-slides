@@ -187,6 +187,7 @@ const mockOrgsStart = (): Record<string, MockMember[]> => ({
   o2: [{ userId: "u-sam", displayName: "Sam", email: "sam@example.org", role: "owner", joinedAt: 0 }],
 });
 let mockOrgs = mockOrgsStart();
+let mockPending: { id: string; orgId: string; email: string; role: string; createdAt: number; expiresAt: number }[] = [];
 let mockAccount: typeof signedOutAccount | {
   signedIn: boolean; userId: string; email: string; displayName: string;
   memberships: { orgId: string; orgName: string; role: string }[];
@@ -202,6 +203,7 @@ export const mockTauri = {
   },
   async account_sign_in(args?: { invite?: string | null }) {
     mockOrgs = mockOrgsStart();
+    mockPending = [];
     const memberships = [{ orgId: "o1", orgName: "Grace Chapel", role: "operator" }];
     if (args?.invite) memberships.push({ orgId: "o2", orgName: "Hope Church", role: "member" });
     mockAccount = {
@@ -256,6 +258,18 @@ export const mockTauri = {
     if (what === "members" && method === "DELETE") {
       mockOrgs[orgId!] = members.filter((x) => x.userId !== id);
       if (id === me.userId) me.memberships = me.memberships.filter((m) => m.orgId !== orgId);
+      return null;
+    }
+    if (what === "pending-members" && method === "GET") return { pending: mockPending.filter((p) => p.orgId === orgId) };
+    if (what === "pending-members" && method === "POST") {
+      const email = String(body?.email).toLowerCase();
+      if (members.some((m) => m.email === email)) throw new Error("They're already in this organization.");
+      const pending = { id: `p-${email}`, orgId: orgId!, email, role: String(body?.role), createdAt: Date.now(), expiresAt: Date.now() + 1 };
+      mockPending = [...mockPending.filter((p) => p.id !== pending.id), pending];
+      return { pending };
+    }
+    if (what === "pending-members" && method === "DELETE") {
+      mockPending = mockPending.filter((p) => p.id !== id);
       return null;
     }
     if (what === "invites" && method === "POST") {
@@ -457,7 +471,7 @@ export const mockTauri = {
     return { state: "not_used" };
   },
   async library_sync_status() {
-    return { org_id: null, state: "off", waiting: 0, message: null };
+    return { org_id: null, state: "off", waiting: 0, message: null, downloading: false };
   },
   async library_sync_now() {},
   async list_libraries() {

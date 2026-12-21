@@ -1,0 +1,45 @@
+/**
+ * Showing an organization's library after signing in, joining or creating
+ * one. Settings asks; `TeamLibraryOpener` in the app shell does it, since a
+ * sign-in can finish (in the browser) after Settings closed, or mid-service,
+ * when libraries can't switch.
+ */
+
+import { listLibraries, openLibrary } from "@/lib/tauri";
+
+export interface TeamOrg {
+  orgId: string;
+  orgName: string;
+}
+
+/** Organizations whose library this computer could show now: one opens, more
+ * are asked about. An empty list calls off a request still waiting. */
+export const SHOW_TEAM_LIBRARY = "church-slides:show-team-library";
+
+export function showTeamLibrary(orgs: TeamOrg[]): void {
+  window.dispatchEvent(new CustomEvent<TeamOrg[]>(SHOW_TEAM_LIBRARY, { detail: orgs }));
+}
+
+/** After a sign-in: any of the person's organizations will do, so one that's
+ * already open stays open. */
+export async function showTeamLibraryAfterSignIn(orgs: TeamOrg[]): Promise<void> {
+  const open = (await listLibraries().catch(() => [])).find((l) => l.open);
+  if (orgs.length > 0 && !orgs.some((o) => o.orgId === open?.id)) showTeamLibrary(orgs);
+}
+
+/** Open an organization's library; what to tell the person. */
+export async function openTeamLibrary(org: TeamOrg): Promise<string> {
+  await openLibrary(org.orgId);
+  // Listed only while it has songs of its own.
+  const own = (await listLibraries().catch(() => [])).some((l) => l.kind === "computer");
+  return `Now showing ${org.orgName}'s library.${own ? " This computer's own songs are still here: switch at the top left." : ""}`;
+}
+
+/** The one-time offer: this computer's library becomes the organization's. */
+export const moveOffer = (orgName: string) => ({
+  title: `Use this computer's library for ${orgName}?`,
+  message: `Its songs, charts, services, history and look move into ${orgName}, so everyone on the team gets them. This computer's own library starts empty (a backup is kept). This can only be done while ${orgName} has no songs.`,
+  confirmLabel: "Move the library",
+});
+
+export const movedMessage = (orgName: string) => `This computer's songs are now ${orgName}'s. They're going up now.`;

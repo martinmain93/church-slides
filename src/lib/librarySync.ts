@@ -19,7 +19,7 @@ import {
   type LibrarySyncStatus,
 } from "@/lib/tauri";
 
-const OFF: LibrarySyncStatus = { org_id: null, state: "off", waiting: 0, message: null };
+const OFF: LibrarySyncStatus = { org_id: null, state: "off", waiting: 0, message: null, downloading: false };
 const PING_MS = 30_000;
 const RETRY_MIN_MS = 5_000;
 const RETRY_MAX_MS = 60_000;
@@ -95,11 +95,20 @@ export function useLibrarySync(): LibrarySyncStatus {
   return status;
 }
 
+/** What an empty list says while the library first comes down. */
+export function downloadingHint(s: LibrarySyncStatus): string {
+  if (s.state === "syncing") return "Downloading your organization's library…";
+  // Anything else that went wrong is said under the library's name.
+  return s.state === "offline" ? "This library downloads once you're connected." : "This library hasn't downloaded yet.";
+}
+
 /** What to tell the person, or null when there's nothing worth saying. */
 export function syncNote(s: LibrarySyncStatus): { text: string; tone: "quiet" | "warn" } | null {
   if (!s.org_id) return null;
   const waiting = s.waiting === 1 ? "1 change waiting to go up" : `${s.waiting} changes waiting to go up`;
   switch (s.state) {
+    case "syncing":
+      return s.downloading ? { text: "Downloading this library…", tone: "quiet" } : null;
     case "signed_out":
       return { text: "Signed out: sign in to keep this library up to date", tone: "warn" };
     case "offline":

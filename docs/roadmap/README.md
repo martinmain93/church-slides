@@ -41,6 +41,10 @@ In this order:
    source, and the smaller agreed points (sections 4–7 of
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
 
+Built 2026-12-21, waiting for a release: signing in opens the organization's
+library, and adding people by email (the server goes first).
+[FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 1 and 2.
+
 In its own session alongside: **moves a person wouldn't make** (below).
 
 Done from the last list (0.5.0–0.5.2, 2026-12-15): song keys
@@ -97,7 +101,16 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
 - **Music director cues**: band-only "next section" cues on the leader
   screen first, then one-tap chord patterns.
 - **Notice a different key**: when the band plays in a key other than the
-  chart's, offer to switch the chart (capo-aware).
+  chart's, offer to switch the chart (capo-aware). The same chip serves
+  practice ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 4).
+- **Practice that follows you**: on a phone or the web, the chart listens,
+  highlights the section you're in and scrolls itself. It can also notice
+  you're playing another song. Needs the engine's decisions on the server;
+  record real practice first
+  ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 3 and 4).
+- **"Fits next" when planning and practising**: built for the live leader
+  screen only; show it in the service builder and in practice too
+  ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 5).
 - **Vocal range**: warn when a key sits outside the leader's range, and
   suggest one that fits.
 - **Suggestions that learn the leader's habits**: rank "Fits next" by what

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AccountSettings } from "@/components/settings/AccountSettings";
@@ -76,7 +76,7 @@ describe("Settings → Account", () => {
     fireEvent.click(teams[teams.length - 1]!);
     expect(await screen.findByText("(you)")).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Role for new people" }), { target: { value: "operator" } });
-    fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+    fireEvent.click(screen.getByRole("button", { name: "Invite with a link" }));
     expect(await screen.findByRole("textbox", { name: "Invite link" })).toHaveValue(
       "https://api.churchslides.app/join/csi_mockInviteCode0123456789",
     );
@@ -85,12 +85,32 @@ describe("Settings → Account", () => {
     expect(screen.queryByRole("button", { name: /^Leave/ })).toBeNull();
   });
 
+  it("adds someone by email, shows them waiting, and takes them off again", async () => {
+    await mockTauri.account_sign_in();
+    renderAccount();
+    fireEvent.click(await screen.findByRole("button", { name: "New organization" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "New organization" }), { target: { value: "New Life" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    await screen.findByText("New Life");
+    fireEvent.click(screen.getAllByRole("button", { name: "Team" }).at(-1)!);
+
+    fireEvent.change(await screen.findByRole("textbox", { name: "Email to add" }), { target: { value: "Slides@Example.org" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Role for new people" }), { target: { value: "operator" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("slides@example.org")).toBeInTheDocument();
+    expect(screen.getByText("Joins when they sign in")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Email to add" })).toHaveValue("");
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove slides@example.org" }));
+    await waitFor(() => expect(screen.queryByText("slides@example.org")).toBeNull());
+  });
+
   it("shows an operator their team without managing it, and lets them leave", async () => {
     await mockTauri.account_sign_in();
     renderAccount();
     fireEvent.click(await screen.findByRole("button", { name: "Team" }));
     expect(await screen.findByText("Pat")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Invite people" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Invite with a link" })).toBeNull();
     expect(screen.queryByRole("combobox", { name: /Role for/ })).toBeNull();
     // Other people's emails are for owners and admins.
     expect(screen.queryByText("pat@example.org")).toBeNull();
