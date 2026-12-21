@@ -5,6 +5,8 @@
  * when libraries can't switch.
  */
 
+import { answerInvitation } from "@/lib/account";
+import type { Invitation } from "@/lib/account/orgApi";
 import { listLibraries, openLibrary } from "@/lib/tauri";
 
 export interface TeamOrg {
@@ -25,6 +27,18 @@ export function showTeamLibrary(orgs: TeamOrg[]): void {
 export async function showTeamLibraryAfterSignIn(orgs: TeamOrg[]): Promise<void> {
   const open = (await listLibraries().catch(() => [])).find((l) => l.open);
   if (orgs.length > 0 && !orgs.some((o) => o.orgId === open?.id)) showTeamLibrary(orgs);
+}
+
+/** Answer an invitation; once joined, show that organization's library. */
+export async function answerAndShow(invitation: Invitation, join: boolean): Promise<void> {
+  await answerInvitation(invitation, join);
+  if (join) showTeamLibrary([invitation]);
+}
+
+/** Go back to this computer's own library: its person is no longer in `left`. */
+export const SHOW_OWN_LIBRARY = "church-slides:show-own-library";
+export function showOwnLibrary(left: TeamOrg): void {
+  window.dispatchEvent(new CustomEvent<TeamOrg>(SHOW_OWN_LIBRARY, { detail: left }));
 }
 
 /** Open an organization's library; what to tell the person. */

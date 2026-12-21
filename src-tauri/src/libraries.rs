@@ -170,6 +170,12 @@ pub fn list(db: &Db) -> Vec<LibraryInfo> {
             }
         }
     }
+    // Signed in, and no longer in it: its copy stays on disk (it may hold
+    // changes that never went up) but isn't offered, unless it's still open.
+    if let Some(app_data) = home_path.parent().filter(|d| crate::account::signed_in_user_id(d).is_some()) {
+        let mine = crate::account::memberships(app_data);
+        orgs.retain(|o| o.open || mine.iter().any(|m| m.org_id == o.id));
+    }
     orgs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
     let home_open = open == home_path;
     let mut out = Vec::new();
@@ -507,6 +513,27 @@ mod tests {
         open(&db, "org-1").unwrap();
         let names: Vec<_> = list(&db).into_iter().map(|l| l.name).collect();
         assert_eq!(names, vec!["This computer", "Grace Church"]);
+    }
+
+    #[test]
+    fn a_library_of_an_organization_left_behind_isnt_offered() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(&dir.path().join("library.db")).unwrap();
+        for (id, name) in [("org-1", "Grace"), ("org-2", "Hope")] {
+            create(&db, id, name).unwrap();
+        }
+        let names = |db: &Db| list(db).into_iter().map(|l| l.name).collect::<Vec<_>>();
+        // Signed out: everything here stays reachable.
+        assert_eq!(names(&db), vec!["This computer", "Grace", "Hope"]);
+        std::fs::write(
+            dir.path().join("account.json"),
+            r#"{"server":"http://localhost","api":"","issuer":"","resource":"","token_endpoint":"","client_id":"c","user_id":"u","email":"a@example.org","display_name":null,"memberships":[{"orgId":"org-1","orgName":"Grace","role":"member"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(names(&db), vec!["This computer", "Grace"]);
+        assert!(dir.path().join("orgs/org-2/library.db").exists(), "kept, in case it holds unsent changes");
+        open(&db, "org-2").unwrap();
+        assert_eq!(names(&db), vec!["Grace", "Hope"], "the open one is always listed");
     }
 
     #[test]

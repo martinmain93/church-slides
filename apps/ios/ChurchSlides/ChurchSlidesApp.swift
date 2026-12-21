@@ -73,6 +73,7 @@ struct RootView: View {
                     Tab("Ask", systemImage: "sparkles", value: AppRouter.Tab.ask) { AskView() }
                 }
                 Tab("Account", systemImage: "person.crop.circle", value: AppRouter.Tab.account) { AccountView() }
+                    .badge(store.accountState.invitations.count)
             }
             // A sidebar on iPad, tabs on iPhone.
             .tabViewStyle(.sidebarAdaptable)
@@ -90,13 +91,20 @@ struct RootView: View {
             // on opening, on coming back to the app, and every minute meanwhile.
             .task {
                 store.shareOutside()
+                if store.accountState.signedIn { await store.refreshAccount() }
                 while !Task.isCancelled {
+                    await store.checkIfAdded { router.screensOpen > 0 }
                     await store.sync()
                     try? await Task.sleep(for: .seconds(60))
                 }
             }
             .onChange(of: phase) { _, now in
-                if now == .active { Task { await store.sync() } }
+                if now == .active {
+                    Task {
+                        await store.checkIfAdded { router.screensOpen > 0 }
+                        await store.sync()
+                    }
+                }
                 // Devices nearby: looked for only while the app is open (as iOS allows).
                 if now == .active { nearby.start() } else if now == .background { nearby.stop() }
             }

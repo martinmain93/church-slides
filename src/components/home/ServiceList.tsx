@@ -60,7 +60,7 @@ export function ServiceList({
   rowAction,
   onLoaded,
   onDeleted,
-  emptyHint = "No services yet. Build one from your library.",
+  emptyHint: emptyHintProp,
   heading = false,
   reloadKey = 0,
 }: Props) {
@@ -71,6 +71,8 @@ export function ServiceList({
   const onCopy = editServices ? onCopyProp : undefined;
   const canDelete = canDeleteProp ?? !!onCreate;
   const onlyWithSongs = onlyWithSongsProp ?? !editServices;
+  // Someone who can't edit doesn't see a service without songs: it isn't ready.
+  const emptyHint = emptyHintProp ?? (editServices ? "No services yet. Build one from your library." : "No services ready yet.");
   const toast = useToast();
   const confirm = useConfirm();
   const [all, setAll] = useState<SetlistRow[] | null>(null);

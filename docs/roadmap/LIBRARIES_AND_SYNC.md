@@ -191,8 +191,8 @@ Steps A and B don't depend on each other.
 
 - **Where a service goes live is the open library,** not a setting: the
   "Services go live at" choice is gone. With this computer's own library
-  open, services still go to the first organization whose role runs the live
-  set, until step D moves that library in.
+  open, a service goes to no organization (2026-12-21), and the band screens
+  panel says so. The AI allowance is still the first organization's.
 - **Organizations show in the library switcher once signed in,** before their
   library is downloaded. Opening one makes the file, and sync fills it.
 - **Change notices** are a websocket the app window holds; the Rust loop also
@@ -226,8 +226,6 @@ Steps A and B don't depend on each other.
   here. The server doesn't yet cap rows per song (the engine reads 200).
 - **Earlier words:** the song editor's ⋯ menu has "Earlier words…" in an
   organization's library; "Bring back" puts them in the editor to be saved.
-- **Not yet:** with this computer's own library open, services still go
-  live to the first organization (until its owner moves the library in).
 
 ## Decisions (2026-11-18)
 

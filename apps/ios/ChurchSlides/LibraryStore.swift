@@ -142,6 +142,32 @@ final class LibraryStore {
         }
     }
 
+    /// Signed in and waiting to be added to an organization.
+    var waitingToJoin: Bool { accountState.signedIn && accountState.organizations.isEmpty }
+
+    /// Look again whether someone has added this person; if so, show what
+    /// they were added to. Not under something being edited (`busy`).
+    func checkIfAdded(busy: () -> Bool) async {
+        guard waitingToJoin, !busy() else { return }
+        await refreshAccount()
+        guard !busy(), organizationId == nil, accountState.organizations.count == 1,
+              let only = accountState.organizations.first else { return }
+        open(organization: only.id)
+    }
+
+    /// Join an organization that added this person and show its library, or
+    /// say no to it.
+    func answer(_ invitation: Invitation, join: Bool) async throws {
+        do {
+            accountState = try await account.answerInvitation(id: invitation.id, join: join)
+        } catch {
+            // Withdrawn meanwhile: it goes from the screen.
+            await refreshAccount()
+            throw error
+        }
+        if join { open(organization: invitation.organizationId) }
+    }
+
     /// Bring the open organization's library up to date (nothing for this
     /// device's own). Quiet unless something needs saying.
     func sync() async {

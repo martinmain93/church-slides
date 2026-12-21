@@ -101,11 +101,24 @@ pub struct AccountConfig {
     pub display_name: Option<String>,
     #[serde(default)]
     pub memberships: Vec<Membership>,
+    #[serde(default)]
+    pub invitations: Vec<Invitation>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Membership {
+    pub org_id: String,
+    pub org_name: String,
+    pub role: String,
+}
+
+/// An organization that added this person by email and waits for their yes
+/// (they're already in another one).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Invitation {
+    pub id: String,
     pub org_id: String,
     pub org_name: String,
     pub role: String,
@@ -119,6 +132,7 @@ pub struct AccountStatus {
     pub email: Option<String>,
     pub display_name: Option<String>,
     pub memberships: Vec<Membership>,
+    pub invitations: Vec<Invitation>,
     pub server: String,
     pub server_is_default: bool,
 }
@@ -157,6 +171,7 @@ pub fn status(app_data: &Path) -> AccountStatus {
             email: Some(cfg.email),
             display_name: cfg.display_name,
             memberships: cfg.memberships,
+            invitations: cfg.invitations,
             server: cfg.server.clone(),
             server_is_default: cfg.server == DEFAULT_SERVER,
         },
@@ -166,6 +181,7 @@ pub fn status(app_data: &Path) -> AccountStatus {
             email: None,
             display_name: None,
             memberships: vec![],
+            invitations: vec![],
             server,
             server_is_default,
         },
@@ -618,6 +634,7 @@ pub async fn finish_sign_in(
         email: String::new(),
         display_name: None,
         memberships: vec![],
+        invitations: vec![],
     };
     let me = fetch_me(&cfg, &access).await?;
     apply_me(&mut cfg, &me)?;
@@ -658,6 +675,7 @@ fn status_of(cfg: &AccountConfig) -> AccountStatus {
         email: Some(cfg.email.clone()),
         display_name: cfg.display_name.clone(),
         memberships: cfg.memberships.clone(),
+        invitations: cfg.invitations.clone(),
         server: cfg.server.clone(),
         server_is_default: cfg.server == DEFAULT_SERVER,
     }
@@ -688,6 +706,12 @@ fn apply_me(cfg: &mut AccountConfig, me: &Value) -> Result<()> {
             .unwrap_or(Value::Array(vec![])),
     )
     .unwrap_or_default();
+    // Absent from an older server.
+    cfg.invitations = me
+        .get("invitations")
+        .cloned()
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or_default();
     Ok(())
 }
 
@@ -791,6 +815,20 @@ pub async fn refresh_status(app_data: &Path) -> Result<AccountStatus> {
         // Offline or the server is down: keep showing what we know.
         Err(_) => Ok(status(app_data)),
     }
+}
+
+/// Join an organization that added this person (`Invitation`), or say no to
+/// it; the account as it stands after.
+pub async fn answer_invitation(app_data: &Path, id: &str, join: bool) -> Result<AccountStatus> {
+    let answered = if join {
+        api(app_data, "POST", &format!("/me/invitations/{id}/accept"), None).await
+    } else {
+        api(app_data, "DELETE", &format!("/me/invitations/{id}"), None).await
+    };
+    // Also when it was withdrawn meanwhile: then it goes from the screen.
+    let status = refresh_status(app_data).await;
+    answered?;
+    status
 }
 
 /// Call the signed-in API at `path` (under the server's API root, e.g.
@@ -1002,7 +1040,8 @@ mod tests {
                         return axum::http::StatusCode::UNAUTHORIZED.into_response();
                     }
                     Json(json!({ "user": { "id": "u1", "email": "ada@example.org", "displayName": "Ada" },
-                                 "memberships": [{ "orgId": "o1", "orgName": "Grace Chapel", "role": "operator" }] }))
+                                 "memberships": [{ "orgId": "o1", "orgName": "Grace Chapel", "role": "operator" }],
+                                 "invitations": [{ "id": "i1", "orgId": "o9", "orgName": "Hope Church", "role": "member" }] }))
                     .into_response()
                 }),
             )
@@ -1070,6 +1109,8 @@ mod tests {
         assert!(st.signed_in);
         assert_eq!(st.email.as_deref(), Some("ada@example.org"));
         assert_eq!(st.memberships[0].org_name, "Grace Chapel");
+        assert_eq!(st.invitations[0].org_name, "Hope Church");
+        assert_eq!(status(dir.path()).invitations.len(), 1, "remembered offline");
         assert!(!st.server_is_default);
         assert!(
             fake.lock().unwrap().registered.is_empty(),

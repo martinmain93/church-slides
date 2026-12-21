@@ -25,7 +25,8 @@ import { setWebErrorReports, webErrorReportsAvailable, webErrorReportsOn } from 
 import { PRIVACY_URL } from "@/lib/siteLinks";
 import { clearPageStorage } from "@/lib/wipe";
 import type { Whereabouts } from "@/assistant/conversation";
-import { orgApi } from "@/lib/account/orgApi";
+import { orgApi, type Invitation } from "@/lib/account/orgApi";
+import { Invitations } from "@/components/Invitations";
 import { ServicePage } from "@/web/pages/ServicePage";
 import { ServicesPage } from "@/web/pages/ServicesPage";
 import { SongEditorPage } from "@/web/pages/SongEditor";
@@ -63,6 +64,8 @@ interface SignedIn {
   userId: string;
   email: string | null;
   memberships: Membership[];
+  /** Organizations that added this person and are waiting for their yes. */
+  invitations: Invitation[];
   org: Membership | null;
 }
 
@@ -76,11 +79,11 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
 
   const load = useCallback(async (session: WebSession) => {
     try {
-      const { id, email, memberships } = await session.me();
+      const { id, email, memberships, invitations } = await session.me();
       const pick = memberships.length === 1 ? memberships[0]! : (memberships.find((m) => m.orgId === remembered()) ?? null);
       // Old undo copies, and the oldest requests past 50 MB, go.
       void tidyAskThreads("web.").catch(() => undefined);
-      setState({ kind: "signed-in", session, userId: id, email, memberships, org: pick });
+      setState({ kind: "signed-in", session, userId: id, email, memberships, invitations, org: pick });
     } catch (err) {
       setState({
         kind: "signed-out",
@@ -151,11 +154,28 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
   }
 
   const { org, memberships, email } = state;
+  const invitations = state.invitations.length > 0 && (
+    <Invitations
+      invitations={state.invitations}
+      onAnswer={async (i, join) => {
+        const api = orgApi((method, path, body) => state.session.api(method, path, body));
+        try {
+          await (join ? api.acceptInvitation(i.id) : api.declineInvitation(i.id));
+          if (join) remember(i.orgId);
+        } catch (err) {
+          throw err instanceof NotMemberError ? new Error("This invitation was withdrawn or has expired.") : err;
+        } finally {
+          await load(state.session);
+        }
+      }}
+    />
+  );
   if (!org) {
     return (
       <OrgPicker
         email={email}
         memberships={memberships}
+        invitations={invitations}
         current={remembered()}
         onPick={(m) => {
           remember(m.orgId);
@@ -181,6 +201,7 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
           api={state.session}
           org={org}
           memberships={memberships}
+          invitations={invitations}
           waiting={waiting}
           onSwitch={() => setState({ ...state, org: null })}
           onLeft={() => void load(state.session)}
@@ -197,6 +218,7 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
 function OrgPicker({
   email,
   memberships,
+  invitations,
   current,
   onPick,
   onCheckAgain,
@@ -204,6 +226,7 @@ function OrgPicker({
 }: {
   email: string | null;
   memberships: Membership[];
+  invitations: ReactNode;
   current: string | null;
   onPick: (m: Membership) => void;
   /** Read the memberships again (just accepted an invite). */
@@ -213,6 +236,7 @@ function OrgPicker({
   const back = memberships.find((m) => m.orgId === current);
   return (
     <div className={centred} data-testid="web-choose-org">
+      {invitations && <div className="w-full max-w-sm">{invitations}</div>}
       {memberships.length === 0 ? (
         <>
           <h1 className="text-xl font-semibold">You&apos;re not in an organization yet</h1>
@@ -531,6 +555,7 @@ function AccountPage({
   api,
   org,
   memberships,
+  invitations,
   waiting,
   onSwitch,
   onLeft,
@@ -543,6 +568,7 @@ function AccountPage({
   api: WebSession;
   org: Membership;
   memberships: Membership[];
+  invitations: ReactNode;
   /** Changes made here that haven't gone up: signing out would lose them. */
   waiting: number;
   onSwitch: () => void;
@@ -576,6 +602,7 @@ function AccountPage({
           <div className="text-sm text-muted-foreground">Signed in as</div>
           <div className="font-medium">{email ?? "—"}</div>
         </div>
+        {invitations}
         <div>
           <div className="text-sm text-muted-foreground">Organization</div>
           <div className="font-medium">

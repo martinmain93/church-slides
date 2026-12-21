@@ -102,7 +102,8 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
   screen first, then one-tap chord patterns.
 - **Notice a different key**: when the band plays in a key other than the
   chart's, offer to switch the chart (capo-aware). The same chip serves
-  practice ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 4).
+  practice ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 4;
+  design for review: [ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md)).
 - **Practice that follows you**: on a phone or the web, the chart listens,
   highlights the section you're in and scrolls itself. It can also notice
   you're playing another song. Needs the engine's decisions on the server;

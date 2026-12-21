@@ -82,15 +82,31 @@ also stops at the pilot passcode.
 - Signing in before being added makes no account during the pilot: the page
   says which address to ask for, and signing in again works once it's added.
   Someone who already has an account joins without signing in again.
-- They join on signing in, with nothing to accept. They can leave.
+- Someone in no organization joins on signing in, with nothing to accept.
+  Anyone already in one, or added by several, is asked: "Join" or "No thanks"
+  (decided 2026-12-21). Otherwise anyone who knew an address could put its
+  owner in their organization.
+- For the same reason, a service from the computer's own library no longer
+  goes live to the first organization the person runs services for. Opening
+  the organization's library is how it's chosen.
 - No email is sent.
-- An address nobody signs in with is forgotten after 90 days.
+- An address nobody signs in with is deleted after 90 days.
+- A computer that's signed in and waiting looks again when its window comes
+  back and every minute, from any page. The iPhone app does the same while open.
+- Someone taken out of the organization goes back to their computer's own
+  library, once no service is running. The organization's copy stays on disk,
+  no longer offered, in case it holds changes that never went up.
 
 **Order of release:** the server first (a database change and new routes).
 Until then the app offers only invite links. The iPhone app has no team page
 yet; people added by email can sign in there.
 
 ## Practising with the web app
+
+Items 3 to 5 are now designed together, with running a service from any
+device and several audio sources:
+[ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md). Nothing is built until that
+design has been reviewed.
 
 Going over the set on a phone, outside the service, meant scrolling every
 chord chart by hand.

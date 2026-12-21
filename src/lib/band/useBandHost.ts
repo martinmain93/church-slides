@@ -29,7 +29,7 @@ import type { JumpHoldApi } from "@/lib/presentation/jumpHold";
 import type { BlankMode, PresentationContext } from "@/lib/presentation/state";
 import { onlineRoom } from "@/lib/band/onlineRoom";
 import { hostedRoom, type HostedRoomState } from "@/lib/band/hostedRoom";
-import { accountStatus, liveOrganization, type Membership } from "@/lib/account";
+import { accountStatus, liveOrganization, organizationsNotFollowing, type Membership } from "@/lib/account";
 import { FEATURES } from "@/lib/features";
 import { useOnlineRoom, type OnlineRoomApi } from "@/lib/band/useOnlineRoom";
 import {
@@ -103,6 +103,9 @@ export interface BandHostApi {
   online?: OnlineRoomApi;
   /** The organization's hosted live room, when this computer is signed in to one. */
   hosted?: HostedRoomState;
+  /** This computer's own library is open: organizations whose band devices
+   * don't follow this service. */
+  notFollowing?: string[];
 }
 
 export { serviceTranspose } from "@/lib/chords/chart";
@@ -270,13 +273,23 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
   // Signed in to an organization that runs the live set: its hosted room
   // opens on its own, with the local band server alongside as the fallback.
   const [liveOrg, setLiveOrg] = useState<Membership | null>(null);
+  const [notFollowing, setNotFollowing] = useState<string[]>([]);
   useEffect(() => {
     // Outside the app (browser preview) this is the mock account.
     if (!FEATURES.account) return;
     let live = true;
     // The open library decides: a service goes live where its songs are.
     Promise.all([accountStatus(), listLibraries().catch(() => [])]).then(
-      ([s, libraries]) => live && setLiveOrg(liveOrganization(s, libraries.find((l) => l.open)?.id)),
+      ([s, libraries]) => {
+        if (!live) return;
+        const open = libraries.find((l) => l.open)?.id;
+        const org = liveOrganization(s, open);
+        setLiveOrg(org);
+        setNotFollowing(organizationsNotFollowing(s, open).map((m) => m.orgName));
+        // The room stays open between services: this one isn't that
+        // organization's, so it mustn't go there.
+        if (!org) hostedRoom.stop();
+      },
       () => undefined,
     );
     return () => {
@@ -447,5 +460,5 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     };
   }, []);
 
-  return useMemo(() => ({ ...server, hosted: hostedActive ? hosted : undefined }), [server, hosted, hostedActive]);
+  return useMemo(() => ({ ...server, hosted: hostedActive ? hosted : undefined, notFollowing }), [server, hosted, hostedActive, notFollowing]);
 }

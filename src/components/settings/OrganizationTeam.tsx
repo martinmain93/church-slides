@@ -2,12 +2,13 @@ import { useEffect, useState } from "react";
 
 import { BandLinkMaker } from "@/components/band/BandLinkMaker";
 import { Button } from "@/components/ui/button";
-import { ASSIGNABLE_ROLES, canManageBandLinks, canManageTeam, roleLabel, type Role } from "@/core/roles";
+import { ASSIGNABLE_ROLES, canManageBandLinks, canManageTeam, roleHint, roleLabel, type Role } from "@/core/roles";
 import type { Member, OrgApi, PendingMember } from "@/lib/account/orgApi";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 
-const selectClass = "h-8 rounded-md border border-border bg-background px-2 text-sm";
+/** Finger-sized on a phone (the web app). */
+const selectClass = "h-8 max-sm:h-11 rounded-md border border-border bg-background px-2 text-sm";
 
 /**
  * One organization's team, opened from Settings → Account: who's in it and
@@ -52,6 +53,32 @@ export function OrganizationTeam({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the organization changes
   }, [membership.orgId, manage]);
 
+  // Watching for someone to join: look again on coming back, and meanwhile.
+  const expecting = (pending?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!expecting) return;
+    let live = true;
+    const look = () => {
+      if (document.visibilityState === "hidden") return;
+      void Promise.all([api.listMembers(membership.orgId), api.listPendingMembers(membership.orgId)]).then(
+        ([m, p]) => {
+          if (!live) return;
+          setMembers(m.members);
+          setPending(p.pending);
+        },
+        () => undefined,
+      );
+    };
+    const timer = setInterval(look, 30_000);
+    window.addEventListener("focus", look);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", look);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `api` may change each render
+  }, [expecting, membership.orgId]);
+
   async function step(action: () => Promise<unknown>) {
     setBusy(true);
     try {
@@ -70,7 +97,7 @@ export function OrganizationTeam({
       const { pending: added } = await api.addPendingMember(membership.orgId, email, inviteRole);
       setPending((p) => [...(p ?? []).filter((x) => x.id !== added.id), added]);
       setEmail("");
-      toast.success(`Added. They join when they sign in as ${added.email}.`);
+      toast.success(`Added. Tell them to sign in as ${added.email}: we don't send an email.`);
     } catch (err) {
       fail(err);
     } finally {
@@ -115,7 +142,7 @@ export function OrganizationTeam({
 
   async function remove(m: Member) {
     const ok = await confirm({
-      title: `Remove ${m.displayName ?? m.email ?? "this person"}?`,
+      title: `Remove ${m.email ?? m.displayName ?? "this person"} from ${membership.orgName}?`,
       message: `They'll no longer see ${membership.orgName}'s library or live set.`,
       confirmLabel: "Remove",
       variant: "destructive",
@@ -187,8 +214,8 @@ export function OrganizationTeam({
           {pending?.map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate">{p.email}</p>
-                <p className="text-xs text-muted-foreground">Joins when they sign in</p>
+                <p className="break-all">{p.email}</p>
+                <p className="text-xs text-muted-foreground">Hasn&apos;t joined yet</p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <span className="text-muted-foreground">{roleLabel(p.role)}</span>
@@ -218,7 +245,7 @@ export function OrganizationTeam({
                 autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-8 min-w-40 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+                className="h-8 min-w-40 flex-1 max-sm:h-11 max-sm:basis-full rounded-md border border-border bg-background px-2 text-sm"
               />
             )}
             <select
@@ -246,6 +273,9 @@ export function OrganizationTeam({
               Invite with a link
             </Button>
           </form>
+          <p className="text-xs text-muted-foreground" data-testid="role-hint">
+            {roleLabel(inviteRole)}: {roleHint(inviteRole)}
+          </p>
           {inviteUrl && (
             <div className="space-y-1">
               <div className="flex items-center gap-2">

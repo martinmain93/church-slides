@@ -187,10 +187,13 @@ const mockOrgsStart = (): Record<string, MockMember[]> => ({
   o2: [{ userId: "u-sam", displayName: "Sam", email: "sam@example.org", role: "owner", joinedAt: 0 }],
 });
 let mockOrgs = mockOrgsStart();
+/** The memberships this computer knew when it last asked (`account_refresh`). */
+let mockRefreshed: { orgId: string }[] = [];
 let mockPending: { id: string; orgId: string; email: string; role: string; createdAt: number; expiresAt: number }[] = [];
 let mockAccount: typeof signedOutAccount | {
   signedIn: boolean; userId: string; email: string; displayName: string;
   memberships: { orgId: string; orgName: string; role: string }[];
+  invitations: { id: string; orgId: string; orgName: string; role: string }[];
   server: string; serverIsDefault: boolean;
 } = signedOutAccount;
 
@@ -199,6 +202,7 @@ export const mockTauri = {
     return mockAccount;
   },
   async account_refresh() {
+    mockRefreshed = mockAccount.memberships;
     return mockAccount;
   },
   async account_sign_in(args?: { invite?: string | null }) {
@@ -206,12 +210,14 @@ export const mockTauri = {
     mockPending = [];
     const memberships = [{ orgId: "o1", orgName: "Grace Chapel", role: "operator" }];
     if (args?.invite) memberships.push({ orgId: "o2", orgName: "Hope Church", role: "member" });
+    mockRefreshed = memberships;
     mockAccount = {
       signedIn: true,
       userId: "u-ada",
       email: "ada@example.org",
       displayName: "Ada",
       memberships,
+      invitations: [],
       server: "https://api.churchslides.app",
       serverIsDefault: true,
     };
@@ -241,6 +247,14 @@ export const mockTauri = {
       const already = me.memberships.find((m) => m.orgId === "o2");
       if (!already) me.memberships = [...me.memberships, { orgId: "o2", orgName: "Hope Church", role: "member" }];
       return { membership: { orgId: "o2", orgName: "Hope Church", role: already?.role ?? "member" }, joined: !already };
+    }
+    if (parts[0] === "me" && parts[1] === "invitations") {
+      const invited = me.invitations.find((i) => i.id === parts[2]);
+      if (!invited) throw new Error("This invitation was withdrawn or has expired.");
+      me.invitations = me.invitations.filter((i) => i !== invited);
+      const membership = { orgId: invited.orgId, orgName: invited.orgName, role: invited.role };
+      if (method === "POST") me.memberships = [...me.memberships, membership];
+      return method === "POST" ? { membership } : null;
     }
     const [, orgId, what, id] = parts;
     const members = mockOrgs[orgId ?? ""];
@@ -478,7 +492,12 @@ export const mockTauri = {
     return [{ id: "this-computer", name: "This computer", kind: "computer", open: true }];
   },
 
-  async open_library() {},
+  async open_library({ id }: { id: string }) {
+    // Like `libraries.rs`: only one the account, as last refreshed, is in.
+    if (id !== "this-computer" && !mockRefreshed.some((m) => m.orgId === id)) {
+      throw new Error(`there's no library "${id}" on this computer`);
+    }
+  },
 
   // --- Setlists -----------------------------------------------------------
 

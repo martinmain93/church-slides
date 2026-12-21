@@ -4,6 +4,9 @@
  * organizations, asks which. An owner whose organization has no songs yet is
  * offered this computer's instead.
  *
+ * And goes back to this computer's own library when the person is no longer
+ * in the open one's organization (`showOwnLibrary`).
+ *
  * Held back during a service (libraries can't switch under it) and while
  * something's being edited; the request waits until then.
  */
@@ -12,28 +15,56 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/lib/confirm";
-import { canMoveLibrary, moveLibraryInto } from "@/lib/tauri";
-import { moveOffer, movedMessage, openTeamLibrary, SHOW_TEAM_LIBRARY, type TeamOrg } from "@/lib/teamLibrary";
+import { canMoveLibrary, moveLibraryInto, openLibrary } from "@/lib/tauri";
+import { moveOffer, movedMessage, openTeamLibrary, SHOW_OWN_LIBRARY, SHOW_TEAM_LIBRARY, type TeamOrg } from "@/lib/teamLibrary";
 import { useToast } from "@/lib/toast";
 
 export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened: () => void }) {
   const toast = useToast();
   const confirm = useConfirm();
   const [orgs, setOrgs] = useState<TeamOrg[]>([]);
+  const [left, setLeft] = useState<TeamOrg | null>(null);
   const first = useRef<HTMLButtonElement>(null);
+  // As they are now, for after a wait on the server: a service or an edit
+  // may have started, or another request (or a sign-out) replaced this one.
+  const heldNow = useRef(held);
+  heldNow.current = held;
+  const request = useRef(0);
 
   useEffect(() => {
-    const onAsk = (e: Event) => setOrgs((e as CustomEvent<TeamOrg[]>).detail);
+    const onAsk = (e: Event) => {
+      request.current++;
+      setLeft(null);
+      setOrgs((e as CustomEvent<TeamOrg[]>).detail);
+    };
+    const onLeft = (e: Event) => {
+      request.current++;
+      setOrgs([]);
+      setLeft((e as CustomEvent<TeamOrg>).detail);
+    };
     window.addEventListener(SHOW_TEAM_LIBRARY, onAsk);
-    return () => window.removeEventListener(SHOW_TEAM_LIBRARY, onAsk);
+    window.addEventListener(SHOW_OWN_LIBRARY, onLeft);
+    return () => {
+      window.removeEventListener(SHOW_TEAM_LIBRARY, onAsk);
+      window.removeEventListener(SHOW_OWN_LIBRARY, onLeft);
+    };
   }, []);
 
   async function show(org: TeamOrg) {
+    const mine = request.current;
+    /** Whether to carry on; if something's in the way now, asks again after it. */
+    const clear = () => {
+      if (request.current !== mine) return false;
+      if (heldNow.current) setOrgs([org]);
+      return !heldNow.current;
+    };
     setOrgs([]);
     try {
       let message: string;
-      if (await canMoveLibrary(org.orgId).catch(() => false)) {
-        if (!(await confirm(moveOffer(org.orgName)))) return;
+      const movable = await canMoveLibrary(org.orgId).catch(() => false);
+      if (!clear()) return;
+      if (movable) {
+        if (!(await confirm(moveOffer(org.orgName))) || !clear()) return;
         await moveLibraryInto(org.orgId);
         message = movedMessage(org.orgName);
       } else {
@@ -45,6 +76,22 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
       toast.error(`Couldn't open ${org.orgName}'s library: ${err instanceof Error ? err.message : err}`);
     }
   }
+
+  async function backToOwn(from: TeamOrg) {
+    setLeft(null);
+    try {
+      await openLibrary("this-computer");
+      onOpened();
+      toast.show(`This computer no longer has access to ${from.orgName}. Showing its own library.`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  useEffect(() => {
+    if (left && !held) void backToOwn(left);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [left, held]);
 
   const only = orgs.length === 1 ? orgs[0]! : null;
   useEffect(() => {

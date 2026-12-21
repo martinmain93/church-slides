@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { AssistantMemories, AssistantModelSetting, useAssistant } from "@/assistant/Assistant";
+import { Invitations } from "@/components/Invitations";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
 import { Button } from "@/components/ui/button";
 import {
+  ACCOUNT_EVENT,
   acceptInvite,
   accountStatus,
+  announceAccount,
   createOrganization,
   desktopOrgApi,
   refreshAccount,
@@ -13,12 +16,13 @@ import {
   signIn,
   signOut,
   signOutEverywhere,
+  type AccountNews,
   type AccountStatus,
 } from "@/lib/account";
 import { useConfirm } from "@/lib/confirm";
-import { canMoveLibrary, listLibraries, moveLibraryInto, openLink } from "@/lib/tauri";
+import { canMoveLibrary, librarySyncNow, listLibraries, moveLibraryInto, openLink } from "@/lib/tauri";
 import { useLibraryChanged } from "@/lib/assistantConnect";
-import { movedMessage, moveOffer, showTeamLibrary, showTeamLibraryAfterSignIn } from "@/lib/teamLibrary";
+import { answerAndShow, movedMessage, moveOffer, showTeamLibrary, showTeamLibraryAfterSignIn, type TeamOrg } from "@/lib/teamLibrary";
 import { PRIVACY_EMAIL } from "@/lib/usage";
 import { useToast } from "@/lib/toast";
 
@@ -100,26 +104,13 @@ export function AccountSettings() {
   useEffect(loadOpenLibrary, [status, loadOpenLibrary]);
   useLibraryChanged(loadOpenLibrary);
 
-  /** The account as the server has it now; if someone added this person to an
-   * organization since, it shows, as it does after signing in. */
-  function joinedMeanwhile(before: AccountStatus, fresh: AccountStatus) {
-    setStatus(fresh);
-    const joined = fresh.memberships.some((m) => !before.memberships.some((b) => b.orgId === m.orgId));
-    if (joined) void showTeamLibraryAfterSignIn(fresh.memberships);
-  }
-
-  // Waiting to be added: look again whenever they come back to the app.
-  const waiting = status?.signedIn && status.memberships.length === 0 ? status : null;
+  // Added to an organization, or taken out of one, while this page is open
+  // (`useAccountWatch`, which also shows the right library).
   useEffect(() => {
-    if (!waiting) return;
-    let live = true;
-    const check = () => void refreshAccount().then((fresh) => live && joinedMeanwhile(waiting, fresh), () => {});
-    window.addEventListener("focus", check);
-    return () => {
-      live = false;
-      window.removeEventListener("focus", check);
-    };
-  }, [waiting]);
+    const onNews = (e: Event) => setStatus((e as CustomEvent<AccountNews>).detail.status);
+    window.addEventListener(ACCOUNT_EVENT, onNews);
+    return () => window.removeEventListener(ACCOUNT_EVENT, onNews);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -129,7 +120,7 @@ export function AccountSettings() {
         setStatus(s);
         // Then check with the server, quietly: it may have signed this
         // computer out, or added an organization.
-        if (s.signedIn) void refreshAccount().then((fresh) => live && joinedMeanwhile(s, fresh), () => {});
+        if (s.signedIn) void refreshAccount().then((fresh) => announceAccount(fresh), () => {});
       })
       .catch(() => live && setUnavailable(true));
     return () => {
@@ -140,7 +131,11 @@ export function AccountSettings() {
   async function run(kind: "in" | "out" | "everywhere", action: () => Promise<AccountStatus>) {
     setBusy(kind);
     try {
-      setStatus(await action());
+      const s = await action();
+      setStatus(s);
+      announceAccount(s, true);
+      // The sync line may still say signed out.
+      if (s.signedIn) void librarySyncNow().catch(() => undefined);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
     } finally {
@@ -184,7 +179,9 @@ export function AccountSettings() {
     try {
       const result = await action();
       if (success) toast.success(success(result));
-      setStatus(await refreshAccount());
+      const fresh = await refreshAccount();
+      setStatus(fresh);
+      announceAccount(fresh, true);
       return true;
     } catch (err) {
       toast.error(err instanceof Error ? err.message : String(err));
@@ -208,6 +205,7 @@ export function AccountSettings() {
           try {
             const s = await signIn(link);
             setStatus(s);
+            announceAccount(s, true);
             void showTeamLibraryAfterSignIn(s.memberships);
             return true;
           } catch (err) {
@@ -217,10 +215,11 @@ export function AccountSettings() {
             setBusy(null);
           }
         }
-        return orgAction(
+        let org: TeamOrg | null = null;
+        const done = await orgAction(
           async () => {
             const r = await acceptInvite(link);
-            showTeamLibrary([r.membership]);
+            org = r.membership;
             return r;
           },
           (r) =>
@@ -228,6 +227,9 @@ export function AccountSettings() {
               ? `Joined ${r.membership.orgName} as ${roleLabel(r.membership.role).toLowerCase()}.`
               : `You're already in ${r.membership.orgName}.`,
         );
+        // Only now does this computer know it's in that organization.
+        if (done && org) showTeamLibrary([org]);
+        return done;
       }}
     />
   );
@@ -303,6 +305,7 @@ export function AccountSettings() {
         </p>
         {status.displayName && <p className="text-xs text-muted-foreground">{status.email}</p>}
       </div>
+      <Invitations invitations={status.invitations ?? []} onAnswer={answerAndShow} />
       {status.memberships.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           You&apos;re not in an organization yet. Ask an owner or admin to add {status.email ?? "you"} to theirs.
@@ -347,7 +350,7 @@ export function AccountSettings() {
                   myUserId={status.userId}
                   onLeft={() => {
                     setOpenOrg(null);
-                    void refreshAccount().then(setStatus, () => {});
+                    void refreshAccount().then((fresh) => announceAccount(fresh), () => {});
                   }}
                 />
               )}

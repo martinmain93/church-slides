@@ -41,6 +41,7 @@ import { useLibraryChanged } from "@/lib/assistantConnect";
 import { LibrarySwitcher } from "@/components/LibrarySwitcher";
 import { TeamLibraryOpener } from "@/components/TeamLibraryOpener";
 import { loadLibraryLook } from "@/lib/displayLook";
+import { useAccountWatch } from "@/lib/accountWatch";
 import { downloadingHint, useLibrarySync } from "@/lib/librarySync";
 import { useAssistantImport } from "@/lib/assistantImport";
 import { loadAudioInputPrefs } from "@/lib/audioInputPrefs";
@@ -114,6 +115,7 @@ function Inner() {
   const toast = useToast();
   // The organization library's change notices, for as long as the app runs.
   const librarySync = useLibrarySync();
+  const { waiting: waitingToJoin, invitations } = useAccountWatch(librarySync);
   const [view, setView] = useState<View>({ kind: "home" });
   const [reloadKey, setReloadKey] = useState(0);
   const [recordServices, setRecordServices] = useState(true);
@@ -366,7 +368,14 @@ function Inner() {
             {view.kind === "home" && (
               <HomeScreen
                 reloadKey={reloadKey}
-                emptyHint={librarySync.downloading ? downloadingHint(librarySync) : undefined}
+                invitations={invitations}
+                emptyHint={
+                  librarySync.downloading
+                    ? downloadingHint(librarySync)
+                    : waitingToJoin
+                      ? `No services yet. Joining a team? Ask an owner or admin to add ${waitingToJoin}, and theirs show up here.`
+                      : undefined
+                }
                 onCreateSetlist={() => void services.create()}
                 onCopySetlist={(id) => void services.copy(id)}
                 onOpenSetlist={(id) => setView({ kind: "setlist", id })}

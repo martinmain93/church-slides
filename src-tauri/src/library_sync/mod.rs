@@ -93,7 +93,9 @@ impl LibrarySync {
                         if waiting > 0 || pull_due(org, &last_pull) {
                             let previous = me.status();
                             let downloading = !downloaded.contains(org)
-                                && with_conn(&db, local::cursor).is_ok_and(|seq| seq == 0);
+                                && with_conn(&db, local::cursor).is_ok_and(|seq| seq == 0)
+                                // A library just moved in is going up, not coming down.
+                                && waiting == 0;
                             me.set(&app, SyncStatus { org_id: Some(org.clone()), state: "syncing", waiting, message: previous.message.clone(), downloading });
                             let changed = || {
                                 let _ = app.emit(crate::library_watch::LIBRARY_CHANGED_EVENT, ());

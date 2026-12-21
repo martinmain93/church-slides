@@ -28,6 +28,15 @@ export interface PendingMember {
   expiresAt: number;
 }
 
+/** An organization that added me by email, waiting for my yes (I'm already in
+ * another one). */
+export interface Invitation {
+  id: string;
+  orgId: string;
+  orgName: string;
+  role: Role;
+}
+
 export interface BandLink {
   device: { id: string; name: string; canLead: boolean };
   /** Open on a phone or tablet; shown once. */
@@ -66,6 +75,9 @@ export function orgApi(api: ApiCall) {
     createInvite: (orgId: string, role: Role) => api<{ url: string }>("POST", `${org(orgId)}/invites`, { role }),
     acceptInvite: (invite: string) =>
       api<{ membership: { orgId: string; orgName: string; role: Role }; joined: boolean }>("POST", "/invites/accept", { invite: invite.trim() }),
+    /** Join an organization that added me by email, or say no to it. */
+    acceptInvitation: (id: string) => api<unknown>("POST", `/me/invitations/${encodeURIComponent(id)}/accept`),
+    declineInvitation: (id: string) => api<unknown>("DELETE", `/me/invitations/${encodeURIComponent(id)}`),
     /** A one-use address for this computer to connect to the live room as the operator. */
     createLiveTicket: (orgId: string) => api<{ url: string }>("POST", `${org(orgId)}/live/ticket`),
     /** Whether the organization's service is live now. */
