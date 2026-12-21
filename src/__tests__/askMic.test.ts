@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startRecording, toWav } from "@/assistant/mic";
@@ -110,4 +112,9 @@ describe("a WAV for the gateway", () => {
     expect(rate).toBe(16_000);
     expect(samples).toHaveLength(16_000);
   });
+});
+
+it("the web app's headers let its own page open the microphone", () => {
+  const headers = readFileSync("web/public/_headers", "utf8");
+  expect(headers).toContain("microphone=(self)");
 });
