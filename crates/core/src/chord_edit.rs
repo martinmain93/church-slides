@@ -151,7 +151,7 @@ pub fn chord_edit_lines(
         return Err(ERR_TOO_LONG.to_string());
     }
     if root.is_some() {
-        paint(&mut lines, &stream);
+        paint(&mut lines, &stream, false);
     }
     Ok(lines
         .into_iter()
@@ -189,7 +189,7 @@ pub fn chart_on_words(body: &str, chart_json: Option<&str>) -> Option<String> {
     if body_words.len() == stream.len() && body_words.iter().zip(&stream).all(|(a, b)| *a == b.norm) {
         return None;
     }
-    let spans = paint(&mut lines, &stream);
+    let spans = paint(&mut lines, &stream, true);
     // Only when the chords found their words: a chart for other words (a
     // different arrangement, another song's sheet) is shown as it is.
     let on_words = stream.iter().filter(|w| !w.symbols.is_empty()).count();
@@ -214,7 +214,7 @@ pub fn chart_on_slides(slides: &[crate::song_edit_order::OrderedSlide], chart_js
     if stream.is_empty() || too_long(&lines, stream.len()) {
         return None;
     }
-    let mut spans = paint(&mut lines, &stream);
+    let mut spans = paint(&mut lines, &stream, true);
     paint_lines_alone(&mut lines, &stream, &mut spans);
     if lines.iter().flat_map(|l| &l.words).all(|w| w.chords.is_empty()) {
         return None;
@@ -228,11 +228,16 @@ pub fn chart_on_slides(slides: &[crate::song_edit_order::OrderedSlide], chart_js
 fn redrawn(
     root: &Value,
     lines: &[BodyLine],
-    spans: &[Span],
+    spans: &[Option<Span>],
     starts: impl Fn(&BodyLine, &[CanonSection]) -> bool,
 ) -> Option<String> {
     let stream = stream_of(root);
     let runs = instrumentals_of(root);
+    let held = spans.iter().flatten().flat_map(|s| s.held.iter().copied()).collect();
+    let after: Vec<Vec<usize>> = runs
+        .iter()
+        .map(|r| r.before_word.checked_sub(1).map(|b| played_after(b, spans, &held, &stream)).unwrap_or_default())
+        .collect();
     let mut sections: Vec<CanonSection> = runs
         .iter()
         .filter(|r| r.before_word == 0)
@@ -262,7 +267,7 @@ fn redrawn(
             .collect();
         sections.last_mut()?.stanzas.push(stanza);
         let goes_on = slides.get(i + 1).is_some_and(|n| !starts(&n[0], &sections));
-        for run in runs.iter().filter(|r| played_after(r, i, spans, &stream)) {
+        for (run, _) in runs.iter().zip(&after).filter(|(_, slides)| slides.contains(&i)) {
             // In the middle of a section it stays in it, so the section isn't cut in two.
             if goes_on || sections.last()?.label == run.label {
                 sections.last_mut()?.stanzas.push(run.lines.clone());
@@ -281,8 +286,16 @@ fn redrawn(
     serde_json::to_string(&chart).ok()
 }
 
-/// The first and last chart words a slide holds, once it's been found.
-type Span = Option<(usize, usize)>;
+/// The chart words a slide holds, once it's been found.
+#[derive(Clone)]
+struct Span {
+    held: Vec<usize>,
+    last: usize,
+    /// How many words the slide has after that one.
+    trailing: usize,
+    /// Found as it is, not line by line.
+    whole: bool,
+}
 
 /// Lines of chords alone, together: `before_word` is the next sung word's
 /// place in the stream.
@@ -331,18 +344,20 @@ fn instrumentals_of(root: &Value) -> Vec<Instrumental> {
     out
 }
 
-/// Whether `run` comes right after this slide: the slide ends on the word
-/// before it, or on that word's line when the line's end was reworded (and the
-/// next slide doesn't carry the line on).
-fn played_after(run: &Instrumental, slide: usize, spans: &[Span], stream: &[StreamWord]) -> bool {
-    let (Some(before), Some(Some((_, last)))) = (run.before_word.checked_sub(1), spans.get(slide).copied()) else {
-        return false;
-    };
+/// Which slides the chords alone before chart word `before + 1` come after:
+/// those that end on `before`, or as near as their rewording leaves them.
+fn played_after(before: usize, spans: &[Option<Span>], held: &std::collections::HashSet<usize>, stream: &[StreamWord]) -> Vec<usize> {
     let line = |w: usize| stream.get(w).map(|w| (w.section, w.stanza, w.line));
-    last == before
-        || (last < before
-            && line(last) == line(before)
-            && !spans.get(slide + 1).copied().flatten().is_some_and(|(first, _)| first > last && line(first) == line(before)))
+    let ends = |s: &Span| {
+        s.last <= before
+            && (s.last + 1..=before).all(|w| !held.contains(&w))
+            && (s.last == before || line(s.last) == line(before) || before - s.last <= s.trailing + 2)
+    };
+    let at = |whole: bool| -> Vec<usize> {
+        spans.iter().enumerate().filter(|(_, s)| s.as_ref().is_some_and(|s| s.whole == whole && ends(s))).map(|(i, _)| i).collect()
+    };
+    let whole = at(true);
+    if whole.is_empty() { at(false) } else { whole }
 }
 
 /// Put `symbols` on the word at `line` / `word` (empty removes them).
@@ -461,27 +476,45 @@ pub fn place_word_chord(
 }
 
 /// Each slide's chords on its words, and which chart words each one holds.
-fn paint(lines: &mut [BodyLine], stream: &[StreamWord]) -> Vec<Span> {
+/// `reading`: for showing only. A line with fewer than half its words in the
+/// chart is a new line, and a word it happens to share has no chord.
+fn paint(lines: &mut [BodyLine], stream: &[StreamWord], reading: bool) -> Vec<Option<Span>> {
     let mut hint = 0i64;
     let slides = lines.last().map(|l| l.slide + 1).unwrap_or(0);
-    let mut spans = vec![None; slides];
-    for (slide, span) in spans.iter_mut().enumerate() {
+    let mut spans = Vec::with_capacity(slides);
+    for slide in 0..slides {
         let targets = slide_targets(lines, slide);
-        paint_run(lines, stream, &targets, &mut hint, span);
+        let norms: Vec<&str> = targets.iter().map(|t| t.norm.as_str()).collect();
+        let Some(at) = locate(stream, &norms, hint) else {
+            spans.push(None);
+            continue;
+        };
+        hint = at as i64 + norms.len() as i64;
+        let mut on = align(stream, at, &norms);
+        if reading {
+            for line in targets.chunk_by(|a, b| a.global_line == b.global_line).scan(0, |i, l| {
+                let start = *i;
+                *i += l.len();
+                Some(start..*i)
+            }) {
+                let line = &mut on[line];
+                if line.iter().flatten().count() * 2 < line.len() {
+                    line.fill(None);
+                }
+            }
+        }
+        for (t, si) in targets.iter().zip(&on) {
+            if let Some(si) = *si {
+                lines[t.global_line].words[t.word].chords = stream[si].symbols.join(" ");
+            }
+        }
+        let held: Vec<usize> = on.iter().flatten().copied().collect();
+        spans.push(held.iter().copied().max().map(|last| {
+            let trailing = on.iter().rev().take_while(|w| **w != Some(last)).count();
+            Span { held, last, trailing, whole: true }
+        }));
     }
     spans
-}
-
-/// Find `targets` in the chart and put its chords on them.
-fn paint_run(lines: &mut [BodyLine], stream: &[StreamWord], targets: &[Target], hint: &mut i64, span: &mut Span) {
-    let norms: Vec<&str> = targets.iter().map(|t| t.norm.as_str()).collect();
-    let Some(at) = locate(stream, &norms, *hint) else { return };
-    *hint = at as i64 + norms.len() as i64;
-    for (t, si) in targets.iter().zip(align(stream, at, &norms)) {
-        let Some(si) = si else { continue };
-        lines[t.global_line].words[t.word].chords = stream[si].symbols.join(" ");
-        *span = Some(span.map_or((si, si), |(a, b)| (a.min(si), b.max(si))));
-    }
 }
 
 /// A line by itself has to be this long to be found: a shorter one is in many
@@ -489,16 +522,43 @@ fn paint_run(lines: &mut [BodyLine], stream: &[StreamWord], targets: &[Target], 
 const ALONE_WORDS: usize = 3;
 
 /// For slides `paint` didn't find: a line added to a short slide, or lines of
-/// two sections put together. Each of its lines is looked for by itself.
-fn paint_lines_alone(lines: &mut [BodyLine], stream: &[StreamWord], spans: &mut [Span]) {
+/// two sections put together. Each of its lines that's a whole line of the
+/// chart is found by itself.
+fn paint_lines_alone(lines: &mut [BodyLine], stream: &[StreamWord], spans: &mut [Option<Span>]) {
+    let chart: Vec<&[StreamWord]> = stream
+        .chunk_by(|a, b| (a.section, a.stanza, a.line) == (b.section, b.stanza, b.line))
+        .collect();
+    let starts: Vec<usize> = chart
+        .iter()
+        .scan(0, |at, l| {
+            let start = *at;
+            *at += l.len();
+            Some(start)
+        })
+        .collect();
     for (slide, span) in spans.iter_mut().enumerate() {
         if span.is_some() {
             continue;
         }
         let targets = slide_targets(lines, slide);
-        let mut hint = 0i64;
-        for line in targets.chunk_by(|a, b| a.global_line == b.global_line).filter(|l| l.len() >= ALONE_WORDS) {
-            paint_run(lines, stream, line, &mut hint, span);
+        let mut near = 0usize;
+        for t in targets.chunk_by(|a, b| a.global_line == b.global_line) {
+            let same = (0..chart.len())
+                .filter(|&c| t.len() >= ALONE_WORDS && chart[c].len() == t.len() && chart[c].iter().zip(t).all(|(w, t)| w.norm == t.norm))
+                .min_by_key(|&c| starts[c].abs_diff(near));
+            // Words after the last one found: this line's, when it isn't there.
+            let Some(c) = same else {
+                if let Some(s) = span {
+                    s.trailing += t.len();
+                }
+                continue;
+            };
+            near = starts[c] + t.len();
+            for (k, t) in t.iter().enumerate() {
+                lines[t.global_line].words[t.word].chords = stream[starts[c] + k].symbols.join(" ");
+            }
+            let held = span.take().map_or(Vec::new(), |s| s.held);
+            *span = Some(Span { held: held.into_iter().chain(starts[c]..near).collect(), last: near - 1, trailing: 0, whole: false });
         }
     }
 }
@@ -611,33 +671,42 @@ const LOCATE_WORDS: usize = 48;
 /// at its start still find it.
 const LOCATE_STARTS: usize = 4;
 
-/// The place in `stream` where `target` has the most words in common, in
-/// order, at least 60%, preferring the one nearest `hint`. A word added to or
-/// taken out of the slide since the chart was written still finds it.
+/// Where `target` is in `stream`: exactly as it is, or else the place with the
+/// most words in common, in order, at least 60% — the closest together, then
+/// the one nearest `hint`. A word added to or taken out of the slide since the
+/// chart was written still finds it.
 fn locate(stream: &[StreamWord], target: &[&str], hint: i64) -> Option<usize> {
     let probe = &target[..target.len().min(LOCATE_WORDS)];
     let n = probe.len();
     if n == 0 {
         return None;
     }
+    let away = |i: usize| (i as i64 - hint).abs();
+    // Its own words come before a place that starts on a stray copy of its
+    // first one and has them all a little further on.
+    let exact = (0..(stream.len() + 1).saturating_sub(n)).filter(|&i| probe.iter().zip(&stream[i..]).all(|(w, s)| *w == s.norm));
+    if let Some(at) = exact.min_by_key(|&i| away(i)) {
+        return Some(at);
+    }
     let starts = &probe[..n.min(LOCATE_STARTS)];
-    let mut best: Option<usize> = None;
-    let mut best_score = 0usize;
+    let mut best: Option<(usize, usize, usize)> = None;
     for i in 0..stream.len() {
         // A window that starts on a word the slide doesn't begin with does no
         // better than the one at that word.
         if !starts.contains(&stream[i].norm.as_str()) {
             continue;
         }
-        let score = common_run(probe, &stream[i..window_end(stream, i, n)]).len();
-        let closer = score == best_score
-            && best.is_some_and(|b| (i as i64 - hint).abs() < (b as i64 - hint).abs());
-        if score > best_score || closer {
-            best_score = score;
-            best = Some(i);
+        let run = common_run(probe, &stream[i..window_end(stream, i, n)]);
+        let (Some(first), Some(last)) = (run.first(), run.last()) else { continue };
+        let (score, span) = (run.len(), last.1 - first.1);
+        let better = best.is_none_or(|(at, s, sp)| {
+            score > s || (score == s && (span < sp || (span == sp && away(i) < away(at))))
+        });
+        if better {
+            best = Some((i, score, span));
         }
     }
-    best.filter(|_| (best_score as f64) / (n as f64) >= 0.6)
+    best.filter(|&(_, score, _)| (score as f64) / (n as f64) >= 0.6).map(|(at, _, _)| at)
 }
 
 /// A little past the slide's length, for words taken out of the slide.

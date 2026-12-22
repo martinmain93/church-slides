@@ -378,4 +378,26 @@ mod tests {
         // The library's own is as it was.
         assert_eq!(lib.song_chart(song, None, None).unwrap().unwrap().sections.len(), 4);
     }
+
+    #[test]
+    fn a_reworded_slide_keeps_its_own_chord_and_the_interlude_after_it() {
+        let chart = r#"{"version":1,"key":"G","sections":[
+            {"label":"Verse 1","stanzas":[[{"text":"Morning comes over the water","chords":[{"pos":0,"chord":"G"}]},{"text":"And still the harbour waits","chords":[{"pos":0,"chord":"C"}]}]]},
+            {"label":"Interlude","stanzas":[[{"text":"","chords":[{"pos":0,"chord":"Em"}]}]]},
+            {"label":"Bridge","stanzas":[[{"text":"And we will walk the shore","chords":[{"pos":0,"chord":"Am"}]}]]}]}"#;
+        let shown = |own: &str| {
+            let c = shown_chart("", Some(own), chart).unwrap();
+            c.sections
+                .iter()
+                .map(|s| (s.label.clone(), s.stanzas.iter().flatten().flat_map(|l| &l.chords).map(|c| c.chord.clone()).collect::<Vec<_>>().join(" ")))
+                .collect::<Vec<_>>()
+        };
+        let row = |label: &str, chords: &str| (label.to_string(), chords.to_string());
+        // The bridge by itself: its "And" isn't the verse's.
+        let bridge = r#"[{"section":{"type":"bridge","number":1},"lyrics":"And we will walk the shore"}]"#;
+        assert_eq!(shown(bridge), [row("Bridge", "Am")]);
+        // The verse's last line rewritten.
+        let verse = r#"[{"section":{"type":"verse","number":1},"lyrics":"Morning comes over the water\nWe gather singing here"},{"section":{"type":"bridge","number":1},"lyrics":"And we will walk the shore"}]"#;
+        assert_eq!(shown(verse), [row("Verse 1", "G"), row("Interlude", "Em"), row("Bridge", "Am")]);
+    }
 }

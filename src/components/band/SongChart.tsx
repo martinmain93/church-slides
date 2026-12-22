@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { ChordLyrics } from "@/components/band/ChordLyrics";
-import { alignSlides, transposeLines, type AlignedSlide, type ChartLine, type ChordChart } from "@/lib/chords/chart";
+import { alignRewordedSlides, transposeLines, type AlignedSlide, type ChartLine, type ChordChart } from "@/lib/chords/chart";
 import { transposeKey } from "@/lib/chords/chord";
 import { sectionLabel, tokenize, type ParsedSection } from "@/lib/parseSong";
 import { layoutFlow, type FlowLine } from "@/lib/presentation/flow";
@@ -62,7 +62,7 @@ export function SongChart({
   const aligned = useMemo<AlignedSlide[]>(
     () =>
       chart
-        ? alignSlides(chart, slides)
+        ? alignRewordedSlides(chart, slides)
         : slides.map((s) => ({ lines: s.lyrics.split("\n").map((text) => ({ text, chords: [] })), after: [], matched: false })),
     [chart, slides],
   );

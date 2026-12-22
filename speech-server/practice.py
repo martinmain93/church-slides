@@ -335,7 +335,9 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
             log.warning("practice failed listener=%s: %s", listener, exc)
             code = 1011
         finally:
-            if reporter is not None:
+            # One that never got to listen because of us isn't held against
+            # their day: the app keeps trying, and each one counts.
+            if reporter is not None and not (code == 1011 and not ready.is_set()):
                 # its own thread, not awaited: a handler cancelled while
                 # closing still sends it
                 threading.Thread(target=reporter.report, args=(totals(True),), daemon=True).start()

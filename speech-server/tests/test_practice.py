@@ -185,6 +185,20 @@ def test_an_engine_that_stops_is_an_error_to_retry(mode):
         assert closed(ws) == 1011
 
 
+@pytest.mark.parametrize("mode, counted", [("sys.exit(1)", False), ('out({"type": "listening"})', True)])
+def test_one_that_never_started_isnt_counted(mode, counted):
+    rep = Reporter()
+    with client(mode, reporter=rep).websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        ws.receive_json()
+        if counted:
+            ws.receive_json()
+            ws.send_text(json.dumps({"type": "end"}))
+        assert closed(ws) == (1000 if counted else 1011)
+    time.sleep(0.2)
+    assert bool(rep.got) == counted
+
+
 def test_silence_ends_it(monkeypatch):
     monkeypatch.setattr(practice, "IDLE_S", 0.2)
     with client().websocket_connect("/practice", headers=auth()) as ws:

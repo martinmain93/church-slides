@@ -214,6 +214,83 @@ export interface AlignedSlide {
   matched: boolean;
 }
 
+/**
+ * Where in the chart stream a slide's words appear: exact run first; failing
+ * that, the window with the most words in common (lyrics edited slightly).
+ */
+function locate(stream: StreamWord[], target: string[], hint: number): number | null {
+  const n = target.length;
+  if (n === 0 || stream.length < n) return null;
+  let best: number | null = null;
+  let bestScore = 0;
+  for (let i = 0; i + n <= stream.length; i++) {
+    let score = 0;
+    for (let j = 0; j < n; j++) if (stream[i + j]!.word === target[j]) score += 1;
+    // Prefer the occurrence nearest the hint (the previous slide's end), so a
+    // chorus written out twice with different chords picks the right copy.
+    if (score > bestScore || (score === bestScore && best !== null && Math.abs(i - hint) < Math.abs(best - hint))) {
+      bestScore = score;
+      best = i;
+    }
+  }
+  return bestScore / n >= 0.6 ? best : null;
+}
+
+/**
+ * Place chords onto every slide of a song.
+ *
+ * `slides` is the resolved sequence as the projector plays it (leading blank
+ * included, lyrics as shown). The synthetic blank slide (empty lyrics) at the
+ * start of the song gets the chart's intro — whatever chord-only lines come
+ * before the first sung word.
+ */
+export function alignSlides(chart: ChordChart, slides: { lyrics: string }[]): AlignedSlide[] {
+  const stream = buildStream(chart);
+  let hint = 0;
+  return slides.map((slide) => {
+    const lines = slide.lyrics.split("\n");
+    if (slide.lyrics.trim() === "") {
+      const intro = stream.instrumentals.filter((r) => r.beforeWord === 0);
+      return { lines: [], after: intro.map(({ label, lines }) => ({ label, lines })), matched: intro.length > 0 };
+    }
+    const lineToks = lines.map((l) =>
+      rawTokens(l)
+        .map((t) => ({ ...t, word: normWord(t.raw) }))
+        .filter((t): t is typeof t & { word: string } => t.word !== null),
+    );
+    const target = lineToks.flat().map((t) => t.word);
+    const at = locate(stream.words, target, hint);
+    if (at === null) {
+      return { lines: lines.map((text) => ({ text, chords: [] })), after: [], matched: false };
+    }
+    hint = at + target.length;
+    let k = at;
+    const aligned = lines.map((text, li) => {
+      const chords: PlacedChord[] = [];
+      const rowToks = lineToks[li]!;
+      rowToks.forEach((tok, ti) => {
+        const sw = stream.words[k++];
+        if (!sw || sw.word !== tok.word) return;
+        const isLastOnLine = ti === rowToks.length - 1;
+        for (const c of sw.chords) {
+          const off = isLastOnLine && c.offset >= tok.raw.length
+            ? c.offset
+            : Math.min(c.offset, tok.raw.length);
+          chords.push({ pos: tok.start + off, chord: c.chord });
+        }
+      });
+      return { text, chords };
+    });
+    const end = at + target.length;
+    const after = stream.instrumentals
+      .filter((r) => r.beforeWord === end)
+      .map(({ label, lines }) => ({ label, lines }));
+    return { lines: aligned, after, matched: true };
+  });
+}
+
+// --- The same for slides worded differently ----------------------------------
+
 /** Words of a slide compared when finding it. */
 const LOCATE_WORDS = 48;
 /** A slide is found from one of its first few words, so up to three added at
@@ -224,31 +301,33 @@ const ALONE_WORDS = 3;
 
 // The three below are the shared core's (`chord_edit.rs`: `locate`, `align`,
 // `common_run`), so the phone and the browser put a chord on the same word.
+// For showing a chart only: the editor saves what `alignSlides` gives it.
 
 /**
- * Where in the chart stream a slide's words appear: the place with the most
- * words in common, in order, at least 60%. A word added or taken out since the
- * chart was written still finds it.
+ * Where in the chart stream a reworded slide's words appear: exactly as they
+ * are, or else the place with the most words in common, in order, at least
+ * 60% — the closest together, then the one nearest `hint`.
  */
-function locate(stream: StreamWord[], target: string[], hint: number): number | null {
+function locateReworded(stream: StreamWord[], target: string[], hint: number): number | null {
   const probe = target.slice(0, LOCATE_WORDS);
   const n = probe.length;
+  if (n === 0) return null;
+  const nearest = (at: number[]) => at.reduce((a, b) => (Math.abs(b - hint) < Math.abs(a - hint) ? b : a));
+  const exact = stream.flatMap((_, i) => (probe.every((w, j) => stream[i + j]?.word === w) ? [i] : []));
+  if (exact.length > 0) return nearest(exact);
   const starts = new Set(probe.slice(0, LOCATE_STARTS));
-  let best: number | null = null;
-  let bestScore = 0;
-  for (let i = 0; i < stream.length; i++) {
-    if (!starts.has(stream[i]!.word)) continue;
-    let score = 0;
-    while (score < n && stream[i + score]?.word === probe[score]) score++;
-    if (score < n) score = commonRun(probe, stream.slice(i, windowEnd(i, n))).length;
-    // Prefer the occurrence nearest the hint (the previous slide's end), so a
-    // chorus written out twice with different chords picks the right copy.
-    if (score > bestScore || (score === bestScore && best !== null && Math.abs(i - hint) < Math.abs(best - hint))) {
-      bestScore = score;
-      best = i;
+  let best: { at: number; score: number; span: number } | null = null;
+  for (let at = 0; at < stream.length; at++) {
+    if (!starts.has(stream[at]!.word)) continue;
+    const run = commonRun(probe, stream.slice(at, windowEnd(at, n)));
+    const score = run.length;
+    const span = run.at(-1)![1] - run[0]![1];
+    const closer = () => Math.abs(at - hint) < Math.abs(best!.at - hint);
+    if (!best || score > best.score || (score === best.score && (span < best.span || (span === best.span && closer())))) {
+      best = { at, score, span };
     }
   }
-  return n > 0 && bestScore / n >= 0.6 ? best : null;
+  return best && best.score / n >= 0.6 ? best.at : null;
 }
 
 /** A little past the slide's length, for words taken out of the slide. */
@@ -308,21 +387,16 @@ function alignWords(stream: StreamWord[], at: number, target: string[]): (number
 }
 
 /**
- * Place chords onto every slide of a song.
- *
- * `slides` is the resolved sequence as the projector plays it (leading blank
- * included, lyrics as shown). The synthetic blank slide (empty lyrics) at the
- * start of the song gets the chart's intro — whatever chord-only lines come
- * before the first sung word.
+ * `alignSlides` for a chart that's only read (the band screens, practising),
+ * where a service's slides may be worded differently from the chart: a line
+ * added, words changed. Chords stay on the words they were on, and a word
+ * with none in the chart has none.
  */
-export function alignSlides(chart: ChordChart, slides: { lyrics: string }[]): AlignedSlide[] {
+export function alignRewordedSlides(chart: ChordChart, slides: { lyrics: string }[]): AlignedSlide[] {
   const { words: stream, instrumentals } = buildStream(chart);
+  const lineWords = new Map<number, number[]>();
+  stream.forEach((w, i) => lineWords.set(w.line, [...(lineWords.get(w.line) ?? []), i]));
   let hint = 0;
-  /** Find these words in the chart: which chart word each one is, or null. */
-  const find = (target: string[], near: number) => {
-    const at = locate(stream, target, near);
-    return at === null ? null : { end: at + target.length, on: alignWords(stream, at, target) };
-  };
   const found = slides.map((slide) => {
     const lines = slide.lyrics.split("\n");
     const toks = lines.map((l) =>
@@ -330,37 +404,59 @@ export function alignSlides(chart: ChordChart, slides: { lyrics: string }[]): Al
         .map((t) => ({ ...t, word: normWord(t.raw) }))
         .filter((t): t is typeof t & { word: string } => t.word !== null),
     );
-    const whole = find(toks.flat().map((t) => t.word), hint);
+    const target = toks.flat().map((t) => t.word);
+    const at = locateReworded(stream, target, hint);
     let on: (number | null)[][];
-    if (whole) {
-      hint = whole.end;
+    if (at !== null) {
+      hint = at + target.length;
+      const words = alignWords(stream, at, target);
       let k = 0;
-      on = toks.map((row) => row.map(() => whole.on[k++]!));
+      on = toks.map((row) => {
+        const line = row.map(() => words[k++]!);
+        // Fewer than half its words in the chart: a new line, and a word it
+        // happens to share has no chord.
+        return line.filter((w) => w !== null).length * 2 < line.length ? line.map(() => null) : line;
+      });
     } else {
       // A line added to a short slide, or lines of two sections put together:
-      // each line is looked for by itself.
+      // each line that's a whole line of the chart is found by itself.
       let near = 0;
       on = toks.map((row) => {
-        const alone = row.length >= ALONE_WORDS ? find(row.map((t) => t.word), near) : null;
-        if (alone) near = alone.end;
-        return alone?.on ?? row.map(() => null);
+        const same = [...lineWords.values()].filter(
+          (l) => row.length >= ALONE_WORDS && l.length === row.length && l.every((w, i) => stream[w]!.word === row[i]!.word),
+        );
+        if (same.length === 0) return row.map(() => null);
+        const line = same.reduce((a, b) => (Math.abs(b[0]! - near) < Math.abs(a[0]! - near) ? b : a));
+        near = line.at(-1)! + 1;
+        return line;
       });
     }
-    const held = on.flat().filter((w): w is number => w !== null);
-    return { lines, toks, on, first: Math.min(...held), last: Math.max(...held), matched: held.length > 0 };
+    const words = on.flat();
+    const held = words.filter((w): w is number => w !== null);
+    const last = Math.max(-1, ...held);
+    return { lines, toks, on, held, last, whole: at !== null, trailing: words.length - 1 - words.lastIndexOf(last) };
   });
-  const runs = (keep: (r: InstrumentalRun) => boolean) => instrumentals.filter(keep).map(({ label, lines }) => ({ label, lines }));
 
-  return found.map(({ lines, toks, on, last, matched }, i) => {
-    if (slides[i]!.lyrics.trim() === "") {
-      const intro = runs((r) => r.beforeWord === 0);
-      return { lines: [], after: intro, matched: intro.length > 0 };
-    }
-    if (!matched) return { lines: lines.map((text) => ({ text, chords: [] })), after: [], matched: false };
-    const aligned = lines.map((text, li) => {
-      const row = toks[li]!;
+  // Chord-only lines come after the slide that ends where they begin, or as
+  // near as its rewording leaves it.
+  const heldAnywhere = new Set(found.flatMap((f) => f.held));
+  const endsAt = (f: (typeof found)[number], before: number): boolean => {
+    if (f.last < 0 || f.last > before) return false;
+    for (let w = f.last + 1; w <= before; w++) if (heldAnywhere.has(w)) return false;
+    return f.last === before || stream[f.last]!.line === stream[before]!.line || before - f.last <= f.trailing + 2;
+  };
+  return found.map((f, i) => {
+    const runs = instrumentals.filter(({ beforeWord }) => {
+      if (slides[i]!.lyrics.trim() === "") return beforeWord === 0;
+      if (beforeWord === 0 || !endsAt(f, beforeWord - 1)) return false;
+      return f.whole || !found.some((o) => o.whole && endsAt(o, beforeWord - 1));
+    });
+    const after = runs.map(({ label, lines }) => ({ label, lines }));
+    if (slides[i]!.lyrics.trim() === "") return { lines: [], after, matched: after.length > 0 };
+    const lines = f.lines.map((text, li) => {
+      const row = f.toks[li]!;
       const chords = row.flatMap((tok, ti): PlacedChord[] => {
-        const w = on[li]![ti];
+        const w = f.on[li]![ti];
         if (w == null) return [];
         return stream[w]!.chords.map((c) => ({
           pos: tok.start + (ti === row.length - 1 && c.offset >= tok.raw.length ? c.offset : Math.min(c.offset, tok.raw.length)),
@@ -369,16 +465,7 @@ export function alignSlides(chart: ChordChart, slides: { lyrics: string }[]): Al
       });
       return { text, chords };
     });
-    const next = found[i + 1];
-    const after = runs(({ beforeWord }) => {
-      const before = beforeWord - 1;
-      if (last === before) return true;
-      // The end of the line before it was reworded, and the next slide doesn't
-      // carry that line on.
-      const line = stream[before]?.line;
-      return last < before && stream[last]!.line === line && !(next?.matched && next.first > last && stream[next.first]!.line === line);
-    });
-    return { lines: aligned, after, matched: true };
+    return { lines, after, matched: f.held.length > 0 };
   });
 }
 

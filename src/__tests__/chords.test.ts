@@ -11,7 +11,7 @@ import {
   transposeKey,
   keysTranspose,
 } from "@/lib/chords/chord";
-import { alignSlides, renderChordRows, type ChordChart } from "@/lib/chords/chart";
+import { alignRewordedSlides, alignSlides, renderChordRows, type ChordChart } from "@/lib/chords/chart";
 import { fromChordText, toChordText } from "@/lib/chords/editorText";
 import { decodeBytes, importChartFile } from "@/lib/chords/import";
 import { parseHeader } from "@/lib/chords/import/text";
@@ -312,7 +312,7 @@ describe("aligning a chart to slides", () => {
   });
 
   it("keeps a service's reworded slides on their chords", () => {
-    const placed = (lyrics: string) => alignSlides(chart, [{ lyrics }])[0]!.lines.map((l) => l.chords.map((c) => `${c.chord}@${c.pos}`));
+    const placed = (lyrics: string) => alignRewordedSlides(chart, [{ lyrics }])[0]!.lines.map((l) => l.chords.map((c) => `${c.chord}@${c.pos}`));
     // A line added before, one added between, and a word changed under its chord.
     expect(placed("Quietly we gather\nAmazing grace how sweet the sound\nThat saved a wretch like me")).toEqual([[], ["G@1", "C@18"], ["D@23"]]);
     expect(placed("Amazing grace how sweet the sound\nQuietly we gather here\nThat saved a wretch like me")).toEqual([["G@1", "C@18"], [], ["D@23"]]);
@@ -320,8 +320,39 @@ describe("aligning a chart to slides", () => {
     // So many new lines that only the old ones themselves can be found.
     expect(placed("Come as you are tonight\nCome with nothing in your hands\nMy chains are gone")).toEqual([[], [], ["C@0"]]);
     // The turnaround still follows, once, though the line before it ends otherwise.
-    const out = alignSlides(chart, [{ lyrics: "Amazing grace how sweet the sound" }, { lyrics: "That saved a wretch" }, { lyrics: "My chains are gone" }]);
+    const out = alignRewordedSlides(chart, [{ lyrics: "Amazing grace how sweet the sound" }, { lyrics: "That saved a wretch" }, { lyrics: "My chains are gone" }]);
     expect(out.map((a) => a.after.length)).toEqual([0, 1, 0]);
+  });
+
+  it("puts a slide on its own words, not on a stray copy of its first one", () => {
+    const line = (text: string, chord: string) => ({ text, chords: [{ pos: 0, chord }] });
+    const song: ChordChart = {
+      ...chart,
+      sections: [
+        { label: "Verse 1", stanzas: [[line("Morning comes over the water", "G")]] },
+        { label: "Chorus", stanzas: [[line("Sing with the rising tide", "D")]] },
+        { label: "Verse 2", stanzas: [[line("Evening falls on the water", "G"), line("And still the harbour waits", "C")]] },
+        { label: "Bridge", stanzas: [[line("And we will walk the shore", "Am")]] },
+      ],
+    };
+    const [, chorus, , , bridge] = ["Morning comes over the water", "Sing with the rising tide", "Evening falls on the water\nAnd still the harbour waits", "Sing with the rising tide", "And we will walk the shore"].map((lyrics) => ({ lyrics }));
+    const out = alignRewordedSlides(song, [chorus!, bridge!]);
+    expect(out[1]!.lines[0]!.chords).toEqual([{ pos: 0, chord: "Am" }]);
+    // A new line's "We" isn't the next section's either.
+    const verse = alignRewordedSlides(song, [{ lyrics: "Evening falls on the water\nWe gather singing here" }]);
+    expect(verse[0]!.lines.map((l) => l.chords)).toEqual([[{ pos: 0, chord: "G" }], []]);
+    const reworded = alignRewordedSlides(song, [chorus!, { lyrics: "And we will walk that shore" }]);
+    expect(reworded[1]!.lines[0]!.chords).toEqual([{ pos: 0, chord: "Am" }]);
+  });
+
+  it("keeps an interlude after a slide whose last line was rewritten, and only there", () => {
+    const slides = [{ lyrics: "Amazing grace how sweet the sound\nWe gather singing here" }, { lyrics: "My chains are gone" }];
+    expect(alignRewordedSlides(chart, slides).map((a) => a.after.length)).toEqual([1, 0]);
+    // A new slide that echoes the end of a line isn't that line.
+    const echo = [{ lyrics: "Amazing grace how sweet the sound\nThat saved a wretch like me" }, { lyrics: "Oh what a morning\nEverybody sing it louder\nA wretch like me" }];
+    const out = alignRewordedSlides(chart, echo);
+    expect(out.map((a) => a.after.length)).toEqual([1, 0]);
+    expect(out[1]!.matched).toBe(false);
   });
 
   it("aligns against slides resolved from the imported song", () => {
