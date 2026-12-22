@@ -7,8 +7,9 @@
  *    services by itself;
  *  - in one, it looks at the start and now and then, for an invitation to
  *    another;
- *  - once the open library's organization no longer includes this person, it
- *    goes back to this computer's own.
+ *  - once the open library's organization doesn't include the person signed
+ *    in (taken out, or someone else signed in), it goes back to this
+ *    computer's own.
  *
  * `TeamLibraryOpener` does the switching, when nothing is presented or edited.
  */
@@ -38,21 +39,26 @@ export function useAccountWatch(sync: LibrarySyncStatus): AccountWatch {
   const [signedIn, setSignedIn] = useState(false);
 
   useEffect(() => {
-    const settle = (now: AccountStatus, handled: boolean) => {
+    const settle = (now: AccountStatus, handled: boolean, starting = false) => {
       const before = known.current;
       known.current = now;
       setWaiting(now.signedIn && now.memberships.length === 0 ? (now.email ?? "your email address") : null);
       setInvitations((now.signedIn && now.invitations) || []);
       setSignedIn(now.signedIn);
-      if (!now.signedIn || !before?.signedIn || before.userId !== now.userId) return;
-      const lost = before.memberships.filter((b) => !now.memberships.some((m) => m.orgId === b.orgId));
-      const joined = now.memberships.some((m) => !before.memberships.some((b) => b.orgId === m.orgId));
-      if (lost.length > 0) {
+      if (!now.signedIn) return;
+      const same = before?.signedIn && before.userId === now.userId ? before : null;
+      const lost = same?.memberships.some((b) => !now.memberships.some((m) => m.orgId === b.orgId));
+      // Someone else signing in who has an organization is shown theirs (the
+      // sign-in asks). Otherwise, look at what's open, not only at what was
+      // lost: it may have gone while the app was closed.
+      if (starting || lost || now.memberships.length === 0) {
         void listLibraries().then((all) => {
-          const open = lost.find((l) => all.some((x) => x.open && x.id === l.orgId));
-          if (open) showOwnLibrary(open);
+          const open = all.find((l) => l.open && l.kind === "organization");
+          if (open && !now.memberships.some((m) => m.orgId === open.id)) showOwnLibrary({ orgId: open.id, orgName: open.name });
         }, () => undefined);
       }
+      if (!same) return;
+      const joined = now.memberships.some((m) => !same.memberships.some((b) => b.orgId === m.orgId));
       if (joined && !handled) void showTeamLibraryAfterSignIn(now.memberships);
     };
     const onNews = (e: Event) => {
@@ -64,8 +70,8 @@ export function useAccountWatch(sync: LibrarySyncStatus): AccountWatch {
     accountStatus().then(
       (s) => {
         if (!live) return;
-        known.current ??= s;
-        settle(known.current, true);
+        // Told of something newer while asking: that stands.
+        if (!known.current) settle(s, true, true);
         if (s.signedIn) check();
       },
       () => undefined,

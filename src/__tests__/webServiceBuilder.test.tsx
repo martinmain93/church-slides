@@ -94,6 +94,24 @@ describe("Fits next while planning", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "grace" } });
     expect(screen.queryByTestId("fits-next")).toBeNull();
   });
+
+  it("adds it in the key it was suggested in, not the one it's usually played in", async () => {
+    const lib = await library();
+    const first = await lib.createSong({ title: "First Song", body_text: GRACE });
+    await lib.saveChart(first, chartOf("G", 72) as never);
+    const same = await lib.createSong({ title: "Same Key Song", body_text: HOLY });
+    await lib.saveChart(same, chartOf("G", 72) as never);
+    const before = await lib.createSetlist("Last Sunday");
+    await lib.setItemKey(before, await lib.addSong(before, same), "A");
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, first);
+    await open(lib, id);
+    fireEvent.click(screen.getByTestId("add-to-service"));
+    const fits = await screen.findByTestId("fits-next");
+    expect(fits.textContent).toContain("Same key");
+    fireEvent.click(within(fits).getByRole("button", { name: "Add Same Key Song" }));
+    await waitFor(async () => expect((await lib.getSetlist(id))?.items[1]).toMatchObject({ song_id: same, song_key: "G" }));
+  });
 });
 
 describe("the web service page is the desktop's builder", () => {
@@ -707,13 +725,23 @@ describe("adding from the search", () => {
     await waitFor(async () => expect(await songs()).toHaveLength(2));
     expect(screen.queryByRole("button", { name: "Add again" })).toBeNull();
 
-    // In twice: the later one goes, and Undo brings it back.
-    await waitFor(() => expect(within(screen.getByTestId("service-items")).getAllByRole("button", { name: "Remove from service" })).toHaveLength(2));
+    // In twice: which one goes is chosen in the service itself.
+    const inService = () => within(screen.getByTestId("service-items")).getAllByRole("button", { name: "Remove from service" });
+    const inResults = () => within(screen.getByTestId("song-results")).queryByRole("button", { name: "Remove from service" });
+    await waitFor(() => expect(inService()).toHaveLength(2));
     fireEvent.click(row(), { detail: 1 });
-    fireEvent.click(within(screen.getByTestId("song-results")).getByRole("button", { name: "Remove from service" }), { detail: 1 });
+    expect(screen.getByRole("button", { name: "Add again" })).toBeInTheDocument();
+    expect(inResults()).toBeNull();
+    fireEvent.click(inService()[1]!);
     await waitFor(async () => expect(await songs()).toEqual([first]));
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
-    await waitFor(async () => expect(await songs()).toHaveLength(2));
+
+    // In once: taken out from here, and Undo brings it back.
+    await waitFor(() => expect(inResults()).toBeInTheDocument());
+    await settle();
+    fireEvent.click(inResults()!, { detail: 1 });
+    await waitFor(async () => expect(await songs()).toEqual([]));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Undo" })).at(-1)!);
+    await waitFor(async () => expect(await songs()).toHaveLength(1));
   });
 
   it("opens a song already in the service with Enter, on Add again", async () => {

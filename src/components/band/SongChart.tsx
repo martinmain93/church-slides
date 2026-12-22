@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef } from "react";
 
 import { ChordLyrics } from "@/components/band/ChordLyrics";
-import { alignSlides, transposeLines, type AlignedSlide, type ChartLine, type ChordChart } from "@/lib/chords/chart";
+import { alignRewordedSlides, transposeLines, type AlignedSlide, type ChartLine, type ChordChart } from "@/lib/chords/chart";
 import { transposeKey } from "@/lib/chords/chord";
 import { sectionLabel, tokenize, type ParsedSection } from "@/lib/parseSong";
 import { layoutFlow, type FlowLine } from "@/lib/presentation/flow";
@@ -62,7 +62,7 @@ export function SongChart({
   const aligned = useMemo<AlignedSlide[]>(
     () =>
       chart
-        ? alignSlides(chart, slides)
+        ? alignRewordedSlides(chart, slides)
         : slides.map((s) => ({ lines: s.lyrics.split("\n").map((text) => ({ text, chords: [] })), after: [], matched: false })),
     [chart, slides],
   );
@@ -140,11 +140,17 @@ export function SongChart({
             } ${pickable}`}
           >
             {!blank && (
-              <div className="mb-1 text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">
-                {sectionLabel(slide.section)}
+              // The bar shows beside the part being sung (useGlide marks it).
+              <div
+                data-part
+                className="relative before:absolute before:-left-2 before:inset-y-0 before:w-[3px] before:rounded-full before:bg-emerald-500/50 before:opacity-0 before:transition-opacity before:duration-700 before:content-[''] data-[singing]:before:opacity-100"
+              >
+                <div className="mb-1 text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {sectionLabel(slide.section)}
+                </div>
+                <ChordBlock lines={lines} show={showChords} timed={timed.get(i)} />
               </div>
             )}
-            {!blank && <ChordBlock lines={lines} show={showChords} timed={timed.get(i)} />}
             {showChords &&
               a.after.map((run, j) => (
                 <div key={j} className="mt-2">

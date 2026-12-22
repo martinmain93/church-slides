@@ -151,7 +151,7 @@ final class LibraryStore {
         (try? library?.practiceSongs(songId: songId, serviceId: serviceId)) ?? []
     }
 
-    func sungLines(_ songId: String) -> [SungLine] { (try? library?.sungLines(songId: songId)) ?? [] }
+    func sungLines(_ songId: String, item: String?) -> [SungLine] { (try? library?.sungLines(songId: songId, itemId: item)) ?? [] }
 
     func refreshAccount() async {
         accountState = await account.refresh()
@@ -163,13 +163,19 @@ final class LibraryStore {
     /// Signed in and waiting to be added to an organization.
     var waitingToJoin: Bool { accountState.signedIn && accountState.organizations.isEmpty }
 
+    /// Added to an organization whose library couldn't be shown yet.
+    @ObservationIgnored private var joinedWhileBusy = false
+
     /// Look again whether someone has added this person; if so, show what
     /// they were added to. Not under something being edited (`busy`).
     func checkIfAdded(busy: () -> Bool) async {
-        guard waitingToJoin, !busy() else { return }
-        await refreshAccount()
-        guard !busy(), organizationId == nil, accountState.organizations.count == 1,
+        guard waitingToJoin || joinedWhileBusy, !busy() else { return }
+        if waitingToJoin { await refreshAccount() }
+        joinedWhileBusy = false
+        guard organizationId == nil, accountState.organizations.count == 1,
               let only = accountState.organizations.first else { return }
+        // Something was opened to edit meanwhile: the next look shows it.
+        guard !busy() else { joinedWhileBusy = true; return }
         open(organization: only.id)
     }
 
@@ -266,8 +272,8 @@ final class LibraryStore {
     }
 
     func song(_ id: String) -> Song? { _ = revision; return try? library?.song(id: id) ?? nil }
-    func slides(_ id: String) -> [SongSlide] { _ = revision; return (try? library?.songSlides(id: id)) ?? [] }
-    func chart(_ id: String, key: String?) -> SongChart? { _ = revision; return try? library?.songChart(id: id, key: key) ?? nil }
+    func slides(_ id: String, item: String?) -> [SongSlide] { _ = revision; return (try? library?.songSlides(id: id, itemId: item)) ?? [] }
+    func chart(_ id: String, item: String?, key: String?) -> SongChart? { _ = revision; return try? library?.songChart(id: id, itemId: item, key: key) ?? nil }
     func service(_ id: String) -> ServiceDetail? { _ = revision; return try? library?.service(id: id) ?? nil }
 
     /// Readings saved to the library whose title or words hold `query`.

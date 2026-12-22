@@ -167,6 +167,8 @@ pub struct ServiceItem {
     pub written_key: Option<String>,
     /// A song's first sung line.
     pub first_line: Option<String>,
+    /// A song whose words or order were changed for this service.
+    pub own_version: bool,
 }
 
 #[derive(Debug, Clone, uniffi::Record)]
@@ -695,12 +697,13 @@ impl Library {
 
     /// A song's slides in the order it's sung: its Order, or each section
     /// once as written when it has none.
-    pub fn song_slides(&self, id: String) -> Result<Vec<SongSlide>, CoreError> {
+    /// `item_id`: its place in a service, which may have slides of its own.
+    pub fn song_slides(&self, id: String, item_id: Option<String>) -> Result<Vec<SongSlide>, CoreError> {
         let Some(s) = self.db.get_song(&id)? else {
             return Ok(Vec::new());
         };
         Ok(
-            song_edit_order::resolve_slides(&s.body_text, s.slide_order.as_deref())
+            song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), self.own_slides(item_id)?.as_deref())
                 .into_iter()
                 .map(|sl| SongSlide {
                     section: sl.section.label(),
@@ -713,20 +716,20 @@ impl Library {
     }
 
     /// A song's chord chart, moved to `key` (a service's key) when given, or
-    /// None if the song has no chart.
+    /// None if the song has no chart. `item_id`: its place in a service, which
+    /// may have slides of its own.
     pub fn song_chart(
         &self,
         id: String,
+        item_id: Option<String>,
         key: Option<String>,
     ) -> Result<Option<SongChart>, CoreError> {
         let Some(row) = charts::get_charts(&self.db, std::slice::from_ref(&id))?.remove(&id) else {
             return Ok(None);
         };
-        // Words edited since the chords were written: shown on the song's own
-        // words, as the computer's song view does.
         let body = self.db.get_song(&id)?.map(|s| s.body_text).unwrap_or_default();
-        let redrawn = church_slides_core::chord_edit::chart_on_words(&body, Some(&row.chart_json));
-        let Some(mut chart) = chords::parse_stored_chart(Some(redrawn.as_deref().unwrap_or(&row.chart_json))) else {
+        let own = self.own_slides(item_id)?;
+        let Some(mut chart) = practice::shown_chart(&body, own.as_deref(), &row.chart_json) else {
             return Ok(None);
         };
         // a chart with no chords placed is only words (`chartHasChords`, as on the web)
@@ -792,6 +795,8 @@ impl Library {
                     .as_ref()
                     .and_then(|id| keys.get(id).cloned().flatten());
                 ServiceItem {
+                    own_version: it.item.kind == "song"
+                        && it.item.slides_override.as_deref().and_then(song_edit_order::own_slides).is_some(),
                     id: it.item.id,
                     kind: it.item.kind,
                     title,
@@ -1160,7 +1165,7 @@ mod tests {
             first.title
         );
         assert!(lib.services().unwrap().is_empty());
-        let slides = lib.song_slides(first.id.clone()).unwrap();
+        let slides = lib.song_slides(first.id.clone(), None).unwrap();
         assert!(!slides.is_empty() && slides[0].starts_section);
     }
 
@@ -1177,14 +1182,14 @@ mod tests {
             ).unwrap();
         };
         put(&song.id, json, None);
-        let written = lib.song_chart(song.id.clone(), None).unwrap().unwrap();
+        let written = lib.song_chart(song.id.clone(), None, None).unwrap().unwrap();
         assert_eq!(
             (written.written_key.as_deref(), written.shown_key.as_deref()),
             (Some("G"), Some("G"))
         );
         assert_eq!(written.sections[0].stanzas[0][0].chords, "G     D/F#");
         let in_a = lib
-            .song_chart(song.id.clone(), Some("A".into()))
+            .song_chart(song.id.clone(), None, Some("A".into()))
             .unwrap()
             .unwrap();
         assert_eq!(in_a.shown_key.as_deref(), Some("A"));
@@ -1197,7 +1202,7 @@ mod tests {
             ),
             ("chorus", "D")
         );
-        assert!(lib.song_chart("nope".into(), None).unwrap().is_none());
+        assert!(lib.song_chart("nope".into(), None, None).unwrap().is_none());
         assert_eq!(written.key_choices.len(), 12);
         assert_eq!(key_family("Em".into()), Some(7));
 
@@ -1205,7 +1210,7 @@ mod tests {
         let unkeyed = json.replace(r#""key":"G""#, r#""key":null"#);
         put(&song.id, &unkeyed, None);
         let c = lib
-            .song_chart(song.id.clone(), Some("A".into()))
+            .song_chart(song.id.clone(), None, Some("A".into()))
             .unwrap()
             .unwrap();
         assert_eq!((c.shown_key, c.key_choices.len()), (None, 0));
@@ -1218,7 +1223,7 @@ mod tests {
             None,
         );
         let c = lib
-            .song_chart(song.id.clone(), Some("A".into()))
+            .song_chart(song.id.clone(), None, Some("A".into()))
             .unwrap()
             .unwrap();
         assert!(c.key_choices.iter().any(|k| k.key == "F#m"));
@@ -1230,7 +1235,7 @@ mod tests {
             r#"{"key":"G","sections":[{"label":"V","stanzas":[[{"text":"x","chords":[]}]]}]}"#,
             None,
         );
-        assert!(lib.song_chart(song.id.clone(), None).unwrap().is_none());
+        assert!(lib.song_chart(song.id.clone(), None, None).unwrap().is_none());
     }
 
     #[test]
@@ -1404,7 +1409,7 @@ mod tests {
         assert_eq!(received.author, draft.author);
         assert_eq!(
             other
-                .song_slides(id.clone())
+                .song_slides(id.clone(), None)
                 .unwrap()
                 .first()
                 .unwrap()

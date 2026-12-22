@@ -5,7 +5,7 @@
  * when libraries can't switch.
  */
 
-import { answerInvitation } from "@/lib/account";
+import { accountStatus, answerInvitation } from "@/lib/account";
 import type { Invitation } from "@/lib/account/orgApi";
 import { listLibraries, openLibrary } from "@/lib/tauri";
 
@@ -39,6 +39,15 @@ export async function answerAndShow(invitation: Invitation, join: boolean): Prom
 export const SHOW_OWN_LIBRARY = "church-slides:show-own-library";
 export function showOwnLibrary(left: TeamOrg): void {
   window.dispatchEvent(new CustomEvent<TeamOrg>(SHOW_OWN_LIBRARY, { detail: left }));
+}
+
+/** After saying no to opening another library: if the one that's open is an
+ * organization's this person isn't in (someone else signed in here before),
+ * the computer goes back to its own. */
+export async function leaveOthersLibrary(): Promise<void> {
+  const [now, all] = await Promise.all([accountStatus(), listLibraries()]);
+  const open = all.find((l) => l.open && l.kind === "organization");
+  if (now.signedIn && open && !now.memberships.some((m) => m.orgId === open.id)) showOwnLibrary({ orgId: open.id, orgName: open.name });
 }
 
 /** Open an organization's library; what to tell the person. */

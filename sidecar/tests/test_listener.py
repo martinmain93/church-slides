@@ -101,10 +101,56 @@ def test_it_follows_words_and_ends_with_its_input():
     got: list[dict] = []
     asyncio.run(asyncio.wait_for(listener.run(stdin, got.append, MockASRBackend(schedule)), 30))
 
-    assert got[0] == {"type": "listening"}
+    # Its sound didn't wait to be asked for, as an app's does.
+    assert [m for m in got if m["type"] != "words"][0] == {"type": "listening"}
+    assert {"type": "words", "on": True} in got
     tracks = [m for m in got if m["type"] == "track"]
     assert tracks and {t["item"] for t in tracks} == {0}
     assert all(0 <= t["word"] <= len(said) for t in tracks)
     # slides as they were sent: the leading blank isn't one
     assert {m["slide"] for m in got if m["type"] == "at"} <= {0, 1, 2}
     assert not [m for m in got if m["type"] == "failed"]
+
+
+def test_it_says_when_words_are_heard_and_when_they_stop(monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(listener.time, "monotonic", lambda: now[0])
+    got: list[dict] = []
+    client = listener.Client(listener.Place([[[], *SONG["slides"]]], (0, 0)), got.append, lambda: None)
+
+    def hear(*ends: float) -> None:
+        words = [{"text": "x", "t_start": e - 0.2, "t_end": e} for e in ends]
+        asyncio.run(client.send(json.dumps({"kind": "transcript_partial", "words": words, "is_final": False})))
+
+    client.sync()
+    assert got == []  # nothing heard yet
+    hear(1.0, 1.5)
+    now[0] += 4  # as far apart as they come in steady singing
+    client.sync()
+    hear(4.4, 5.0)
+    assert got == [{"type": "words", "on": True}]
+    now[0] += 3
+    hear(5.0)  # the same word again, settled
+    now[0] += 2
+    client.sync()
+    client.sync()
+    assert got[1:] == [{"type": "words", "on": False}]
+    hear(12.0)
+    hear(12.2)
+    hear(19.0)
+    assert not got[2:]  # one at a time: an empty room's noise
+    hear(19.0, 19.6)
+    assert got[2:] == [{"type": "words", "on": True}]
+
+
+def test_the_log_never_holds_the_words():
+    import logging
+
+    from auto_presenter.error_reports import said
+
+    record = logging.LogRecord(
+        "auto_presenter.x", logging.INFO, "f.py", 1, "song change: heard «%s» (gain %.1f)", (said("amazing grace"), 6.7), None
+    )
+    line = listener.NoWords("%(message)s").format(record)
+    assert "amazing" not in line
+    assert "gain 6.7" in line

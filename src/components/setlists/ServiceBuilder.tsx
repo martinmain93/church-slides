@@ -12,7 +12,7 @@
  * search opening over them.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -261,6 +261,17 @@ export function ServiceBuilder({
   const [chartKeys, setChartKeys] = useState<Record<string, string | null>>({});
   // What "Fits next" picks from.
   const [fitChoices, setFitChoices] = useState<ReturnType<typeof fitSongs>>([]);
+  const searchShown = !readOnly && (searchOpen || (!phone && detail?.items.length === 0));
+  // After the service's last song, in the key it's played in that day. It
+  // looks through the whole library: not on every key typed or slide picked.
+  const items = detail?.items;
+  const offerFits = searchShown && searchQuery.trim() === "";
+  const fits = useMemo(() => {
+    const last = offerFits ? items?.filter((i) => i.song_id).slice(-1)[0] : undefined;
+    const meta = last && fitChoices.find((s) => s.id === last.song_id);
+    if (!meta) return [];
+    return fitsAfter({ ...meta, key: last.song_key ?? meta.key }, fitChoices, new Set(items!.map((i) => i.song_id ?? "")));
+  }, [offerFits, items, fitChoices]);
   const gridRef = useRef<HTMLDivElement>(null);
   const programmaticScrollUntilRef = useRef<number>(0);
 
@@ -548,10 +559,12 @@ export function ServiceBuilder({
     try {
       const itemId = await library.addSong(setlistId, song.id);
       undo.push(() => takeOut([itemId]));
-      if (key) await library.setItemKey(setlistId, itemId, key);
+      // A key this library can't write (an old import's): it's in all the same.
+      const keyed = !key || (await library.setItemKey(setlistId, itemId, key).then(() => true, () => false));
       setSearchQuery("");
       await refresh();
-      if (phone) toast.success(`Added ${song.title}.`, 2000);
+      if (!keyed) toast.show(`Added ${song.title} in its usual key.`);
+      else if (phone) toast.success(`Added ${song.title}.`, 2000);
     } catch (err) {
       toast.error(`Add failed: ${err instanceof Error ? err.message : err}`);
     }
@@ -848,10 +861,6 @@ export function ServiceBuilder({
     searchQuery.trim() === ""
       ? suggested // added songs stay put (ticked), so the next click lands where aimed
       : (found?.songs ?? []);
-  // After the service's last song, in the key it's played in that day.
-  const last = searchQuery.trim() === "" ? detail.items.filter((i) => i.song_id).slice(-1)[0] : undefined;
-  const lastMeta = last && fitChoices.find((s) => s.id === last.song_id);
-  const fits = lastMeta ? fitsAfter({ ...lastMeta, key: last.song_key ?? lastMeta.key }, fitChoices, itemSongIds) : [];
   const q = searchQuery.trim().toLowerCase();
   const checkedPassage = q === "" ? null : checkReference(searchQuery);
   const typedPassage = checkedPassage && "reference" in checkedPassage ? checkedPassage.reference : null;
@@ -861,7 +870,6 @@ export function ServiceBuilder({
 
   // An empty service needs the search to get started, so it stays open
   // (on a phone it opens from the Add button instead).
-  const searchShown = !readOnly && (searchOpen || (!phone && detail.items.length === 0));
   function openSearch(tab: "songs" | "scripture") {
     setRightTab(tab);
     setSearchOpen(true);
@@ -1117,8 +1125,8 @@ export function ServiceBuilder({
       const now = Date.now();
       if (lastAdd.current.id !== song.id && now - lastAdd.current.at < DOUBLE_CLICK_MS) return;
       lastAdd.current = { id: song.id, at: now };
-      // Moved to a key that suits: added in it.
-      return handleAdd(song, fit && fit.semitones !== 0 ? fit.key : null);
+      // Added in the key it was suggested in, not the song's usual one.
+      return handleAdd(song, fit?.key ?? null);
     };
     const name = `${fit ? "fit" : "song"}:${song.id}`;
     const armed = armedAdd === name;
@@ -1127,7 +1135,12 @@ export function ServiceBuilder({
       <li key={song.id} className={cn("flex flex-wrap items-center rounded-md", open && "bg-accent ring-1 ring-primary")}>
         <button
           type="button"
-          onClick={(e) => (alreadyIn ? toggleSong(e, song.id) : pickResult(e, name, () => void add()))}
+          onClick={(e) => {
+            if (alreadyIn) return toggleSong(e, song.id);
+            pickResult(e, name, () => void add());
+            // Added, it leaves "Fits next": the keyboard's cursor with it.
+            if (fit && e.detail === 0) songSearchRef.current?.focus();
+          }}
           aria-expanded={alreadyIn ? open : undefined}
           aria-label={armed ? `Add ${song.title}` : undefined}
           data-result
@@ -1158,7 +1171,8 @@ export function ServiceBuilder({
             <KeyBadge songKey={songKey} className={phone ? "size-6 text-[11px]" : "size-5 text-[10px]"} />
           )}
           {alreadyIn && (
-            <span title="In the service">
+            // Where the "+" was, so tapping there still does something.
+            <span title="In the service" className="-my-2 -mr-3 flex size-8 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
               <Check aria-label="In the service" className="size-4 shrink-0 text-primary" />
             </span>
           )}
@@ -1166,11 +1180,7 @@ export function ServiceBuilder({
         {/* The "+" adds at once; the row takes a second click
             (a stray double click never adds twice). A song
             already in the service has no "+": its row opens. */}
-        {alreadyIn ? (
-          <span aria-hidden className="size-8 shrink-0 [@media(pointer:coarse)]:size-11" />
-        ) : (
-          <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return add(); }} />
-        )}
+        {!alreadyIn && <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return add(); }} />}
         {open && (
           <div className="flex w-full gap-2 px-3 pb-2">
             <Button
@@ -1182,14 +1192,17 @@ export function ServiceBuilder({
             >
               Add again
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1 text-destructive hover:text-destructive [@media(pointer:coarse)]:h-11"
-              onClick={(e) => songAction(e, () => void handleRemoveSong(song.id))}
-            >
-              Remove from service
-            </Button>
+            {/* In more than once, which one goes is chosen in the service. */}
+            {detail?.items.filter((i) => i.song_id === song.id).length === 1 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1 text-destructive hover:text-destructive [@media(pointer:coarse)]:h-11"
+                onClick={(e) => songAction(e, () => void handleRemoveSong(song.id))}
+              >
+                Remove from service
+              </Button>
+            )}
           </div>
         )}
       </li>

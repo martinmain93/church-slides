@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { BandLinkMaker } from "@/components/band/BandLinkMaker";
 import { Button } from "@/components/ui/button";
@@ -32,9 +32,10 @@ export function OrganizationTeam({
   const confirm = useConfirm();
   const manage = canManageTeam(membership.role);
   const [members, setMembers] = useState<Member[] | null>(null);
-  // Added by email, not signed in yet. Null until known, and on a server that
-  // can't add by email: then only the link is offered.
+  // Added by email, not signed in yet. Null until known.
   const [pending, setPending] = useState<PendingMember[] | null>(null);
+  /** Couldn't be asked: people can still be added, and it's asked again. */
+  const [missed, setMissed] = useState(false);
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<Role>("member");
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
@@ -46,7 +47,17 @@ export function OrganizationTeam({
     let live = true;
     api.listMembers(membership.orgId).then((r) => live && setMembers(r.members), fail);
     setPending(null);
-    if (manage) api.listPendingMembers(membership.orgId).then((r) => live && setPending(r.pending), () => undefined);
+    setMissed(false);
+    if (manage) {
+      api.listPendingMembers(membership.orgId).then(
+        (r) => live && setPending(r.pending),
+        () => {
+          if (!live) return;
+          setPending([]);
+          setMissed(true);
+        },
+      );
+    }
     return () => {
       live = false;
     };
@@ -54,7 +65,7 @@ export function OrganizationTeam({
   }, [membership.orgId, manage]);
 
   // Watching for someone to join: look again on coming back, and meanwhile.
-  const expecting = (pending?.length ?? 0) > 0;
+  const expecting = missed || (pending?.length ?? 0) > 0;
   useEffect(() => {
     if (!expecting) return;
     let live = true;
@@ -65,6 +76,7 @@ export function OrganizationTeam({
           if (!live) return;
           setMembers(m.members);
           setPending(p.pending);
+          setMissed(false);
         },
         () => undefined,
       );
@@ -91,13 +103,30 @@ export function OrganizationTeam({
     }
   }
 
-  async function add() {
+  /** What the last change said: the next one takes its place. */
+  const said = useRef(0);
+  const say = (message: string, undo?: () => void) => {
+    toast.dismiss(said.current);
+    said.current = toast.show(message, { variant: "success", ...(undo && { duration: 10_000, action: { label: "Undo", onClick: undo } }) });
+  };
+
+  /** Hold a place for an address, or change the role of one that has a place. */
+  async function hold(address: string, role: Role, message: (p: PendingMember, changed: boolean) => string, typed = false) {
     setBusy(true);
     try {
-      const { pending: added } = await api.addPendingMember(membership.orgId, email, inviteRole);
-      setPending((p) => [...(p ?? []).filter((x) => x.id !== added.id), added]);
-      setEmail("");
-      toast.success(`Added. Tell them to sign in as ${added.email}: we don't send an email.`);
+      const { pending: held } = await api.addPendingMember(membership.orgId, address, role);
+      const changed = !!pending?.some((x) => x.id === held.id);
+      setPending((p) => {
+        const all = p ?? [];
+        return all.some((x) => x.id === held.id) ? all.map((x) => (x.id === held.id ? held : x)) : [...all, held];
+      });
+      if (typed) {
+        setEmail("");
+        // The next person starts from the least a role can do. (A link on
+        // screen is for the role it was made with.)
+        if (!inviteUrl) setInviteRole("member");
+      }
+      say(message(held, changed));
     } catch (err) {
       fail(err);
     } finally {
@@ -105,11 +134,21 @@ export function OrganizationTeam({
     }
   }
 
+  const nowRole = (p: PendingMember) => `${p.email} will join as ${roleLabel(p.role).toLowerCase()}.`;
+  const add = () =>
+    hold(
+      email,
+      inviteRole,
+      (p, changed) => (changed ? nowRole(p) : `Added. Tell them to sign in to Church Slides as ${p.email}: we don't send an email.`),
+      true,
+    );
+
   async function withdraw(p: PendingMember) {
     setBusy(true);
     try {
       await api.removePendingMember(membership.orgId, p.id);
       setPending((all) => (all ?? []).filter((x) => x.id !== p.id));
+      say(`Removed ${p.email}.`, () => void hold(p.email, p.role, () => `${p.email} is back on the list.`));
     } catch (err) {
       fail(err);
       // Most likely they just joined: show how things stand.
@@ -215,10 +254,22 @@ export function OrganizationTeam({
             <li key={p.id} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="break-all">{p.email}</p>
-                <p className="text-xs text-muted-foreground">Hasn&apos;t joined yet</p>
+                <p className="text-xs text-muted-foreground">Hasn&apos;t joined yet: signing in with this address joins them</p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
-                <span className="text-muted-foreground">{roleLabel(p.role)}</span>
+                <select
+                  aria-label={`Role for ${p.email}`}
+                  value={p.role}
+                  disabled={busy}
+                  onChange={(e) => void hold(p.email, e.target.value as Role, nowRole)}
+                  className={selectClass}
+                >
+                  {ASSIGNABLE_ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {roleLabel(r)}
+                    </option>
+                  ))}
+                </select>
                 <Button type="button" variant="ghost" size="sm" disabled={busy} aria-label={`Remove ${p.email}`} onClick={() => void withdraw(p)}>
                   Remove
                 </Button>

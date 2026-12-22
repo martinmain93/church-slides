@@ -17,6 +17,8 @@ struct SongEditorRequest: Identifiable {
     var start: EditableSong?
     let organization: String?
     var openChords = false
+    /// Opened from a service: says that it changes the library's song.
+    var fromService: ServiceItem?
 }
 
 struct SongEditorView: View {
@@ -26,6 +28,7 @@ struct SongEditorView: View {
     let start: EditableSong
     let organization: String?
     var openChords = false
+    var fromService: ServiceItem?
     let saved: (String) -> Void
     /// The song as it was when the editor opened, or when "Keep mine" last
     /// took in another device's change.
@@ -52,11 +55,12 @@ struct SongEditorView: View {
         String(title.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
     }
 
-    init(original: EditableSong, start: EditableSong? = nil, organization: String?, openChords: Bool = false, saved: @escaping (String) -> Void) {
+    init(original: EditableSong, start: EditableSong? = nil, organization: String?, openChords: Bool = false, fromService: ServiceItem? = nil, saved: @escaping (String) -> Void) {
         _original = State(initialValue: original)
         self.start = start ?? original
         self.organization = organization
         self.openChords = openChords
+        self.fromService = fromService
         self.saved = saved
         _draft = State(initialValue: start ?? original)
     }
@@ -84,6 +88,11 @@ struct SongEditorView: View {
             Form {
                 if !canEdit {
                     Text("You can no longer edit this library.")
+                } else if let item = fromService {
+                    Text(item.ownVersion
+                        ? "This edits the song in your library. This service has its own version, which stays as it is."
+                        : "This edits the song in your library, for every service.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
                 Section {
                     TextField("Title", text: $draft.title)

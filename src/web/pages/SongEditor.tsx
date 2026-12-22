@@ -7,9 +7,9 @@ import { useEffect, useRef, useState } from "react";
 
 import { SongEditor } from "@/components/library/SongEditor";
 import { go } from "@/web/route";
-import { useTitle } from "@/web/ui";
+import { useLibraryData, useTitle } from "@/web/ui";
 
-export function SongEditorPage({ id }: { id: string | null }) {
+export function SongEditorPage({ id, from = null, itemId = null }: { id: string | null; from?: string | null; itemId?: string | null }) {
   useTitle(id ? "Edit song" : "New song");
   // Closing the tab in the second before a change is saved asks first.
   const [unsaved, setUnsaved] = useState(false);
@@ -28,19 +28,32 @@ export function SongEditorPage({ id }: { id: string | null }) {
     return () => window.removeEventListener("beforeunload", ask);
   }, [unsaved]);
 
+  // Opened from a service: say what this changes, and go back to it.
+  const { data: service } = useLibraryData(async (lib) => (from ? await lib.getSetlist(from) : null), [from]);
+  const own = service?.items.find((i) => i.id === itemId)?.slides_override != null;
+
   return (
-    <SongEditor
-      key={editorKey}
-      songId={id}
-      backLabel={id ? "the song" : "Songs"}
-      // A new song saved for the first time is that song's page from now on.
-      onCreated={(newId) => {
-        createdHere.current = newId;
-        go({ page: "edit-song", id: newId }, true);
-      }}
-      onUnsavedChange={setUnsaved}
-      onClose={(saved) => go(saved ? { page: "song", id: saved, key: null } : { page: "songs" })}
-      className="h-full"
-    />
+    <div className="flex h-full flex-col">
+      {service && (
+        <p className="border-b border-border px-3 py-2 text-xs text-muted-foreground" data-testid="edits-library">
+          {own
+            ? "This edits the song in your library. This service has its own version, which stays as it is."
+            : "This edits the song in your library, for every service. To change only this one, edit its slides in the service."}
+        </p>
+      )}
+      <SongEditor
+        key={editorKey}
+        songId={id}
+        backLabel={id ? "the song" : "Songs"}
+        // A new song saved for the first time is that song's page from now on.
+        onCreated={(newId) => {
+          createdHere.current = newId;
+          go({ page: "edit-song", id: newId }, true);
+        }}
+        onUnsavedChange={setUnsaved}
+        onClose={(saved) => go(saved ? { page: "song", id: saved, key: null, from, item: itemId } : { page: "songs" })}
+        className="min-h-0 flex-1"
+      />
+    </div>
   );
 }

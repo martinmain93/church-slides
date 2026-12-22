@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 export type Route =
   | { page: "songs" }
   | { page: "song"; id: string; key: string | null; from?: string | null; item?: string | null }
-  | { page: "edit-song"; id: string | null }
+  | { page: "edit-song"; id: string | null; from?: string | null; item?: string | null }
   | { page: "services" }
   | { page: "service"; id: string; created?: boolean }
   | { page: "account" }
@@ -21,7 +21,7 @@ export function parseRoute(hash: string): Route {
   switch (parts[0]) {
     case "songs":
       if (parts[1] === "new") return { page: "edit-song", id: null };
-      if (parts[1] && parts[2] === "edit") return { page: "edit-song", id: parts[1] };
+      if (parts[1] && parts[2] === "edit") return { page: "edit-song", id: parts[1], from: q.get("from"), item: q.get("item") };
       if (parts[1]) return { page: "song", id: parts[1], key: q.get("key"), from: q.get("from"), item: q.get("item") };
       return { page: "songs" };
     case "services":
@@ -42,15 +42,10 @@ export function href(route: Route): string {
     case "songs":
       return "#/songs";
     case "song": {
-      const q = new URLSearchParams();
-      if (route.key) q.set("key", route.key);
-      if (route.from) q.set("from", route.from);
-      if (route.from && route.item) q.set("item", route.item);
-      const query = q.toString(); // not `.size`: Safari before 17 lacks it
-      return `#/songs/${encodeURIComponent(route.id)}${query ? `?${query}` : ""}`;
+      return `#/songs/${encodeURIComponent(route.id)}${place(route)}`;
     }
     case "edit-song":
-      return route.id ? `#/songs/${encodeURIComponent(route.id)}/edit` : "#/songs/new";
+      return route.id ? `#/songs/${encodeURIComponent(route.id)}/edit${place(route)}` : "#/songs/new";
     case "services":
       return "#/services";
     case "service":
@@ -60,6 +55,16 @@ export function href(route: Route): string {
     case "live":
       return "#/live";
   }
+}
+
+/** The key a song was opened in, or the service it was opened from. */
+function place({ key, from, item }: { key?: string | null; from?: string | null; item?: string | null }): string {
+  const q = new URLSearchParams();
+  if (key) q.set("key", key);
+  if (from) q.set("from", from);
+  if (from && item) q.set("item", item);
+  const query = q.toString(); // not `.size`: Safari before 17 lacks it
+  return query ? `?${query}` : "";
 }
 
 /** A malformed escape (`%E0`) is kept as typed rather than crashing the page. */

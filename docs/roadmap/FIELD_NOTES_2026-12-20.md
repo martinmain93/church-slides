@@ -1,7 +1,6 @@
 # Field notes: Sunday service, 20 December 2026
 
-Status: **items 1 and 2 built 2026-12-21, not released; the rest are
-proposals.** Each needs its user story approved before work starts. What the code does today was read
+Status: **items 1, 2 and 5 are in 0.5.5; the rest are proposals.** Each needs its user story approved before work starts. What the code does today was read
 from the source on 2026-12-21, not reproduced on the church's computer.
 
 ## Setting up the church computer
@@ -83,7 +82,8 @@ also stops at the pilot passcode.
   says which address to ask for, and signing in again works once it's added.
   Someone who already has an account joins without signing in again.
 - Someone in no organization joins on signing in, with nothing to accept.
-  Anyone already in one, or added by several, is asked: "Join" or "No thanks"
+  Anyone already in one, or added by several, is asked (and once asked, only
+  their yes joins them): "Join" or "No thanks"
   (decided 2026-12-21). Otherwise anyone who knew an address could put its
   owner in their organization.
 - For the same reason, a service from the computer's own library no longer
@@ -98,7 +98,7 @@ also stops at the pilot passcode.
   no longer offered, in case it holds changes that never went up.
 
 **Order of release:** the server first (a database change and new routes).
-Until then the app offers only invite links. The iPhone app has no team page
+Until then adding someone by email fails, and invite links work. The iPhone app has no team page
 yet; people added by email can sign in there.
 
 ## Practising with the web app

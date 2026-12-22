@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import pytest
 
+from auto_presenter import server_follower
 from auto_presenter.protocol import ParticleFilterTunables, SetlistContent, SetlistItemContent
 from auto_presenter.server_follower import build_session_followers
 from auto_presenter.server_state import _state
@@ -44,7 +45,9 @@ def test_off_apple_silicon_the_follower_waits_for_its_switch(tunables):
     assert build_session_followers(CONTENT, CpuWhisper()) is None
 
 
-def test_with_the_switch_it_follows_without_a_span_scorer(tunables):
+def test_with_the_switch_it_follows_without_a_span_scorer(tunables, monkeypatch, tmp_path):
+    # Whether or not this computer has downloaded one.
+    monkeypatch.setattr(server_follower, "onnx_scorer_dir", lambda: tmp_path / "none")
     tunables(score_follower_cpu=True)
     followers = build_session_followers(CONTENT, CpuWhisper())
     assert followers is not None

@@ -128,22 +128,26 @@ last report is sent however the stream ends.
 
 A stream the Church Slides server says to stop (the person no longer runs
 services there, or today's use is well past the allowance) is closed with
-code 4402, and that organization's new streams are refused (HTTP 403) on
-that container for 15 minutes; other containers learn at their first
+code 4402, and that person's new streams of the same kind (a service, or a
+practice) are refused (HTTP 403) on that container for 15 minutes; other containers learn at their first
 report. The app doesn't retry that token, and its own engine takes over.
 
 ## Practice
 
 `wss://<host>/practice` follows one person playing at home and says where
 their chart should be (`docs/roadmap/PRACTICE_LISTENING.md`). Its token has
-`"kind": "practice"`; any other is refused, and so is `/practice`'s
-organization once it has been told to stop.
+`"kind": "practice"`; any other is refused, and so is someone whose practice
+has been told to stop.
 
 Each listener gets an engine process of their own
 (`python -m auto_presenter.listener`), which hears through this server's own
 `/stream`: the audio is transcribed, scored and reported there, like any
 other stream, with `"kind": "practice"` in the reports. The process gets no
-secrets.
+secrets, and its log leaves out the words sung. `/practice` reports the time
+it was held itself (`wall_seconds`, as stream `practice-<listener>`), since a
+listener that sends no sound opens no `/stream`; its `/stream` reports the
+sound, and no time. A stop is for that person's practice only: their services
+and everyone else's practice still connect.
 
 | Direction | Message |
 |---|---|
@@ -152,17 +156,20 @@ secrets.
 | client → server | binary: 16 kHz mono int16 little-endian PCM |
 | server → client | `{"type": "track", "item", "word", "rate", "correction", "settle", "limit", "jump", "confidence"}` every second or so while singing is heard: where the singing is and how fast it's moving, as `FlowTrack` in `src/lib/presentation/flow.ts` reads it |
 | server → client | `{"type": "at", "item", "slide"}` when the slide being sung changes |
+| server → client | `{"type": "words", "on"}`: words are being heard, or none have been for 3 seconds (and the time one takes to be heard). The place in the song stands either way |
 | client → server | `{"type": "here", "item", "slide"}`: the person opened another song by hand |
 | client → server | `{"type": "end"}` |
 
 | Code | When |
 |---|---|
-| 1000 | after `end`, or no audio for 60 s |
-| 1008 | a `start` that isn't one, or audio that isn't (as for `/stream`) |
+| 1000 | after `end` |
+| 1008 | a `start` that isn't one, audio that isn't (as for `/stream`), or far more than 40 messages a second |
 | 1011 | the engine stopped: worth connecting again |
+| 1013 | the Church Slides server: this person's own last ones are still being let go of. Worth connecting again |
 | 4401, 4402 | refused, as for `/stream` |
 | 4408 | three hours: someone left it on |
-| 4429 | the Church Slides server: the organization's places are taken |
+| 4410 | no sound sent for 60 s (other messages don't count), or nothing louder than a quiet room for five minutes |
+| 4429 | the Church Slides server: the organization's places are taken. Reason `practising somewhere else`: their newer connection took this one's |
 
 The engine processes reach `/stream` through a loopback port of their own
 (`Beside`), since on Modal the app has no address on its own computer. The

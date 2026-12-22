@@ -24,6 +24,8 @@ Standard output carries one JSON object a line:
     {"type": "track", "item", "word", "rate", "correction", "settle",
      "limit", "jump", "confidence"}            where to scroll, and how fast
     {"type": "at", "item", "slide"}            the slide being sung changed
+    {"type": "words", "on"}                    words are being heard, or none
+                                               have been for `QUIET_S`
     {"type": "failed"}                         it stopped; nothing more comes
 
 `word`, `item` and `slide` count the songs as they were sent. Logs go to
@@ -47,6 +49,7 @@ from typing import Any, BinaryIO
 import numpy as np
 
 from auto_presenter.audio.types import SAMPLE_RATE, AudioFrame
+from auto_presenter.error_reports import scrub
 
 log = logging.getLogger(__name__)
 
@@ -54,6 +57,10 @@ HEADER = struct.Struct(">cI")
 #: As often as the desktop's display brings the slide into step with the
 #: moving track (`usePresentationSession.ts`).
 SYNC_S = 0.25
+#: No new words for this long: nobody's singing. It's three seconds without
+#: any, and the second and a half a word usually takes to be heard: in steady
+#: singing new ones can come four seconds apart (measured 2026-12-22).
+QUIET_S = 4.5
 #: Audio waiting for the engine: past this much it isn't keeping up, and the
 #: oldest goes rather than the chart falling further behind.
 MAX_QUEUED_S = 5.0
@@ -170,11 +177,19 @@ class Client:
         self._write = write
         self._moved = moved
         self.failed = asyncio.Event()
+        #: Where the words heard have got to, in the audio, any since that
+        #: aren't believed yet, and when there last was news.
+        self._last_word = -1.0
+        self._doubted: list[float] = []
+        self._heard_at = 0.0
+        self._words_on = False
 
     async def send(self, data: str) -> None:
         msg = json.loads(data)
         kind = msg["kind"]
-        if kind == "flow_position":
+        if kind == "transcript_partial":
+            self._hear([w["t_end"] for w in msg["words"]])
+        elif kind == "flow_position":
             if not self._place.follow(msg, time.monotonic()):
                 return
             self._write(
@@ -195,7 +210,27 @@ class Client:
             log.error("the session failed: %s", msg.get("message") or msg.get("error"))
             self.failed.set()
 
+    def _hear(self, ends: list[float]) -> None:
+        """Two words that are news, close together, are singing. One alone is
+        as often made of an empty room's noise; the same one comes again, a
+        little moved, as it settles."""
+        for end in sorted(ends):
+            self._doubted = [d for d in self._doubted if end - d < QUIET_S]
+            if end > self._last_word + 0.05 and all(abs(end - d) > 0.45 for d in self._doubted):
+                self._doubted.append(end)
+        if len(self._doubted) >= 2:
+            self._last_word, self._doubted = max(self._doubted), []
+            self._heard_at = time.monotonic()
+            self._words(True)
+
+    def _words(self, on: bool) -> None:
+        if on != self._words_on:
+            self._words_on = on
+            self._write({"type": "words", "on": on})
+
     def sync(self) -> None:
+        if time.monotonic() - self._heard_at >= QUIET_S:
+            self._words(False)
         if self._place.step(time.monotonic()):
             self._moved()
 
@@ -333,10 +368,18 @@ async def run(stdin: BinaryIO, write: Callable[[dict], None], speech: Any = None
         await server._stop_audio_session()
 
 
+class NoWords(logging.Formatter):
+    """The engine's log lines without the words sung or said («…»). On the
+    church's own computer they stay in its log; here the log is the server's."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return scrub(super().format(record))
+
+
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s: %(message)s"
-    )
+    log_to = logging.StreamHandler(sys.stderr)
+    log_to.setFormatter(NoWords("%(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[log_to])
     # A listener has no library, keys or saved settings, and must never pick
     # up this computer's (a Mac running the speech server for development).
     from auto_presenter.api_keys import HOSTED_AI_FILE_ENV, KEYS_FILE_ENV

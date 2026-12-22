@@ -264,7 +264,11 @@ struct ItemRow: View {
         HStack(spacing: 12) {
             Text("\(index + 1)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 18, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.title.isEmpty ? "Untitled" : item.title)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(item.title.isEmpty ? "Untitled" : item.title)
+                    // Its words or order were changed for this service, as the web marks it.
+                    if item.ownVersion { Text("edited").font(.caption).foregroundStyle(.secondary) }
+                }
                 if item.kind == "song" {
                     if let line = SongRow.subtitle(item.firstLine, title: item.title) { Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 } else {

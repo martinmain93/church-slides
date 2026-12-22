@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use anyhow::{anyhow, Context, Result};
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Db, SongRow};
@@ -764,6 +764,15 @@ pub fn is_key_name(k: &str) -> bool {
         return false;
     }
     matches!(chars.as_str(), "" | "#" | "b" | "m" | "#m" | "bm")
+}
+
+/// A service item's own slides, as stored.
+pub fn slides_override(db: &Arc<Db>, item_id: &str) -> Result<Option<String>> {
+    let conn = db.conn().lock().unwrap();
+    Ok(conn
+        .query_row("SELECT slides_override FROM setlist_items WHERE id = ?1", [item_id], |r| r.get(0))
+        .optional()?
+        .flatten())
 }
 
 /// Set (or clear, with `None`) the per-setlist slide override for an item.

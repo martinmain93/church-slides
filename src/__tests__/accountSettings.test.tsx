@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AccountSettings } from "@/components/settings/AccountSettings";
@@ -98,11 +98,26 @@ describe("Settings → Account", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Role for new people" }), { target: { value: "operator" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(await screen.findByText("slides@example.org")).toBeInTheDocument();
-    expect(screen.getByText("Hasn't joined yet")).toBeInTheDocument();
+    expect(screen.getByText(/^Hasn't joined yet/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Email to add" })).toHaveValue("");
+    // The next person starts as a member again.
+    expect(screen.getByRole("combobox", { name: "Role for new people" })).toHaveValue("member");
 
+    // Their role is changed on their own row.
+    const role = () => screen.getByRole("combobox", { name: "Role for slides@example.org" });
+    expect(role()).toHaveValue("operator");
+    fireEvent.change(role(), { target: { value: "admin" } });
+    expect(await screen.findByText("slides@example.org will join as admin.")).toBeInTheDocument();
+    expect(role()).toHaveValue("admin");
+
+    // Off the list, and back with Undo; what was said before goes.
     fireEvent.click(screen.getByRole("button", { name: "Remove slides@example.org" }));
-    await waitFor(() => expect(screen.queryByText("slides@example.org")).toBeNull());
+    expect(await screen.findByText("Removed slides@example.org.")).toBeInTheDocument();
+    expect(screen.queryByText("slides@example.org")).toBeNull();
+    expect(screen.queryByText(/will join as/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await screen.findByText("slides@example.org")).toBeInTheDocument();
+    expect(role()).toHaveValue("admin");
   });
 
   it("shows an operator their team without managing it, and lets them leave", async () => {

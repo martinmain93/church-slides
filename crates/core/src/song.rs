@@ -35,6 +35,23 @@ impl SectionType {
             Self::Other => "other",
         }
     }
+
+    /// The kind with this `name`.
+    pub fn named(name: &str) -> Self {
+        [
+            Self::Verse,
+            Self::Chorus,
+            Self::Bridge,
+            Self::Tag,
+            Self::Intro,
+            Self::Outro,
+            Self::PreChorus,
+            Self::Instrumental,
+        ]
+        .into_iter()
+        .find(|k| k.name() == name)
+        .unwrap_or(Self::Other)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]

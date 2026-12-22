@@ -40,6 +40,8 @@ struct SongsView: View {
             }
             .planningError($problem)
             .refreshable { await store.sync() }
+            // A song just added on another device.
+            .task { await store.sync() }
             .searchable(text: $query, isPresented: $searching, prompt: "Title or words")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -140,6 +142,7 @@ struct SongView: View {
     /// Words only, chosen once for this device (as the web keeps it).
     @AppStorage("songShowsWords") private var showWords = false
     @State private var keys: SongKeyInfo?
+    @State private var choosingKey = false
 
     /// "Played in G ×6 · A ×2 · last 7 Dec": nothing until there's history.
     private var playedLine: String? {
@@ -152,7 +155,8 @@ struct SongView: View {
     var body: some View {
         let song = store.song(id)
         let serviceItem = serviceId.flatMap { sid in store.service(sid)?.items.first { $0.id == itemId } }
-        let chart = store.chart(id, key: serviceItem?.key ?? pickedKey)
+        let chart = store.chart(id, item: itemId, key: serviceItem?.key ?? pickedKey)
+        let partStarts = store.slides(id, item: itemId).enumerated().filter(\.element.startsSection).map(\.offset)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if chart != nil {
@@ -189,7 +193,7 @@ struct SongView: View {
                         .buttonStyle(.bordered)
                         .disabled(!store.permissions.editSongs)
                     }
-                    WordsView(slides: store.slides(id))
+                    WordsView(slides: store.slides(id, item: itemId))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -197,7 +201,7 @@ struct SongView: View {
             .environment(\.lineFrames, frames)
             .background {
                 if listener.on {
-                    Glide(listener: listener, itemId: itemId ?? id, sung: sung, words: showWords || chart == nil, frames: frames)
+                    Glide(listener: listener, itemId: itemId ?? id, sung: sung, words: showWords || chart == nil, starts: partStarts, frames: frames)
                 }
             }
             .coordinateSpace(.named(LineFrames.space))
@@ -205,7 +209,7 @@ struct SongView: View {
         // Another song starts from its top.
         .id(itemId ?? id)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if listens, song != nil { ListenBar(listener: listener, start: listen) }
+            if listens || listener.on, song != nil { ListenBar(listener: listener, start: listen) }
         }
         .task(id: store.organizationId) { await store.checkPractice() }
         .onChange(of: store.revision) {
@@ -236,12 +240,8 @@ struct SongView: View {
                 }
             } else if let chart, !showWords, chart.shownKey != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        // A preview: it leaves nothing behind.
-                        KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? chart.writtenKey, written: chart.writtenKey) { key in
-                            pickedKey = key
-                        }
-                    } label: {
+                    // Over the song, not in place of it: Listen carries on.
+                    Button { choosingKey = true } label: {
                         HStack(spacing: 4) {
                             KeyBadge(key: pickedKey ?? chart.shownKey ?? chart.writtenKey ?? "C", large: true)
                             if pickedKey != nil {
@@ -259,14 +259,25 @@ struct SongView: View {
                     Button("Edit song", systemImage: "pencil") {
                         do {
                             guard let library = store.library else { return }
-                            editor = try SongEditorRequest(original: library.editableSong(id: id), organization: store.organizationId)
+                            editor = try SongEditorRequest(original: library.editableSong(id: id), organization: store.organizationId, fromService: serviceItem)
                         } catch { openProblem = LibraryStore.text(error) }
                     }
                 }
             }
         }
+        .sheet(isPresented: $choosingKey) {
+            NavigationStack {
+                // A preview: it leaves nothing behind.
+                KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? chart?.writtenKey, written: chart?.writtenKey) { key in
+                    pickedKey = key
+                    choosingKey = false
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosingKey = false } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: $editor, onDismiss: { pickedKey = nil }) { request in
-            SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords) { _ in
+            SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords, fromService: request.fromService) { _ in
                 showWords = false
                 pickedKey = nil
             }
@@ -283,7 +294,7 @@ struct SongView: View {
     /// Listen is offered here: an organization's, when its plan has it.
     private var listens: Bool { store.practiceAvailable }
 
-    private func readSung() { sung = store.sungLines(id) }
+    private func readSung() { sung = store.sungLines(id, item: itemId) }
 
     private func listen() {
         guard let org = store.organizationId else { return }
@@ -295,7 +306,7 @@ struct SongView: View {
                 frames.frames = [:]
                 pickedKey = nil
                 heard = song
-                sung = store.sungLines(song.songId)
+                sung = store.sungLines(song.songId, item: song.itemId)
             }
         }
     }

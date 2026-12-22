@@ -15,10 +15,12 @@ import logging
 import os
 import struct
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
 
+import numpy as np
 import tokens
 
 log = logging.getLogger("speech_server")
@@ -27,8 +29,15 @@ log = logging.getLogger("speech_server")
 START_WITHIN_S = 10.0
 #: The engine process has this long to be ready for audio.
 READY_WITHIN_S = 60.0
-#: No audio for this long and the listener is closed.
+#: No sound for this long and the listener is closed, for good (4410): one
+#: left open holds a GPU, and so would one that kept coming back.
 IDLE_S = 60.0
+IDLE_CODE = 4410
+#: The same for one that sends nothing but a quiet room (a phone left on a
+#: music stand): this long without a sound as loud as this, of 1.0. Someone
+#: singing near a phone is ten times as loud.
+QUIET_S = 5 * 60.0
+QUIET_LEVEL = 0.003
 #: Someone who left it on: closed after this long, whatever it hears.
 LONGEST_S = 3 * 60 * 60.0
 #: What one listener may send. A long service is about 12 songs.
@@ -41,6 +50,11 @@ MAX_FRAME_BYTES = 32000
 #: Audio may run this far ahead of the wall clock (a phone catching up).
 AHEAD_S = 10.0
 FASTER_THAN = 1.5
+#: Messages it may send: the apps send about ten a second.
+MESSAGES_PER_S = 40
+MESSAGES_AHEAD = 400
+#: How often its time is reported, and whether it may go on asked.
+REPORT_EVERY_S = 60.0
 HEADER = struct.Struct(">cI")
 #: The only settings of this server's own an engine process gets: never the
 #: secrets.
@@ -99,6 +113,12 @@ def place(item, slide, songs: list) -> list[int]:
     return [item, max(0, min(int(slide), max(0, len(songs[item]["slides"]) - 1)))]
 
 
+def loud(pcm: bytes) -> bool:
+    """Whether 16-bit sound is more than a quiet room."""
+    x = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+    return bool(len(x)) and float(np.sqrt(np.mean(x * x))) > QUIET_LEVEL
+
+
 class Beside:
     """This same app on a port of this computer only, for the engine processes
     beside it. On Modal the app has no address they could reach: requests come
@@ -110,7 +130,10 @@ class Beside:
         self._serving = None
 
     async def __call__(self) -> str:
-        if self._serving is None or self._serving.done():
+        # Up once `_serve` returns, for as long as `running` is: one server
+        # for every listener.
+        s = self._serving
+        if s is None or (s.done() and (s.cancelled() or s.exception() or self.running.done())):
             self._serving = asyncio.ensure_future(self._serve())
         # shielded: one listener leaving mustn't stop it for the others
         return await asyncio.shield(self._serving)
@@ -138,10 +161,12 @@ def engine_command() -> list[str]:
     return [sys.executable, "-m", "auto_presenter.listener"]
 
 
-def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False, command=engine_command) -> None:
+def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=engine_command) -> None:
     """Add `/practice` to the speech server. `stream_url`: this same server, as
     a process beside it reaches it (`ws://127.0.0.1:<port>`); without one, it
-    opens a port for them (`Beside`)."""
+    opens a port for them (`Beside`). `reporter`: where the time each listener
+    held is counted (`server.UsageReporter`): their sound is counted by
+    `/stream`, but one that sends none holds a GPU all the same."""
     from fastapi import WebSocket, WebSocketDisconnect
 
     beside = Beside(api)
@@ -163,18 +188,41 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
             await ws.close(code=4401)
             return
         org, user = claims.get("org", "-"), claims.get("user")
-        if refused(org):
+        if reporter is not None and reporter.refused(org, user, "practice"):
             await ws.close(code=4402)
             return
         await ws.accept()
         opened = time.monotonic()
         listener = uuid.uuid4().hex
         engine = None
-        relay = None
+        relay = recv = waiting = None
         code = 1000
         samples = 0
         ready = asyncio.Event()
         log.info("practice open org=%s listener=%s", org, listener)
+
+        def totals(final: bool) -> dict:
+            return {
+                "stream": f"practice-{listener}",
+                "org": org,
+                "user": user,
+                "audio_seconds": 0.0,
+                "wall_seconds": round(time.monotonic() - opened, 1),
+                "gpu_seconds": 0.0,
+                "gpu": "",
+                "build": None,
+                "final": final,
+                "kind": "practice",
+            }
+
+        async def until_stopped() -> None:
+            """Report the time held; done when the server says to stop."""
+            while True:
+                await asyncio.sleep(REPORT_EVERY_S)
+                if await asyncio.to_thread(reporter.report, totals(False)) is False:
+                    return
+
+        lease = asyncio.create_task(until_stopped()) if reporter is not None else None
 
         async def from_engine() -> None:
             async for line in engine.stdout:
@@ -206,27 +254,52 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
             to_engine(b"J", json.dumps({"type": "start", "url": url, "token": own, **start}).encode())
             relay = asyncio.create_task(from_engine())
             waiting = asyncio.create_task(ready.wait())
-            await asyncio.wait({relay, waiting}, timeout=READY_WITHIN_S, return_when=asyncio.FIRST_COMPLETED)
-            waiting.cancel()
-            if not ready.is_set():
-                raise RuntimeError("the engine didn't start")
+            recv = asyncio.ensure_future(ws.receive())
+            # What they send meanwhile is kept, but not that they've gone: a
+            # start nobody waits for mustn't go on.
+            early = []
+            until = time.monotonic() + READY_WITHIN_S
+            while not ready.is_set():
+                left = until - time.monotonic()
+                if left <= 0 or relay.done():
+                    raise RuntimeError("the engine didn't start")
+                await asyncio.wait({relay, waiting, recv}, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+                if recv.done():
+                    msg = recv.result()
+                    if msg["type"] == "websocket.disconnect":
+                        return
+                    if len(msg.get("bytes") or b"") > MAX_FRAME_BYTES or len(early) >= 64:
+                        raise ValueError("too much before it was listening")
+                    early.append(msg)
+                    recv = asyncio.ensure_future(ws.receive())
             log.info("practice listening listener=%s after %.1f s", listener, time.monotonic() - opened)
-            began = time.monotonic()
+            began = heard = louder = time.monotonic()
+            messages = 0
             while True:
                 if time.monotonic() - opened > LONGEST_S:
                     code = 4408
                     break
-                recv = asyncio.ensure_future(ws.receive())
-                done, _ = await asyncio.wait({recv, relay}, timeout=IDLE_S, return_when=asyncio.FIRST_COMPLETED)
-                if relay in done:
-                    recv.cancel()
-                    raise RuntimeError("the engine stopped")
-                if recv not in done:
-                    recv.cancel()
-                    break
-                msg = recv.result()
-                if msg["type"] == "websocket.disconnect":
-                    break
+                if early:
+                    msg = early.pop(0)
+                else:
+                    left = max(0.0, heard + IDLE_S - time.monotonic())
+                    watched = {recv, relay} | ({lease} if lease else set())
+                    done, _ = await asyncio.wait(watched, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+                    if lease in done:
+                        code = 4402
+                        break
+                    if relay in done:
+                        raise RuntimeError("the engine stopped")
+                    if recv not in done:
+                        code = IDLE_CODE
+                        break
+                    msg = recv.result()
+                    if msg["type"] == "websocket.disconnect":
+                        break
+                    recv = asyncio.ensure_future(ws.receive())
+                messages += 1
+                if messages > MESSAGES_PER_S * (time.monotonic() - began) + MESSAGES_AHEAD:
+                    raise ValueError("too many messages")
                 if msg.get("text") is not None:
                     m = json.loads(msg["text"][:1000])
                     if m.get("type") == "end":
@@ -234,10 +307,19 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
                     if m.get("type") == "here":
                         item, slide = place(m["item"], m["slide"], start["songs"])
                         to_engine(b"J", json.dumps({"type": "here", "item": item, "slide": slide}).encode())
+                        await engine.stdin.drain()
+                        louder = time.monotonic()
                     continue
                 data = msg.get("bytes") or b""
                 if len(data) % 2 or len(data) > MAX_FRAME_BYTES:
                     raise ValueError("not 16-bit audio of at most 1 s")
+                if data:
+                    heard = time.monotonic()
+                if loud(data):
+                    louder = time.monotonic()
+                elif time.monotonic() - louder > QUIET_S:
+                    code = IDLE_CODE
+                    break
                 samples += len(data) // 2
                 if samples / 16000 > FASTER_THAN * (time.monotonic() - began) + AHEAD_S:
                     raise ValueError("audio faster than real time")
@@ -253,11 +335,21 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
             log.warning("practice failed listener=%s: %s", listener, exc)
             code = 1011
         finally:
-            if relay is not None:
-                relay.cancel()
+            # One that never got to listen because of us isn't held against
+            # their day: the app keeps trying, and each one counts.
+            if reporter is not None and not (code == 1011 and not ready.is_set()):
+                # its own thread, not awaited: a handler cancelled while
+                # closing still sends it
+                threading.Thread(target=reporter.report, args=(totals(True),), daemon=True).start()
+            for task in (relay, recv, waiting, lease):
+                if task is not None:
+                    task.cancel()
             if engine is not None and engine.returncode is None:
-                # it ends when its input does; not waiting on it past a moment
+                # it ends when its input does; not waiting on it past a moment,
+                # nor at all while it's still loading
                 try:
+                    if not ready.is_set():
+                        engine.kill()
                     engine.stdin.close()
                     await asyncio.wait_for(engine.wait(), 8.0)
                 except (asyncio.TimeoutError, ConnectionError):

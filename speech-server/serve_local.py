@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import uvicorn
 from practice import add_practice
-from server import make_api
+from server import UsageReporter, make_api
 
 from auto_presenter.asr.qwen_backend import QwenStreamingBackend
 from auto_presenter.follower import next_line
@@ -28,14 +28,18 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 t = time.monotonic()
 backend = QwenStreamingBackend(None)
 backend.warm()
+secret = os.environ["SPEECH_TOKEN_SECRET"]
+# only with USAGE_URL set, to try the reports against a local Church Slides server
+reporter = UsageReporter(secret, os.environ["USAGE_URL"]) if os.environ.get("USAGE_URL") else None
 api = make_api(
     backend,
-    secret=os.environ["SPEECH_TOKEN_SECRET"],
+    secret=secret,
     gpu="local-mlx",
     load_s=time.monotonic() - t,
     phone_head=next_line.load_head(next_line.QWEN_MODEL_FILE),
     scorer=MLXSpanScorer("mlx-community/whisper-small.en-mlx"),
+    reporter=reporter,
 )
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8790
-add_practice(api, secret=os.environ["SPEECH_TOKEN_SECRET"])
+add_practice(api, secret=secret, reporter=reporter)
 uvicorn.run(api, host="127.0.0.1", port=port, log_level="warning")

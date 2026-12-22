@@ -70,7 +70,7 @@
   <div class="summary">
     <ul>
       <li>Your songs, setlists, logs and any service recordings stay on your computer. The exceptions are the short log extract in an error report, and anything your church chooses to share through a Church Slides account (see below).</li>
-      <li>Audio from the microphone or sound desk is never sent to us, unless your organization offers listening online and you turn it on. Then it’s turned into words and not kept (see below).</li>
+      <li>Audio from the microphone or sound desk is never sent to us, unless you speak a request to Ask, or your organization offers listening online and you turn it on. Then it’s turned into words and not kept (see below).</li>
       <li>The app doesn’t record services unless you turn recording on.</li>
       <li>No advertising, no selling of data, and no cookies or tracking on this website.</li>
       <li>The app asks before it sends us anything automatically, and you can change your mind in Settings &rarr; Privacy.</li>
@@ -195,10 +195,13 @@
       phone you’re signed in on, we keep when it was last used, so you can sign it out.</li>
     <li><strong>Your organization.</strong> Its name and time zone, who is in it and their role, the
       invites and band links made for it (each band link has the name it was given), the email
-      addresses its owner or admins added that haven’t joined yet (deleted when that person joins or
-      says no, when they’re taken off the list, or after 90 days), and a record of
+      addresses its owner or admins added that haven’t joined yet (deleted when that person joins, when
+      they’re taken off the list, or after 90 days; if they were
+      asked and said no, or are taken off the list after being asked, we keep the address off the list
+      for the rest of the 90 days, so they’re asked again rather than joined), and a record of
       what was done and by whom (for example, who invited someone or changed a role), so a problem
-      can be traced.</li>
+      can be traced. If an organization has added your address and you’re in none, signing in (or already
+      being signed in) joins you to it, and its team sees your name. If you’re in one already, you’re asked first.</li>
     <li><strong>The live set.</strong> When a service goes live through your organization, the
       service passes through our server to your band’s screens: the songs’ words and chords, the
       service order and which slide is showing. It’s kept for up to six hours after the last screen
@@ -212,7 +215,7 @@
       of your organization’s library and your sign-in, so it opens quickly and works for a while
       offline. Signing out on that device removes both, and if someone else signs in on that browser
       they start with a fresh copy. Nothing else is kept there except how you like to read charts (text size, chords shown, a capo), how wide you left the panels, and which organization you last opened,
-      and beyond signing in and the changes you make, the web app only asks, while a song is open, whether your organization’s service is live, and connects to it when you choose to follow it. Ask, below, and error reports (see above) are the only things that go further.</li>
+      and beyond signing in and the changes you make, the web app only asks, while a song is open, whether your organization’s service is live, and connects to it when you choose to follow it. Ask and Listen, below, and error reports (see above) are the only things that go further.</li>
     <li><strong>AI through your organization.</strong> A computer signed in to an organization uses
       its AI allowance for spoken requests, finding Bible verses, and chord suggestions in the song
       editor. Then the text for each request (the words the AI heard, or the lines of the song
@@ -250,9 +253,10 @@
       how long it ran, the computer time it took and what it cost us. Your church is responsible for
       telling the people present that the audio leaves the building.</li>
     <li><strong>Listen, while practising.</strong> On a song in the web or iPhone app, Listen scrolls the chart
-      as you sing. It’s off until you tap it, and it stops when you tap it again or leave the song.
-      While it’s on, the sound from your device’s microphone, and the words of the songs you have
-      open, go the same way as listening online above, and aren’t kept either. We keep the same
+      as you sing. It’s off until you tap it, and it stops when you tap it again or leave the song
+      (or the service you opened it from).
+      While it’s on, the sound from your device’s microphone, and the words of the song (or of
+      every song in the service you opened it from), go the same way as listening online above, and aren’t kept either. We keep the same
       record of each time: when, who, how long and what it cost us.</li>
   </ul>
   <p>
@@ -295,9 +299,9 @@
       live set (up to six hours after a service).</li>
     <li><strong>AI through your organization, and Ask:</strong> passed to
       <a href="https://deepinfra.com/privacy">DeepInfra</a>, in the United States, which runs it for us
-      under its terms. What’s said into Ask’s microphone is turned into words by the browser’s own
-      speech recognition where it has one (Google, Microsoft or Apple, under the browser’s terms). On iPhone and iPad it’s the device’s own speech recognition (Apple), and only when that stays on the device. Otherwise it’s
-      Cloudflare’s Workers AI, on Cloudflare’s network, under the same terms as our server.</li>
+      under its terms. What’s said into Ask’s microphone is turned into words by Cloudflare’s
+      Workers AI, on Cloudflare’s network, under the same terms as our server. On iPhone and iPad it’s
+      the device’s own speech recognition (Apple) instead, where that stays on the device.</li>
     <li><strong>Listening online:</strong> through our own server on Cloudflare to our speech server on
       <a href="https://modal.com/legal/privacy-policy">Modal</a>, in the United States. Nothing said is
       kept.</li>

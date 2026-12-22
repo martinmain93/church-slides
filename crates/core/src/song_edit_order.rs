@@ -101,6 +101,42 @@ pub fn resolve_slides(body: &str, slide_order: Option<&str>) -> Vec<OrderedSlide
     out
 }
 
+/// A song's slides as they're sung in one service: the service's own edits
+/// when it has them, else the song's (`sungSlides` in `slideSequence.ts`).
+pub fn sung_slides(body: &str, slide_order: Option<&str>, slides_override: Option<&str>) -> Vec<OrderedSlide> {
+    slides_override.and_then(own_slides).unwrap_or_else(|| resolve_slides(body, slide_order))
+}
+
+/// `setlist_items.slides_override`, read. None when there's none, it's empty or
+/// it isn't a list, as `parseSlidesOverride` has it.
+pub fn own_slides(json: &str) -> Option<Vec<OrderedSlide>> {
+    #[derive(serde::Deserialize)]
+    struct Heading {
+        #[serde(rename = "type")]
+        kind: String,
+        number: f64,
+    }
+    #[derive(serde::Deserialize)]
+    struct Own {
+        section: Heading,
+        lyrics: String,
+    }
+    let list: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
+    if list.is_empty() {
+        return None;
+    }
+    let mut out: Vec<OrderedSlide> = Vec::new();
+    for own in list.into_iter().filter_map(|v| serde_json::from_value::<Own>(v).ok()) {
+        let section = Section { kind: SectionType::named(&own.section.kind), number: own.section.number as u32 };
+        let order_in_section = match out.last() {
+            Some(before) if before.section == section => before.order_in_section + 1,
+            _ => 0,
+        };
+        out.push(OrderedSlide { section, order_in_song: out.len(), order_in_section, lyrics: own.lyrics });
+    }
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -39,6 +39,8 @@ final class PracticeListener {
     private(set) var following = true
     /// Not read by a screen's body: it changes every second.
     @ObservationIgnored private(set) var track: PracticeTrack?
+    /// Words are being heard; the track stands when they aren't.
+    @ObservationIgnored private(set) var words = false
 
     @ObservationIgnored private var songs: [PracticeSong] = []
     @ObservationIgnored private var ticket: (() async throws -> PracticeTicket)?
@@ -94,14 +96,19 @@ final class PracticeListener {
     }
 
     /// The singing got to what's on the screen, or "Follow" was tapped.
-    func follow() { if !following { following = true } }
+    func follow() {
+        readAt = nil
+        if !following { following = true }
+    }
 
-    /// The songs' words changed (an edit came in): begin again with them.
+    /// The songs' words changed (an edit came in): begin again with them, from
+    /// the same place unless it's this song's words that changed.
     func replace(songs: [PracticeSong], itemId: String) {
         guard on, songs != self.songs else { return }
         guard let item = songs.firstIndex(where: { $0.itemId == itemId }) else { return off(nil) }
+        let same = self.songs.indices.contains(place.item) && self.songs[place.item] == songs[item]
         self.songs = songs
-        place = (item, 0)
+        place = (item, same ? place.slide : 0)
         track = nil
         if !paused { connect() }
     }
@@ -182,6 +189,7 @@ final class PracticeListener {
         loop = nil
         link?.close(end: end)
         link = nil
+        words = false
     }
 
     private func connect(after drop: Bool = false) {
@@ -199,6 +207,7 @@ final class PracticeListener {
 
     private func dropped() {
         track = nil
+        words = false
         // Never started: after a couple of tries it's not a blip, so say so.
         if state == .listening || tries > 0 { state = .reconnecting }
         tries += 1
@@ -232,11 +241,14 @@ final class PracticeListener {
             }
         } catch {
             if Task.isCancelled { return false }
-            if let why = Self.final[link.closeCode] { off(why); return false }
+            if let why = link.closeReason == Self.moved ? "Listening moved to your other device." : Self.final[link.closeCode] { off(why); return false }
         }
         if self.link === link { self.link = nil }
         return !Task.isCancelled
     }
+
+    /// The server's reason when this person's newer connection took the place.
+    private static let moved = "practising somewhere else"
 
     /// Closes that trying again won't change.
     private static let final: [Int: String] = [
@@ -244,6 +256,7 @@ final class PracticeListener {
         4401: "Listening isn't available now.",
         4402: "Listening isn't available now.",
         4408: "Listening stopped after three hours.",
+        4410: "Nothing heard for a while, so listening stopped.",
         4429: "Too many people are practising now. Try again soon.",
     ]
 
@@ -267,6 +280,7 @@ final class PracticeListener {
         var correction: Double?
         var settle: Double?
         var limit: Double?
+        var on: Bool?
     }
 
     private func heard(_ text: String) {
@@ -277,6 +291,8 @@ final class PracticeListener {
             state = .listening
         case "at":
             if let item = m.item, let slide = m.slide, item == place.item { place.slide = slide }
+        case "words":
+            words = m.on ?? false
         case "track":
             guard let item = m.item, songs.indices.contains(item), let word = m.word, let rate = m.rate, let limit = m.limit else { return }
             if item != place.item {
@@ -309,6 +325,7 @@ private final class Link {
     }
 
     var closeCode: Int { ws.closeCode.rawValue }
+    var closeReason: String? { ws.closeReason.map { String(decoding: $0, as: UTF8.self) } }
 
     func start(_ message: String) async throws { try await ws.send(.string(message)) }
 

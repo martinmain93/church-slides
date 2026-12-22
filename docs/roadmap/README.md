@@ -46,8 +46,8 @@ In this order:
    source, and the smaller agreed points (sections 4–7 of
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
 
-Built 2026-12-21, waiting for a release: signing in opens the organization's
-library, and adding people by email (the server goes first).
+In 0.5.5 (2026-12-22): signing in opens the organization's
+library, and adding people by email.
 [FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 1 and 2.
 
 In its own session alongside: **moves a person wouldn't make** (below).
