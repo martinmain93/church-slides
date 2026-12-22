@@ -25,6 +25,15 @@ struct AccountView: View {
                             }
                         }
                     }
+                    // Organizations that added this person, already in another one.
+                    ForEach(state.invitations, id: \.id) { invitation in
+                        Section {
+                            Text("\(invitation.organizationName) wants to add you to its team (\(Self.roleName(invitation.role))).")
+                            Button("Join") { answer(invitation, join: true) }
+                            Button("No thanks", role: .cancel) { answer(invitation, join: false) }
+                        }
+                        .disabled(working)
+                    }
                     // Your organizations and your role in each; which library is open is
                     // chosen at the top of Services (one place to do it).
                     Section {
@@ -35,7 +44,7 @@ struct AccountView: View {
                         Text("Organizations")
                     } footer: {
                         if state.organizations.isEmpty {
-                            Text("You're not in an organization yet. Ask its owner for an invite.")
+                            Text("You're not in an organization yet. Ask an owner or admin to add your email address to the team.")
                         } else {
                             Text("Choose which library you're looking at from the top of Services.")
                         }
@@ -74,7 +83,22 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Account")
-            .refreshable { await store.refreshAccount() }
+            .refreshable {
+                if store.waitingToJoin { await store.checkIfAdded { false } } else { await store.refreshAccount() }
+            }
+        }
+    }
+
+    private func answer(_ invitation: Invitation, join: Bool) {
+        working = true
+        error = nil
+        Task {
+            defer { working = false }
+            do {
+                try await store.answer(invitation, join: join)
+            } catch {
+                self.error = LibraryStore.text(error)
+            }
         }
     }
 

@@ -48,6 +48,17 @@ function HostedRoomNote({ hosted }: { hosted: NonNullable<BandHostApi["hosted"]>
   );
 }
 
+/** This computer's own library is open: band links don't follow it. */
+function NotFollowingNote({ names }: { names: string[] | undefined }) {
+  if (!names?.length) return null;
+  const [whose, library] = names.length === 1 ? [`${names[0]}'s`, "its library"] : ["Your organizations'", "their library"];
+  return (
+    <p className="text-xs text-muted-foreground" data-testid="not-following-note">
+      {whose} band links don&apos;t follow this service: it&apos;s from this computer&apos;s own library. Open {library} before starting to include them.
+    </p>
+  );
+}
+
 export function BandScreensButton({
   band,
   placement = "below",
@@ -244,6 +255,7 @@ export function BandScreensButton({
           ) : !info ? (
             <div className="flex flex-col gap-3 text-sm">
               {band.hosted && <HostedRoomNote hosted={band.hosted} />}
+              <NotFollowingNote names={band.notFollowing} />
               <p>
                 {band.hosted
                   ? "Devices on this building’s Wi-Fi can also follow without the internet."
@@ -263,6 +275,7 @@ export function BandScreensButton({
           ) : (
             <div className="flex flex-col gap-3 text-sm">
               {band.hosted && <HostedRoomNote hosted={band.hosted} />}
+              <NotFollowingNote names={band.notFollowing} />
               {band.hosted && (
                 <p className="text-xs text-muted-foreground">Or, on this building&rsquo;s Wi-Fi without the internet:</p>
               )}

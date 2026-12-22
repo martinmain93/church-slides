@@ -163,6 +163,8 @@ describe("the team, the same on every client", () => {
     const calls: string[] = [];
     const api: ApiCall = async <T,>(method: string, path: string) => {
       calls.push(`${method} ${path}`);
+      // A server from before adding by email: only the link is offered.
+      if (path.endsWith("/pending-members")) throw new Error("No such route.");
       if (method === "GET") {
         return { members: [{ userId: "u1", displayName: "Pat", role: "owner", joinedAt: 0 }] } as T;
       }
@@ -176,11 +178,12 @@ describe("the team, the same on every client", () => {
       </ToastProvider>,
     );
     expect(await screen.findByText("Pat")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Email to add" })).toBeNull();
     await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Invite people" }));
+      fireEvent.click(screen.getByRole("button", { name: "Invite with a link" }));
     });
     expect(await screen.findByRole("textbox", { name: "Invite link" })).toHaveValue("https://example.test/join/abc");
-    expect(calls).toEqual(["GET /orgs/o1/members", "POST /orgs/o1/invites"]);
+    expect(calls).toEqual(["GET /orgs/o1/members", "GET /orgs/o1/pending-members", "POST /orgs/o1/invites"]);
   });
 });
 

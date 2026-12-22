@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { liveOrganization, type AccountStatus } from "@/lib/account";
+import { liveOrganization, organizationsNotFollowing, type AccountStatus } from "@/lib/account";
 import { CloudHost } from "@/lib/band/cloudHost";
 import { webAppLiveUrl } from "@/lib/band/memberSignIn";
 import { bandInviteUrl, bandPageHasLink, bandSocketUrl, hostedLink, useBandConnection } from "@/lib/band/useBandConnection";
@@ -239,9 +239,11 @@ describe("which organization a service goes to", () => {
       { orgId: "a", orgName: "A", role: "operator" },
       { orgId: "b", orgName: "B", role: "admin" },
     ]);
-    // This computer's own library open: the first that can run it.
-    expect(liveOrganization(s, "this-computer")?.orgId).toBe("a");
-    expect(liveOrganization(s)?.orgId).toBe("a");
+    // This computer's own library open: nowhere, and the band panel says so.
+    expect(liveOrganization(s, "this-computer")).toBeNull();
+    expect(liveOrganization(s)).toBeNull();
+    expect(organizationsNotFollowing(s, "this-computer").map((m) => m.orgId)).toEqual(["a", "b"]);
+    expect(organizationsNotFollowing(s, "b")).toEqual([]);
     // An organization's library open: its services go live there.
     expect(liveOrganization(s, "b")?.orgId).toBe("b");
     // Its library is open but the role can't run the live set: nowhere.

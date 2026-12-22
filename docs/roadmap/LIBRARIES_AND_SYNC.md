@@ -191,13 +191,19 @@ Steps A and B don't depend on each other.
 
 - **Where a service goes live is the open library,** not a setting: the
   "Services go live at" choice is gone. With this computer's own library
-  open, services still go to the first organization whose role runs the live
-  set, until step D moves that library in.
+  open, a service goes to no organization (2026-12-21), and the band screens
+  panel says so. The AI allowance is still the first organization's.
 - **Organizations show in the library switcher once signed in,** before their
   library is downloaded. Opening one makes the file, and sync fills it.
 - **Change notices** are a websocket the app window holds; the Rust loop also
   pulls every minute and sends changes about 3 seconds after they're made.
-- **The status** sits under the switcher and only says something when changes
+- **Signing in opens the organization's library** (2026-12-21), as do joining
+  by invite and creating one (`TeamLibraryOpener`). In several, it asks which.
+  It waits for a service or an edit to finish. An organization's library that
+  was already open stays open, and an owner whose organization has no songs is
+  offered this computer's instead.
+- **The status** also says when a library is downloading for the first time.
+  Otherwise it sits under the switcher and only says something when changes
   are waiting while offline, the sign-in has lapsed, or the server refused a
   change (the change is undone here; the reason stays shown).
 
@@ -220,8 +226,6 @@ Steps A and B don't depend on each other.
   here. The server doesn't yet cap rows per song (the engine reads 200).
 - **Earlier words:** the song editor's ⋯ menu has "Earlier words…" in an
   organization's library; "Bring back" puts them in the editor to be saved.
-- **Not yet:** with this computer's own library open, services still go
-  live to the first organization (until its owner moves the library in).
 
 ## Decisions (2026-11-18)
 

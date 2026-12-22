@@ -29,7 +29,7 @@ export function ServicesPage() {
         emptyHint={
           editServices
             ? "No services yet. Plan one here and it's ready on the slides computer. When the organization's owner brings in their slides computer's songs, its services come too."
-            : "No services yet."
+            : "No services ready yet."
         }
       />
     </div>

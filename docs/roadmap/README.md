@@ -28,6 +28,10 @@ today.
 
 ## Next up (set 2026-12-16)
 
+Added 2026-12-22, ahead of this list: **practice that listens, on web and
+phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)), once its story is
+approved.
+
 In this order:
 
 1. **The score follower online** (below, under Following the band): built
@@ -40,6 +44,10 @@ In this order:
 3. **Ask, the rest**: long tasks, help from the docs, fixing lyrics from a
    source, and the smaller agreed points (sections 4–7 of
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
+
+Built 2026-12-21, waiting for a release: signing in opens the organization's
+library, and adding people by email (the server goes first).
+[FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 1 and 2.
 
 In its own session alongside: **moves a person wouldn't make** (below).
 
@@ -97,7 +105,18 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
 - **Music director cues**: band-only "next section" cues on the leader
   screen first, then one-tap chord patterns.
 - **Notice a different key**: when the band plays in a key other than the
-  chart's, offer to switch the chart (capo-aware).
+  chart's, offer to switch the chart (capo-aware). The same chip serves
+  practice ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 4;
+  design: [ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md)).
+- **Practice that follows you**: the chart listens and scrolls with your
+  singing. It can also notice you're playing another song. **Next up**: on
+  the web and phones first, for organizations, then free on the desktop with
+  its own model. Story and design:
+  [PRACTICE_LISTENING](PRACTICE_LISTENING.md)
+  ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 3 and 4).
+- **"Fits next" when planning and practising**: built for the live leader
+  screen only; show it in the service builder and in practice too
+  ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 5).
 - **Vocal range**: warn when a key sits outside the leader's range, and
   suggest one that fits.
 - **Suggestions that learn the leader's habits**: rank "Fits next" by what

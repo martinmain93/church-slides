@@ -39,6 +39,8 @@ pub struct SyncStatus {
     pub waiting: i64,
     /// What went wrong, or a change the server refused, in words.
     pub message: Option<String>,
+    /// This library's first download hasn't finished: nothing's here yet.
+    pub downloading: bool,
 }
 
 #[derive(Default)]
@@ -72,6 +74,9 @@ impl LibrarySync {
         tauri::async_runtime::spawn(async move {
             let mut last_pull: Option<(String, Instant)> = None;
             let mut backoff = PUSH_EVERY;
+            // Libraries pulled in full since the app started. An empty one
+            // stays at change 0, and isn't downloading every time it's asked.
+            let mut downloaded = std::collections::HashSet::new();
             loop {
                 let pull_due = |org: &str, last: &Option<(String, Instant)>| {
                     last.as_ref().map_or(true, |(o, at)| o != org || at.elapsed() >= PULL_EVERY)
@@ -87,7 +92,11 @@ impl LibrarySync {
                         let waiting = with_conn(&db, local::waiting).unwrap_or(0);
                         if waiting > 0 || pull_due(org, &last_pull) {
                             let previous = me.status();
-                            me.set(&app, SyncStatus { org_id: Some(org.clone()), state: "syncing", waiting, message: previous.message.clone() });
+                            let downloading = !downloaded.contains(org)
+                                && with_conn(&db, local::cursor).is_ok_and(|seq| seq == 0)
+                                // A library just moved in is going up, not coming down.
+                                && waiting == 0;
+                            me.set(&app, SyncStatus { org_id: Some(org.clone()), state: "syncing", waiting, message: previous.message.clone(), downloading });
                             let changed = || {
                                 let _ = app.emit(crate::library_watch::LIBRARY_CHANGED_EVENT, ());
                             };
@@ -97,11 +106,12 @@ impl LibrarySync {
                             }) {
                                 Ok(message) => {
                                     last_pull = Some((org.clone(), Instant::now()));
+                                    downloaded.insert(org.clone());
                                     backoff = PUSH_EVERY;
                                     let waiting = with_conn(&db, local::waiting).unwrap_or(0);
                                     // A refusal stays shown until the next one, so it isn't missed.
                                     let message = message.or(previous.message.filter(|_| previous.state == "ok"));
-                                    me.set(&app, SyncStatus { org_id: Some(org.clone()), state: "ok", waiting, message });
+                                    me.set(&app, SyncStatus { org_id: Some(org.clone()), state: "ok", waiting, message, downloading: false });
                                 }
                                 Err(e) => {
                                     let signed_out = e.is::<crate::account::SignedOut>();
@@ -113,6 +123,7 @@ impl LibrarySync {
                                         state: if signed_out { "signed_out" } else if offline { "offline" } else { "error" },
                                         waiting,
                                         message: (!signed_out && !offline).then_some(text),
+                                        downloading,
                                     });
                                     wait = backoff;
                                     backoff = (backoff * 2).min(PULL_EVERY);

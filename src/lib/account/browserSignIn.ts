@@ -13,6 +13,8 @@
  * No React here, and no platform: only `fetch`, `localStorage` and `crypto`.
  */
 
+import type { Invitation } from "@/lib/account/orgApi";
+
 /** The production account server. `?server=` overrides it (local testing). */
 export const DEFAULT_SERVER = "https://api.churchslides.app";
 const SCOPE = "account offline_access";
@@ -363,12 +365,12 @@ export class BrowserSession {
     return (await res.json()) as T;
   }
 
-  async me(): Promise<{ id: string; email: string | null; name: string | null; memberships: Membership[] }> {
-    const me = await this.api<{ user: { id: string; email?: string | null; displayName?: string | null }; memberships: Membership[] }>(
+  async me(): Promise<{ id: string; email: string | null; name: string | null; memberships: Membership[]; invitations: Invitation[] }> {
+    const me = await this.api<{ user: { id: string; email?: string | null; displayName?: string | null }; memberships: Membership[]; invitations?: Invitation[] }>(
       "GET",
       "/me",
     );
-    return { id: me.user.id, email: me.user.email ?? null, name: me.user.displayName ?? null, memberships: me.memberships };
+    return { id: me.user.id, email: me.user.email ?? null, name: me.user.displayName ?? null, memberships: me.memberships, invitations: me.invitations ?? [] };
   }
 
   /** Forget this browser's sign-in, and tell the server (best effort). */

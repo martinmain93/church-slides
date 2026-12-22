@@ -259,12 +259,22 @@ pub struct Organization {
     pub role: String,
 }
 
+/// An organization that added this person and waits for their yes.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct Invitation {
+    pub id: String,
+    pub organization_id: String,
+    pub organization_name: String,
+    pub role: String,
+}
+
 #[derive(Debug, Clone, uniffi::Record)]
 pub struct AccountState {
     pub signed_in: bool,
     pub email: Option<String>,
     pub name: Option<String>,
     pub organizations: Vec<Organization>,
+    pub invitations: Vec<Invitation>,
     /// The server, when it isn't the official one (a test server).
     pub other_server: Option<String>,
 }
@@ -281,6 +291,16 @@ fn account_state(st: account::AccountStatus) -> AccountState {
                 id: m.org_id,
                 name: m.org_name,
                 role: m.role,
+            })
+            .collect(),
+        invitations: st
+            .invitations
+            .into_iter()
+            .map(|i| Invitation {
+                id: i.id,
+                organization_id: i.org_id,
+                organization_name: i.org_name,
+                role: i.role,
             })
             .collect(),
         other_server: (!st.server_is_default).then_some(st.server),
@@ -382,6 +402,11 @@ impl Account {
             .ok()
             .and_then(|v| v.get("hostConnected").and_then(serde_json::Value::as_bool))
             .unwrap_or(false)
+    }
+
+    /// Join an organization that added this person, or say no to it.
+    pub async fn answer_invitation(&self, id: String, join: bool) -> Result<AccountState, CoreError> {
+        Ok(account_state(account::answer_invitation(&self.app_data, &id, join).await?))
     }
 
     /// Where to connect to follow the service: a one-use address, good for

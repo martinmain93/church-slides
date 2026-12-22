@@ -10,7 +10,10 @@ import { ServiceList, formatRelative } from "@/components/home/ServiceList";
 import { SpeechModelStatus } from "@/components/home/SpeechModelStatus";
 import { useSongFileImport } from "@/components/library/useSongFileImport";
 import { PeerSyncButton } from "@/components/peerSync/PeerSyncButton";
+import { Invitations } from "@/components/Invitations";
 import { Button } from "@/components/ui/button";
+import type { Invitation } from "@/lib/account/orgApi";
+import { answerAndShow } from "@/lib/teamLibrary";
 import { useToast } from "@/lib/toast";
 import type { SetlistRow } from "@/core/library";
 import { useLibrary } from "@/library/context";
@@ -18,6 +21,10 @@ import { useLibrary } from "@/library/context";
 
 interface Props {
   reloadKey?: number;
+  /** What an empty list says, when it isn't the usual "No services yet". */
+  emptyHint?: string;
+  /** Organizations asking this person to join. */
+  invitations?: Invitation[];
   onCreateSetlist: () => void;
   /** A new setlist starting as a copy of this one ("Copy last service"). */
   onCopySetlist: (id: string) => void;
@@ -33,6 +40,8 @@ interface Props {
 
 export function HomeScreen({
   reloadKey = 0,
+  emptyHint,
+  invitations = [],
   onCreateSetlist,
   onCopySetlist,
   onOpenSetlist,
@@ -86,6 +95,7 @@ export function HomeScreen({
         <h1 className="text-base font-semibold">Services</h1>
       </header>
       <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-8">
+        <Invitations invitations={invitations} onAnswer={answerAndShow} />
         <SpeechModelStatus />
         {lastSession && lastSessionSetlist && (
           <ContinueLastService
@@ -105,6 +115,7 @@ export function HomeScreen({
         )}
         <ServiceList
           reloadKey={reloadKey + synced}
+          emptyHint={emptyHint}
           onOpen={onOpenSetlist}
           onCreate={onCreateSetlist}
           onCopy={onCopySetlist}

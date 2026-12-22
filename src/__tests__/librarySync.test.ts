@@ -1,15 +1,26 @@
 import { describe, expect, it } from "vitest";
 
-import { syncNote } from "@/lib/librarySync";
+import { downloadingHint, syncNote } from "@/lib/librarySync";
 import type { LibrarySyncStatus } from "@/lib/tauri";
 
-const s = (p: Partial<LibrarySyncStatus>): LibrarySyncStatus => ({ org_id: "o1", state: "ok", waiting: 0, message: null, ...p });
+const s = (p: Partial<LibrarySyncStatus>): LibrarySyncStatus => ({ org_id: "o1", state: "ok", waiting: 0, message: null, downloading: false, ...p });
 
 describe("the library sync note", () => {
   it("says nothing when all's well, or for this computer's own library", () => {
     expect(syncNote(s({}))).toBeNull();
     expect(syncNote(s({ state: "syncing", waiting: 2 }))).toBeNull();
     expect(syncNote(s({ org_id: null, state: "off" }))).toBeNull();
+  });
+
+  it("says the library's coming down, the first time only", () => {
+    expect(syncNote(s({ state: "syncing", downloading: true }))?.text).toBe("Downloading this library…");
+    expect(syncNote(s({ state: "syncing" }))).toBeNull();
+  });
+
+  it("blames the connection for an empty library only when it's offline", () => {
+    expect(downloadingHint(s({ state: "syncing" }))).toMatch(/^Downloading/);
+    expect(downloadingHint(s({ state: "offline" }))).toMatch(/connected/);
+    expect(downloadingHint(s({ state: "error" }))).not.toMatch(/connected/);
   });
 
   it("counts what's waiting while offline, and shows what went wrong", () => {

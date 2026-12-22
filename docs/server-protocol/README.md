@@ -161,9 +161,13 @@ The signed-in person and their organizations.
 ```json
 {
   "user": { "id": "…", "email": "ada@example.org", "displayName": "Ada" },
-  "memberships": [{ "orgId": "…", "orgName": "Grace Chapel", "role": "operator" }]
+  "memberships": [{ "orgId": "…", "orgName": "Grace Chapel", "role": "operator" }],
+  "invitations": [{ "id": "…", "orgId": "…", "orgName": "Hope Church", "role": "member" }]
 }
 ```
+
+`invitations`: organizations that added this person by email and wait for
+their answer (see "People added by email"). A server may leave it out.
 
 Roles: `owner`, `admin`, `set_leader`, `operator`, `member`.
 
@@ -245,6 +249,39 @@ and becomes an admin. `204`.
   (admin): any role but `owner`; the owner's own role can't be changed. `204`.
 - `DELETE /orgs/{orgId}/members/{userId}` (admin), or your own `userId` to
   leave (anyone but the owner). `204`.
+
+### People added by email
+
+An admin adds an email address; whoever signs in with it can join with that
+role, with no link to pass on.
+
+- `POST /orgs/{orgId}/pending-members` (admin) with
+  `{ "email": "slides@example.org", "role": "operator" }` (`role` defaults to
+  `member` and can't be `owner`). `201`:
+  ```json
+  { "pending": { "id": "…", "email": "slides@example.org", "role": "operator", "createdAt": 1700000000000, "expiresAt": 1707776000000 } }
+  ```
+  Adding a waiting address again changes its role. An address already in the
+  organization is `400 bad_request`. The answer never says whether the
+  address has an account elsewhere.
+- `GET /orgs/{orgId}/pending-members` (admin): `{ "pending": [...] }`.
+- `DELETE /orgs/{orgId}/pending-members/{id}` (admin): take it off the list.
+  `204`, or `404 not_found` if they've joined.
+
+A server compares only the address the sign-in provider **verified**, without
+regard to case. Someone in no organization joins as they sign in, or, if
+they already are, at their app's next `GET /me`. Someone already in one, or
+added by several, is asked instead, through `invitations`:
+
+- `POST /me/invitations/{id}/accept`: `{ "membership": { "orgId": "…",
+  "orgName": "…", "role": "…" } }`.
+- `DELETE /me/invitations/{id}`: "no thanks". `204`.
+
+Both answer `404 not_found` once it's withdrawn, expired or answered. Someone
+already in the organization keeps their role. A server that limits new accounts lets in an added address, as it does
+an invite. It forgets an address nobody signs in with after a while
+(ours: 90 days). A server without these routes answers `404`, and the app
+offers only invite links.
 
 ### Invites
 

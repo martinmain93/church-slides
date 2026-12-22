@@ -42,6 +42,20 @@ export function roleAbilities(role: string): string {
   return editSongs ? "You can edit songs and services." : editServices ? "You can plan services. Songs are read-only." : "You can see songs and services.";
 }
 
+/** What a role is for, in one line, when giving it to someone. */
+export function roleHint(role: string): string {
+  switch (role) {
+    case "admin":
+      return "Everything an operator does, and manages the team.";
+    case "operator":
+      return "Runs services, and edits songs and services. Right for the slides computer.";
+    case "set_leader":
+      return "Plans services and leads the band. Can't edit songs.";
+    default:
+      return "Sees services and songs to practise. Can't change them.";
+  }
+}
+
 export const canManageTeam = (role: string) => role === "owner" || role === "admin";
 
 /** Roles that run the live set (publish a service to the organization's room). */
