@@ -14,7 +14,7 @@ import {
   trustedServer,
   type BrowserClient,
 } from "@/lib/account/browserSignIn";
-import { orgApi } from "@/lib/account/orgApi";
+import { orgApi, type OrgApi } from "@/lib/account/orgApi";
 import { WEB_APP_URL } from "@/lib/siteLinks";
 
 export { trustedServer } from "@/lib/account/browserSignIn";
@@ -22,16 +22,23 @@ export type { LiveStatus } from "@/lib/account/orgApi";
 
 /** A fresh, one-use address for a signed-in member's socket to an
  * organization's live room. */
-export async function memberLiveSocketUrl(session: BrowserSession, orgId: string): Promise<string> {
-  const { url } = await orgApi((m, p, b) => session.api(m, p, b))
-    .memberLiveTicket(orgId)
-    .catch((err: unknown) => {
-      // Signed out or no longer a member: retrying won't help, so the live
-      // screen says so instead of connecting forever.
-      if (err instanceof SignedOutError || err instanceof NotMemberError) throw Object.assign(err, { removed: true });
-      throw err;
-    });
-  if (!socketUrlOk(url, session.server)) throw new Error("The server sent a live address that isn't its own.");
+export function memberLiveSocketUrl(session: BrowserSession, orgId: string): Promise<string> {
+  return oneUse(session, (api) => api.memberLiveTicket(orgId));
+}
+
+/** The same, to have their practice followed. */
+export function practiceSocketUrl(session: BrowserSession, orgId: string): Promise<string> {
+  return oneUse(session, (api) => api.practiceTicket(orgId));
+}
+
+async function oneUse(session: BrowserSession, ask: (api: OrgApi) => Promise<{ url: string }>): Promise<string> {
+  const { url } = await ask(orgApi((m, p, b) => session.api(m, p, b))).catch((err: unknown) => {
+    // Signed out or no longer a member: retrying won't help, so the screen
+    // says so instead of connecting forever.
+    if (err instanceof SignedOutError || err instanceof NotMemberError) throw Object.assign(err, { removed: true });
+    throw err;
+  });
+  if (!socketUrlOk(url, session.server)) throw new Error("The server sent an address that isn't its own.");
   return url;
 }
 

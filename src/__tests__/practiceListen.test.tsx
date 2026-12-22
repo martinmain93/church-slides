@@ -1,0 +1,227 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { FakeMic, installFakeMic } from "@/__tests__/fakeMic";
+import { LibraryProvider } from "@/library/context";
+import { webLibrary, type WebLibrary } from "@/library/web";
+import { memoryPersist } from "@/library/web/persist";
+import { RecordStore } from "@/library/web/store";
+import { ConfirmProvider } from "@/lib/confirm";
+import { ToastProvider } from "@/lib/toast";
+import { PcmStream } from "@/lib/practice/pcm";
+import { wordY } from "@/lib/practice/useGlide";
+import { SongPage } from "@/web/pages/SongPage";
+
+class FakeSocket {
+  static OPEN = 1;
+  static all: FakeSocket[] = [];
+  static get last() {
+    return FakeSocket.all[FakeSocket.all.length - 1]!;
+  }
+  readyState = 1;
+  bufferedAmount = 0;
+  sent: (string | ArrayBuffer)[] = [];
+  onopen: (() => void) | null = null;
+  onmessage: ((e: { data: string }) => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this);
+  }
+  send(m: string | ArrayBuffer) {
+    this.sent.push(m);
+  }
+  close() {
+    this.readyState = 3;
+  }
+  say(m: object) {
+    this.onmessage?.({ data: JSON.stringify(m) });
+  }
+  json() {
+    return this.sent.filter((m) => typeof m === "string").map((m) => JSON.parse(m as string) as Record<string, unknown>);
+  }
+  sounds() {
+    return this.sent.filter((m) => typeof m !== "string").length;
+  }
+}
+
+let mic: ReturnType<typeof installFakeMic>;
+const realHash = window.location.hash;
+
+beforeEach(() => {
+  FakeSocket.all = [];
+  vi.stubGlobal("WebSocket", FakeSocket);
+  mic = installFakeMic();
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  window.location.hash = realHash;
+});
+
+const settle = () => act(async () => void (await new Promise((r) => setTimeout(r, 0))));
+const button = () => screen.getByTestId("listen");
+const track = (over = {}) => ({ type: "track", item: 0, word: 2, rate: 1, correction: 0, settle: 2, limit: 7, jump: false, confidence: 0.9, ...over });
+
+// Public-domain words only (AGENTS.md).
+async function service() {
+  const store = await RecordStore.open(memoryPersist());
+  const lib: WebLibrary = webLibrary(store, { changedHere: () => undefined, onChange: () => () => undefined });
+  const grace = await lib.createSong({ title: "Amazing Grace", body_text: "[Verse 1]\nAmazing grace how sweet the sound" });
+  const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: "[Verse 1]\nHoly holy holy" });
+  const id = await lib.createSetlist("Sunday");
+  const first = await lib.addSong(id, grace);
+  const second = await lib.addSong(id, holy);
+  const address = vi.fn(async () => "wss://api.example.test/practice?ticket=1");
+  const at = (item: string, song: string) => (
+    <LibraryProvider source={lib}>
+      <ToastProvider>
+        <ConfirmProvider>
+          <SongPage id={song} playKey={null} back="#/services" from={id} itemId={item} listenAddress={address} />
+        </ConfirmProvider>
+      </ToastProvider>
+    </LibraryProvider>
+  );
+  const view = render(at(first, grace));
+  await screen.findByTestId("song-words");
+  return { address, second, open: () => view.rerender(at(second, holy)), leave: view.unmount };
+}
+
+async function listening() {
+  const s = await service();
+  fireEvent.click(button());
+  await act(async () => mic.open());
+  await settle();
+  await act(async () => FakeSocket.last.onopen?.());
+  await act(async () => FakeSocket.last.say({ type: "listening" }));
+  return s;
+}
+
+describe("Listen", () => {
+  it("opens the microphone as it is, sends the set, then the sound", async () => {
+    await listening();
+    expect(mic.getUserMedia).toHaveBeenCalledWith({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    const start = FakeSocket.last.json()[0] as { at: number[]; songs: { slides: string[][]; sections: string[] }[] };
+    expect(start.at).toEqual([0, 0]);
+    expect(start.songs[0]).toMatchObject({ slides: [["amazing", "grace", "how", "sweet", "the", "sound"]], sections: ["verse:1"] });
+    expect(start.songs).toHaveLength(2);
+    expect(button()).toHaveTextContent("Listening");
+    FakeMic.last!.feed(0.1, 48_000);
+    expect(FakeSocket.last.sounds()).toBeGreaterThanOrEqual(9);
+  });
+
+  it("sends nothing before the microphone is allowed, and says why it can't listen", async () => {
+    const s = await service();
+    fireEvent.click(button());
+    await act(async () => mic.deny(new DOMException("no", "NotAllowedError")));
+    await settle();
+    expect(s.address).not.toHaveBeenCalled();
+    expect(screen.getByText("Allow the microphone, then tap Listen again.")).toBeInTheDocument();
+    expect(button()).toHaveTextContent("Listen");
+  });
+
+  it("stops on a second tap, and on leaving", async () => {
+    const s = await listening();
+    fireEvent.click(button());
+    expect(FakeMic.last!.tracksStopped).toBe(true);
+    expect(FakeSocket.last.json().at(-1)).toEqual({ type: "end" });
+    expect(button()).toHaveAttribute("aria-pressed", "false");
+    s.leave();
+    cleanup();
+    await listening().then((again) => again.leave());
+    expect(FakeMic.last!.tracksStopped).toBe(true);
+  });
+
+  it("reconnects by itself, from where it was, with the microphone left open", async () => {
+    const s = await listening();
+    await act(async () => FakeSocket.last.say({ type: "at", item: 1, slide: 0 }));
+    vi.useFakeTimers();
+    await act(async () => FakeSocket.last.onclose?.({ code: 1006 }));
+    expect(screen.getByText("Not listening. Reconnecting")).toBeInTheDocument();
+    expect(FakeMic.last!.tracksStopped).toBe(false);
+    await act(async () => vi.advanceTimersByTimeAsync(1_000));
+    expect(s.address).toHaveBeenCalledTimes(2);
+    await act(async () => FakeSocket.last.onopen?.());
+    expect(FakeSocket.last.json()[0]).toMatchObject({ at: [1, 0] });
+    await act(async () => FakeSocket.last.say({ type: "listening" }));
+    expect(screen.queryByText("Not listening. Reconnecting")).toBeNull();
+  });
+
+  it("treats a connection the sound isn't getting through as dropped", async () => {
+    await listening();
+    FakeSocket.last.bufferedAmount = 200_000;
+    await act(async () => FakeMic.last!.feed(0.1, 48_000));
+    expect(screen.getByText("Not listening. Reconnecting")).toBeInTheDocument();
+  });
+
+  it("turns itself off when trying again won't help", async () => {
+    await listening();
+    await act(async () => FakeSocket.last.onclose?.({ code: 4429 }));
+    expect(screen.getByText("Too many people are practising now. Try again soon.")).toBeInTheDocument();
+    expect(FakeMic.last!.tracksStopped).toBe(true);
+  });
+
+  it("opens another song when it's sung", async () => {
+    const s = await listening();
+    await act(async () => FakeSocket.last.say(track({ item: 1, word: 1 })));
+    await vi.waitFor(() => expect(window.location.hash).toContain(s.second));
+    s.open();
+    await settle();
+    // it knows already: not told it was opened by hand
+    expect(FakeSocket.last.json().some((m) => m.type === "here")).toBe(false);
+  });
+
+  it("is told of a song opened by hand, and doesn't jump back to the last one", async () => {
+    const s = await listening();
+    s.open();
+    await settle();
+    expect(FakeSocket.last.json().at(-1)).toEqual({ type: "here", item: 1, slide: 0 });
+    window.location.hash = "#/stay";
+    await act(async () => FakeSocket.last.say(track({ item: 0 })));
+    await settle();
+    expect(window.location.hash).toBe("#/stay");
+  });
+
+  it("lets go when scrolled by hand, and Follow comes back", async () => {
+    await listening();
+    await act(async () => FakeSocket.last.say(track()));
+    fireEvent.wheel(screen.getByTestId("song-words").closest("main")!);
+    expect(button()).toHaveTextContent("Follow");
+    fireEvent.click(button());
+    expect(button()).toHaveTextContent("Listening");
+    expect(FakeMic.last!.tracksStopped).toBe(false);
+  });
+});
+
+describe("the sound sent up", () => {
+  function through(hz: number, rate = 48_000) {
+    const got: number[] = [];
+    const s = new PcmStream(rate, (b) => got.push(...new Int16Array(b)));
+    const wave = Float32Array.from({ length: rate }, (_, i) => 0.5 * Math.sin((2 * Math.PI * hz * i) / rate));
+    for (let i = 0; i < wave.length; i += 4096) s.push(wave.subarray(i, i + 4096));
+    const rms = Math.sqrt(got.reduce((a, v) => a + (v / 0x7fff) ** 2, 0) / got.length);
+    return { got, rms };
+  }
+  it.each([48_000, 44_100, 16_000])("is a second for a second, at 16 kHz from %i", (rate) => {
+    const { got, rms } = through(440, rate);
+    expect(got.length).toBeGreaterThanOrEqual(14_400);
+    expect(got.length).toBeLessThanOrEqual(16_000);
+    expect(rms).toBeCloseTo(0.354, 1);
+  });
+  it("leaves out what's too high for it, rather than folding it over the voice", () => {
+    expect(through(11_000).rms).toBeLessThan(0.02);
+  });
+});
+
+it("finds how far down the chart a word is", () => {
+  const lines = [
+    { from: 0, to: 4, top: 10, height: 20 },
+    { from: 4, to: 8, top: 60, height: 20 },
+  ];
+  expect(wordY(lines, 0)).toBe(10);
+  expect(wordY(lines, 2)).toBe(20);
+  expect(wordY(lines, 4)).toBe(60);
+  expect(wordY(lines, 9)).toBe(80);
+});

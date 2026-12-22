@@ -24,6 +24,7 @@ import { DeleteAllData } from "@/components/DeleteAllData";
 import { setWebErrorReports, webErrorReportsAvailable, webErrorReportsOn } from "@/lib/webErrorReports";
 import { PRIVACY_URL } from "@/lib/siteLinks";
 import { clearPageStorage } from "@/lib/wipe";
+import { practiceSocketUrl } from "@/lib/band/memberSignIn";
 import type { Whereabouts } from "@/assistant/conversation";
 import { orgApi, type Invitation } from "@/lib/account/orgApi";
 import { Invitations } from "@/components/Invitations";
@@ -338,7 +339,8 @@ function OrgLibrary({
   const route = useRoute();
   const perms = rolePermissions(org.role);
   // A service being presented: the band chart offers to follow it.
-  const live = useOrgLive(session, orgId, route.page === "song");
+  const { live, practice } = useOrgLive(session, orgId, route.page === "song");
+  const listenAddress = useCallback(() => practiceSocketUrl(session, orgId), [session, orgId]);
   // Ask: for anyone who plans services, when the organization's plan has it.
   // Signed out while open (from another device, or the sign-in ran out): Ask
   // goes from the screen until they sign in again.
@@ -400,6 +402,7 @@ function OrgLibrary({
               <main className={cn("flex-1", fullScreen(route) && "min-h-0")}>
                 <PageBoundary resetKey={href(route)}>{page(route, perms, account(status.waiting), {
                   bar: live ? <LiveNowBar /> : null,
+                  listenAddress: practice ? listenAddress : undefined,
                   view: <LivePage session={session} orgId={orgId} orgName={orgName} onSignOut={onSignOut} />,
                 })}</PageBoundary>
               </main>
@@ -429,7 +432,7 @@ function page(
   route: Route,
   perms: { editSongs: boolean; editServices: boolean },
   account: ReactNode,
-  live: { bar: ReactNode; view: ReactNode },
+  live: { bar: ReactNode; view: ReactNode; listenAddress?: () => Promise<string> },
 ): ReactNode {
   switch (route.page) {
     case "songs":
@@ -443,6 +446,7 @@ function page(
           from={route.from ?? null}
           itemId={route.item ?? null}
           live={live.bar}
+          listenAddress={live.listenAddress}
         />
       );
     case "edit-song":

@@ -13,21 +13,28 @@ import { useEffect, useMemo, useRef } from "react";
 import { ChordLyrics } from "@/components/band/ChordLyrics";
 import { alignSlides, transposeLines, type AlignedSlide, type ChartLine, type ChordChart } from "@/lib/chords/chart";
 import { transposeKey } from "@/lib/chords/chord";
-import { sectionLabel, type ParsedSection } from "@/lib/parseSong";
+import { sectionLabel, tokenize, type ParsedSection } from "@/lib/parseSong";
+import { layoutFlow, type FlowLine } from "@/lib/presentation/flow";
 import { isBlankSlide } from "@/lib/slideSequence";
 import { scrollBehavior } from "@/lib/scrollBehavior";
 
-function ChordBlock({ lines, show }: { lines: (ChartLine | AlignedSlide["lines"][number])[]; show: boolean }) {
+function ChordBlock({
+  lines,
+  show,
+  timed,
+}: {
+  lines: (ChartLine | AlignedSlide["lines"][number])[];
+  show: boolean;
+  /** The words each line covers, for a chart that follows the singing. */
+  timed?: FlowLine[];
+}) {
   return (
     <div className="leading-snug">
       {lines.map((line, i) => (
-        <ChordLyrics
-          key={i}
-          text={line.text}
-          chords={line.chords}
-          showChords={show}
-          chordClassName="font-bold text-sky-700 dark:text-sky-400"
-        />
+        // `data-from`: read by useGlide to find the line being sung.
+        <div key={i} data-from={timed?.[i]?.start} data-to={timed?.[i]?.end}>
+          <ChordLyrics text={line.text} chords={line.chords} showChords={show} chordClassName="font-bold text-sky-700 dark:text-sky-400" />
+        </div>
       ))}
     </div>
   );
@@ -58,6 +65,11 @@ export function SongChart({
         ? alignSlides(chart, slides)
         : slides.map((s) => ({ lines: s.lyrics.split("\n").map((text) => ({ text, chords: [] })), after: [], matched: false })),
     [chart, slides],
+  );
+  // Line by line, the words as the listener counts them.
+  const timed = useMemo(
+    () => new Map(layoutFlow(slides.map((s) => ({ lyrics: s.lyrics, words: tokenize(s.lyrics) }))).map((s) => [s.slideIdx, s.lines])),
+    [slides],
   );
   const shownKey = chart?.key ? transposeKey(chart.key, shift) : null;
   const live = currentSlide !== undefined;
@@ -132,7 +144,7 @@ export function SongChart({
                 {sectionLabel(slide.section)}
               </div>
             )}
-            {!blank && <ChordBlock lines={lines} show={showChords} />}
+            {!blank && <ChordBlock lines={lines} show={showChords} timed={timed.get(i)} />}
             {showChords &&
               a.after.map((run, j) => (
                 <div key={j} className="mt-2">

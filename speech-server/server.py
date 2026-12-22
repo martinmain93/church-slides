@@ -441,6 +441,8 @@ def make_api(
                 "gpu": gpu,
                 "build": build,
                 "final": final,
+                # "practice" is counted apart from services
+                **({"kind": claims["kind"]} if claims.get("kind") else {}),
             }
 
         async def lease() -> None:

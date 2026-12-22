@@ -823,8 +823,11 @@ async def _start_audio_session(
     msg: StartAudioSessionRequest,
     *,
     capture: AudioCapture | None = None,
+    speech: ASRBackend | None = None,
     ack: bool = True,
 ) -> None:
+    """`speech`: the engine that listens, in place of the one `msg.backend`
+    names (a practice listener's: `auto_presenter.listener`)."""
     # A capture handed in is injected audio (dev tools): a replay or a test.
     injected = capture is not None
     if _state.audio_session is not None and _state.audio_session.is_live:
@@ -861,7 +864,10 @@ async def _start_audio_session(
     backend: ASRBackend
     loop = asyncio.get_running_loop()
     _state.remote_speech = None
-    if msg.backend == "whisper":
+    if speech is not None:
+        backend = speech
+        _state.remote_speech = backend if hasattr(backend, "on_phones") else None
+    elif msg.backend == "whisper":
         await _broadcast_state_update(StateUpdate(state="starting"), setlist_id=msg.setlist_id)
 
         def progress_callback(event: DownloadProgressEvent) -> None:

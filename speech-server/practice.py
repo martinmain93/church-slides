@@ -1,0 +1,231 @@
+"""`/practice`: follow one person playing at home, and tell their chart where
+they are (docs/roadmap/PRACTICE_LISTENING.md). The protocol is in README.md.
+
+Each listener gets an engine process of their own
+(`auto_presenter.listener`), since the engine keeps one session per process.
+It hears through this server's own `/stream`, as an app would, so the audio is
+transcribed, scored, counted and reported there once, like any other stream.
+
+Nothing here logs or keeps words or audio.
+"""
+
+import asyncio
+import json
+import logging
+import os
+import struct
+import sys
+import time
+import uuid
+from pathlib import Path
+
+import tokens
+
+log = logging.getLogger("speech_server")
+
+#: A listener starts with the songs, sent this soon after it connects.
+START_WITHIN_S = 10.0
+#: The engine process has this long to be ready for audio.
+READY_WITHIN_S = 60.0
+#: No audio for this long and the listener is closed.
+IDLE_S = 60.0
+#: Someone who left it on: closed after this long, whatever it hears.
+LONGEST_S = 3 * 60 * 60.0
+#: What one listener may send. A long service is about 12 songs.
+MAX_SONGS = 60
+MAX_SLIDES = 200
+MAX_WORDS = 30_000
+MAX_WORD_CHARS = 60
+MAX_START_CHARS = 1_000_000
+MAX_FRAME_BYTES = 32000
+#: Audio may run this far ahead of the wall clock (a phone catching up).
+AHEAD_S = 10.0
+FASTER_THAN = 1.5
+HEADER = struct.Struct(">cI")
+#: The only settings of this server's own an engine process gets: never the
+#: secrets.
+KEEP_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONPATH", "VIRTUAL_ENV", "SYSTEMROOT")
+
+
+def read_start(text: str) -> dict:
+    """The songs and the place to start, checked: ValueError if it isn't that."""
+    if len(text) > MAX_START_CHARS:
+        raise ValueError("too long")
+    m = json.loads(text)
+    if not isinstance(m, dict) or m.get("type") != "start":
+        raise ValueError("not a start")
+    songs = m.get("songs")
+    if not isinstance(songs, list) or not 0 < len(songs) <= MAX_SONGS:
+        raise ValueError("bad songs")
+    out, words = [], 0
+    for i, s in enumerate(songs):
+        slides, sections = s["slides"], s.get("sections") or []
+        if not isinstance(slides, list) or len(slides) > MAX_SLIDES:
+            raise ValueError("bad slides")
+        for slide in slides:
+            if not isinstance(slide, list) or not all(
+                isinstance(w, str) and len(w) <= MAX_WORD_CHARS for w in slide
+            ):
+                raise ValueError("a bad slide")
+            words += len(slide)
+        if not isinstance(sections, list) or not all(isinstance(x, str) and len(x) <= 40 for x in sections):
+            raise ValueError("bad sections")
+        if sections and len(sections) != len(slides):
+            raise ValueError("sections and slides differ")
+        out.append({"id": str(i), "title": str(s.get("title", ""))[:200], "slides": slides, "sections": sections})
+    if words > MAX_WORDS:
+        raise ValueError("too many words")
+    at = m.get("at")
+    if at is not None:
+        at = place(at[0], at[1], out)
+    return {"songs": out, "at": at}
+
+
+def place(item, slide, songs: list) -> list[int]:
+    """A place in the songs, as sent by the person: ValueError if it's not one."""
+    item = int(item)
+    if not 0 <= item < len(songs):
+        raise ValueError("no such song")
+    return [item, max(0, min(int(slide), max(0, len(songs[item]["slides"]) - 1)))]
+
+
+def engine_command() -> list[str]:
+    return [sys.executable, "-m", "auto_presenter.listener"]
+
+
+def add_practice(api, *, secret: str, stream_url: str, refused=lambda org: False, command=engine_command) -> None:
+    """Add `/practice` to the speech server. `stream_url`: this same server, as
+    a process beside it reaches it (`ws://127.0.0.1:<port>`)."""
+    from fastapi import WebSocket, WebSocketDisconnect
+
+    package = str(Path(__import__("auto_presenter").__file__).resolve().parents[1])
+
+    def environment() -> dict:
+        env = {k: os.environ[k] for k in KEEP_ENV if k in os.environ}
+        env["PYTHONPATH"] = os.pathsep.join(p for p in (package, env.get("PYTHONPATH")) if p)
+        # several of these share a computer, and none has much to do at once
+        for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+            env[k] = "1"
+        return env
+
+    @api.websocket("/practice")
+    async def practice(ws: WebSocket):
+        token = ws.headers.get("x-speech-token") or ws.headers.get("authorization", "").removeprefix("Bearer ").strip()
+        claims = tokens.verify(secret, token)
+        if claims is None or claims.get("kind") != "practice":
+            await ws.close(code=4401)
+            return
+        org, user = claims.get("org", "-"), claims.get("user")
+        if refused(org):
+            await ws.close(code=4402)
+            return
+        await ws.accept()
+        opened = time.monotonic()
+        listener = uuid.uuid4().hex
+        engine = None
+        relay = None
+        code = 1000
+        samples = 0
+        ready = asyncio.Event()
+        log.info("practice open org=%s listener=%s", org, listener)
+
+        async def from_engine() -> None:
+            async for line in engine.stdout:
+                m = json.loads(line)
+                if m.get("type") == "failed":
+                    return
+                if m.get("type") == "listening":
+                    ready.set()
+                await ws.send_text(line.decode().rstrip("\n"))
+
+        def to_engine(kind: bytes, body: bytes) -> None:
+            engine.stdin.write(HEADER.pack(kind, len(body)) + body)
+
+        try:
+            first = await asyncio.wait_for(ws.receive(), START_WITHIN_S)
+            if first["type"] == "websocket.disconnect":
+                return
+            start = read_start(first.get("text") or "")
+            engine = await asyncio.create_subprocess_exec(
+                *command(),
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                env=environment(),
+            )
+            # its own token, for as long as a listener can last: the person's
+            # was checked just now
+            own = tokens.mint(secret, LONGEST_S + 600, org=org, user=user, kind="practice")
+            to_engine(b"J", json.dumps({"type": "start", "url": stream_url, "token": own, **start}).encode())
+            relay = asyncio.create_task(from_engine())
+            waiting = asyncio.create_task(ready.wait())
+            await asyncio.wait({relay, waiting}, timeout=READY_WITHIN_S, return_when=asyncio.FIRST_COMPLETED)
+            waiting.cancel()
+            if not ready.is_set():
+                raise RuntimeError("the engine didn't start")
+            log.info("practice listening listener=%s after %.1f s", listener, time.monotonic() - opened)
+            began = time.monotonic()
+            while True:
+                if time.monotonic() - opened > LONGEST_S:
+                    code = 4408
+                    break
+                recv = asyncio.ensure_future(ws.receive())
+                done, _ = await asyncio.wait({recv, relay}, timeout=IDLE_S, return_when=asyncio.FIRST_COMPLETED)
+                if relay in done:
+                    recv.cancel()
+                    raise RuntimeError("the engine stopped")
+                if recv not in done:
+                    recv.cancel()
+                    break
+                msg = recv.result()
+                if msg["type"] == "websocket.disconnect":
+                    break
+                if msg.get("text") is not None:
+                    m = json.loads(msg["text"][:1000])
+                    if m.get("type") == "end":
+                        break
+                    if m.get("type") == "here":
+                        item, slide = place(m["item"], m["slide"], start["songs"])
+                        to_engine(b"J", json.dumps({"type": "here", "item": item, "slide": slide}).encode())
+                    continue
+                data = msg.get("bytes") or b""
+                if len(data) % 2 or len(data) > MAX_FRAME_BYTES:
+                    raise ValueError("not 16-bit audio of at most 1 s")
+                samples += len(data) // 2
+                if samples / 16000 > FASTER_THAN * (time.monotonic() - began) + AHEAD_S:
+                    raise ValueError("audio faster than real time")
+                to_engine(b"A", data)
+                await engine.stdin.drain()
+        except (WebSocketDisconnect, asyncio.TimeoutError):
+            pass  # they went away, or never began
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+            # the kind of mistake only: the message could hold their words
+            log.warning("practice closed listener=%s: %s", listener, type(exc).__name__)
+            code = 1008
+        except (RuntimeError, ConnectionError) as exc:
+            log.warning("practice failed listener=%s: %s", listener, exc)
+            code = 1011
+        finally:
+            if relay is not None:
+                relay.cancel()
+            if engine is not None and engine.returncode is None:
+                # it ends when its input does; not waiting on it past a moment
+                try:
+                    engine.stdin.close()
+                    await asyncio.wait_for(engine.wait(), 8.0)
+                except (asyncio.TimeoutError, ConnectionError):
+                    engine.kill()
+                    await engine.wait()
+                except asyncio.CancelledError:
+                    engine.kill()
+                    raise
+            try:
+                await ws.close(code=code)
+            except Exception:
+                pass  # already closed
+            log.info(
+                "practice closed listener=%s after %.0f s, %.0f s of audio (%d)",
+                listener,
+                time.monotonic() - opened,
+                samples / 16000,
+                code,
+            )

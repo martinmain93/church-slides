@@ -12,7 +12,7 @@
  * Text size, chords on or off and a capo are this device's, in both.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Monitor, MonitorOff } from "lucide-react";
 
 import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
@@ -22,6 +22,7 @@ import { glideScrollLeft } from "@/lib/band/glide";
 import type { BandSong } from "@/lib/band/protocol";
 import type { ConnectionStatus } from "@/lib/band/useBandConnection";
 import { chartHasChords, displayKey } from "@/lib/chords/chart";
+import { useGlide, type Glide } from "@/lib/practice/useGlide";
 
 export interface BandChartProps {
   songs: BandSong[];
@@ -56,6 +57,8 @@ export interface BandChartProps {
   beforeStrip?: ReactNode;
   /** Practice: what to show above a song's chart (its order, its credits). */
   songInfo?: (song: BandSong) => ReactNode;
+  /** Practice: glide with the singing. */
+  glide?: Glide;
   /** Shown instead of the chart when there's nothing to show yet. */
   empty?: ReactNode;
   /** Under the chart (the jump-hold bar, an error). */
@@ -80,6 +83,7 @@ export function BandChartView({
   settingsExtra,
   beforeStrip,
   songInfo,
+  glide,
   empty,
   footer,
   className = "h-screen supports-[height:100dvh]:h-[100dvh]",
@@ -89,6 +93,13 @@ export function BandChartView({
   const live = slideIdx !== undefined;
   const song: BandSong | undefined = songIdx >= 0 ? songs[songIdx] : undefined;
   const nextSong = songIdx >= 0 ? songs[songIdx + 1] : undefined;
+  const main = useRef<HTMLElement | null>(null);
+  useGlide(main, glide);
+  // Practice: another song opens at its top, not as far down as the last one.
+  const songKey = live ? undefined : song?.itemId;
+  useLayoutEffect(() => {
+    if (songKey !== undefined && main.current) main.current.scrollTop = 0;
+  }, [songKey]);
   const midSong = Boolean(song && live && slideIdx > 0 && slideIdx < song.slides.length - 1);
 
   return (
@@ -127,7 +138,11 @@ export function BandChartView({
           onAllSongs={strip.onAllSongs}
         />
       )}
-      <main className="min-h-0 flex-1 overflow-y-auto px-4 pb-24 pt-3">
+      <main
+        ref={main}
+        // Following, the last line can still come up to where the eye is.
+        className={`min-h-0 flex-1 overflow-y-auto px-4 pt-3 ${glide ? "pb-[70dvh] [overflow-anchor:none]" : "pb-24"}`}
+      >
         {song && !empty && !live && songInfo?.(song)}
         {song && !empty ? (
           <SongChart

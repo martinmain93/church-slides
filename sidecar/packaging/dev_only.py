@@ -1,4 +1,5 @@
-"""Engine modules that exist for development and stay out of release builds.
+"""Engine modules that stay out of release builds: for development, or for the
+speech server.
 
 `sidecar.spec` bundles every `auto_presenter` module except these, and lists
 them as excludes so nothing can pull one in by importing it. They are the
@@ -33,6 +34,8 @@ DEV_ONLY_MODULES: tuple[str, ...] = (
     # nothing launches it from a frozen engine.
     "auto_presenter.dev.mcp",
     "auto_presenter.dev.client",
+    # One person practising, followed: the speech server runs it, the app never.
+    "auto_presenter.listener",
 )
 
 #: Shipped modules allowed a function-level import of a dev-only module, and

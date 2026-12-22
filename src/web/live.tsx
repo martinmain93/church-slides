@@ -21,11 +21,19 @@ export const WEB_CHART_PREFS = "church-slides.web.chart-prefs";
 /** How often to ask whether a service has started, while the page is open. */
 const POLL_MS = 30_000;
 
-/** Whether the organization's service is live: asked now, every half
+export interface OrgLive {
+  /** A service is being presented. */
+  live: boolean;
+  /** A member's practice can be followed. */
+  practice: boolean;
+}
+
+/** Whether the organization's service is live (and whether it has Listen): asked now, every half
  * minute, and whenever the page comes back into view. A failed check keeps
  * the last answer. */
-export function useOrgLive(session: BrowserSession, orgId: string, enabled = true): boolean {
+export function useOrgLive(session: BrowserSession, orgId: string, enabled = true): OrgLive {
   const [live, setLive] = useState(false);
+  const [practice, setPractice] = useState(false);
   useEffect(() => {
     // Only where the bar shows (a song's page): not a request every half
     // minute from every open tab.
@@ -38,7 +46,11 @@ export function useOrgLive(session: BrowserSession, orgId: string, enabled = tru
     const ask = () => {
       if (document.visibilityState === "hidden") return;
       api.liveStatus(orgId).then(
-        (s) => !stopped && setLive(s.hostConnected),
+        (s) => {
+          if (stopped) return;
+          setLive(s.hostConnected);
+          setPractice(s.practice === true);
+        },
         // One failed check (a blip) keeps what was known; the next one settles it.
         () => undefined,
       );
@@ -52,7 +64,7 @@ export function useOrgLive(session: BrowserSession, orgId: string, enabled = tru
       document.removeEventListener("visibilitychange", ask);
     };
   }, [session, orgId, enabled]);
-  return live;
+  return { live, practice };
 }
 
 /** Where "Back to practice" goes: the page Follow was tapped on. */

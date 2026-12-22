@@ -142,7 +142,8 @@ describe("following live from the web", () => {
     off.rerender({ on: true });
     await act(async () => undefined);
     expect(api).toHaveBeenCalledWith("GET", "/orgs/org1/live", undefined);
-    expect(off.result.current).toBe(true);
+    // an older server says nothing of practice: no Listen button
+    expect(off.result.current).toEqual({ live: true, practice: false });
     await act(async () => vi.advanceTimersByTime(30_000));
     expect(api).toHaveBeenCalledTimes(2);
     off.unmount();

@@ -33,13 +33,21 @@ def sign(secret: str, text: str) -> str:
 
 
 def mint(
-    secret: str, seconds: float, org: str | None = None, user: str | None = None, *, now: float | None = None
+    secret: str,
+    seconds: float,
+    org: str | None = None,
+    user: str | None = None,
+    *,
+    kind: str | None = None,
+    now: float | None = None,
 ) -> str:
     claims: dict = {"exp": int((time.time() if now is None else now) + seconds)}
     if org is not None:
         claims["org"] = org
     if user is not None:  # the Church Slides server's relay checks the person's role
         claims["user"] = user
+    if kind is not None:  # "practice": a member at home, not a service
+        claims["kind"] = kind
     payload = _b64(json.dumps(claims, separators=(",", ":")).encode())
     return f"{payload}.{_sign(secret, payload)}"
 
