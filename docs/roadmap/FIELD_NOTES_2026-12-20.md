@@ -203,8 +203,8 @@ has a key, tempo or time signature.
 
 ## Order
 
-1. **Items 1 and 2.** Built, waiting for a release.
+1. **Items 1 and 2.** In 0.5.5.
 2. **Item 3, on web and phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)):
    the biggest problem today.
 3. **Item 4's listening chips**, on top of it.
-4. **Item 5** is built, waiting for a release.
+4. **Item 5** is in 0.5.5, except on the iPhone app.
