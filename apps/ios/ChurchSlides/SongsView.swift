@@ -40,6 +40,8 @@ struct SongsView: View {
             }
             .planningError($problem)
             .refreshable { await store.sync() }
+            // A song just added on another device.
+            .task { await store.sync() }
             .searchable(text: $query, isPresented: $searching, prompt: "Title or words")
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
@@ -153,7 +155,7 @@ struct SongView: View {
     var body: some View {
         let song = store.song(id)
         let serviceItem = serviceId.flatMap { sid in store.service(sid)?.items.first { $0.id == itemId } }
-        let chart = store.chart(id, key: serviceItem?.key ?? pickedKey)
+        let chart = store.chart(id, item: itemId, key: serviceItem?.key ?? pickedKey)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if chart != nil {
@@ -206,7 +208,7 @@ struct SongView: View {
         // Another song starts from its top.
         .id(itemId ?? id)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if listens, song != nil { ListenBar(listener: listener, start: listen) }
+            if listens || listener.on, song != nil { ListenBar(listener: listener, start: listen) }
         }
         .task(id: store.organizationId) { await store.checkPractice() }
         .onChange(of: store.revision) {
@@ -256,7 +258,7 @@ struct SongView: View {
                     Button("Edit song", systemImage: "pencil") {
                         do {
                             guard let library = store.library else { return }
-                            editor = try SongEditorRequest(original: library.editableSong(id: id), organization: store.organizationId)
+                            editor = try SongEditorRequest(original: library.editableSong(id: id), organization: store.organizationId, fromService: serviceItem)
                         } catch { openProblem = LibraryStore.text(error) }
                     }
                 }
@@ -274,7 +276,7 @@ struct SongView: View {
             .presentationDetents([.medium, .large])
         }
         .sheet(item: $editor, onDismiss: { pickedKey = nil }) { request in
-            SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords) { _ in
+            SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords, fromService: request.fromService) { _ in
                 showWords = false
                 pickedKey = nil
             }

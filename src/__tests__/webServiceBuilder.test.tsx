@@ -94,6 +94,24 @@ describe("Fits next while planning", () => {
     fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "grace" } });
     expect(screen.queryByTestId("fits-next")).toBeNull();
   });
+
+  it("adds it in the key it was suggested in, not the one it's usually played in", async () => {
+    const lib = await library();
+    const first = await lib.createSong({ title: "First Song", body_text: GRACE });
+    await lib.saveChart(first, chartOf("G", 72) as never);
+    const same = await lib.createSong({ title: "Same Key Song", body_text: HOLY });
+    await lib.saveChart(same, chartOf("G", 72) as never);
+    const before = await lib.createSetlist("Last Sunday");
+    await lib.setItemKey(before, await lib.addSong(before, same), "A");
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, first);
+    await open(lib, id);
+    fireEvent.click(screen.getByTestId("add-to-service"));
+    const fits = await screen.findByTestId("fits-next");
+    expect(fits.textContent).toContain("Same key");
+    fireEvent.click(within(fits).getByRole("button", { name: "Add Same Key Song" }));
+    await waitFor(async () => expect((await lib.getSetlist(id))?.items[1]).toMatchObject({ song_id: same, song_key: "G" }));
+  });
 });
 
 describe("the web service page is the desktop's builder", () => {

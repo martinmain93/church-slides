@@ -197,12 +197,40 @@ pub fn chart_on_words(body: &str, chart_json: Option<&str>) -> Option<String> {
     if on_words == 0 || placed * 10 < on_words * 8 {
         return None;
     }
+    redrawn(&root, &lines, |l, sections| sections.last().map(|s| s.label.as_str()) != Some(l.chart_label.as_str()))
+}
+
+/// The chart drawn on a service's own slides, one stanza a slide in the order
+/// they're sung, a section starting where one does (`order_in_section` 0).
+/// Chords go on the words they were on; None when none of them are sung.
+pub fn chart_on_slides(slides: &[crate::song_edit_order::OrderedSlide], chart_json: Option<&str>) -> Option<String> {
+    let root = load_chart(chart_json).ok()??;
+    let stream = stream_of(&root);
+    let mut lines: Vec<BodyLine> = slides
+        .iter()
+        .enumerate()
+        .flat_map(|(i, s)| slide_lines(i, s.section, s.order_in_section, &s.lyrics))
+        .collect();
+    if stream.is_empty() || too_long(&lines, stream.len()) {
+        return None;
+    }
+    paint(&mut lines, &stream);
+    paint_lines_alone(&mut lines, &stream);
+    if lines.iter().flat_map(|l| &l.words).all(|w| w.chords.is_empty()) {
+        return None;
+    }
+    redrawn(&root, &lines, |l, _| !l.section.is_empty())
+}
+
+/// `lines`, with their chords, as a chart in `root`'s key. `starts`: whether a
+/// slide's first line begins a section.
+fn redrawn(root: &Value, lines: &[BodyLine], starts: impl Fn(&BodyLine, &[CanonSection]) -> bool) -> Option<String> {
     let mut sections: Vec<CanonSection> = Vec::new();
     let mut current: Option<usize> = None;
-    for l in &lines {
+    for l in lines {
         if current != Some(l.slide) {
             current = Some(l.slide);
-            if sections.last().map(|s| s.label.as_str()) != Some(l.chart_label.as_str()) {
+            if sections.is_empty() || starts(l, &sections) {
                 sections.push(CanonSection { label: l.chart_label.clone(), stanzas: Vec::new() });
             }
             sections.last_mut()?.stanzas.push(Vec::new());
@@ -355,6 +383,29 @@ fn paint(lines: &mut [BodyLine], stream: &[StreamWord]) {
         for (t, si) in targets.iter().zip(align(stream, at, &norms)) {
             if let Some(si) = si {
                 lines[t.global_line].words[t.word].chords = stream[si].symbols.join(" ");
+            }
+        }
+    }
+}
+
+/// For slides `paint` didn't find: a line added to a short slide, or lines of
+/// two sections put together. Each of its lines is looked for by itself.
+fn paint_lines_alone(lines: &mut [BodyLine], stream: &[StreamWord]) {
+    let slides = lines.last().map(|l| l.slide + 1).unwrap_or(0);
+    for slide in 0..slides {
+        if lines.iter().filter(|l| l.slide == slide).flat_map(|l| &l.words).any(|w| !w.chords.is_empty()) {
+            continue;
+        }
+        let targets = slide_targets(lines, slide);
+        let mut hint = 0i64;
+        for line in targets.chunk_by(|a, b| a.global_line == b.global_line) {
+            let norms: Vec<&str> = line.iter().map(|t| t.norm.as_str()).collect();
+            let Some(at) = locate(stream, &norms, hint) else { continue };
+            hint = at as i64 + norms.len() as i64;
+            for (t, si) in line.iter().zip(align(stream, at, &norms)) {
+                if let Some(si) = si {
+                    lines[t.global_line].words[t.word].chords = stream[si].symbols.join(" ");
+                }
             }
         }
     }
@@ -691,24 +742,20 @@ fn body_lines(body: &str) -> Vec<BodyLine> {
         .slides
         .iter()
         .enumerate()
-        .flat_map(|(si, slide)| {
-            let heading = slide.section.label();
-            let chart_label = chart_label(slide.section);
-            slide
-                .lyrics
-                .split('\n')
-                .enumerate()
-                .map(move |(li, text)| BodyLine {
-                    slide: si,
-                    section: if slide.order_in_section == 0 && li == 0 {
-                        heading.clone()
-                    } else {
-                        String::new()
-                    },
-                    chart_label: chart_label.clone(),
-                    text: text.to_string(),
-                    words: edit_words(text),
-                })
+        .flat_map(|(si, slide)| slide_lines(si, slide.section, slide.order_in_section, &slide.lyrics))
+        .collect()
+}
+
+fn slide_lines(slide: usize, section: Section, order_in_section: usize, lyrics: &str) -> Vec<BodyLine> {
+    lyrics
+        .split('\n')
+        .enumerate()
+        .map(|(li, text)| BodyLine {
+            slide,
+            section: if order_in_section == 0 && li == 0 { section.label() } else { String::new() },
+            chart_label: chart_label(section),
+            text: text.to_string(),
+            words: edit_words(text),
         })
         .collect()
 }

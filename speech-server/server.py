@@ -97,8 +97,8 @@ class UsageReporter:
         self.secret = secret
         self.url = url
         self._post = post or self._http
-        # (organization, "practice" or None for a service) -> until when
-        self._refused: dict[tuple[str, str | None], float] = {}
+        # (organization, person, "practice" or None for a service) -> until when
+        self._refused: dict[tuple[str, str | None, str | None], float] = {}
 
     def _http(self, body: bytes) -> bool | None:
         import json
@@ -142,14 +142,16 @@ class UsageReporter:
         if ok is False:
             import time
 
-            self._refused[totals["org"], totals.get("kind")] = time.monotonic() + REFUSE_FOR_S
+            self._refused[totals["org"], totals.get("user"), totals.get("kind")] = time.monotonic() + REFUSE_FOR_S
         return ok
 
-    def refused(self, org: str, kind: str | None = None) -> bool:
-        """Of its own kind only: practice that ran out never stops a service."""
+    def refused(self, org: str, user: str | None, kind: str | None = None) -> bool:
+        """This person's only, and of its own kind: someone taken out of an
+        organization doesn't stop the others there, nor practice that ran out a
+        service. (An allowance used up is refused by the Church Slides server.)"""
         import time
 
-        until = self._refused.get((org, kind))
+        until = self._refused.get((org, user, kind))
         return until is not None and until > time.monotonic()
 
 
@@ -236,7 +238,7 @@ def make_api(
             await ws.close(code=4401)
             return
         org = claims.get("org", "-")
-        if reporter is not None and reporter.refused(org, claims.get("kind")):
+        if reporter is not None and reporter.refused(org, claims.get("user"), claims.get("kind")):
             await ws.close(code=4402)
             return
         await ws.accept()
@@ -438,7 +440,9 @@ def make_api(
                 "org": org,
                 "user": claims.get("user"),
                 "audio_seconds": round(audio_seconds(), 1),
-                "wall_seconds": round(time.monotonic() - opened, 1),
+                # `/practice` reports its own clock, which runs before the first
+                # sound and between its streams
+                "wall_seconds": 0.0 if claims.get("kind") == "practice" else round(time.monotonic() - opened, 1),
                 "gpu_seconds": round(gpu_s[0], 2),
                 "gpu": gpu,
                 "build": build,

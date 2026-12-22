@@ -200,7 +200,8 @@ def test_a_stop_closes_the_stream_and_refuses_the_org_for_a_while():
                 ws.receive_text()
                 time.sleep(0.01)
     assert e.value.code == 4402
-    assert rep.refused("org_2") and not rep.refused("org_3")
+    assert rep.refused("org_2", None) and not rep.refused("org_3", None)
+    assert not rep.refused("org_2", "someone else")
     with pytest.raises(WebSocketDisconnect) as e:
         with c.websocket_connect("/stream", headers=auth(token)) as ws:
             ws.receive_text()
@@ -210,11 +211,11 @@ def test_a_stop_closes_the_stream_and_refuses_the_org_for_a_while():
 def test_practice_that_ran_out_never_stops_a_service():
     rep = server.UsageReporter(SECRET, None, post=lambda body: False)
     rep.report({"org": "org_5", "kind": "practice"})
-    assert rep.refused("org_5", "practice") and not rep.refused("org_5")
+    assert rep.refused("org_5", None, "practice") and not rep.refused("org_5", None)
     with client(reporter=rep).websocket_connect("/stream", headers=auth(tokens.mint(SECRET, 60, "org_5"))) as ws:
         ws.receive_text()  # it's let in
     rep.report({"org": "org_6"})
-    assert rep.refused("org_6") and not rep.refused("org_6", "practice")
+    assert rep.refused("org_6", None) and not rep.refused("org_6", None, "practice")
 
 
 def test_an_unreachable_server_doesnt_stop_the_stream():
@@ -227,7 +228,7 @@ def test_an_unreachable_server_doesnt_stop_the_stream():
             ws.send_bytes(pcm())
             assert words_only(ws, 1)[0]["type"] == "words"
         ws.send_text(json.dumps({"type": "end"}))
-    assert not rep.refused("org_4")
+    assert not rep.refused("org_4", None)
 
 
 def test_reports_are_signed_as_the_server_checks():

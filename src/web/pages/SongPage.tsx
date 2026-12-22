@@ -111,7 +111,8 @@ export function SongPage({
             <span className="min-w-0 flex-1 text-sm text-muted-foreground" aria-live="polite">
               {notListening(listen) ?? <span className="block truncate">{from ? set.name : "Songs"}</span>}
             </span>
-            {listenAddress && song && <ListenButton listen={listen} />}
+            {/* While it's on there's always a way to stop it. */}
+            {(listenAddress || listen.state !== "off") && song && <ListenButton listen={listen} />}
             {editSongs && song && (
               <a
                 href={href({ page: "edit-song", id: song.songId })}

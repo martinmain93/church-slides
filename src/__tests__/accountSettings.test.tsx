@@ -98,7 +98,7 @@ describe("Settings → Account", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Role for new people" }), { target: { value: "operator" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(await screen.findByText("slides@example.org")).toBeInTheDocument();
-    expect(screen.getByText("Hasn't joined yet")).toBeInTheDocument();
+    expect(screen.getByText(/^Hasn't joined yet/)).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Email to add" })).toHaveValue("");
 
     fireEvent.click(screen.getByRole("button", { name: "Remove slides@example.org" }));

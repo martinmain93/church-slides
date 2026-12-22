@@ -237,11 +237,14 @@ final class PracticeListener {
             }
         } catch {
             if Task.isCancelled { return false }
-            if let why = Self.final[link.closeCode] { off(why); return false }
+            if let why = link.closeReason == Self.moved ? "Listening moved to your other device." : Self.final[link.closeCode] { off(why); return false }
         }
         if self.link === link { self.link = nil }
         return !Task.isCancelled
     }
+
+    /// The server's reason when this person's newer connection took the place.
+    private static let moved = "practising somewhere else"
 
     /// Closes that trying again won't change.
     private static let final: [Int: String] = [
@@ -315,6 +318,7 @@ private final class Link {
     }
 
     var closeCode: Int { ws.closeCode.rawValue }
+    var closeReason: String? { ws.closeReason.map { String(decoding: $0, as: UTF8.self) } }
 
     func start(_ message: String) async throws { try await ws.send(.string(message)) }
 

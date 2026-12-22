@@ -136,15 +136,18 @@ report. The app doesn't retry that token, and its own engine takes over.
 
 `wss://<host>/practice` follows one person playing at home and says where
 their chart should be (`docs/roadmap/PRACTICE_LISTENING.md`). Its token has
-`"kind": "practice"`; any other is refused, and so is `/practice`'s
-organization once it has been told to stop.
+`"kind": "practice"`; any other is refused, and so is someone whose practice
+has been told to stop.
 
 Each listener gets an engine process of their own
 (`python -m auto_presenter.listener`), which hears through this server's own
 `/stream`: the audio is transcribed, scored and reported there, like any
 other stream, with `"kind": "practice"` in the reports. The process gets no
-secrets, and its log leaves out the words sung. A stop is for practice only:
-the organization's services still connect.
+secrets, and its log leaves out the words sung. `/practice` reports the time
+it was held itself (`wall_seconds`, as stream `practice-<listener>`), since a
+listener that sends no sound opens no `/stream`; its `/stream` reports the
+sound, and no time. A stop is for that person's practice only: their services
+and everyone else's practice still connect.
 
 | Direction | Message |
 |---|---|
@@ -164,7 +167,7 @@ the organization's services still connect.
 | 4401, 4402 | refused, as for `/stream` |
 | 4408 | three hours: someone left it on |
 | 4410 | no sound for 60 s. Other messages don't count |
-| 4429 | the Church Slides server: the organization's places are taken |
+| 4429 | the Church Slides server: the organization's places (or this person's) are taken. Reason `practising somewhere else`: their newer connection took this one's |
 
 The engine processes reach `/stream` through a loopback port of their own
 (`Beside`), since on Modal the app has no address on its own computer. The

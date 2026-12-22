@@ -98,16 +98,24 @@ export async function openMic(send: (pcm: ArrayBuffer) => void, onLost: () => vo
     void audio.close?.().catch(() => undefined);
     throw err;
   }
-  const pcm = new PcmStream(audio.sampleRate, send);
-  const source = audio.createMediaStreamSource(stream);
-  // As Ask's microphone: a script processor needs no module to load.
-  const node = audio.createScriptProcessor(4096, 1, 1);
   let closed = false;
-  node.onaudioprocess = (e) => {
-    if (!closed) pcm.push(e.inputBuffer.getChannelData(0));
-  };
-  source.connect(node);
-  node.connect(audio.destination);
+  let node: ScriptProcessorNode;
+  try {
+    const pcm = new PcmStream(audio.sampleRate, send);
+    const source = audio.createMediaStreamSource(stream);
+    // As Ask's microphone: a script processor needs no module to load.
+    node = audio.createScriptProcessor(4096, 1, 1);
+    node.onaudioprocess = (e) => {
+      if (!closed) pcm.push(e.inputBuffer.getChannelData(0));
+    };
+    source.connect(node);
+    node.connect(audio.destination);
+  } catch (err) {
+    // Nobody has a way to close it yet: never leave it on.
+    stream.getTracks().forEach((t) => t.stop());
+    void audio.close?.().catch(() => undefined);
+    throw err;
+  }
   // A call, Siri or another app can pause it, with the page hidden or not:
   // it starts again as soon as the browser lets it.
   const wake = () => {

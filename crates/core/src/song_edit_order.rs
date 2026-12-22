@@ -109,7 +109,7 @@ pub fn sung_slides(body: &str, slide_order: Option<&str>, slides_override: Optio
 
 /// `setlist_items.slides_override`, read. None when there's none, it's empty or
 /// it isn't a list, as `parseSlidesOverride` has it.
-fn own_slides(json: &str) -> Option<Vec<OrderedSlide>> {
+pub fn own_slides(json: &str) -> Option<Vec<OrderedSlide>> {
     #[derive(serde::Deserialize)]
     struct Heading {
         #[serde(rename = "type")]

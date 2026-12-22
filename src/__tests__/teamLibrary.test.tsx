@@ -139,6 +139,18 @@ describe("showing the organization's library", () => {
     await waitFor(() => expect(open).toHaveBeenCalledWith({ id: "this-computer" }));
   });
 
+  it("goes back to it when someone from other organizations says not now", async () => {
+    vi.spyOn(mockTauri, "list_libraries").mockResolvedValue(graceOpen);
+    const signedIn = await mockTauri.account_sign_in();
+    const memberships = [hope, { orgId: "o3", orgName: "Mercy Hall" }].map((o) => ({ ...o, role: "member" }));
+    vi.spyOn(mockTauri, "account_status").mockResolvedValue({ ...signedIn, memberships } as never);
+    vi.spyOn(mockTauri, "account_refresh").mockResolvedValue({ ...signedIn, memberships } as never);
+    render(app(false, false));
+    act(() => showTeamLibrary(memberships));
+    fireEvent.click(await screen.findByRole("button", { name: "Not now" }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith({ id: "this-computer" }));
+  });
+
   it("waits if a service or an edit starts while it's asking the server", async () => {
     await mockTauri.account_sign_in();
     let answer: (v: boolean) => void = () => undefined;

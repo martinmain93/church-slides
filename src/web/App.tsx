@@ -440,6 +440,8 @@ function page(
     case "song":
       return (
         <SongPage
+          // Another song on its own is a new page: Listen stops with the last.
+          key={route.from ?? route.id}
           id={route.id}
           playKey={route.key}
           back={route.from ? href({ page: "service", id: route.from }) : href({ page: "songs" })}

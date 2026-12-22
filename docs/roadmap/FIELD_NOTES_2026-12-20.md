@@ -98,7 +98,7 @@ also stops at the pilot passcode.
   no longer offered, in case it holds changes that never went up.
 
 **Order of release:** the server first (a database change and new routes).
-Until then the app offers only invite links. The iPhone app has no team page
+Until then adding someone by email fails, and invite links work. The iPhone app has no team page
 yet; people added by email can sign in there.
 
 ## Practising with the web app

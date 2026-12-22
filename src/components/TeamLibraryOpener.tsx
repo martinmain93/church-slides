@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/lib/confirm";
 import { canMoveLibrary, moveLibraryInto, openLibrary } from "@/lib/tauri";
-import { moveOffer, movedMessage, openTeamLibrary, SHOW_OWN_LIBRARY, SHOW_TEAM_LIBRARY, type TeamOrg } from "@/lib/teamLibrary";
+import { leaveOthersLibrary, moveOffer, movedMessage, openTeamLibrary, SHOW_OWN_LIBRARY, SHOW_TEAM_LIBRARY, type TeamOrg } from "@/lib/teamLibrary";
 import { useToast } from "@/lib/toast";
 
 export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened: () => void }) {
@@ -50,6 +50,11 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
     };
   }, []);
 
+  function notNow() {
+    setOrgs([]);
+    void leaveOthersLibrary().catch(() => undefined);
+  }
+
   async function show(org: TeamOrg) {
     const mine = request.current;
     /** Whether to carry on; if something's in the way now, asks again after it. */
@@ -64,7 +69,9 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
       const movable = await canMoveLibrary(org.orgId).catch(() => false);
       if (!clear()) return;
       if (movable) {
-        if (!(await confirm(moveOffer(org.orgName))) || !clear()) return;
+        const yes = await confirm(moveOffer(org.orgName));
+        if (!clear()) return;
+        if (!yes) return notNow();
         await moveLibraryInto(org.orgId);
         message = movedMessage(org.orgName);
       } else {
@@ -74,6 +81,7 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
       toast.success(message);
     } catch (err) {
       toast.error(`Couldn't open ${org.orgName}'s library: ${err instanceof Error ? err.message : err}`);
+      void leaveOthersLibrary().catch(() => undefined);
     }
   }
 
@@ -111,7 +119,7 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
       role="dialog"
       aria-modal="true"
       aria-labelledby="team-library-title"
-      onKeyDown={(e) => e.key === "Escape" && setOrgs([])}
+      onKeyDown={(e) => e.key === "Escape" && notNow()}
     >
       <div className="w-full max-w-sm rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
         <h2 id="team-library-title" className="text-base font-semibold">
@@ -125,7 +133,7 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
           ))}
         </div>
         <div className="mt-4 flex justify-end">
-          <Button type="button" variant="ghost" size="sm" onClick={() => setOrgs([])}>
+          <Button type="button" variant="ghost" size="sm" onClick={notNow}>
             Not now
           </Button>
         </div>

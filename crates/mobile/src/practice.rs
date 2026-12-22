@@ -118,13 +118,27 @@ impl Library {
             return Ok(Vec::new());
         };
         let stored = charts::get_charts(&self.db, std::slice::from_ref(&song_id))?.remove(&song_id);
-        // The chart as `song_chart` shows it: on the song's own words.
-        let chart = stored.and_then(|row| {
-            let redrawn = chord_edit::chart_on_words(&s.body_text, Some(&row.chart_json));
-            chords::parse_stored_chart(Some(redrawn.as_deref().unwrap_or(&row.chart_json)))
-        });
-        let slides = song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), self.own_slides(item_id)?.as_deref());
-        Ok(sung_lines(&slides, chart.as_ref()))
+        let own = self.own_slides(item_id)?;
+        let chart = stored.and_then(|row| shown_chart(&s.body_text, own.as_deref(), &row.chart_json));
+        let slides = song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), own.as_deref());
+        let mut lines = sung_lines(&slides, chart.as_ref());
+        if chart.is_some() && own.as_deref().and_then(song_edit_order::own_slides).is_some() {
+            // Drawn on these very slides (`chart_on_slides`): a stanza each.
+            let mut section = 0;
+            let places: Vec<(u32, u32)> = slides
+                .iter()
+                .enumerate()
+                .map(|(i, sl)| {
+                    section += u32::from(i > 0 && sl.order_in_section == 0);
+                    (section, sl.order_in_section as u32)
+                })
+                .collect();
+            for l in &mut lines {
+                let (section, stanza) = places[l.slide as usize];
+                l.chart = Some(ChartPlace { section, stanza, line: l.line });
+            }
+        }
+        Ok(lines)
     }
 }
 
@@ -136,6 +150,16 @@ impl Library {
             None => None,
         })
     }
+}
+
+/// The chart as it's shown: on a service's own slides (`own`) when it has
+/// them, else on the song's words, as the computer's song view does.
+pub(crate) fn shown_chart(body: &str, own: Option<&str>, chart_json: &str) -> Option<chords::ChordChart> {
+    if let Some(slides) = own.and_then(song_edit_order::own_slides) {
+        return chords::parse_stored_chart(Some(&chord_edit::chart_on_slides(&slides, Some(chart_json))?));
+    }
+    let redrawn = chord_edit::chart_on_words(body, Some(chart_json));
+    chords::parse_stored_chart(Some(redrawn.as_deref().unwrap_or(chart_json)))
 }
 
 fn practice_song(item_id: String, song_id: String, title: String, slides: Vec<OrderedSlide>) -> PracticeSong {
@@ -315,5 +339,36 @@ mod tests {
         assert_eq!(shown.iter().map(|s| s.starts_section).collect::<Vec<_>>(), [true, false, true]);
         assert_eq!(lib.sung_lines(songs[0].id.clone(), Some(item)).unwrap().last().unwrap().to, 9);
         assert_ne!(lib.song_slides(songs[0].id.clone(), None).unwrap().len(), 0);
+    }
+
+    #[test]
+    fn a_services_own_words_are_on_its_chart_and_followed_there() {
+        let chart = r#"{"version":1,"key":"G","sections":[
+            {"label":"Verse 1","stanzas":[[{"text":"Morning light is breaking","chords":[{"pos":0,"chord":"G"}]}]]},
+            {"label":"Chorus","stanzas":[[{"text":"Sing it out","chords":[{"pos":0,"chord":"C"}]}]]}]}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
+        let song = lib.songs().unwrap()[0].id.clone();
+        let put = "INSERT OR REPLACE INTO song_charts (song_id, chart_json, original_key, updated_at) VALUES (?1, ?2, 'G', 0)";
+        lib.db.conn().lock().unwrap().execute(put, [song.as_str(), chart]).unwrap();
+        let service = lib.new_service("2026-12-29".into(), 0).unwrap();
+        lib.add_song_to_service(service.clone(), song.clone()).unwrap();
+        let item = lib.service(service.clone()).unwrap().unwrap().items[0].clone();
+        assert!(!item.own_version);
+        // The chorus first and again after the verse, which gained a line.
+        let own = r#"[{"section":{"type":"chorus","number":1},"lyrics":"Sing it out"},{"section":{"type":"verse","number":1},"lyrics":"Quietly we gather\nMorning light is breaking"},{"section":{"type":"chorus","number":1},"lyrics":"Sing it out"}]"#;
+        setlists::set_setlist_item_slides(&lib.db, &service, &item.id, Some(own)).unwrap();
+        assert!(lib.service(service).unwrap().unwrap().items[0].own_version);
+        let shown = lib.song_chart(song.clone(), Some(item.id.clone()), None).unwrap().unwrap();
+        let text = |s: usize, l: usize| (shown.sections[s].stanzas[0][l].lyrics.trim().to_string(), shown.sections[s].stanzas[0][l].chords.clone());
+        assert_eq!(shown.sections.len(), 3);
+        assert_eq!(text(0, 0), ("Sing it out".into(), "C".into()));
+        assert_eq!(text(1, 0), ("Quietly we gather".into(), "".into()));
+        assert_eq!(text(1, 1), ("Morning light is breaking".into(), "G".into()));
+        assert_eq!(text(2, 0), ("Sing it out".into(), "C".into()));
+        let lines = lib.sung_lines(song.clone(), Some(item.id)).unwrap();
+        assert_eq!(places(&lines), [Some((0, 0, 0)), Some((1, 0, 0)), Some((1, 0, 1)), Some((2, 0, 0))]);
+        // The library's own is as it was.
+        assert_eq!(lib.song_chart(song, None, None).unwrap().unwrap().sections.len(), 2);
     }
 }

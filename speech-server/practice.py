@@ -15,6 +15,7 @@ import logging
 import os
 import struct
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -43,6 +44,8 @@ MAX_FRAME_BYTES = 32000
 #: Audio may run this far ahead of the wall clock (a phone catching up).
 AHEAD_S = 10.0
 FASTER_THAN = 1.5
+#: How often its time is reported, and whether it may go on asked.
+REPORT_EVERY_S = 60.0
 HEADER = struct.Struct(">cI")
 #: The only settings of this server's own an engine process gets: never the
 #: secrets.
@@ -112,7 +115,10 @@ class Beside:
         self._serving = None
 
     async def __call__(self) -> str:
-        if self._serving is None or self._serving.done():
+        # Up once `_serve` returns, for as long as `running` is: one server
+        # for every listener.
+        s = self._serving
+        if s is None or (s.done() and (s.cancelled() or s.exception() or self.running.done())):
             self._serving = asyncio.ensure_future(self._serve())
         # shielded: one listener leaving mustn't stop it for the others
         return await asyncio.shield(self._serving)
@@ -140,10 +146,12 @@ def engine_command() -> list[str]:
     return [sys.executable, "-m", "auto_presenter.listener"]
 
 
-def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False, command=engine_command) -> None:
+def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=engine_command) -> None:
     """Add `/practice` to the speech server. `stream_url`: this same server, as
     a process beside it reaches it (`ws://127.0.0.1:<port>`); without one, it
-    opens a port for them (`Beside`)."""
+    opens a port for them (`Beside`). `reporter`: where the time each listener
+    held is counted (`server.UsageReporter`): their sound is counted by
+    `/stream`, but one that sends none holds a GPU all the same."""
     from fastapi import WebSocket, WebSocketDisconnect
 
     beside = Beside(api)
@@ -165,7 +173,7 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
             await ws.close(code=4401)
             return
         org, user = claims.get("org", "-"), claims.get("user")
-        if refused(org):
+        if reporter is not None and reporter.refused(org, user, "practice"):
             await ws.close(code=4402)
             return
         await ws.accept()
@@ -177,6 +185,29 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
         samples = 0
         ready = asyncio.Event()
         log.info("practice open org=%s listener=%s", org, listener)
+
+        def totals(final: bool) -> dict:
+            return {
+                "stream": f"practice-{listener}",
+                "org": org,
+                "user": user,
+                "audio_seconds": 0.0,
+                "wall_seconds": round(time.monotonic() - opened, 1),
+                "gpu_seconds": 0.0,
+                "gpu": "",
+                "build": None,
+                "final": final,
+                "kind": "practice",
+            }
+
+        async def until_stopped() -> None:
+            """Report the time held; done when the server says to stop."""
+            while True:
+                await asyncio.sleep(REPORT_EVERY_S)
+                if await asyncio.to_thread(reporter.report, totals(False)) is False:
+                    return
+
+        lease = asyncio.create_task(until_stopped()) if reporter is not None else None
 
         async def from_engine() -> None:
             async for line in engine.stdout:
@@ -236,7 +267,11 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
                     msg = early.pop(0)
                 else:
                     left = max(0.0, heard + IDLE_S - time.monotonic())
-                    done, _ = await asyncio.wait({recv, relay}, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+                    watched = {recv, relay} | ({lease} if lease else set())
+                    done, _ = await asyncio.wait(watched, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+                    if lease in done:
+                        code = 4402
+                        break
                     if relay in done:
                         raise RuntimeError("the engine stopped")
                     if recv not in done:
@@ -274,7 +309,11 @@ def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False
             log.warning("practice failed listener=%s: %s", listener, exc)
             code = 1011
         finally:
-            for task in (relay, recv, waiting):
+            if reporter is not None:
+                # its own thread, not awaited: a handler cancelled while
+                # closing still sends it
+                threading.Thread(target=reporter.report, args=(totals(True),), daemon=True).start()
+            for task in (relay, recv, waiting, lease):
                 if task is not None:
                     task.cancel()
             if engine is not None and engine.returncode is None:

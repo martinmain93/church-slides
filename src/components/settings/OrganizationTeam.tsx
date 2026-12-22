@@ -109,7 +109,7 @@ export function OrganizationTeam({
       const { pending: added } = await api.addPendingMember(membership.orgId, email, inviteRole);
       setPending((p) => [...(p ?? []).filter((x) => x.id !== added.id), added]);
       setEmail("");
-      toast.success(`Added. Tell them to sign in as ${added.email}: we don't send an email.`);
+      toast.success(`Added. Tell them to sign in to Church Slides as ${added.email}: we don't send an email.`);
     } catch (err) {
       fail(err);
     } finally {
@@ -227,7 +227,7 @@ export function OrganizationTeam({
             <li key={p.id} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="break-all">{p.email}</p>
-                <p className="text-xs text-muted-foreground">Hasn&apos;t joined yet</p>
+                <p className="text-xs text-muted-foreground">Hasn&apos;t joined yet: signing in with this address joins them</p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <span className="text-muted-foreground">{roleLabel(p.role)}</span>

@@ -79,9 +79,45 @@ def test_only_a_practice_token_gets_in(headers):
     assert e.value.code == 4401
 
 
-def test_a_refused_organization_is_told():
+class Reporter:
+    def __init__(self, refuse=False, answer=True):
+        self.refuse, self.answer, self.got = refuse, answer, []
+
+    def refused(self, org, user, kind):
+        assert (org, user, kind) == ("org_1", "user_1", "practice")
+        return self.refuse
+
+    def report(self, totals):
+        self.got.append(totals)
+        return self.answer
+
+
+def test_the_time_held_is_counted_with_no_sound_at_all(monkeypatch):
+    monkeypatch.setattr(practice, "REPORT_EVERY_S", 0.05)
+    rep = Reporter()
+    with client(reporter=rep).websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        ws.receive_json()
+        time.sleep(0.3)
+    until = time.monotonic() + 5
+    while not (rep.got and rep.got[-1]["final"]) and time.monotonic() < until:
+        time.sleep(0.02)
+    assert len(rep.got) > 2 and len({r["stream"] for r in rep.got}) == 1
+    last = rep.got[-1]
+    assert last["final"] and last["kind"] == "practice" and last["user"] == "user_1"
+    assert last["wall_seconds"] >= 0.3 and last["audio_seconds"] == 0
+
+
+def test_a_stop_from_the_server_closes_it(monkeypatch):
+    monkeypatch.setattr(practice, "REPORT_EVERY_S", 0.05)
+    with client(reporter=Reporter(answer=False)).websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        assert closed(ws) == 4402
+
+
+def test_someone_refused_is_told():
     with pytest.raises(WebSocketDisconnect) as e:
-        with client(refused=lambda org: org == "org_1").websocket_connect("/practice", headers=auth()) as ws:
+        with client(reporter=Reporter(refuse=True)).websocket_connect("/practice", headers=auth()) as ws:
             ws.receive_text()
     assert e.value.code == 4402
 
@@ -234,6 +270,7 @@ def test_engines_reach_the_same_app_through_a_port_of_their_own():
         beside = practice.Beside(api)
         first, second = await asyncio.gather(beside(), beside())
         assert first == second and first.startswith("ws://127.0.0.1:")
+        assert await beside() == first  # a later listener too
         async with websockets.connect(first + "/stream") as ws:
             assert await ws.recv() == "/stream"
         assert loops == [asyncio.get_running_loop()]

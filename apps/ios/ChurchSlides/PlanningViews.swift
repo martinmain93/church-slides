@@ -427,6 +427,8 @@ private struct AddSongsList: View {
         .textInputAutocapitalization(.sentences)
         .autocorrectionDisabled()
         .sensoryFeedback(.success, trigger: added)
+        // A song just added on another device.
+        .task { await store.sync() }
         .planningError($problem)
         .sheet(item: $creating) { request in
             SongEditorView(original: request.original, start: request.start, organization: request.organization) { id in

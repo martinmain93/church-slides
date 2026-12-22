@@ -50,6 +50,9 @@ const FINAL: Record<number, string> = {
   4429: "Too many people are practising now. Try again soon.",
 };
 
+/** Why a 4429 came, when this person's newer connection took the place. */
+const MOVED = "practising somewhere else";
+
 /** What to say when the microphone doesn't open. */
 export function micProblem(err: unknown): string {
   const name = err instanceof Error || err instanceof DOMException ? err.name : "";
@@ -188,7 +191,7 @@ export class PracticeListener {
     };
     ws.onmessage = (e) => this.heard(String(e.data));
     ws.onclose = (e) => {
-      const final = FINAL[e.code];
+      const final = e.code === 4429 && e.reason === MOVED ? "Listening moved to your other device." : FINAL[e.code];
       if (final) this.off(final);
       else this.dropped();
     };

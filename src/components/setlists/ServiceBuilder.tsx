@@ -1123,8 +1123,8 @@ export function ServiceBuilder({
       const now = Date.now();
       if (lastAdd.current.id !== song.id && now - lastAdd.current.at < DOUBLE_CLICK_MS) return;
       lastAdd.current = { id: song.id, at: now };
-      // Moved to a key that suits: added in it.
-      return handleAdd(song, fit && fit.semitones !== 0 ? fit.key : null);
+      // Added in the key it was suggested in, not the song's usual one.
+      return handleAdd(song, fit?.key ?? null);
     };
     const name = `${fit ? "fit" : "song"}:${song.id}`;
     const armed = armedAdd === name;

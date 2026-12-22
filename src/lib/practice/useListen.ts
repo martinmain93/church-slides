@@ -70,6 +70,8 @@ export function useListen({
   const sent = useRef(words);
   useEffect(() => {
     if (!listener.current || sent.current === words) return;
+    // The service or song was deleted: nothing left to follow, or to stop it with.
+    if (words === "[]") return listener.current.stop();
     sent.current = words;
     heardIn.current = latest.current.songIdx;
     listener.current.replace(JSON.parse(words) as PracticeSong[], Math.max(0, latest.current.songIdx));

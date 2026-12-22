@@ -24,7 +24,7 @@ class FakeSocket {
   sent: (string | ArrayBuffer)[] = [];
   onopen: (() => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
-  onclose: ((e: { code: number }) => void) | null = null;
+  onclose: ((e: { code: number; reason?: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(readonly url: string) {
     FakeSocket.all.push(this);
@@ -101,6 +101,19 @@ async function listening() {
 }
 
 describe("Listen", () => {
+  it("never leaves the microphone on when its sound can't be read", async () => {
+    await service();
+    const broken = vi.spyOn(FakeMic.prototype, "createScriptProcessor").mockImplementation(() => {
+      throw new Error("no");
+    });
+    fireEvent.click(button());
+    await act(async () => mic.open());
+    await settle();
+    expect(screen.getByText("Couldn't open the microphone.")).toBeInTheDocument();
+    expect(FakeMic.last!.tracksStopped).toBe(true);
+    broken.mockRestore();
+  });
+
   it("opens the microphone as it is, sends the set, then the sound", async () => {
     await listening();
     expect(mic.getUserMedia).toHaveBeenCalledWith({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });

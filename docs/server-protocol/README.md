@@ -280,8 +280,9 @@ added by several, is asked instead, through `invitations`:
 Both answer `404 not_found` once it's withdrawn, expired or answered. Someone
 already in the organization keeps their role. A server that limits new accounts lets in an added address, as it does
 an invite. It forgets an address nobody signs in with after a while
-(ours: 90 days). A server without these routes answers `404`, and the app
-offers only invite links.
+(ours: 90 days). Someone who said no and is added again is asked, not joined.
+A server without these routes answers `404`: adding someone then fails with a
+message, and invite links still work.
 
 ### Invites
 
