@@ -14,8 +14,8 @@ sync across a team's devices, sending a setlist to the whole team, and hosted
 AI for slower computers. It's built separately and never takes away anything
 from this free app.
 
-[Download](https://church-slides.netlify.app) ·
-[What's new](https://church-slides.netlify.app/changelog.html) ·
+[Download](https://churchslides.app) ·
+[What's new](https://churchslides.app/changelog) ·
 [Features](docs/FEATURES.md) ·
 [Roadmap](docs/roadmap/) ·
 [Contributing](CONTRIBUTING.md)

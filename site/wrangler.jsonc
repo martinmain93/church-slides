@@ -1,0 +1,24 @@
+// The website at churchslides.app: the staged pages (build/site, made by
+// scripts/release.sh), served by Cloudflare as a Worker with static assets,
+// like the web app (web/wrangler.jsonc).
+//
+//   scripts/release.sh --site-only     redeploy the live site
+//   scripts/release.sh --site-preview  the same pages at a workers.dev address
+//
+// www.churchslides.app is sent here by a redirect rule in Cloudflare's
+// dashboard; church-slides.netlify.app, which apps up to 0.5.6 link to, by
+// scripts/netlify-redirect.
+{
+  "name": "church-slides-site",
+  "compatibility_date": "2026-11-10",
+  "assets": { "directory": "../build/site" },
+  "routes": [{ "pattern": "churchslides.app", "custom_domain": true }],
+  "workers_dev": false,
+  "env": {
+    "staging": {
+      "name": "church-slides-site-staging",
+      "routes": [],
+      "workers_dev": true
+    }
+  }
+}

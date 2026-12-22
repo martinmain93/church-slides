@@ -1,0 +1,7 @@
+# All that church-slides.netlify.app still does: apps up to 0.5.6 open the
+# privacy page, terms and import formats there, so it has to keep answering.
+# Deployed once by hand, after churchslides.app was taken off the Netlify site
+# (with the domain still on it, this rule would send the site to itself):
+#
+#   pnpm --package=netlify-cli@27 dlx netlify deploy --prod --no-build --dir scripts/netlify-redirect --site <site id>
+/* https://churchslides.app/:splat 301!

@@ -10,8 +10,8 @@ older ones; its release list is filled from `CHANGELOG.md` by `scripts/changelog
 No build step. The touch icon is copied from `src-tauri/icons` on each release. The favicon
 (`favicon.svg`, plus a 32px `favicon.png`) and the header logo (`logo.svg`) are copies of
 `brand/church-slides-mark-light.svg`, the favicon squared up with a wider viewBox. The
-heading font is Fraunces, self-hosted in `fonts/`. It's hosted on Netlify; the installers are too big for Netlify
-(it recommends files under 10 MB) and live as GitHub release assets on the
+heading font is Fraunces, self-hosted in `fonts/`. It's hosted on Cloudflare (`wrangler.jsonc`), like the web app; the
+installers are too big for that (25 MB a file) and live as GitHub release assets on the
 public repo `martinmain93/church-slides-releases`. The buttons link to
 `releases/latest/download/...`, so they always fetch the newest release.
 
@@ -34,7 +34,7 @@ The hook (`scripts/githooks/pre-push`) runs `scripts/release.sh`, which:
 4. uploads both DMGs, the signed updater bundles (`*.app.tar.gz`), `latest.json`
    and `SHA256SUMS.txt` to a GitHub release on the releases repo
 5. stamps the version and date into this page, builds the changelog page, and
-   deploys both to Netlify
+   deploys both to Cloudflare
 
 Installed apps (0.0.4 onwards) fetch `releases/latest/download/latest.json` at
 startup and offer the update. The updater checks a signature from the key at
@@ -56,7 +56,8 @@ updater here (the key never goes to GitHub), adds it and the Windows entry in
 points at the newest release that has a Windows installer.
 
 If any step fails, the push is refused. `git push --no-verify` pushes a tag
-without releasing. Only the page changed? `scripts/release.sh --site-only`.
+without releasing. Only the page changed? `scripts/release.sh --site-only`. To look at
+it first on a workers.dev address: `scripts/release.sh --site-preview`.
 
 ## Performance report
 
@@ -87,7 +88,7 @@ changelog page shows its headline numbers under each version.
 ```sh
 git config core.hooksPath scripts/githooks
 # and restore ~/.tauri/church-slides-updater.key from its backup
-pnpm --package=netlify-cli@27 dlx netlify login
+pnpm --package=wrangler@4.157.0 dlx wrangler login
 ```
 
 Destinations are in `scripts/release.local.env` (git-ignored; start from `scripts/release.env.example`).

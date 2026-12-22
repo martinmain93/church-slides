@@ -33,7 +33,7 @@ way, follow the links into [done/](done/) and [research/](research/).
 | AI engine | `sidecar/` | Listening and deciding. Optional: with the AI off, or the engine missing, the app presents normally. |
 | Online relay | `relay/` | A Cloudflare Worker and Durable Object that pass slide snapshots to band devices when the church's Wi-Fi keeps them apart. Each church deploys it to its own account. |
 | Usage stats | `stats/` | A small Worker that receives opt-in usage counts from official builds. |
-| Website | `site/` | The download page, changelog and privacy pages (Netlify). |
+| Website | `site/` | The download page, changelog and privacy pages (Cloudflare). |
 | Shared types | `shared/codegen.py` | Turns the engine's Pydantic models (`sidecar/auto_presenter/protocol.py`) into `src/types/generated.ts`. Run `pnpm codegen` after changing the protocol. |
 
 ## Rules the design keeps

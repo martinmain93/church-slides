@@ -68,8 +68,8 @@ struct AccountView: View {
                     Section { Text(error).foregroundStyle(.red) }
                 }
                 Section {
-                    Link("Privacy", destination: URL(string: "https://church-slides.netlify.app/privacy.html")!)
-                    Link("Terms", destination: URL(string: "https://church-slides.netlify.app/terms.html")!)
+                    Link("Privacy", destination: URL(string: "https://churchslides.app/privacy")!)
+                    Link("Terms", destination: URL(string: "https://churchslides.app/terms")!)
                 } footer: {
                     Text("Church Slides \(Self.version)")
                 }
