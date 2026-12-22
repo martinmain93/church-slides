@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+## 0.5.6 — 22 December 2026
+
 - Fixed: practice that used up its time could stop your organization's live services from listening online for a few minutes.
 - Fixed: on the practice chart, a song opened while Listen was still starting could be missed, and a song change could move the page under someone still scrolling. After losing its signal, a phone gets its place back even when everyone's places are taken.
 - New: while Listen follows you, a soft bar shows beside the part of the song being sung. It fades when nobody has sung for a few seconds, and Listen keeps your place.
