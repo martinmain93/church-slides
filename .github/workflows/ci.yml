@@ -83,7 +83,7 @@ jobs:
       # FastAPI (requirements.txt pins it).
       - name: Speech server pytest
         working-directory: sidecar
-        run: uv run --with fastapi==0.165.0 --with httpx==0.28.1 python -m pytest -q ../speech-server/tests
+        run: uv run --with fastapi==0.165.0 --with httpx==0.28.1 --with uvicorn==0.54.0 python -m pytest -q ../speech-server/tests
 
       - name: Cargo test
         working-directory: src-tauri

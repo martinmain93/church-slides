@@ -60,7 +60,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Church Slides looks for the slides computer on this Wi-Fi, to follow its band screen and share services with it.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Church Slides uses the microphone so you can speak a request to Ask. The words appear for you to check before they're sent.</string>
+	<string>Church Slides uses the microphone for Listen, which scrolls a song's chords as you sing, and so you can speak a request to Ask.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Church Slides uses a photo you choose so Ask can read a song list.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

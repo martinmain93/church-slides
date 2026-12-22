@@ -694,6 +694,17 @@ anyone in (its client, `band-page-client.json`, is retired).
    operators and set leaders get them. A role change or removal closes the
    socket (`4001`); the next ticket reflects the new role.
 
+### Practice (Listen)
+
+`GET {api}/orgs/{orgId}/live` answers `"practice": true` when a member's
+practice can be followed. Without it the app shows no Listen button.
+
+`POST {api}/orgs/{orgId}/practice/ticket` (any member) returns
+`{ "url": "wss://…/practice?org=…&ticket=cst_…" }`, which works once, within
+two minutes; ask for another to reconnect. `403`: not offered here. `429`:
+today's allowance is used up, and `message` says so. The messages on it are
+in [speech-server/README.md](../../speech-server/README.md#practice).
+
 ### Messages
 
 JSON text frames. Either side may send the text `ping`; the server answers

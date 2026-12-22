@@ -47,6 +47,8 @@ export interface BandLink {
 export interface LiveStatus {
   hostConnected: boolean;
   devices: number;
+  /** A member's practice can be followed (Listen). Absent: an older server. */
+  practice?: boolean;
 }
 
 export type OrgApi = ReturnType<typeof orgApi>;
@@ -84,6 +86,8 @@ export function orgApi(api: ApiCall) {
     liveStatus: (orgId: string) => api<LiveStatus>("GET", `${org(orgId)}/live`),
     /** A one-use address for a member's socket to the live room. */
     memberLiveTicket: (orgId: string) => api<{ url: string }>("POST", `${org(orgId)}/live/member-ticket`),
+    /** A one-use address for a member's practice to be followed. */
+    practiceTicket: (orgId: string) => api<{ url: string }>("POST", `${org(orgId)}/practice/ticket`),
     /** A link for a band device (or, with `canLead`, the worship leader's). */
     createBandLink: (orgId: string, name: string, canLead: boolean) =>
       api<BandLink>("POST", `${org(orgId)}/band-devices`, { name, canLead }),

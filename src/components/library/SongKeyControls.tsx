@@ -30,7 +30,7 @@ export function WrittenKeyButton({ value, onChange }: { value: string | null; on
         title="The key the chords are written in. Changing it moves no chords; use Transpose for that."
         className="inline-flex h-7 items-center gap-1.5 rounded border border-input bg-background px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        {value ? <KeyBadge songKey={value} circle className="size-6" /> : <span className="px-1 text-muted-foreground">Key</span>}
+        {value ? <KeyBadge songKey={value} className="size-6 text-[11px]" /> : <span className="px-1 text-muted-foreground">Key</span>}
         <ChevronDown className="size-3.5 text-muted-foreground" />
       </button>
       {anchor && (

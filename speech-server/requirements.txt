@@ -1,7 +1,9 @@
 # The speech server image's packages, exactly (pip freeze of the image the
 # 2026-11-26/27 measurements ran on). Change with care: re-measure after.
-# The last five lines (2026-12-16) are mlx-whisper's, for the span scorer;
-# mlx-whisper itself is installed without dependencies in app.py.
+# The five from llvmlite (2026-12-16) are mlx-whisper's, for the span scorer;
+# mlx-whisper itself is installed without dependencies in app.py. The four
+# after those (2026-12-22) are the engine's own, at the versions in
+# sidecar/uv.lock, for the listeners (practice.py).
 agent-detector==2.0.0
 aiohappyeyeballs==2.7.1
 aiohttp==3.14.5
@@ -98,3 +100,7 @@ more-itertools==11.2.1
 numba==0.68.1
 scipy==1.18.1
 tiktoken==0.14.0
+flatbuffers==25.12.19
+metaphone==0.6
+onnxruntime==1.26.0
+rapidfuzz==3.14.5

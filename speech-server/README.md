@@ -17,6 +17,7 @@ Whisper on the processor).
 |---|---|
 | `app.py` | The Modal app: image, GPUs, scaling |
 | `server.py` | The websocket (FastAPI), runs anywhere |
+| `practice.py` | Following one person practising, `/practice`: an engine process for each |
 | `tokens.py` | Speech tokens: minting and checking |
 | `serve_local.py` | The server on a Mac's GPU, for checking the protocol |
 | `requirements.txt` | The image's packages, pinned |
@@ -74,7 +75,7 @@ scales down 5 minutes after its last stream closes.
 ## Test
 
 ```sh
-cd sidecar && uv run --with fastapi==0.165.0 --with httpx==0.28.1 python -m pytest ../speech-server/tests -q
+cd sidecar && uv run --with fastapi==0.165.0 --with httpx==0.28.1 --with uvicorn==0.54.0 python -m pytest ../speech-server/tests -q
 ```
 
 ## Protocol (version 0)
@@ -130,6 +131,43 @@ services there, or today's use is well past the allowance) is closed with
 code 4402, and that organization's new streams are refused (HTTP 403) on
 that container for 15 minutes; other containers learn at their first
 report. The app doesn't retry that token, and its own engine takes over.
+
+## Practice
+
+`wss://<host>/practice` follows one person playing at home and says where
+their chart should be (`docs/roadmap/PRACTICE_LISTENING.md`). Its token has
+`"kind": "practice"`; any other is refused, and so is `/practice`'s
+organization once it has been told to stop.
+
+Each listener gets an engine process of their own
+(`python -m auto_presenter.listener`), which hears through this server's own
+`/stream`: the audio is transcribed, scored and reported there, like any
+other stream, with `"kind": "practice"` in the reports. The process gets no
+secrets.
+
+| Direction | Message |
+|---|---|
+| client → server | `{"type": "start", "songs": [{"title", "slides": [[<word>, …], …], "sections": ["verse:1", …]}, …], "at": [<song>, <slide>]}` within 10 s |
+| server → client | `{"type": "listening"}`: send audio from now on |
+| client → server | binary: 16 kHz mono int16 little-endian PCM |
+| server → client | `{"type": "track", "item", "word", "rate", "correction", "settle", "limit", "jump", "confidence"}` every second or so while singing is heard: where the singing is and how fast it's moving, as `FlowTrack` in `src/lib/presentation/flow.ts` reads it |
+| server → client | `{"type": "at", "item", "slide"}` when the slide being sung changes |
+| client → server | `{"type": "here", "item", "slide"}`: the person opened another song by hand |
+| client → server | `{"type": "end"}` |
+
+| Code | When |
+|---|---|
+| 1000 | after `end`, or no audio for 60 s |
+| 1008 | a `start` that isn't one, or audio that isn't (as for `/stream`) |
+| 1011 | the engine stopped: worth connecting again |
+| 4401, 4402 | refused, as for `/stream` |
+| 4408 | three hours: someone left it on |
+| 4429 | the Church Slides server: the organization's places are taken |
+
+The engine processes reach `/stream` through a loopback port of their own
+(`Beside`), since on Modal the app has no address on its own computer. The
+image needs the chord model on the deploying computer
+(`scripts/setup_chord_model.py`).
 
 ## Usage reports
 

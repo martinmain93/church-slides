@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, Pencil } from "lucide-react";
+import { ChevronLeft, LocateFixed, Mic, Pencil } from "lucide-react";
 
 import { BandChartView } from "@/components/band/BandChartView";
 import { clampTranspose } from "@/lib/band/protocol";
@@ -14,6 +14,8 @@ import { practiceSet, practiceSong } from "@/lib/band/practiceSet";
 import { serviceTranspose } from "@/lib/chords/chart";
 import { transposeKey } from "@/lib/chords/chord";
 import { sectionLabel } from "@/lib/parseSong";
+import { useListen, type Listen } from "@/lib/practice/useListen";
+import { cn } from "@/lib/utils";
 import type { BandSong } from "@/lib/band/protocol";
 import { usePermissions } from "@/library/context";
 import { WEB_CHART_PREFS } from "@/web/live";
@@ -28,6 +30,7 @@ export function SongPage({
   from = null,
   itemId = null,
   live,
+  listenAddress,
 }: {
   id: string;
   /** Opened on its own: the key to show it in (else its written key). */
@@ -38,6 +41,8 @@ export function SongPage({
   itemId?: string | null;
   /** Shown above the chart (the "Live now: Follow" bar). */
   live?: ReactNode;
+  /** Where Listen connects; absent when the organization doesn't have it. */
+  listenAddress?: () => Promise<string>;
 }) {
   const { editSongs } = usePermissions();
   const { data: set, error } = useLibraryData(
@@ -60,6 +65,12 @@ export function SongPage({
   const songIdx = found;
   const song = songIdx >= 0 ? songs[songIdx] : undefined;
   useTitle(song?.title ?? "Song");
+  const listen = useListen({
+    songs,
+    songIdx,
+    address: listenAddress,
+    onSong: (i) => songs[i] && goTo(songs[i].itemId),
+  });
 
   // Opened at an item that's gone: the address follows the song shown, so
   // Back and a reload come back to it.
@@ -70,14 +81,14 @@ export function SongPage({
     else if (song.itemId !== itemId) go({ page: "song", id: song.songId, key: null, from, item: song.itemId }, true);
   }, [from, set, song, itemId, id]);
 
-  if (error) return <ErrorLine>{error}</ErrorLine>;
-  if (set === null) return <Empty>{from ? "This service was deleted." : "This song was deleted."}</Empty>;
-  if (!set) return null;
-
   const goTo = (item: string) => {
     const to = songs.find((s) => s.itemId === item);
     if (to && from) go({ page: "song", id: to.songId, key: null, from, item }, true);
   };
+
+  if (error) return <ErrorLine>{error}</ErrorLine>;
+  if (set === null) return <Empty>{from ? "This service was deleted." : "This song was deleted."}</Empty>;
+  if (!set) return null;
 
   return (
     <BandChartView
@@ -87,6 +98,7 @@ export function SongPage({
       prefsKey={WEB_CHART_PREFS}
       onTranspose={song ? (semitones) => setTried((t) => ({ ...t, [song.itemId]: clampTranspose(semitones) })) : undefined}
       keyNote={song && tried[song.itemId] !== undefined ? "just for you" : "try another, just for you"}
+      glide={listen.state === "off" ? undefined : listen}
       strip={from && songs.length > 1 ? { onGo: goTo } : undefined}
       above={
         <>
@@ -94,7 +106,10 @@ export function SongPage({
             <a href={back} className={iconButtonClass} aria-label="Back">
               <ChevronLeft className="size-5" />
             </a>
-            <span className="min-w-0 flex-1 truncate text-sm text-muted-foreground">{from ? set.name : "Songs"}</span>
+            <span className="min-w-0 flex-1 text-sm text-muted-foreground" aria-live="polite">
+              {notListening(listen) ?? <span className="block truncate">{from ? set.name : "Songs"}</span>}
+            </span>
+            {listenAddress && song && <ListenButton listen={listen} />}
             {editSongs && song && (
               <a
                 href={href({ page: "edit-song", id: song.songId })}
@@ -113,6 +128,37 @@ export function SongPage({
       songInfo={(s) => <SongFacts song={s} serviceTranspose={set.songs.find((o) => o.itemId === s.itemId)?.transpose ?? 0} inService={!!from} />}
       empty={songs.length === 0 ? <Empty>No songs in this service yet.</Empty> : undefined}
     />
+  );
+}
+
+/** Beside the button while it isn't listening; null when there's nothing to say. */
+function notListening({ state, problem }: Listen): ReactNode {
+  const text = state === "reconnecting" ? "Not listening. Reconnecting" : problem;
+  return text && <span className="line-clamp-2 text-xs leading-tight text-foreground">{text}</span>;
+}
+
+/** The chart scrolls with the singing: one button to start it, stop it, and
+ * come back to it after scrolling away. */
+function ListenButton({ listen }: { listen: Listen }) {
+  const { state, following } = listen;
+  const on = state !== "off";
+  const away = on && !following;
+  return (
+    <button
+      type="button"
+      onClick={listen.tap}
+      // While away it isn't a switch: it goes back to the line being sung.
+      aria-pressed={away ? undefined : on}
+      title={away ? "Back to the line being sung" : on ? "Stop listening" : "Scroll with your singing"}
+      className={cn(
+        "flex min-h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-sm [@media(pointer:coarse)]:min-h-11",
+        away ? "border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300" : on ? "border-emerald-500 bg-emerald-500/15" : "border-border",
+      )}
+      data-testid="listen"
+    >
+      {away ? <LocateFixed className="size-4" aria-hidden /> : <Mic className={cn("size-4", state === "listening" && "text-emerald-600 dark:text-emerald-400")} aria-hidden />}
+      {away ? "Follow" : state === "listening" ? "Listening" : state === "starting" ? "Starting…" : "Listen"}
+    </button>
   );
 }
 

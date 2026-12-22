@@ -80,7 +80,7 @@ describe("the web service page is the desktop's builder", () => {
     await waitFor(async () => expect((await lib.getSetlist(id))?.items).toHaveLength(2));
     await settle();
     expect((await lib.getSetlist(id))?.items).toHaveLength(2);
-    fireEvent.click(within(search).getByRole("button", { name: "Done adding" }));
+    fireEvent.click(within(search).getByRole("button", { name: "Done" }));
     expect(order()).toEqual([expect.stringContaining("Amazing Grace"), expect.stringContaining("Holy, Holy, Holy")]);
   });
 
@@ -650,24 +650,61 @@ describe("adding from the search", () => {
     await waitFor(() => expect(screen.getByTestId("new-text-slide")).toBeTruthy());
   });
 
-  it("says loudly that a song is already in the service, without asking", async () => {
+  it("offers a song already in the service again, or takes it out", async () => {
+    screenWidth(1400);
+    const lib = await library();
+    const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    const first = await lib.addSong(id, holy);
+    await open(lib, id);
+    const songs = async () => (await lib.getSetlist(id))!.items.map((i) => i.id);
+    const row = () => within(screen.getByTestId("song-results")).getByRole("button", { name: /Holy/ });
+
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
+    await waitFor(() => expect(row()).toHaveAttribute("aria-expanded", "false"));
+    // One click opens it; the rest of a double click doesn't close it, or add.
+    fireEvent.click(row(), { detail: 1 });
+    fireEvent.click(row(), { detail: 2 });
+    expect(await songs()).toEqual([first]);
+    fireEvent.click(screen.getByRole("button", { name: "Add again" }), { detail: 1 });
+    await waitFor(async () => expect(await songs()).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "Add again" })).toBeNull();
+
+    // In twice: the later one goes, and Undo brings it back.
+    await waitFor(() => expect(within(screen.getByTestId("service-items")).getAllByRole("button", { name: "Remove from service" })).toHaveLength(2));
+    fireEvent.click(row(), { detail: 1 });
+    fireEvent.click(within(screen.getByTestId("song-results")).getByRole("button", { name: "Remove from service" }), { detail: 1 });
+    await waitFor(async () => expect(await songs()).toEqual([first]));
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+    await waitFor(async () => expect(await songs()).toHaveLength(2));
+  });
+
+  it("opens a song already in the service with Enter, on Add again", async () => {
     screenWidth(1400);
     const lib = await library();
     const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
     const id = await lib.createSetlist("Sunday");
     await lib.addSong(id, holy);
     await open(lib, id);
-
     fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "holy" } });
     const results = await screen.findByTestId("song-results");
-    // Already in: no one-click "+", only the row, which says so first.
-    await waitFor(() => expect(within(results).getAllByRole("button")).toHaveLength(1));
-    expect(screen.queryByTestId("duplicate-song")).toBeNull();
-    fireEvent.click(within(results).getByRole("button"));
-    expect(screen.getByTestId("duplicate-song")).toHaveTextContent("Duplicate song");
-    fireEvent.click(within(results).getByRole("button"));
+    fireEvent.click(await within(results).findByRole("button", { name: /Holy/ }), { detail: 0 });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Add again" }));
+    fireEvent.click(document.activeElement!, { detail: 0 });
     await waitFor(async () => expect((await lib.getSetlist(id))!.items).toHaveLength(2));
-    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("searchbox", { name: "Search songs" }));
+  });
+
+  it("goes back to the service from a phone's Add list with Done", async () => {
+    screenWidth(375);
+    const lib = await library();
+    await lib.createSong({ title: "Holy, Holy, Holy", body_text: HOLY });
+    const id = await lib.createSetlist("Sunday");
+    await open(lib, id);
+    fireEvent.click(screen.getByTestId("add-to-service"));
+    const sheet = screen.getByRole("dialog", { name: "Add to service" });
+    fireEvent.click(within(sheet).getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog", { name: "Add to service" })).toBeNull();
   });
 });
 

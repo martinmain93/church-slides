@@ -29,8 +29,9 @@ today.
 ## Next up (set 2026-12-16)
 
 Added 2026-12-22, ahead of this list: **practice that listens, on web and
-phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)), once its story is
-approved.
+phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)). Built for the web
+and the iPhone app, and tried on a phone's browser; left are a real iPhone's
+microphone, its cost, and the chips.
 
 In this order:
 

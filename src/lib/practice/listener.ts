@@ -1,0 +1,238 @@
+/**
+ * A practice that's followed: the microphone's sound goes up, and where the
+ * singing has got to comes back (docs/roadmap/PRACTICE_LISTENING.md; the
+ * messages are in speech-server/README.md).
+ *
+ * A dropped connection is opened again by itself, from the same place, with
+ * the microphone left open. It turns itself off only when trying again won't
+ * help: no microphone, no longer a member, today's allowance used up.
+ */
+
+import type { FlowTrack } from "@/lib/presentation/flow";
+import { openMic, PCM_RATE, type OpenMic } from "@/lib/practice/pcm";
+
+export type ListenState = "off" | "starting" | "listening" | "reconnecting";
+
+export interface PracticeSong {
+  title: string;
+  /** Each slide's words, as `tokenize` splits them. */
+  slides: string[][];
+  /** `verse:1`, one for each slide. */
+  sections: string[];
+}
+
+export interface ListenerOptions {
+  /** A fresh, one-use address to connect to. */
+  address: () => Promise<string>;
+  songs: PracticeSong[];
+  /** The song and slide to start from. */
+  at: [number, number];
+  /** `problem`: why it turned itself off. */
+  onState: (state: ListenState, problem: string | null) => void;
+  /** Where the singing is, and how fast it's moving; null when that's not known. */
+  onTrack: (track: FlowTrack | null) => void;
+  random?: () => number;
+}
+
+/** Sound waiting to go up past this much: the connection isn't really there. */
+const STALLED_BYTES = 4 * PCM_RATE * 2;
+const RETRY_MS = [500, 1_000, 2_000, 4_000, 8_000];
+/** The server's longest word. */
+const MAX_WORD = 60;
+
+/** Closes that trying again won't change. */
+const FINAL: Record<number, string> = {
+  1008: "Can't follow this song.",
+  4401: "Listening isn't available now.",
+  4402: "Listening isn't available now.",
+  4408: "Listening stopped after three hours.",
+  4429: "Too many people are practising now. Try again soon.",
+};
+
+/** What to say when the microphone doesn't open. */
+export function micProblem(err: unknown): string {
+  const name = err instanceof Error || err instanceof DOMException ? err.name : "";
+  if (name === "NotAllowedError" || name === "SecurityError") return "Allow the microphone, then tap Listen again.";
+  if (name === "NotFoundError") return "No microphone found.";
+  if (name === "NotReadableError") return "Another app is using the microphone.";
+  return "Couldn't open the microphone.";
+}
+
+export class PracticeListener {
+  private state: ListenState = "off";
+  private mic: OpenMic | null = null;
+  private ws: WebSocket | null = null;
+  private retry: ReturnType<typeof setTimeout> | null = null;
+  private tries = 0;
+  private stopped = false;
+  private songs: PracticeSong[];
+  private at: [number, number];
+
+  constructor(private readonly o: ListenerOptions) {
+    this.songs = o.songs;
+    this.at = o.at;
+  }
+
+  /** Call it in the tap itself: a browser opens a microphone's sound only then. */
+  async start(): Promise<void> {
+    this.set("starting");
+    try {
+      const mic = await openMic(
+        (pcm) => this.sound(pcm),
+        () => this.off("The microphone stopped."),
+      );
+      if (this.stopped) return mic.close();
+      this.mic = mic;
+    } catch (err) {
+      return this.off(micProblem(err));
+    }
+    window.addEventListener("online", this.now);
+    document.addEventListener("visibilitychange", this.now);
+    await this.connect();
+  }
+
+  stop(): void {
+    this.off(null);
+  }
+
+  /** The person opened another song by hand. */
+  here(item: number, slide: number): void {
+    this.at = [item, slide];
+    if (this.state === "listening") this.ws?.send(JSON.stringify({ type: "here", item, slide }));
+  }
+
+  /** The songs' words changed (an edit came in): begin again with them. */
+  replace(songs: PracticeSong[], at: [number, number]): void {
+    this.songs = songs;
+    this.at = at;
+    if (this.ws) this.dropped();
+  }
+
+  private set(state: ListenState, problem: string | null = null): void {
+    this.state = state;
+    this.o.onState(state, problem);
+  }
+
+  private off(problem: string | null): void {
+    if (this.stopped) return;
+    this.stopped = true;
+    if (this.retry) clearTimeout(this.retry);
+    window.removeEventListener("online", this.now);
+    document.removeEventListener("visibilitychange", this.now);
+    this.letGo(true);
+    this.mic?.close();
+    this.mic = null;
+    this.o.onTrack(null);
+    this.set("off", problem);
+  }
+
+  private letGo(end = false): void {
+    const ws = this.ws;
+    this.ws = null;
+    if (!ws) return;
+    ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
+    try {
+      if (end && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "end" }));
+      ws.close();
+    } catch {
+      // It was never open.
+    }
+  }
+
+  /** Back in reach (online again, the page back in view): don't sit out the wait. */
+  private now = (): void => {
+    if (!this.retry || document.visibilityState === "hidden") return;
+    clearTimeout(this.retry);
+    this.retry = null;
+    void this.connect();
+  };
+
+  private async connect(): Promise<void> {
+    let url: string;
+    try {
+      url = await this.o.address();
+    } catch (err) {
+      if (this.stopped) return;
+      const status = (err as { status?: number } | null)?.status;
+      const removed = (err as { removed?: boolean } | null)?.removed;
+      // The server's own answer (not a member, not on the plan, used up) stands.
+      if (removed || (status && status >= 400 && status < 500 && status !== 408)) {
+        return this.off(status === 429 && err instanceof Error ? err.message : "Listening isn't available now.");
+      }
+      return this.dropped();
+    }
+    if (this.stopped) return;
+    const ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    this.ws = ws;
+    ws.onopen = () =>
+      ws.send(
+        JSON.stringify({
+          type: "start",
+          at: this.at,
+          songs: this.songs.map((s) => ({ ...s, slides: s.slides.map((w) => w.map((x) => x.slice(0, MAX_WORD))) })),
+        }),
+      );
+    ws.onmessage = (e) => this.heard(String(e.data));
+    ws.onclose = (e) => {
+      const final = FINAL[e.code];
+      if (final) this.off(final);
+      else this.dropped();
+    };
+  }
+
+  private heard(raw: string): void {
+    const m = JSON.parse(raw) as {
+      type: string;
+      item: number;
+      slide: number;
+      word: number;
+      rate: number;
+      correction: number;
+      settle: number;
+      limit: number;
+      jump: boolean;
+    };
+    if (m.type === "listening") {
+      this.tries = 0;
+      this.set("listening");
+    } else if (m.type === "at") this.at = [m.item, m.slide];
+    else if (m.type === "track") {
+      this.o.onTrack({
+        itemIdx: m.item,
+        word: m.word,
+        rateWps: m.rate,
+        correction: m.correction,
+        settleSeconds: m.settle,
+        limit: m.limit,
+        jump: m.jump,
+        receivedAtMs: Date.now(),
+      });
+    }
+  }
+
+  private sound(pcm: ArrayBuffer): void {
+    if (this.state !== "listening" || !this.ws) return;
+    // A phone that lost its signal can hold a socket that still looks open.
+    if (this.ws.bufferedAmount > STALLED_BYTES) this.dropped();
+    else this.ws.send(pcm);
+  }
+
+  private dropped(): void {
+    if (this.stopped) return;
+    this.letGo();
+    this.o.onTrack(null);
+    if (this.state === "listening") this.set("reconnecting");
+    const wait = RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)]!;
+    // Never started: after a few tries it's not a blip, so say it isn't on.
+    if (this.state === "starting" && this.tries > 1) this.set("reconnecting");
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = setTimeout(
+      () => {
+        this.retry = null;
+        void this.connect();
+      },
+      wait * (0.8 + 0.4 * (this.o.random ?? Math.random)()),
+    );
+  }
+}

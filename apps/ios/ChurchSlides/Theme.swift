@@ -42,10 +42,13 @@ enum SectionStyle {
 
 /// A song key, in its colour: one hue per major key around the circle of
 /// semitones, a minor key in its relative major's (`keyColor.ts`; every app
-/// uses the same palette and the same capsule).
+/// uses the same palette and the same circle).
 struct KeyBadge: View {
     let key: String
     var large = false
+    // They grow with the text size.
+    @ScaledMetric(relativeTo: .caption) private var small: CGFloat = 26
+    @ScaledMetric(relativeTo: .subheadline) private var big: CGFloat = 32
 
     private static let palette: [UInt32] = [
         0xbb3f3d, 0xa95703, 0x8d6a06, 0x6e7805, 0x1a872b, 0x04836d,
@@ -63,9 +66,12 @@ struct KeyBadge: View {
         Text(key)
             .font((large ? Font.subheadline : .caption).weight(.semibold))
             .foregroundStyle(.white)
-            .padding(.horizontal, large ? 9 : 7)
-            .padding(.vertical, large ? 3 : 2)
-            .background(Self.color(key), in: Capsule())
+            // Always a circle: "F#m" gets smaller letters, not a wider badge.
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 3)
+            .frame(width: large ? big : small, height: large ? big : small)
+            .background(Self.color(key), in: Circle())
             .accessibilityLabel("Key \(key)")
     }
 }

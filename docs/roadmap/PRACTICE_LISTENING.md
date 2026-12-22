@@ -1,6 +1,7 @@
 # Practice that listens, on phone and web
 
-**Status:** user story and design to approve. Nothing here is built.
+**Status:** story approved 2026-12-22. Pieces 1 to 3 are built. Piece 4
+has begun: it's on staging, not yet tried on a phone. Not in production.
 **Date:** 2026-12-22
 
 The first step of [ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md), and items 3
@@ -84,11 +85,58 @@ and lets a phone or browser run a service with following.
 
 Then chips, as their own story.
 
+Piece 5 (2026-12-22): built, and tried in the iOS simulator with a
+public-domain recording in place of the microphone (a debug build plays the
+file named by the `practiceSound` default). It followed in the words and the
+chords, let go when scrolled and took hold on **Follow**, opened the song
+being sung, came back after its engine was killed, and rested in the
+background. The connection and gliding are written again in Swift
+(`PracticeListener.swift`, `Glide.swift`), since the web's live in the browser;
+the songs sent and where each sung word sits come from the shared core
+(`crates/mobile/src/practice.rs`). Left: the microphone on a real iPhone.
+
+Piece 4 (2026-12-22): the speech server and the Church Slides server
+are on staging, with a staging copy of the web app (`pnpm web:deploy:staging`)
+since a phone's microphone needs https. The GPU image carries the engine's
+packages and chord model, and its engine processes reach `/stream` through a
+loopback port. On an L4, a listener was ready in 3.7 s and followed for a
+minute; then the server stopped it, as it does any organization it doesn't
+know. The same day a signed-in member tried it on a phone's browser and it
+followed well. Left: several at once on a real GPU, and the cost.
+
+## What we measured (2026-12-22)
+
+Public-domain recordings, in real time on an M3 Pro, through the speech
+server's `/practice` and through this Mac's own engine
+(`research/eval/run_practice_eval.py`). Wrong-slide is the share of the time
+the wrong slide was up, over the first 130 s:
+
+| Recording | Desktop engine | Through the server |
+| --- | --- | --- |
+| Away In A Manger | 0.178 | 0.175 |
+| LibriVox hymn, `231802_122` | 0.433 | 0.454 |
+| Abide With Me | 0.180 | 0.170 |
+| JamendoLyrics, "Feel" | 0.270 | 0.319 |
+| **Mean** | **0.265** | **0.280** |
+
+- One run each, so differences this small may be chance.
+- **Three listeners at once** did no worse than each alone.
+- **Each listener** takes about 80 MB and a tenth of a processor core, and is
+  ready in 1 to 2 s.
+- **In the browser**, with recordings in place of a microphone: the chart
+  followed at the sung pace, opened the next song when it was sung, let go
+  when scrolled and took hold again when the singing got there, went back to
+  the first verse, and was listening again about a second after its engine
+  was killed. A stop held the place. Talking after it crept on by about two
+  lines.
+
+Not measured yet: a real microphone, a voice with one instrument, and playing
+alone.
+
 ## What we don't know yet
 
 | Question | Answered in | If it goes badly |
 | --- | --- | --- |
-| Memory and start-up time of one engine per listener. The app's engine was made to have a computer to itself | Piece 1 | Share the large read-only parts, or make one process follow several after all |
 | How well it follows practice: stops, repeats, one voice and one instrument. It's tuned on full bands | Piece 1, on phone recordings | Move by section instead of gliding; tune on those recordings |
 | Playing without singing | Piece 1, same recordings | The button's hint says "follows your singing" |
 | How late it is over a phone connection | Piece 4 | The track already runs ahead between updates; if it still trails, move by section |

@@ -12,6 +12,7 @@ import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider } from "@/lib/toast";
 import { ServicePage } from "@/web/pages/ServicePage";
 import { SongPage } from "@/web/pages/SongPage";
+import { SongsPage } from "@/web/pages/SongsPage";
 
 afterEach(() => {
   cleanup();
@@ -198,5 +199,18 @@ describe("a service deleted while it's open", () => {
     expect(await screen.findByDisplayValue("Sunday")).toBeInTheDocument();
     await lib.deleteSetlist(id);
     expect(await screen.findByText("This service was deleted.")).toBeInTheDocument();
+  });
+});
+
+describe("an empty song list on the web", () => {
+  it("tells only the owner how to bring in the slides computer's songs", async () => {
+    wrap(await library(), <SongsPage canAdd owner />);
+    expect(await screen.findByText(/Use this computer's songs/)).toBeInTheDocument();
+    cleanup();
+    wrap(await library(), <SongsPage canAdd owner={false} />);
+    expect(await screen.findByText("No songs yet. Import song files here.")).toBeInTheDocument();
+    cleanup();
+    wrap(await library(), <SongsPage canAdd={false} owner={false} />);
+    expect(await screen.findByText("No songs yet.")).toBeInTheDocument();
   });
 });

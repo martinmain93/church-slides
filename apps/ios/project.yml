@@ -51,7 +51,7 @@ targets:
             CFBundleURLSchemes: [churchslides]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSMicrophoneUsageDescription: Church Slides uses the microphone so you can speak a request to Ask. The words appear for you to check before they're sent.
+        NSMicrophoneUsageDescription: Church Slides uses the microphone for Listen, which scrolls a song's chords as you sing, and so you can speak a request to Ask.
         NSSpeechRecognitionUsageDescription: Church Slides turns what you say to Ask into words on this device, so you can check them before they're sent.
         NSCameraUsageDescription: Church Slides uses the camera so you can photograph a song list for Ask.
         NSPhotoLibraryUsageDescription: Church Slides uses a photo you choose so Ask can read a song list.

@@ -16,6 +16,12 @@ final class ServicePlanningTests: LocalPlanningTest {
         } else {
             app.otherElements["dismiss popup"].tap()
         }
+        // Out again from the same list, and back with Undo.
+        song.tap()
+        app.buttons["Remove from service"].tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 2))
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForNonExistence(timeout: 2))
         let search = app.searchFields.firstMatch
         search.tap()
         search.typeText("Welcome team")

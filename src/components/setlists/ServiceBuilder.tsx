@@ -183,33 +183,41 @@ export function ServiceBuilder({
   // ("Click again to add"), the second adds it. A double click, or a stray
   // one, never puts a song in twice.
   const [armedAdd, setArmedAdd] = useState<string | null>(null);
-  // Picked with Enter (a song already in the service): the hint says Enter.
-  const [armedByKey, setArmedByKey] = useState(false);
+  // A song already in the service opens to "Add again" and "Remove from
+  // service" instead, until another is picked. `byKey`: opened with Enter.
+  const [openSong, setOpenSong] = useState<{ id: string; byKey: boolean } | null>(null);
   useEffect(() => {
     if (!armedAdd) return;
     const t = setTimeout(() => setArmedAdd(null), ARMED_ADD_MS);
     return () => clearTimeout(t);
   }, [armedAdd]);
-  useEffect(() => setArmedAdd(null), [searchQuery]);
-  function tapToAdd(key: string, add: () => void, byKey = false) {
-    if (armedAdd !== key) {
+  useEffect(() => {
+    setArmedAdd(null);
+    setOpenSong(null);
+  }, [searchQuery]);
+  /** A result's click: Enter on it (`detail` 0) adds at once, since a key
+   * can't double-click; a mouse or finger takes two. */
+  function pickResult(e: { detail: number }, key: string, add: () => void) {
+    setOpenSong(null);
+    if (e.detail !== 0 && armedAdd !== key) {
       setArmedAdd(key);
-      setArmedByKey(byKey);
       return;
     }
     setArmedAdd(null);
     add();
   }
-  /** A result's click: Enter on it (`detail` 0) adds at once, since a key
-   * can't double-click; a mouse or finger takes two. A song already in the
-   * service always asks first. */
-  function pickResult(e: { detail: number }, key: string, add: () => void, ask = false) {
-    if (e.detail === 0 && !ask) {
-      setArmedAdd(null);
-      add();
-      return;
-    }
-    tapToAdd(key, add, e.detail === 0);
+  /** A song already in the service: its two buttons, and away again. The
+   * second click of a double click leaves them open. */
+  function toggleSong(e: { detail: number }, id: string) {
+    setArmedAdd(null);
+    if (e.detail > 1) return;
+    setOpenSong((o) => (o?.id === id ? null : { id, byKey: e.detail === 0 }));
+  }
+  /** One of those buttons. With the keyboard, the cursor goes back to the search. */
+  function songAction(e: { detail: number }, act: () => void) {
+    setOpenSong(null);
+    if (e.detail === 0) songSearchRef.current?.focus();
+    act();
   }
   // A new service's first job is finding songs: the cursor starts in the
   // search, once the width is known (not on a phone, where the keyboard
@@ -655,6 +663,12 @@ export function ServiceBuilder({
     return () => open.forEach((t) => dismissToast(t));
   }, [dismissToast]);
 
+  /** From the search: in the service twice, the later one goes. */
+  function handleRemoveSong(songId: string) {
+    const item = detail?.items.filter((i) => i.song_id === songId).pop();
+    return item && handleRemove(item.id);
+  }
+
   /** Out of the service, with Undo: a stray tap on a phone shouldn't cost a song's key and edits. */
   async function handleRemove(itemId: string) {
     const items = detail?.items ?? [];
@@ -1097,15 +1111,20 @@ export function ServiceBuilder({
             {id === "songs" ? "Songs" : "Bible"}
           </button>
         ))}
-        {(narrow && detail.items.length > 0) || phone ? (
+        {phone ? (
+          // Everything picked is already in the service: this only goes back to it.
+          <Button size="sm" className="mb-2 ml-auto h-11 px-5" onClick={() => setSearchOpen(false)} data-testid="done-adding">
+            Done
+          </Button>
+        ) : narrow && detail.items.length > 0 ? (
           <button
             type="button"
             onClick={() => setSearchOpen(false)}
-            title={phone ? "Done" : "Hide"}
-            aria-label={phone ? "Done adding" : "Hide song search"}
+            title="Hide"
+            aria-label="Hide song search"
             className="-mt-1.5 ml-auto rounded-md p-1.5 text-muted-foreground transition-colors hover:text-foreground [@media(pointer:coarse)]:p-2.5"
           >
-            {phone ? <X className="size-5" /> : <PanelRightClose className="size-4" />}
+            <PanelRightClose className="size-4" />
           </button>
         ) : null}
       </div>
@@ -1177,11 +1196,13 @@ export function ServiceBuilder({
               const alreadyIn = itemSongIds.has(song.id);
               const songKey = chartKeys[song.id] ?? null;
               const armed = armedAdd === `song:${song.id}`;
+              const open = alreadyIn && openSong?.id === song.id;
               return (
-                <li key={song.id} className="flex items-center">
+                <li key={song.id} className={cn("flex flex-wrap items-center rounded-md", open && "bg-accent ring-1 ring-primary")}>
                   <button
                     type="button"
-                    onClick={(e) => pickResult(e, `song:${song.id}`, () => handleAdd(song), alreadyIn)}
+                    onClick={(e) => (alreadyIn ? toggleSong(e, song.id) : pickResult(e, `song:${song.id}`, () => void handleAdd(song)))}
+                    aria-expanded={alreadyIn ? open : undefined}
                     aria-label={armed ? `Add ${song.title}` : undefined}
                     data-result
                     data-armed={armed || undefined}
@@ -1195,7 +1216,7 @@ export function ServiceBuilder({
                         <SongTitle title={song.title} hint={hints.get(song.id)} />
                       </div>
                       {armed ? (
-                        <AgainToAdd byKey={armedByKey} />
+                        <AgainToAdd />
                       ) : (
                         <div
                           className={cn(
@@ -1207,27 +1228,43 @@ export function ServiceBuilder({
                         </div>
                       )}
                     </div>
-                    {armed && alreadyIn && (
-                      <span className="shrink-0 rounded bg-orange-500 px-1.5 py-0.5 text-[11px] font-semibold text-white" data-testid="duplicate-song">
-                        Duplicate song
-                      </span>
-                    )}
                     {songKey && (
-                      <KeyBadge songKey={songKey} className="size-5 shrink-0 text-[10px]" />
+                      <KeyBadge songKey={songKey} className={phone ? "size-6 text-[11px]" : "size-5 text-[10px]"} />
                     )}
                     {alreadyIn && (
-                      <span title="In the service. Add it again?">
+                      <span title="In the service">
                         <Check aria-label="In the service" className="size-4 shrink-0 text-primary" />
                       </span>
                     )}
                   </button>
                   {/* The "+" adds at once; the row takes a second click
                       (a stray double click never adds twice). A song
-                      already in the service has no "+": its row asks. */}
+                      already in the service has no "+": its row opens. */}
                   {alreadyIn ? (
                     <span aria-hidden className="size-8 shrink-0 [@media(pointer:coarse)]:size-11" />
                   ) : (
                     <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return handleAdd(song); }} />
+                  )}
+                  {open && (
+                    <div className="flex w-full gap-2 px-3 pb-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        autoFocus={openSong.byKey}
+                        className="flex-1 [@media(pointer:coarse)]:h-11"
+                        onClick={(e) => songAction(e, () => void handleAdd(song))}
+                      >
+                        Add again
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 text-destructive hover:text-destructive [@media(pointer:coarse)]:h-11"
+                        onClick={(e) => songAction(e, () => void handleRemoveSong(song.id))}
+                      >
+                        Remove from service
+                      </Button>
+                    </div>
                   )}
                 </li>
               );
@@ -1255,7 +1292,7 @@ export function ServiceBuilder({
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium">{r.title}</div>
                         {armedAdd === `reading:${r.id}` ? (
-                          <AgainToAdd byKey={armedByKey} />
+                          <AgainToAdd />
                         ) : (
                           <div className="truncate text-xs text-muted-foreground">{firstLine(r.body_text)}</div>
                         )}
@@ -1704,9 +1741,8 @@ function AddButton({ label, onClick }: { label: string; onClick: () => unknown }
   );
 }
 
-/** A picked search result's line: the second click, tap or Enter adds it. */
-function AgainToAdd({ byKey = false }: { byKey?: boolean }) {
-  if (byKey) return <div className="truncate text-xs font-medium text-primary">Enter again to add</div>;
+/** A picked search result's line: the second click or tap adds it. */
+function AgainToAdd() {
   return (
     <div className="truncate text-xs font-medium text-primary">
       <span className="[@media(pointer:coarse)]:hidden">Click again to add</span>
