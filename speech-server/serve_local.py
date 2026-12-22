@@ -37,5 +37,5 @@ api = make_api(
     scorer=MLXSpanScorer("mlx-community/whisper-small.en-mlx"),
 )
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8790
-add_practice(api, secret=os.environ["SPEECH_TOKEN_SECRET"], stream_url=f"ws://127.0.0.1:{port}")
+add_practice(api, secret=os.environ["SPEECH_TOKEN_SECRET"])
 uvicorn.run(api, host="127.0.0.1", port=port, log_level="warning")

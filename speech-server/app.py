@@ -39,6 +39,22 @@ WHISPER = ("mlx-community/whisper-small.en-mlx", "52a88bf6e98b114a210c21bb83e22d
 ALIGNER = ("Qwen/Qwen3-ForcedAligner-0.6B", "c7cbfc2048c462b0d63a45797104fc9db3ad62b7")
 
 
+#: The chord model the desktop app carries (scripts/setup_chord_model.py),
+#: for the engines that follow people practising: from the deploying computer.
+CHORDS = "/root/models/chords"
+
+
+def _chord_model() -> Path:
+    here = Path(
+        os.environ.get("AUTO_PRESENTER_CHORD_MODEL")
+        or Path.home() / "Library/Application Support/com.churchslides.app/models/chords"
+    )
+    for name in ("btc_chords.onnx", "btc_chords.json"):
+        if not (here / name).is_file():
+            raise SystemExit(f"no {name} in {here}: run scripts/setup_chord_model.py")
+    return here
+
+
 def _published_phone_model() -> tuple[str, str]:
     """(url, sha256) from scripts/setup_next_line_model.py, read as text: importing
     it would load the engine, which the deploy tool's Python doesn't have."""
@@ -90,6 +106,24 @@ def _fetch_models() -> None:
         raise SystemExit(f"phone model checksum {got}, expected {os.environ['PHONE_SHA256']}")
     Path(PHONE_HEAD).parent.mkdir(parents=True, exist_ok=True)
     Path(PHONE_HEAD).write_bytes(zipfile.ZipFile(io.BytesIO(z)).read(Path(PHONE_HEAD).name))
+
+
+def _check_listener() -> None:
+    """The engine that follows someone practising runs in this image, with its
+    chord model, and leaves the GPU alone (one process per listener)."""
+    sys.path.insert(0, "/root")
+    import auto_presenter.listener  # noqa: F401
+    import auto_presenter.server  # noqa: F401
+    from auto_presenter.index.phonemic import load_cmudict
+    from auto_presenter.music.btc import BtcChordBackend
+
+    chords = BtcChordBackend()
+    if not chords.available:
+        raise SystemExit(f"the listener's chord model: {chords.status}")
+    if not load_cmudict():
+        raise SystemExit("the listener's dictionary is empty")
+    if "mlx.core" in sys.modules:
+        raise SystemExit("the listener loads MLX")
 
 
 def _kernel_dirs() -> str:
@@ -225,9 +259,13 @@ image = (
     .add_local_file(HERE / "warm" / "hymn.s16le.gz", remote_path=WARM, copy=True)
     .run_function(_compile_kernels, gpu="L4")
     .run_function(_compile_kernels, gpu="A10")
+    .env({"AUTO_PRESENTER_CHORD_MODEL": CHORDS})
+    .add_local_dir("" if IN_CONTAINER else _chord_model(), remote_path=CHORDS, copy=True)
+    .run_function(_check_listener)
     .env({"SPEECH_BUILD": BUILD, "SPEECH_ENV": ENV, **TRIAL})
     .add_local_file(HERE / "server.py", remote_path="/root/speech/server.py")
     .add_local_file(HERE / "tokens.py", remote_path="/root/speech/tokens.py")
+    .add_local_file(HERE / "practice.py", remote_path="/root/speech/practice.py")
 )
 
 app = modal.App("church-slides-speech", image=image)
@@ -271,22 +309,27 @@ class Speech:
     @modal.asgi_app(requires_proxy_auth=BEHIND_THE_SERVER)
     def web(self):
         sys.path.insert(0, "/root/speech")
+        from practice import add_practice
         from server import UsageReporter, make_api
 
         from auto_presenter.follower import next_line
 
-        return make_api(
+        secret = os.environ["SPEECH_TOKEN_SECRET"]
+        # the Church Slides server's /internal/speech/usage, in the same
+        # Modal Secret: each stream's usage, and whether it may go on
+        reporter = UsageReporter(secret, os.environ.get("USAGE_URL"))
+        api = make_api(
             self.backend,
-            secret=os.environ["SPEECH_TOKEN_SECRET"],
+            secret=secret,
             gpu=self.gpu,
             load_s=self.load_s,
             build=os.environ.get("SPEECH_BUILD", "dev"),
             phone_head=next_line.PhoneHead.load(Path(PHONE_HEAD)),
             scorer=self.scorer,
-            # the Church Slides server's /internal/speech/usage, in the same
-            # Modal Secret: each stream's usage, and whether it may go on
-            reporter=UsageReporter(os.environ["SPEECH_TOKEN_SECRET"], os.environ.get("USAGE_URL")),
+            reporter=reporter,
         )
+        add_practice(api, secret=secret, refused=reporter.refused)
+        return api
 
 
 @app.function()

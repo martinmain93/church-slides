@@ -44,7 +44,17 @@ FASTER_THAN = 1.5
 HEADER = struct.Struct(">cI")
 #: The only settings of this server's own an engine process gets: never the
 #: secrets.
-KEEP_ENV = ("PATH", "HOME", "LANG", "LC_ALL", "TMPDIR", "PYTHONPATH", "VIRTUAL_ENV", "SYSTEMROOT")
+KEEP_ENV = (
+    "PATH",
+    "HOME",
+    "LANG",
+    "LC_ALL",
+    "TMPDIR",
+    "PYTHONPATH",
+    "VIRTUAL_ENV",
+    "SYSTEMROOT",
+    "AUTO_PRESENTER_CHORD_MODEL",
+)
 
 
 def read_start(text: str) -> dict:
@@ -89,15 +99,52 @@ def place(item, slide, songs: list) -> list[int]:
     return [item, max(0, min(int(slide), max(0, len(songs[item]["slides"]) - 1)))]
 
 
+class Beside:
+    """This same app on a port of this computer only, for the engine processes
+    beside it. On Modal the app has no address they could reach: requests come
+    in through Modal's proxy. Started by the first listener, on the event loop
+    the app already runs on, so both ways in share one set of streams."""
+
+    def __init__(self, api) -> None:
+        self._api = api
+        self._serving = None
+
+    async def __call__(self) -> str:
+        if self._serving is None or self._serving.done():
+            self._serving = asyncio.ensure_future(self._serve())
+        # shielded: one listener leaving mustn't stop it for the others
+        return await asyncio.shield(self._serving)
+
+    async def _serve(self) -> str:
+        import contextlib
+        import socket
+
+        import uvicorn
+
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        server = uvicorn.Server(uvicorn.Config(self._api, lifespan="off", log_level="warning"))
+        # the process's signals stay with whoever runs it
+        server.capture_signals = contextlib.nullcontext
+        self.server, self.running = server, asyncio.ensure_future(server.serve(sockets=[sock]))
+        while not server.started:
+            if self.running.done():
+                raise RuntimeError("the loopback server didn't start")
+            await asyncio.sleep(0.01)
+        return f"ws://127.0.0.1:{sock.getsockname()[1]}"
+
+
 def engine_command() -> list[str]:
     return [sys.executable, "-m", "auto_presenter.listener"]
 
 
-def add_practice(api, *, secret: str, stream_url: str, refused=lambda org: False, command=engine_command) -> None:
+def add_practice(api, *, secret: str, stream_url=None, refused=lambda org: False, command=engine_command) -> None:
     """Add `/practice` to the speech server. `stream_url`: this same server, as
-    a process beside it reaches it (`ws://127.0.0.1:<port>`)."""
+    a process beside it reaches it (`ws://127.0.0.1:<port>`); without one, it
+    opens a port for them (`Beside`)."""
     from fastapi import WebSocket, WebSocketDisconnect
 
+    beside = Beside(api)
     package = str(Path(__import__("auto_presenter").__file__).resolve().parents[1])
 
     def environment() -> dict:
@@ -146,6 +193,7 @@ def add_practice(api, *, secret: str, stream_url: str, refused=lambda org: False
             if first["type"] == "websocket.disconnect":
                 return
             start = read_start(first.get("text") or "")
+            url = stream_url or await beside()
             engine = await asyncio.create_subprocess_exec(
                 *command(),
                 stdin=asyncio.subprocess.PIPE,
@@ -155,7 +203,7 @@ def add_practice(api, *, secret: str, stream_url: str, refused=lambda org: False
             # its own token, for as long as a listener can last: the person's
             # was checked just now
             own = tokens.mint(secret, LONGEST_S + 600, org=org, user=user, kind="practice")
-            to_engine(b"J", json.dumps({"type": "start", "url": stream_url, "token": own, **start}).encode())
+            to_engine(b"J", json.dumps({"type": "start", "url": url, "token": own, **start}).encode())
             relay = asyncio.create_task(from_engine())
             waiting = asyncio.create_task(ready.wait())
             await asyncio.wait({relay, waiting}, timeout=READY_WITHIN_S, return_when=asyncio.FIRST_COMPLETED)

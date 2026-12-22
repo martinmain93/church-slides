@@ -160,3 +160,35 @@ def test_the_engine_goes_when_the_listener_does():
         ws.receive_json()
         ws.receive_json()
     assert time.monotonic() - began < 6
+
+
+def test_engines_reach_the_same_app_through_a_port_of_their_own():
+    """On Modal nothing listens on the computer itself, so `/practice` opens a
+    port, once, for the engine processes beside it."""
+    import asyncio
+
+    import websockets
+    from fastapi import WebSocket
+
+    api = FastAPI()
+    loops = []
+
+    @api.websocket("/stream")
+    async def stream(ws: WebSocket):
+        await ws.accept()
+        loops.append(asyncio.get_running_loop())
+        await ws.send_text(ws.url.path)
+        await ws.close()
+
+    async def go():
+        beside = practice.Beside(api)
+        first, second = await asyncio.gather(beside(), beside())
+        assert first == second and first.startswith("ws://127.0.0.1:")
+        async with websockets.connect(first + "/stream") as ws:
+            assert await ws.recv() == "/stream"
+        assert loops == [asyncio.get_running_loop()]
+        beside.server.should_exit = True
+        await beside.running
+        await asyncio.sleep(0.05)  # its sockets close
+
+    asyncio.run(go())

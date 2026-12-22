@@ -8,6 +8,9 @@ find the same places as the desktop's own?
         ../research/eval/run_practice_eval.py --url ws://127.0.0.1:8790 <recording dir>...
     ... --desktop <recording dir>...     # this Mac's own engine, same songs and audio
 
+On Modal, SPEECH_PROXY_TOKEN_FILE holds the proxy token as headers (JSON), as
+for scripts/deploy_speech.sh.
+
 Prints wrong-slide (`eval.metrics.wrong_slide_rate`), and how long the
 listener took to be ready. `--out` keeps every message, for comparing runs.
 """
@@ -59,6 +62,11 @@ def pace(pcm: bytes, send, stop: threading.Event, seconds: float) -> None:
         send(pcm[i : i + FRAME * 2])
 
 
+def modal_proxy() -> dict:
+    path = os.environ.get("SPEECH_PROXY_TOKEN_FILE")
+    return {k: v for k, v in json.loads(Path(path).read_text()).items() if k.startswith("Modal-")} if path else {}
+
+
 def through_server(url: str, rec, pcm: bytes, seconds: float):
     import tokens
     from websockets.sync.client import connect
@@ -66,8 +74,10 @@ def through_server(url: str, rec, pcm: bytes, seconds: float):
     ws = connect(
         f"{url}/practice",
         additional_headers={
-            "X-Speech-Token": tokens.mint(os.environ["SPEECH_TOKEN_SECRET"], 3600, "eval", "eval", kind="practice")
+            "X-Speech-Token": tokens.mint(os.environ["SPEECH_TOKEN_SECRET"], 3600, "eval", "eval", kind="practice"),
+            **modal_proxy(),
         },
+        open_timeout=180,  # a GPU may have to start
     )
     asked = time.monotonic()
     ws.send(json.dumps({"type": "start", "songs": songs_of(rec)}))

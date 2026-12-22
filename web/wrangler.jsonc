@@ -4,6 +4,11 @@
 // policy and caching.
 //
 //   pnpm web:build && pnpm web:deploy
+//
+// A copy for trying things on a phone before release (a microphone needs
+// https), used with the staging server:
+//   pnpm web:deploy:staging
+//   https://church-slides-web-staging.martinmain93.workers.dev/?server=https://church-slides-api-staging.martinmain93.workers.dev
 {
   "name": "church-slides-web",
   "compatibility_date": "2026-11-26",
@@ -13,5 +18,12 @@
     "not_found_handling": "single-page-application"
   },
   "routes": [{ "pattern": "app.churchslides.app", "custom_domain": true }],
-  "workers_dev": false
+  "workers_dev": false,
+  "env": {
+    "staging": {
+      "name": "church-slides-web-staging",
+      "routes": [],
+      "workers_dev": true
+    }
+  }
 }
