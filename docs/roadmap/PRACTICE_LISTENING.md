@@ -1,0 +1,99 @@
+# Practice that listens, on phone and web
+
+**Status:** user story and design to approve. Nothing here is built.
+**Date:** 2026-12-22
+
+The first step of [ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md), and items 3
+and 4 of [FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md). It comes first
+because scrolling charts by hand while playing is the biggest problem people
+have today, and because web and phone services need the same two things later:
+sound from the device, and a follower that isn't on a desktop.
+
+## User story
+
+> As a musician practising on my phone or laptop, I open a song or a service,
+> tap **Listen**, and the chart scrolls with me while I sing and play, so I
+> never take my hands off my instrument.
+
+**Done when**, in the web app on a laptop and on a phone, signed in to an
+organization:
+
+- **Listen** is one button on the practice chart, off by default. The first
+  tap asks for the microphone. While it's on, the button shows it.
+- The chart glides at the pace being sung and keeps the current line in the
+  same place on screen.
+- Going back, repeating a section or stopping doesn't lose it. Stopping
+  leaves the chart still.
+- In a service, starting another song in the set opens it.
+- Scrolling by hand always wins. Following picks up again when the singing
+  reaches what's on screen, or on a tap of "Follow".
+- The screen stays awake while it listens.
+- If the connection drops, the chart stays put and says "Not listening.
+  Reconnecting" beside the button. Nothing covers the chart.
+- Nothing is recorded or kept, and the privacy page says where the sound goes.
+- Any member can use it, and it can't use up Sunday's listening.
+
+**Not in this story:** chips ("Sounds like you're in C"), following on
+playing alone, songs outside the set, and listening with the phone locked.
+
+**What it adds to the screen:** one button.
+
+## How it works
+
+```
+ phone or laptop                our server                 speech server (GPU)
+ microphone ──sound──────►  checks the person,  ──────►  one copy of the engine
+ chart      ◄──where we are──  their allowance   ◄──────  for each listener
+```
+
+**The engine doesn't need rewriting for this.** It follows one session per
+process, so the speech server starts one process per listener, instead of
+making one process follow several. Most of what that needs exists:
+
+| Piece | Today | To build |
+| --- | --- | --- |
+| Tell the engine the set | It's sent when a session starts (`start_audio_session`) | Nothing |
+| Give the engine sound | From a microphone or a file; anything shaped like those works (`AudioSession`) | A source that reads from the connection |
+| Words and line scores | The speech server's own messages (`asr/remote_backend.py`) | The engine copy uses the one beside it |
+| "Where we are" | A moving track every 1–3 s (`flow_position`), made for scrolling smoothly | Nothing |
+| A connection from the app | `/speech/stream`, for people who run services | A second route for members, with its own allowance |
+| Sound from a browser | Ask records one clip (`src/assistant/mic.ts`) | A steady stream at 16 kHz, with echo cancelling and noise removal off |
+| Scrolling the chart | Jumps a slide at a time (`SongChart.tsx`) | Glide to the track's word |
+| Keeping the screen on | The live band page does it (`BandView.tsx`) | Use it here |
+
+The same connection later gives Windows and Intel computers full following,
+and lets a phone or browser run a service with following.
+
+## Pieces, in order
+
+1. **On this Mac, free.** The speech server already runs locally
+   (`speech-server/serve_local.py`). Add the one-engine-per-listener route and
+   feed it recordings. It must give the same positions as the desktop on the
+   same recording.
+2. **Listen in the web app**, against that local server: the microphone, the
+   gliding chart, hand scrolling, dropped connections. Tried in a laptop
+   browser with real singing and playing.
+3. **The server's part:** the members' route, the practice permission, its own
+   allowance and streams.
+4. **On staging, then a real phone's browser.** A phone's browser allows the
+   microphone only on a secure page, so this can't be done from the local
+   server. This is where delay and cost are measured. It uses paid GPU time,
+   so it needs a yes first.
+5. **The iPhone app**, with the same connection. Trying it on a real phone
+   depends on signing ([NATIVE_MOBILE](NATIVE_MOBILE.md), step 4).
+
+Then chips, as their own story.
+
+## What we don't know yet
+
+| Question | Answered in | If it goes badly |
+| --- | --- | --- |
+| Memory and start-up time of one engine per listener. The app's engine was made to have a computer to itself | Piece 1 | Share the large read-only parts, or make one process follow several after all |
+| How well it follows practice: stops, repeats, one voice and one instrument. It's tuned on full bands | Piece 1, on phone recordings | Move by section instead of gliding; tune on those recordings |
+| Playing without singing | Piece 1, same recordings | The button's hint says "follows your singing" |
+| How late it is over a phone connection | Piece 4 | The track already runs ahead between updates; if it still trails, move by section |
+| Cost for each hour of practice | Piece 4 | Sets the weekly limit |
+
+**Recordings needed:** three songs from the library on a phone, each once sung
+and played and once only played, with a few stops and repeats. They stay out
+of the repository.

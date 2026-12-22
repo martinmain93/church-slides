@@ -105,8 +105,10 @@ yet; people added by email can sign in there.
 
 Items 3 to 5 are now designed together, with running a service from any
 device and several audio sources:
-[ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md). Nothing is built until that
-design has been reviewed.
+[ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md). Its decisions were agreed on
+2026-12-21 and nothing is built yet. Where the two differ, that design wins:
+the chart scrolls with the singing. Item 3 comes first, on web and phone:
+[PRACTICE_LISTENING](PRACTICE_LISTENING.md).
 
 Going over the set on a phone, outside the service, meant scrolling every
 chord chart by hand.
@@ -169,6 +171,17 @@ for live band screens, where the operator decides what's shown.
 
 ### 5. "Fits next" beyond the live leader screen
 
+**Story** (to approve):
+
+> As a worship leader planning a service, or practising a song at home, I see
+> two or three songs from our library that would follow well, so I find the
+> next song without searching.
+
+**Done when:** adding a song to a service shows up to three, each with its
+reason ("Same key, similar tempo"), and one tap adds it. The end of a song
+practised on its own shows the same, and a tap opens it. With nothing that
+fits, or a chart with no key or tempo, nothing is shown.
+
 **Did it get built? Yes, but only in one place.** During a live service, the
 leader's library picker shows up to three "Fits next" songs by key, tempo and
 time signature, and offers to move a song into the current key ("Play in E
@@ -187,11 +200,10 @@ using the scoring that exists (`src/lib/band/fitsNext.ts`):
 It needs no audio and no server work. It can only suggest songs whose chart
 has a key, tempo or time signature.
 
-## Suggested order
+## Order
 
-1. **Item 1.** Small, app only, and it breaks the promise that sets are ready
-   on Sunday.
-2. **Item 2.** With item 1, setting up a church computer becomes "sign in".
-3. **Item 5.** Small, reuses what's built.
-4. **Item 3's recordings and measurements**, then its design.
-5. **Item 4's listening chips**, on top of item 3.
+1. **Items 1 and 2.** Built, waiting for a release.
+2. **Item 3, on web and phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)):
+   the biggest problem today.
+3. **Item 4's listening chips**, on top of it.
+4. **Item 5** needs nothing else, so it fits in anywhere.
