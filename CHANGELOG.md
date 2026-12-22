@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+## 0.5.5 — 22 December 2026
+
 - New: **"Fits next" when you plan a service or practise.** After the service's last song, the song search offers up to three from your library in a close key, with a similar tempo or time signature, and says why. The web app does the same after the last line of a song you're practising on its own. It needs a chord chart with a key, tempo or time signature.
 - New: **practice that follows you**, for organizations whose plan includes online AI. On the web app, open a song and press **Listen**: the chart scrolls along as you sing and play, and opens the service's next song when you start it. Scroll by hand whenever you like, and **Follow** picks it back up. The sound is used to find your place and isn't kept. It follows singing, so playing alone won't move it.
 - New: **add people to your organization by email.** In Settings → Account → Team, type the address; whoever signs in with it is in, with no link to send. Good for the church's own computer. Someone already in an organization is asked first. Invite links still work.
