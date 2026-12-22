@@ -107,10 +107,15 @@ def estimate_key_shift(heard: np.ndarray, sheet_chord: np.ndarray) -> tuple[int,
     chord-quality histogram best correlates with what BTC hears. Returns the
     shift and the correlation for every shift. `sheet_chord` must be the
     unshifted table."""
-    a = chord_histogram(heard)
-    b = sheet_histogram(sheet_chord)
-    corr = np.array(
-        [np.corrcoef(a.ravel(), np.roll(b, k, axis=0).ravel())[0, 1] for k in range(12)]
-    )
-    corr = np.nan_to_num(corr, nan=-1.0)
+    corr = key_fit(chord_histogram(heard), sheet_histogram(sheet_chord))
     return int(np.argmax(corr)), corr
+
+
+def key_fit(heard: np.ndarray, written: np.ndarray) -> np.ndarray:
+    """How well the chords heard fit the written ones moved up 0-11
+    semitones (correlation; -1 when there's nothing to compare). Each is a
+    weight for every root, major then minor."""
+    a, b = np.reshape(heard, (12, 2)), np.reshape(written, (12, 2))
+    if a.std() < 1e-12 or b.std() < 1e-12:
+        return np.full(12, -1.0)
+    return np.array([np.corrcoef(a.ravel(), np.roll(b, k, axis=0).ravel())[0, 1] for k in range(12)])

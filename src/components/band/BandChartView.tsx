@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { ChevronDown, Monitor, MonitorOff } from "lucide-react";
 
 import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
+import { KeyChip } from "@/components/band/KeyChip";
 import { useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
 import { glideScrollLeft } from "@/lib/band/glide";
@@ -61,6 +62,9 @@ export interface BandChartProps {
   afterSong?: ReactNode;
   /** Practice: glide with the singing. */
   glide?: Glide;
+  /** Practice, listening: the key the song is being played in, as semitones up
+   * from its chart (0-11). Null or absent: not known. */
+  playedShift?: number | null;
   /** Shown instead of the chart when there's nothing to show yet. */
   empty?: ReactNode;
   /** Under the chart (the jump-hold bar, an error). */
@@ -87,13 +91,17 @@ export function BandChartView({
   songInfo,
   afterSong,
   glide,
+  playedShift = null,
   empty,
   footer,
   className = "h-screen supports-[height:100dvh]:h-[100dvh]",
 }: BandChartProps) {
   const [prefs, setPrefs] = useDevicePrefs(prefsKey);
   const [showSettings, setShowSettings] = useState(false);
+  /** Keys already offered (`KeyChip`), by song, for as long as the chart is open. */
+  const [answeredKeys, setAnsweredKeys] = useState<Record<string, readonly number[]>>({});
   const live = slideIdx !== undefined;
+  const answered = (itemId: string, key: number) => setAnsweredKeys((a) => ({ ...a, [itemId]: [...(a[itemId] ?? []), key] }));
   const song: BandSong | undefined = songIdx >= 0 ? songs[songIdx] : undefined;
   const nextSong = songIdx >= 0 ? songs[songIdx + 1] : undefined;
   const main = useRef<HTMLElement | null>(null);
@@ -116,7 +124,14 @@ export function BandChartView({
         status={status}
         capo={prefs.capo}
         onCapo={(capo) => setPrefs({ capo })}
-        onTranspose={onTranspose}
+        onTranspose={
+          onTranspose &&
+          ((n) => {
+            // choosing a key by hand answers for the one being played
+            if (song && playedShift !== null) answered(song.itemId, playedShift);
+            onTranspose(n);
+          })
+        }
         keyNote={keyNote}
         blanked={blanked}
         onSettings={() => setShowSettings((v) => !v)}
@@ -141,28 +156,44 @@ export function BandChartView({
           onAllSongs={strip.onAllSongs}
         />
       )}
-      <main
-        ref={main}
-        // Following, the last line can still come up to where the eye is.
-        className={`min-h-0 flex-1 overflow-y-auto px-4 pt-3 ${glide ? "pb-[70dvh] [overflow-anchor:none]" : "pb-24"}`}
-      >
-        {song && !empty && !live && songInfo?.(song)}
-        {song && !empty ? (
-          <SongChart
+      <div className="relative flex min-h-0 flex-1 flex-col">
+        {/* before the chart, for a keyboard: it must not go through the song to reach it */}
+        {glide && song && onTranspose && prefs.showChords && (
+          <KeyChip
             key={song.itemId}
-            slides={song.slides}
-            chart={song.chart}
-            // What the player sees: the song's key, then back down by the capo.
-            shift={song.transpose - prefs.capo}
-            showChords={prefs.showChords}
-            currentSlide={slideIdx}
-            onPick={onPickSlide}
+            song={song}
+            played={playedShift}
+            capo={prefs.capo}
+            answered={answeredKeys[song.itemId] ?? []}
+            onAnswered={(k) => answered(song.itemId, k)}
+            onTranspose={onTranspose}
           />
-        ) : (
-          empty
         )}
-        {song && !empty && !live && afterSong}
-      </main>
+        <main
+          ref={main}
+          className={`min-h-0 flex-1 overflow-y-auto px-4 pt-3 ${glide ? "[overflow-anchor:none]" : "pb-24"}`}
+        >
+          {song && !empty && !live && songInfo?.(song)}
+          {song && !empty ? (
+            <SongChart
+              key={song.itemId}
+              slides={song.slides}
+              chart={song.chart}
+              // What the player sees: the song's key, then back down by the capo.
+              shift={song.transpose - prefs.capo}
+              showChords={prefs.showChords}
+              currentSlide={slideIdx}
+              onPick={onPickSlide}
+            />
+          ) : (
+            empty
+          )}
+          {song && !empty && !live && afterSong}
+          {/* Following, the last line can still come up to where the eye is. Not
+              padding: that would hold the chart open, over what's below it. */}
+          {glide && <div className="h-[70dvh]" aria-hidden />}
+        </main>
+      </div>
       {footer}
     </div>
   );

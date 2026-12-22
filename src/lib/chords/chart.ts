@@ -13,7 +13,7 @@
  */
 
 import { tokenize } from "@/lib/parseSong";
-import { semitonesToKey, transposeChord, transposeKey } from "@/lib/chords/chord";
+import { isMinorSuffix, parseChord, semitonesToKey, transposeChord, transposeKey } from "@/lib/chords/chord";
 
 export const CHART_VERSION = 1;
 
@@ -55,6 +55,19 @@ export function emptyChart(): ChordChart {
 
 export function chartHasChords(chart: ChordChart): boolean {
   return chart.sections.some((s) => s.stanzas.some((st) => st.some((l) => l.chords.length > 0)));
+}
+
+/** How often the chart writes each chord, in its own key: 24 counts, root * 2
+ * from C, and 1 more for a minor. What the listener compares the playing with. */
+export function chordCounts(chart: ChordChart): number[] {
+  const counts = new Array<number>(24).fill(0);
+  for (const s of chart.sections)
+    for (const line of s.stanzas.flat())
+      for (const { chord } of line.chords) {
+        const c = parseChord(chord.replace(/^\((.*)\)$/, "$1"));
+        if (c) counts[c.root * 2 + (isMinorSuffix(c.suffix) ? 1 : 0)]! += 1;
+      }
+  return counts;
 }
 
 /** Parse a stored chart, or null for absent/malformed JSON. */

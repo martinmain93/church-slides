@@ -34,6 +34,7 @@ from auto_presenter.decision.instructions import (
 from auto_presenter.decision.library_recovery import OffSetlistWatcher
 from auto_presenter.decision.singing import SingingDetector
 from auto_presenter.music.band import BandPresence
+from auto_presenter.music.chart_key import ChartKeyWatch
 from auto_presenter.index.fingerprint import FingerprintIndex
 from auto_presenter.library_file import open_library_path
 from auto_presenter.music.analyser import MusicAnalyser
@@ -134,6 +135,9 @@ class _ServerState:
         #: Whether a band is playing, from the session's chord analyser
         #: (`music.band`).
         self.band = BandPresence()
+        #: The key being played against the song's chart (`music.chart_key`):
+        #: only a practice listener's, whose songs come with their chords.
+        self.chart_key: ChartKeyWatch | None = None
         #: How far behind real time the pipeline last reported itself
         #: (`PipelineHealth.lag_seconds`): Assist on a slower computer says
         #: nothing from evidence this late (`server_assist`).
