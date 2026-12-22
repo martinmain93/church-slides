@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRef } from "react";
 
 import { FakeMic, installFakeMic } from "@/__tests__/fakeMic";
 import { LibraryProvider } from "@/library/context";
@@ -9,7 +10,7 @@ import { RecordStore } from "@/library/web/store";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider } from "@/lib/toast";
 import { PcmStream } from "@/lib/practice/pcm";
-import { useGlide, wordY, type Glide } from "@/lib/practice/useGlide";
+import { sungLine, useGlide, wordY, type Glide } from "@/lib/practice/useGlide";
 import { PracticeListener, type PracticeSong } from "@/lib/practice/listener";
 import { SongPage } from "@/web/pages/SongPage";
 
@@ -279,6 +280,65 @@ describe("the sound sent up", () => {
   it("leaves out what's too high for it, rather than folding it over the voice", () => {
     expect(through(11_000).rms).toBeLessThan(0.02);
   });
+});
+
+it("marks the part being sung while words are heard, and keeps its place when they stop", async () => {
+  await listening();
+  const marked = () => document.querySelector("[data-singing]")?.textContent ?? null;
+  act(() => FakeSocket.last.say(track()));
+  expect(marked()).toBeNull();
+  act(() => FakeSocket.last.say({ type: "words", on: true }));
+  expect(marked()).toContain("Amazing grace");
+  act(() => FakeSocket.last.say({ type: "words", on: false }));
+  expect(marked()).toBeNull();
+  // The place stood: it's marked again without another track.
+  act(() => FakeSocket.last.say({ type: "words", on: true }));
+  expect(marked()).toContain("Amazing grace");
+  fireEvent.click(button());
+  expect(marked()).toBeNull();
+});
+
+it("moves the mark to another part once it's settled there", () => {
+  vi.useFakeTimers();
+  const at = (word: number, limit: number): Glide => ({
+    track: { itemIdx: 0, word, rateWps: 0, correction: 0, settleSeconds: 2, limit, jump: false, receivedAtMs: Date.now() },
+    words: true,
+    following: true,
+    onHand: vi.fn(),
+    onReached: vi.fn(),
+  });
+  function Chart({ glide }: { glide: Glide }) {
+    const ref = useRef<HTMLDivElement>(null);
+    useGlide(ref, glide);
+    return (
+      <div ref={ref}>
+        <div data-part="1"><p data-from="0" data-to="6" /></div>
+        <div data-part="2"><p data-from="6" data-to="12" /></div>
+      </div>
+    );
+  }
+  const marked = () => document.querySelector("[data-singing]")?.getAttribute("data-part");
+  const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  const view = render(<Chart glide={at(5, 6)} />);
+  expect(marked()).toBe("1");
+  view.rerender(<Chart glide={at(7, 12)} />);
+  pass(800);
+  view.rerender(<Chart glide={at(5, 6)} />); // back again: it wavered
+  pass(800);
+  expect(marked()).toBe("1");
+  view.rerender(<Chart glide={at(7, 12)} />);
+  pass(800);
+  expect(marked()).toBe("1");
+  pass(800);
+  expect(marked()).toBe("2");
+});
+
+it("stays on the verse sung while waiting for the next one", () => {
+  const lines = [{ from: 0, to: 6 }, { from: 6, to: 12 }, { from: 12, to: 18 }];
+  expect(sungLine(lines, 5, 12)).toBe(lines[0]);
+  expect(sungLine(lines, 12, 12)).toBe(lines[1]); // at the end of its slide
+  expect(sungLine(lines, 12, 18)).toBe(lines[2]); // the next has begun
+  expect(sungLine(lines, 18, 18)).toBe(lines[2]);
 });
 
 it("finds how far down the chart a word is", () => {

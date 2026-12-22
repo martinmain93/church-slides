@@ -24,6 +24,8 @@ export interface Listen {
   following: boolean;
   /** Where the singing is in the song shown; null when that's not known. */
   track: FlowTrack | null;
+  /** Words are being heard; the track stands when they aren't. */
+  words: boolean;
   /** The one button: start, stop, or go back to following. */
   tap: () => void;
   onHand: () => void;
@@ -54,6 +56,7 @@ export function useListen({
   const [state, setState] = useState<ListenState>("off");
   const [problem, setProblem] = useState<string | null>(null);
   const [track, setTrack] = useState<FlowTrack | null>(null);
+  const [heardWords, setHeardWords] = useState(false);
   const [following, setFollowing] = useState(true);
   const listener = useRef<PracticeListener | null>(null);
   /** The song the listener thinks is open. */
@@ -127,6 +130,7 @@ export function useListen({
       songs: JSON.parse(words) as PracticeSong[],
       at: [Math.max(0, songIdx), 0],
       onTrack,
+      onWords: setHeardWords,
       onState: (s, why) => {
         if (s === "off" && listener.current === l) listener.current = null;
         setState(s);
@@ -143,5 +147,5 @@ export function useListen({
   }, []);
   const onReached = useCallback(() => setFollowing(true), []);
 
-  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, tap, onHand, onReached };
+  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, words: heardWords, tap, onHand, onReached };
 }

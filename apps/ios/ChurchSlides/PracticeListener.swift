@@ -39,6 +39,8 @@ final class PracticeListener {
     private(set) var following = true
     /// Not read by a screen's body: it changes every second.
     @ObservationIgnored private(set) var track: PracticeTrack?
+    /// Words are being heard; the track stands when they aren't.
+    @ObservationIgnored private(set) var words = false
 
     @ObservationIgnored private var songs: [PracticeSong] = []
     @ObservationIgnored private var ticket: (() async throws -> PracticeTicket)?
@@ -187,6 +189,7 @@ final class PracticeListener {
         loop = nil
         link?.close(end: end)
         link = nil
+        words = false
     }
 
     private func connect(after drop: Bool = false) {
@@ -204,6 +207,7 @@ final class PracticeListener {
 
     private func dropped() {
         track = nil
+        words = false
         // Never started: after a couple of tries it's not a blip, so say so.
         if state == .listening || tries > 0 { state = .reconnecting }
         tries += 1
@@ -276,6 +280,7 @@ final class PracticeListener {
         var correction: Double?
         var settle: Double?
         var limit: Double?
+        var on: Bool?
     }
 
     private func heard(_ text: String) {
@@ -286,6 +291,8 @@ final class PracticeListener {
             state = .listening
         case "at":
             if let item = m.item, let slide = m.slide, item == place.item { place.slide = slide }
+        case "words":
+            words = m.on ?? false
         case "track":
             guard let item = m.item, songs.indices.contains(item), let word = m.word, let rate = m.rate, let limit = m.limit else { return }
             if item != place.item {

@@ -156,6 +156,7 @@ struct SongView: View {
         let song = store.song(id)
         let serviceItem = serviceId.flatMap { sid in store.service(sid)?.items.first { $0.id == itemId } }
         let chart = store.chart(id, item: itemId, key: serviceItem?.key ?? pickedKey)
+        let partStarts = store.slides(id, item: itemId).enumerated().filter(\.element.startsSection).map(\.offset)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if chart != nil {
@@ -200,7 +201,7 @@ struct SongView: View {
             .environment(\.lineFrames, frames)
             .background {
                 if listener.on {
-                    Glide(listener: listener, itemId: itemId ?? id, sung: sung, words: showWords || chart == nil, frames: frames)
+                    Glide(listener: listener, itemId: itemId ?? id, sung: sung, words: showWords || chart == nil, starts: partStarts, frames: frames)
                 }
             }
             .coordinateSpace(.named(LineFrames.space))

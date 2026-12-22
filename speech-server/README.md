@@ -156,6 +156,7 @@ and everyone else's practice still connect.
 | client → server | binary: 16 kHz mono int16 little-endian PCM |
 | server → client | `{"type": "track", "item", "word", "rate", "correction", "settle", "limit", "jump", "confidence"}` every second or so while singing is heard: where the singing is and how fast it's moving, as `FlowTrack` in `src/lib/presentation/flow.ts` reads it |
 | server → client | `{"type": "at", "item", "slide"}` when the slide being sung changes |
+| server → client | `{"type": "words", "on"}`: words are being heard, or none have been for 3 seconds (and the time one takes to be heard). The place in the song stands either way |
 | client → server | `{"type": "here", "item", "slide"}`: the person opened another song by hand |
 | client → server | `{"type": "end"}` |
 

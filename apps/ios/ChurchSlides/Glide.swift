@@ -60,6 +60,30 @@ enum GlideMap {
         }
         return lines.last.map { $0.top + $0.height }
     }
+
+    /// A part of the song on the screen: all under one heading.
+    struct Part { var id: Int; var top: CGFloat; var bottom: CGFloat }
+
+    /// The part being sung. A track waiting at the end of a slide (`limit`) is still on
+    /// that slide, not the one it's waiting for.
+    @MainActor
+    static func part(_ sung: [SungLine], _ frames: [LineID: CGRect], words: Bool, starts: [Int], word: Double, limit: Double) -> Part? {
+        let real = sung.filter { $0.to > $0.from }
+        let waiting = word >= limit ? real.last { Double($0.to) <= limit } : nil
+        guard let line = waiting ?? real.first(where: { word < Double($0.to) }) ?? real.last else { return nil }
+        let section = line.chart?.section
+        let slide = Int(line.slide)
+        let from = starts.last { $0 <= slide } ?? 0
+        let to = starts.first { $0 > slide } ?? Int.max
+        let boxes = frames.compactMap { id, frame -> CGRect? in
+            switch id {
+            case let .chart(s, _, _): !words && section.map(Int.init) == s ? frame : nil
+            case let .slide(i): words && from <= i && i < to ? frame : nil
+            }
+        }
+        guard let top = boxes.map(\.minY).min(), let bottom = boxes.map(\.maxY).max() else { return nil }
+        return Part(id: words ? from : Int(section ?? 0), top: top, bottom: bottom)
+    }
 }
 
 /// Glides the scroll view it's inside so the line being sung stays in one
@@ -71,6 +95,8 @@ struct Glide: UIViewRepresentable {
     let itemId: String
     let sung: [SungLine]
     let words: Bool
+    /// The slides that begin a part of the song, in the words view.
+    let starts: [Int]
     let frames: LineFrames
 
     func makeUIView(context: Context) -> GlideView { GlideView() }
@@ -86,6 +112,14 @@ final class GlideView: UIView {
     /// Before rounding to the screen's pixels, or a slow glide stands still.
     private var position: CGFloat?
     private var onScreen = true
+    /// Beside the part being sung, while words are heard.
+    private let bar = UIView()
+    /// The part the bar is beside, and the one being sung since when.
+    private var marked: Int?
+    private var sungPart: (id: Int, since: CFTimeInterval)?
+    /// Where one part meets the next the place wavers: the bar moves to
+    /// another once it's been the one sung for this long.
+    private static let settled = 1.2
 
     /// Where the sung line sits, from the top: the next lines are what's needed.
     private static let anchor: CGFloat = 0.3
@@ -96,6 +130,24 @@ final class GlideView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
         isUserInteractionEnabled = false
+        bar.backgroundColor = .systemGreen.withAlphaComponent(0.5)
+        bar.layer.cornerRadius = 1.5
+        bar.alpha = 0
+        addSubview(bar)
+    }
+
+    /// The bar fades in and out where it is.
+    private func mark(_ part: GlideMap.Part?, at now: CFTimeInterval) {
+        if let part {
+            if sungPart?.id != part.id { sungPart = (part.id, now) }
+            if marked == nil || now - (sungPart?.since ?? now) >= Self.settled { marked = part.id }
+            if marked == part.id { bar.frame = CGRect(x: 7, y: part.top, width: 3, height: part.bottom - part.top) }
+        } else {
+            marked = nil
+        }
+        let alpha: CGFloat = part == nil ? 0 : 1
+        guard bar.alpha != alpha else { return }
+        UIView.animate(withDuration: 0.7, delay: 0, options: .beginFromCurrentState) { self.bar.alpha = alpha }
     }
 
     @available(*, unavailable)
@@ -129,8 +181,11 @@ final class GlideView: UIView {
     }
 
     private func step(_ link: CADisplayLink) {
-        guard let glide, let scroller, glide.listener.on else { position = nil; return }
+        guard let glide, let scroller, glide.listener.on else { position = nil; return mark(nil, at: link.timestamp) }
         let listener = glide.listener
+        mark(listener.words ? listener.track(for: glide.itemId).flatMap {
+            GlideMap.part(glide.sung, glide.frames.frames, words: glide.words, starts: glide.starts, word: $0.word(at: .now), limit: $0.limit)
+        } : nil, at: link.timestamp)
         let now = link.timestamp
         if scroller.isTracking || scroller.isDragging || scroller.isDecelerating {
             handAt = now

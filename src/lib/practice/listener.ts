@@ -31,6 +31,8 @@ export interface ListenerOptions {
   onState: (state: ListenState, problem: string | null) => void;
   /** Where the singing is, and how fast it's moving; null when that's not known. */
   onTrack: (track: FlowTrack | null) => void;
+  /** Whether words are being heard: false a few seconds after they stop. */
+  onWords?: (on: boolean) => void;
   random?: () => number;
 }
 
@@ -143,6 +145,7 @@ export class PracticeListener {
   private letGo(end = false): void {
     const ws = this.ws;
     this.ws = null;
+    this.o.onWords?.(false);
     if (!ws) return;
     ws.onopen = ws.onmessage = ws.onclose = ws.onerror = null;
     try {
@@ -208,12 +211,14 @@ export class PracticeListener {
       settle: number;
       limit: number;
       jump: boolean;
+      on: boolean;
     };
     if (m.type === "listening") {
       this.tries = 0;
       this.set("listening");
       if (this.moved) this.sayWhere();
     } else if (m.type === "at") this.at = [m.item, m.slide];
+    else if (m.type === "words") this.o.onWords?.(m.on);
     else if (m.type === "track") {
       this.o.onTrack({
         itemIdx: m.item,

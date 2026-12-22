@@ -12,6 +12,7 @@ refuses to release a version that has no entry here.
 
 - Fixed: practice that used up its time could stop your organization's live services from listening online for a few minutes.
 - Fixed: on the practice chart, a song opened while Listen was still starting could be missed, and a song change could move the page under someone still scrolling. After losing its signal, a phone gets its place back even when everyone's places are taken.
+- New: while Listen follows you, a soft bar shows beside the part of the song being sung. It fades when nobody has sung for a few seconds, and Listen keeps your place.
 - Changed: Listen turns off after five minutes in a quiet room, and says so.
 - Fixed: on the iPhone app, a song whose words or order were changed for one service shows and follows that service's version, with its chords. Editing a song's words from a service now says that it changes the song in your library.
 - Improved: on the iPhone app, trying a song in another key doesn't stop Listen.

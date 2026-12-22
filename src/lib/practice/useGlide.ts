@@ -5,6 +5,9 @@
  * again when the singing reaches what's on the screen (or on a tap, which the
  * caller does). Writes the scroll position itself, once a frame, so a track
  * costs one React render rather than sixty a second.
+ *
+ * It also marks the part of the song being sung (`data-singing`, a bar beside
+ * it), for as long as words are heard.
  */
 
 import { useEffect, useRef, type RefObject } from "react";
@@ -18,10 +21,15 @@ const EASE_SECONDS = 0.45;
 const HAND_REST_MS = 1_200;
 /** The singing has reached the reader's place when they're this close. */
 const REACHED_PX = 24;
+/** Where one part meets the next the place wavers: the bar moves to another
+ * once it's been the one sung for this long. */
+const SETTLED_MS = 1_200;
 
 export interface Glide {
   track: FlowTrack | null;
   following: boolean;
+  /** Words are being heard. */
+  words?: boolean;
   onHand: () => void;
   onReached: () => void;
 }
@@ -43,6 +51,19 @@ export function wordY(lines: TimedLine[], word: number): number {
   return last ? last.top + last.height : 0;
 }
 
+/** The line being sung. A track waiting at the end of a slide (`limit`) is
+ * still on that slide, not the one it's waiting for. */
+export function sungLine<T extends { from: number; to: number }>(lines: T[], word: number, limit: number): T | undefined {
+  const waiting = word >= limit ? lines.filter((l) => l.to <= limit) : [];
+  return waiting[waiting.length - 1] ?? lines.find((l) => word < l.to) ?? lines[lines.length - 1];
+}
+
+/** Only one part is marked; none when nothing is being sung. */
+function mark(el: HTMLElement, part: Element | null | undefined): void {
+  for (const old of el.querySelectorAll("[data-singing]")) if (old !== part) old.removeAttribute("data-singing");
+  if (part && !part.hasAttribute("data-singing")) part.setAttribute("data-singing", "");
+}
+
 function measure(el: HTMLElement): TimedLine[] {
   const top = el.getBoundingClientRect().top - el.scrollTop;
   return [...el.querySelectorAll<HTMLElement>("[data-from]")].map((line) => {
@@ -59,6 +80,26 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
    * since a jump to what's on the screen comes as a new one. */
   const onScreen = useRef(true);
   const track = glide?.track ?? null;
+  const words = Boolean(glide?.words);
+  /** The part being sung, and since when. */
+  const sung = useRef<{ part: Element | null; since: number }>({ part: null, since: 0 });
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (!track || !words) return mark(el, null);
+    const lines = [...el.querySelectorAll<HTMLElement>("[data-from]")]
+      .map((line) => ({ line, from: Number(line.dataset.from), to: Number(line.dataset.to) }))
+      .filter((l) => l.to > l.from);
+    const show = () => {
+      const now = Date.now();
+      const part = sungLine(lines, trackWordAt(track, now), track.limit)?.line.closest("[data-part]") ?? null;
+      if (part !== sung.current.part) sung.current = { part, since: now };
+      if (now - sung.current.since >= SETTLED_MS || !el.querySelector("[data-singing]")) mark(el, part);
+    };
+    show();
+    const timer = setInterval(show, 200);
+    return () => clearInterval(timer);
+  }, [scroller, track, words]);
 
   useEffect(() => {
     const el = scroller.current;
