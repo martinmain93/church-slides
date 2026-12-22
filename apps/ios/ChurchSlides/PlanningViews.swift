@@ -162,7 +162,13 @@ struct ServiceView: View {
             }
         }
         .sheet(isPresented: $sending) { SendServiceView(serviceId: id) }
-        .sheet(isPresented: $adding) { AddToServiceView(serviceId: id) }
+        .sheet(isPresented: $adding) {
+            AddToServiceView(serviceId: id, undo: undo, restore: restore) { songId in
+                // In twice: the later one goes.
+                let now = store.service(id)
+                if let index = now?.items.lastIndex(where: { $0.songId == songId }) { remove(IndexSet(integer: index), now) }
+            }
+        }
         .sheet(item: $editing) { item in
             ServiceItemEditor(serviceId: id, item: item)
         }
@@ -173,16 +179,7 @@ struct ServiceView: View {
             if current == nil { undo = nil }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if canEdit, let undo, !undo.items.isEmpty {
-                HStack {
-                    Text(undo.items.count == 1 ? "Removed" : "Removed \(undo.items.count)")
-                    Spacer()
-                    Button("Undo") { restore() }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 10)
-                .background(.bar)
-            }
+            if canEdit { UndoBar(undo: undo, restore: restore) }
         }
         .task(id: undo?.token) {
             guard let token = undo?.token else { return }
@@ -314,24 +311,48 @@ private struct ItemUndo {
     var token: Int
 }
 
+/// "Removed", with Undo, along the bottom of the service and its Add list.
+private struct UndoBar: View {
+    let undo: ItemUndo?
+    let restore: () -> Void
+
+    var body: some View {
+        if let undo, !undo.items.isEmpty {
+            HStack {
+                Text(undo.items.count == 1 ? "Removed" : "Removed \(undo.items.count)")
+                Spacer()
+                Button("Undo", action: restore)
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 10)
+            .background(.bar)
+        }
+    }
+}
+
 /// Adding to a service, as on the web: songs and saved readings by search
 /// (or a new text slide from what's typed), or a Bible passage by its
-/// reference. Each add goes at the end; a tick shows songs already in.
-struct AddToServiceView: View {
+/// reference. Each add goes at the end; a tick shows songs already in, which
+/// can be added again or taken out.
+private struct AddToServiceView: View {
     enum Kind: Hashable { case songs, bible }
     @Environment(\.dismiss) private var dismiss
     let serviceId: String
-    @State var kind: Kind = .songs
+    let undo: ItemUndo?
+    let restore: () -> Void
+    let removeSong: (String) -> Void
+    @State private var kind: Kind = .songs
     @State private var passage = ""
 
     var body: some View {
         NavigationStack {
             Group {
                 switch kind {
-                case .songs: AddSongsList(serviceId: serviceId)
+                case .songs: AddSongsList(serviceId: serviceId, removeSong: removeSong)
                 case .bible: AddPassageForm(serviceId: serviceId, typed: $passage)
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) { UndoBar(undo: undo, restore: restore) }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -353,6 +374,7 @@ struct AddToServiceView: View {
 private struct AddSongsList: View {
     @Environment(LibraryStore.self) private var store
     let serviceId: String
+    let removeSong: (String) -> Void
     @State private var query = ""
     @State private var added = 0
     @State private var problem: String?
@@ -411,10 +433,13 @@ private struct AddSongsList: View {
                 if add({ try $0.addSongToService(serviceId: serviceId, songId: id) }) { query = "" }
             }
         }
-        .confirmationDialog("Add “\(repeatItem?.title ?? "")” again?", isPresented: Binding(
+        .confirmationDialog("“\(repeatItem?.title ?? "")” is already in this service", isPresented: Binding(
             get: { repeatItem != nil }, set: { if !$0 { repeatItem = nil } }
         ), titleVisibility: .visible, presenting: repeatItem) { item in
             Button("Add again") { insert(item) }
+            if case let .song(song) = item {
+                Button("Remove from service", role: .destructive) { removeSong(song.id) }
+            }
             Button("Cancel", role: .cancel) {}
         }
     }
