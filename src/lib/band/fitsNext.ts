@@ -1,26 +1,36 @@
 /**
- * "Fits next" for the leader's library picker: a few library songs that
- * would sit well after the song being played now — close key, similar tempo,
- * same time signature — each with a short reason.
+ * "Fits next": a few library songs that would sit well after another — close
+ * key, similar tempo, same time signature — each with a short reason. For the
+ * leader's library picker, planning a service, and practising one song.
  *
- * Scored against the key the band is PLAYING the current song in this
- * service (its chart's key moved by the service transpose), not its library
- * key. A song that would fit if moved a few semitones is offered moved:
+ * Scored against the key the band PLAYS the song in (its chart's key moved
+ * by the service's), not its library key. A song that would fit if moved a few semitones is offered moved:
  * "Play in E (+2)".
  *
  * Scoring is the desktop library's (`musicalFit`); only the wording here is
- * the leader's.
+ * this file's.
  */
 
 import type { BandSong } from "@/lib/band/protocol";
+import type { ChartMetaRow, SongRow } from "@/core/library";
 import type { LibrarySong } from "@/lib/band/librarySearch";
 import { displayKey } from "@/lib/chords/chart";
 import { transposeKey } from "@/lib/chords/chord";
 import { fifthsDistance, musicalFit, type ChartMeta } from "@/lib/smartSearch/musicalFit";
 import { normalizeTime } from "@/lib/smartSearch/parseQuery";
 
-export interface FitSuggestion {
-  song: LibrarySong;
+/** What a song needs to be suggested. */
+export interface FitSong extends ChartMeta {
+  id: string;
+  title: string;
+  /** More used goes first between two that fit as well. */
+  uses: number;
+  /** It has chords, so it can be moved to another key. */
+  hasChart: boolean;
+}
+
+export interface FitSuggestion<S = LibrarySong> {
+  song: S;
   /** "Same key, similar tempo". */
   reason: string;
   /** The key it would be played in: its own, or the moved one. */
@@ -36,6 +46,16 @@ const MOVE_PENALTY = 0.1;
 /** Further than this and it isn't the same song for the singer any more. */
 const MAX_MOVE = 3;
 
+/** The library's songs, most used first (`listSongs("popular")`), with what
+ * their charts say (`listChartMeta`). */
+export function fitSongs(rows: SongRow[], meta: Record<string, ChartMetaRow>): (FitSong & { row: SongRow })[] {
+  return rows.flatMap((row, i) => {
+    const m = meta[row.id];
+    if (!m) return [];
+    return [{ row, id: row.id, title: row.title, uses: rows.length - i, key: m.key, tempo: m.tempo, time: m.time, hasChart: m.has_chords }];
+  });
+}
+
 /** What the band is playing now: the played key, the chart's tempo and time. */
 export function playedMeta(song: BandSong): ChartMeta {
   return {
@@ -43,10 +63,6 @@ export function playedMeta(song: BandSong): ChartMeta {
     tempo: song.chart?.tempo ?? null,
     time: song.chart?.time ?? null,
   };
-}
-
-function metaOf(s: LibrarySong): ChartMeta {
-  return { key: s.key, tempo: s.tempo ?? null, time: s.time ?? null };
 }
 
 /** The smallest move (within MAX_MOVE) that puts `key` in `target`'s key. */
@@ -79,11 +95,7 @@ function reasonFor(now: ChartMeta, other: ChartMeta, semitones: number): string 
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/**
- * Up to `limit` songs that fit after `current`, best first. Songs already in
- * the set are left out (`inSet` holds their song ids). Empty when the current
- * song's chart says nothing musical.
- */
+/** Up to `limit` songs that fit after the one the band is playing. */
 export function fitsNext(
   current: BandSong | undefined,
   library: LibrarySong[],
@@ -91,13 +103,27 @@ export function fitsNext(
   limit = 3,
 ): FitSuggestion[] {
   if (!current) return [];
-  const now = playedMeta(current);
+  const songs = library.map((song) => ({ ...song, tempo: song.tempo ?? null, time: song.time ?? null }));
+  return fitsAfter(playedMeta(current), songs, { has: (id) => id === current.songId || inSet.has(id) }, limit);
+}
+
+/**
+ * Up to `limit` songs that fit after one with `now`'s key, tempo and time
+ * signature, best first. Songs in `leaveOut` (by id) aren't suggested. Empty
+ * when `now` says nothing musical.
+ */
+export function fitsAfter<S extends FitSong>(
+  now: ChartMeta,
+  library: S[],
+  leaveOut: { has(songId: string): boolean },
+  limit = 3,
+): FitSuggestion<S>[] {
   if (!now.key && !now.tempo && !normalizeTime(now.time)) return [];
 
-  const scored: (FitSuggestion & { score: number })[] = [];
+  const scored: (FitSuggestion<S> & { score: number })[] = [];
   for (const song of library) {
-    if (song.id === current.songId || inSet.has(song.id)) continue;
-    const meta = metaOf(song);
+    if (leaveOut.has(song.id)) continue;
+    const meta: ChartMeta = { key: song.key, tempo: song.tempo, time: song.time };
     let best = { score: musicalFit(now, meta).score, meta, semitones: 0 };
     // A chart can be moved; worth it only when the written key is a stretch.
     if (song.hasChart && song.key && now.key && (fifthsDistance(now.key, song.key) ?? 0) > 1) {

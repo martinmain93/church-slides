@@ -104,7 +104,9 @@ computers present by hand.
 
 - **Band and leader screens** on phones and tablets: lyrics and chords that
   follow the operator, joined by QR code. The leader can pick the next song,
-  with "Fits next" suggestions by key and tempo.
+  with "Fits next" suggestions by key and tempo. The same
+  suggestions follow the last song when planning a service, and a song
+  practised on its own on the web.
 - **Online band room** through the church's own Cloudflare relay, for
   networks that keep devices apart.
 - **Share a service or a whole library** with another computer on the same

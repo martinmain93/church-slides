@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { LibrarySheet } from "@/components/band/LeaderSheets";
-import { fitsNext, playedMeta } from "@/lib/band/fitsNext";
+import { fitsAfter, fitSongs, fitsNext, playedMeta } from "@/lib/band/fitsNext";
 import type { LibrarySong } from "@/lib/band/librarySearch";
 import { isBandCommand, type BandSong } from "@/lib/band/protocol";
 import { resolveBandCommand } from "@/lib/band/useBandHost";
@@ -61,6 +61,14 @@ describe("fits next", () => {
     );
     expect(out.map((f) => f.song.id)).toEqual(["ok"]);
     expect(out[0]!.reason).toBe("Close key, similar tempo, also 4/4");
+  });
+
+  it("works from the library's own rows, most used first between equals", () => {
+    const row = (id: string) => ({ id, title: id }) as never;
+    const meta = (key: string) => ({ key, tempo: 72, time: "4/4", has_chords: true });
+    const songs = fitSongs([row("b"), row("a"), row("none")], { a: meta("G"), b: meta("G") });
+    const fits = fitsAfter({ key: "G", tempo: 72, time: "4/4" }, songs, new Set());
+    expect(fits.map((f) => f.song.id)).toEqual(["b", "a"]);
   });
 
   it("is empty when the current song's chart says nothing", () => {

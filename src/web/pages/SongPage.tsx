@@ -6,9 +6,11 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, LocateFixed, Mic, Pencil } from "lucide-react";
+import { ChevronLeft, ChevronRight, LocateFixed, Mic, Pencil } from "lucide-react";
 
 import { BandChartView } from "@/components/band/BandChartView";
+import { KeyBadge } from "@/components/KeyBadge";
+import { fitsAfter, fitSongs, playedMeta } from "@/lib/band/fitsNext";
 import { clampTranspose } from "@/lib/band/protocol";
 import { practiceSet, practiceSong } from "@/lib/band/practiceSet";
 import { serviceTranspose } from "@/lib/chords/chart";
@@ -126,8 +128,44 @@ export function SongPage({
         </>
       }
       songInfo={(s) => <SongFacts song={s} serviceTranspose={set.songs.find((o) => o.itemId === s.itemId)?.transpose ?? 0} inService={!!from} />}
+      afterSong={song && !from ? <FitsNext song={song} /> : undefined}
       empty={songs.length === 0 ? <Empty>No songs in this service yet.</Empty> : undefined}
     />
+  );
+}
+
+/** After a song practised on its own: up to three from the library that would
+ * follow it well, in the key that suits. In a service the next is decided. */
+function FitsNext({ song }: { song: BandSong }) {
+  const { data: library } = useLibraryData(
+    async (lib) => fitSongs(await lib.listSongs("popular"), await lib.listChartMeta()),
+    [],
+  );
+  const fits = useMemo(() => (library ? fitsAfter(playedMeta(song), library, new Set([song.songId])) : []), [library, song]);
+  if (fits.length === 0) return null;
+  return (
+    <section className="mx-auto mt-10 max-w-3xl border-t border-border pt-4" aria-labelledby="fits-next">
+      <h2 id="fits-next" className="text-[0.8em] font-medium text-muted-foreground">
+        Fits next
+      </h2>
+      <ul data-testid="fits-next">
+        {fits.map((f) => (
+          <li key={f.song.id}>
+            <a
+              href={href({ page: "song", id: f.song.id, key: f.semitones !== 0 ? f.key : null })}
+              className="-mx-2 flex min-h-12 items-center gap-3 rounded-md px-2 py-2 hover:bg-accent/40"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{f.song.title}</span>
+                <span className="block truncate text-[0.8em] text-muted-foreground">{f.reason}</span>
+              </span>
+              {f.key && <KeyBadge songKey={f.key} className="size-7" />}
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

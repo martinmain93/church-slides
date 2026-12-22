@@ -56,6 +56,7 @@ import { KeyBadge } from "@/components/KeyBadge";
 import { ServiceKeyBadge } from "@/components/ServiceKeyBadge";
 import { SearchUnderstood } from "@/components/library/SearchUnderstood";
 import { SetlistSongSlides } from "@/components/setlists/SetlistSongSlides";
+import { fitsAfter, fitSongs, type FitSong, type FitSuggestion } from "@/lib/band/fitsNext";
 import { usePlatform, type ServiceTools } from "@/components/platform";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,6 +91,8 @@ import { scrollBehavior } from "@/lib/scrollBehavior";
 
 /** How many of the most-used songs the search panel offers before any typing. */
 const SUGGESTED_SONGS = 30;
+
+const RESULTS_HEADING = "px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
 
 const NAME_AUTOSAVE_MS = 800;
 /** Below this width the songs & scripture panel starts folded away,
@@ -183,6 +186,7 @@ export function ServiceBuilder({
   // ("Click again to add"), the second adds it. A double click, or a stray
   // one, never puts a song in twice.
   const [armedAdd, setArmedAdd] = useState<string | null>(null);
+  const lastAdd = useRef({ id: "", at: 0 });
   // A song already in the service opens to "Add again" and "Remove from
   // service" instead, until another is picked. `byKey`: opened with Enter.
   const [openSong, setOpenSong] = useState<{ id: string; byKey: boolean } | null>(null);
@@ -255,6 +259,8 @@ export function ServiceBuilder({
   // Readings saved to the library, searched alongside the songs.
   const [readings, setReadings] = useState<ReadingRow[]>([]);
   const [chartKeys, setChartKeys] = useState<Record<string, string | null>>({});
+  // What "Fits next" picks from.
+  const [fitChoices, setFitChoices] = useState<ReturnType<typeof fitSongs>>([]);
   const gridRef = useRef<HTMLDivElement>(null);
   const programmaticScrollUntilRef = useRef<number>(0);
 
@@ -310,6 +316,9 @@ export function ServiceBuilder({
       .then((rows) => {
         if (cancelled) return;
         setHints(copyHints(rows));
+        void library.listChartMeta()
+          .then((meta) => !cancelled && setFitChoices(fitSongs(rows, meta)))
+          .catch(() => undefined);
         // Adding a song makes it more used, which would move it up the list
         // under the pointer: songs already shown keep their places.
         setSuggested((before) => {
@@ -531,13 +540,15 @@ export function ServiceBuilder({
     }
   }
 
-  async function handleAdd(song: SongRow) {
+  /** `key`: played in this one for the service, not its own. */
+  async function handleAdd(song: SongRow, key: string | null = null) {
     // Adding from the search keeps it open, even when it was only open
     // because the service was empty: the next song is one click away.
     if (!phone) setSearchOpen(true);
     try {
       const itemId = await library.addSong(setlistId, song.id);
       undo.push(() => takeOut([itemId]));
+      if (key) await library.setItemKey(setlistId, itemId, key);
       setSearchQuery("");
       await refresh();
       if (phone) toast.success(`Added ${song.title}.`, 2000);
@@ -837,6 +848,10 @@ export function ServiceBuilder({
     searchQuery.trim() === ""
       ? suggested // added songs stay put (ticked), so the next click lands where aimed
       : (found?.songs ?? []);
+  // After the service's last song, in the key it's played in that day.
+  const last = searchQuery.trim() === "" ? detail.items.filter((i) => i.song_id).slice(-1)[0] : undefined;
+  const lastMeta = last && fitChoices.find((s) => s.id === last.song_id);
+  const fits = lastMeta ? fitsAfter({ ...lastMeta, key: last.song_key ?? lastMeta.key }, fitChoices, itemSongIds) : [];
   const q = searchQuery.trim().toLowerCase();
   const checkedPassage = q === "" ? null : checkReference(searchQuery);
   const typedPassage = checkedPassage && "reference" in checkedPassage ? checkedPassage.reference : null;
@@ -1092,6 +1107,95 @@ export function ServiceBuilder({
   );
 
   const BiblePanel = platform.BiblePanel;
+  /** A song to pick; `fit`: under "Fits next", why and in which key. */
+  const songResult = (song: SongRow, fit?: FitSuggestion<FitSong>) => {
+    const alreadyIn = itemSongIds.has(song.id);
+    const songKey = fit ? fit.key : (chartKeys[song.id] ?? null);
+    const add = () => {
+      // Adding brings new songs under "Fits next": the second click of a
+      // double click could land on one of them.
+      const now = Date.now();
+      if (lastAdd.current.id !== song.id && now - lastAdd.current.at < DOUBLE_CLICK_MS) return;
+      lastAdd.current = { id: song.id, at: now };
+      // Moved to a key that suits: added in it.
+      return handleAdd(song, fit && fit.semitones !== 0 ? fit.key : null);
+    };
+    const name = `${fit ? "fit" : "song"}:${song.id}`;
+    const armed = armedAdd === name;
+    const open = alreadyIn && openSong?.id === song.id;
+    return (
+      <li key={song.id} className={cn("flex flex-wrap items-center rounded-md", open && "bg-accent ring-1 ring-primary")}>
+        <button
+          type="button"
+          onClick={(e) => (alreadyIn ? toggleSong(e, song.id) : pickResult(e, name, () => void add()))}
+          aria-expanded={alreadyIn ? open : undefined}
+          aria-label={armed ? `Add ${song.title}` : undefined}
+          data-result
+          data-armed={armed || undefined}
+          className={cn(
+            "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
+            armed && "bg-accent ring-1 ring-primary hover:bg-accent",
+          )}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">
+              <SongTitle title={song.title} hint={hints.get(song.id)} />
+            </div>
+            {armed ? (
+              <AgainToAdd />
+            ) : (
+              <div
+                className={cn(
+                  "truncate text-xs text-muted-foreground",
+                  !fit && found?.reasons[song.id] && searchQuery.trim() !== "" && "italic",
+                )}
+              >
+                {fit?.reason || (searchQuery.trim() !== "" && found?.reasons[song.id]) || firstLine(song.body_text)}
+              </div>
+            )}
+          </div>
+          {songKey && (
+            <KeyBadge songKey={songKey} className={phone ? "size-6 text-[11px]" : "size-5 text-[10px]"} />
+          )}
+          {alreadyIn && (
+            <span title="In the service">
+              <Check aria-label="In the service" className="size-4 shrink-0 text-primary" />
+            </span>
+          )}
+        </button>
+        {/* The "+" adds at once; the row takes a second click
+            (a stray double click never adds twice). A song
+            already in the service has no "+": its row opens. */}
+        {alreadyIn ? (
+          <span aria-hidden className="size-8 shrink-0 [@media(pointer:coarse)]:size-11" />
+        ) : (
+          <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return add(); }} />
+        )}
+        {open && (
+          <div className="flex w-full gap-2 px-3 pb-2">
+            <Button
+              variant="outline"
+              size="sm"
+              autoFocus={openSong.byKey}
+              className="flex-1 [@media(pointer:coarse)]:h-11"
+              onClick={(e) => songAction(e, () => void handleAdd(song))}
+            >
+              Add again
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1 text-destructive hover:text-destructive [@media(pointer:coarse)]:h-11"
+              onClick={(e) => songAction(e, () => void handleRemoveSong(song.id))}
+            >
+              Remove from service
+            </Button>
+          </div>
+        )}
+      </li>
+    );
+  };
+
   const search = (
     <div className="flex h-full flex-col overflow-hidden bg-background">
       <div className="flex items-center gap-1 border-b border-border px-3 pt-2">
@@ -1189,92 +1293,23 @@ export function ServiceBuilder({
               No songs match.
             </div>
           )}
+          {fits.length > 0 && (
+            <>
+              <h3 className={RESULTS_HEADING}>Fits next</h3>
+              <ul className="space-y-0.5" data-testid="fits-next">
+                {fits.map((f) => songResult(f.song.row, f))}
+              </ul>
+              <h3 className={cn(RESULTS_HEADING, "pt-3")}>Most used</h3>
+            </>
+          )}
           {/* Old results while new ones load: dimmed and not clickable,
               so a quick click can't land on the wrong song. */}
           <ul className={cn("space-y-0.5", searching && "pointer-events-none opacity-50")} aria-busy={searching || undefined} data-testid="song-results">
-            {visibleSongs.map((song) => {
-              const alreadyIn = itemSongIds.has(song.id);
-              const songKey = chartKeys[song.id] ?? null;
-              const armed = armedAdd === `song:${song.id}`;
-              const open = alreadyIn && openSong?.id === song.id;
-              return (
-                <li key={song.id} className={cn("flex flex-wrap items-center rounded-md", open && "bg-accent ring-1 ring-primary")}>
-                  <button
-                    type="button"
-                    onClick={(e) => (alreadyIn ? toggleSong(e, song.id) : pickResult(e, `song:${song.id}`, () => void handleAdd(song)))}
-                    aria-expanded={alreadyIn ? open : undefined}
-                    aria-label={armed ? `Add ${song.title}` : undefined}
-                    data-result
-                    data-armed={armed || undefined}
-                    className={cn(
-                      "group flex min-w-0 flex-1 items-center gap-3 rounded-md px-3 py-2 text-left transition-colors hover:bg-accent/40 [@media(pointer:coarse)]:min-h-12",
-                      armed && "bg-accent ring-1 ring-primary hover:bg-accent",
-                    )}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-medium">
-                        <SongTitle title={song.title} hint={hints.get(song.id)} />
-                      </div>
-                      {armed ? (
-                        <AgainToAdd />
-                      ) : (
-                        <div
-                          className={cn(
-                            "truncate text-xs text-muted-foreground",
-                            found?.reasons[song.id] && searchQuery.trim() !== "" && "italic",
-                          )}
-                        >
-                          {(searchQuery.trim() !== "" && found?.reasons[song.id]) || firstLine(song.body_text)}
-                        </div>
-                      )}
-                    </div>
-                    {songKey && (
-                      <KeyBadge songKey={songKey} className={phone ? "size-6 text-[11px]" : "size-5 text-[10px]"} />
-                    )}
-                    {alreadyIn && (
-                      <span title="In the service">
-                        <Check aria-label="In the service" className="size-4 shrink-0 text-primary" />
-                      </span>
-                    )}
-                  </button>
-                  {/* The "+" adds at once; the row takes a second click
-                      (a stray double click never adds twice). A song
-                      already in the service has no "+": its row opens. */}
-                  {alreadyIn ? (
-                    <span aria-hidden className="size-8 shrink-0 [@media(pointer:coarse)]:size-11" />
-                  ) : (
-                    <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return handleAdd(song); }} />
-                  )}
-                  {open && (
-                    <div className="flex w-full gap-2 px-3 pb-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        autoFocus={openSong.byKey}
-                        className="flex-1 [@media(pointer:coarse)]:h-11"
-                        onClick={(e) => songAction(e, () => void handleAdd(song))}
-                      >
-                        Add again
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex-1 text-destructive hover:text-destructive [@media(pointer:coarse)]:h-11"
-                        onClick={(e) => songAction(e, () => void handleRemoveSong(song.id))}
-                      >
-                        Remove from service
-                      </Button>
-                    </div>
-                  )}
-                </li>
-              );
-            })}
+            {visibleSongs.map((song) => songResult(song))}
           </ul>
           {visibleReadings.length > 0 && (
             <>
-              <div className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Text slides
-              </div>
+              <h3 className={cn(RESULTS_HEADING, "pt-3")}>Text slides</h3>
               <ul className="space-y-0.5" data-testid="reading-results">
                 {visibleReadings.map((r) => (
                   <li key={r.id} className="flex items-center">
@@ -1716,6 +1751,7 @@ function railAnnouncements(items: SetlistItemWithSong[]): Announcements {
   };
 }
 
+const DOUBLE_CLICK_MS = 500;
 /** How long a picked search result waits for its second click. */
 const ARMED_ADD_MS = 5000;
 

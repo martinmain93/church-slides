@@ -171,7 +171,8 @@ for live band screens, where the operator decides what's shown.
 
 ### 5. "Fits next" beyond the live leader screen
 
-**Story** (to approve):
+**Story** (approved and built 2026-12-22, on the desktop and web; not the
+iPhone app, whose shared core doesn't have the scoring yet):
 
 > As a worship leader planning a service, or practising a song at home, I see
 > two or three songs from our library that would follow well, so I find the
@@ -206,4 +207,4 @@ has a key, tempo or time signature.
 2. **Item 3, on web and phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)):
    the biggest problem today.
 3. **Item 4's listening chips**, on top of it.
-4. **Item 5** needs nothing else, so it fits in anywhere.
+4. **Item 5** is built, waiting for a release.
