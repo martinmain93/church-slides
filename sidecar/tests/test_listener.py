@@ -108,3 +108,16 @@ def test_it_follows_words_and_ends_with_its_input():
     # slides as they were sent: the leading blank isn't one
     assert {m["slide"] for m in got if m["type"] == "at"} <= {0, 1, 2}
     assert not [m for m in got if m["type"] == "failed"]
+
+
+def test_the_log_never_holds_the_words():
+    import logging
+
+    from auto_presenter.error_reports import said
+
+    record = logging.LogRecord(
+        "auto_presenter.x", logging.INFO, "f.py", 1, "song change: heard «%s» (gain %.1f)", (said("amazing grace"), 6.7), None
+    )
+    line = listener.NoWords("%(message)s").format(record)
+    assert "amazing" not in line
+    assert "gain 6.7" in line

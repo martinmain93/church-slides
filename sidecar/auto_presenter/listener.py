@@ -47,6 +47,7 @@ from typing import Any, BinaryIO
 import numpy as np
 
 from auto_presenter.audio.types import SAMPLE_RATE, AudioFrame
+from auto_presenter.error_reports import scrub
 
 log = logging.getLogger(__name__)
 
@@ -333,10 +334,18 @@ async def run(stdin: BinaryIO, write: Callable[[dict], None], speech: Any = None
         await server._stop_audio_session()
 
 
+class NoWords(logging.Formatter):
+    """The engine's log lines without the words sung or said («…»). On the
+    church's own computer they stay in its log; here the log is the server's."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        return scrub(super().format(record))
+
+
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO, stream=sys.stderr, format="%(levelname)s %(name)s: %(message)s"
-    )
+    log_to = logging.StreamHandler(sys.stderr)
+    log_to.setFormatter(NoWords("%(levelname)s %(name)s: %(message)s"))
+    logging.basicConfig(level=logging.INFO, handlers=[log_to])
     # A listener has no library, keys or saved settings, and must never pick
     # up this computer's (a Mac running the speech server for development).
     from auto_presenter.api_keys import HOSTED_AI_FILE_ENV, KEYS_FILE_ENV

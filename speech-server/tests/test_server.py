@@ -207,6 +207,16 @@ def test_a_stop_closes_the_stream_and_refuses_the_org_for_a_while():
     assert e.value.code == 4402
 
 
+def test_practice_that_ran_out_never_stops_a_service():
+    rep = server.UsageReporter(SECRET, None, post=lambda body: False)
+    rep.report({"org": "org_5", "kind": "practice"})
+    assert rep.refused("org_5", "practice") and not rep.refused("org_5")
+    with client(reporter=rep).websocket_connect("/stream", headers=auth(tokens.mint(SECRET, 60, "org_5"))) as ws:
+        ws.receive_text()  # it's let in
+    rep.report({"org": "org_6"})
+    assert rep.refused("org_6") and not rep.refused("org_6", "practice")
+
+
 def test_an_unreachable_server_doesnt_stop_the_stream():
     rep = server.UsageReporter(SECRET, None, post=lambda body: None)
     c = client(reporter=rep, report_every_s=0.01)

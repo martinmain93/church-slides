@@ -97,7 +97,8 @@ class UsageReporter:
         self.secret = secret
         self.url = url
         self._post = post or self._http
-        self._refused: dict[str, float] = {}
+        # (organization, "practice" or None for a service) -> until when
+        self._refused: dict[tuple[str, str | None], float] = {}
 
     def _http(self, body: bytes) -> bool | None:
         import json
@@ -141,13 +142,14 @@ class UsageReporter:
         if ok is False:
             import time
 
-            self._refused[totals["org"]] = time.monotonic() + REFUSE_FOR_S
+            self._refused[totals["org"], totals.get("kind")] = time.monotonic() + REFUSE_FOR_S
         return ok
 
-    def refused(self, org: str) -> bool:
+    def refused(self, org: str, kind: str | None = None) -> bool:
+        """Of its own kind only: practice that ran out never stops a service."""
         import time
 
-        until = self._refused.get(org)
+        until = self._refused.get((org, kind))
         return until is not None and until > time.monotonic()
 
 
@@ -234,7 +236,7 @@ def make_api(
             await ws.close(code=4401)
             return
         org = claims.get("org", "-")
-        if reporter is not None and reporter.refused(org):
+        if reporter is not None and reporter.refused(org, claims.get("kind")):
             await ws.close(code=4402)
             return
         await ws.accept()

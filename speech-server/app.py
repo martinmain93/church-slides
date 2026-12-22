@@ -328,7 +328,7 @@ class Speech:
             scorer=self.scorer,
             reporter=reporter,
         )
-        add_practice(api, secret=secret, refused=reporter.refused)
+        add_practice(api, secret=secret, refused=lambda org: reporter.refused(org, "practice"))
         return api
 
 
