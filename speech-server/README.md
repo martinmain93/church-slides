@@ -164,8 +164,10 @@ secrets.
 | 4408 | three hours: someone left it on |
 | 4429 | the Church Slides server: the organization's places are taken |
 
-`app.py` doesn't serve this yet: the image needs the engine's own packages,
-and the listeners need this server at a local address.
+The engine processes reach `/stream` through a loopback port of their own
+(`Beside`), since on Modal the app has no address on its own computer. The
+image needs the chord model on the deploying computer
+(`scripts/setup_chord_model.py`).
 
 ## Usage reports
 

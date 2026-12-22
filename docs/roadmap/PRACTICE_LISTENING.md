@@ -1,7 +1,7 @@
 # Practice that listens, on phone and web
 
-**Status:** story approved 2026-12-22. Pieces 1 to 3 are built and tried on one
-computer; nothing is deployed, so nobody has it yet. Next is piece 4.
+**Status:** story approved 2026-12-22. Pieces 1 to 3 are built. Piece 4
+has begun: it's on staging, not yet tried on a phone. Not in production.
 **Date:** 2026-12-22
 
 The first step of [ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md), and items 3
@@ -85,10 +85,14 @@ and lets a phone or browser run a service with following.
 
 Then chips, as their own story.
 
-Before piece 4: the speech server's image needs the engine's packages
-(`speech-server/requirements.txt`), and a local address for the listeners to
-reach `/stream` at. With it goes the line in `CHANGELOG.md`: until then Listen
-isn't offered to anyone (the server says so, and the button stays hidden).
+Piece 4, so far (2026-12-22): the speech server and the Church Slides server
+are on staging, with a staging copy of the web app (`pnpm web:deploy:staging`)
+since a phone's microphone needs https. The GPU image carries the engine's
+packages and chord model, and its engine processes reach `/stream` through a
+loopback port. On an L4, a listener was ready in 3.7 s and followed for a
+minute; then the server stopped it, as it does any organization it doesn't
+know. Left: a signed-in member, a phone, several at once, the delay and the
+cost. The line in `CHANGELOG.md` waits for production.
 
 ## What we measured (2026-12-22)
 
