@@ -160,10 +160,11 @@ struct ChartSectionsView: View {
                             .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
                     }
-                    ForEach(Array(section.stanzas.enumerated()), id: \.offset) { _, stanza in
+                    ForEach(Array(section.stanzas.enumerated()), id: \.offset) { stanzaIndex, stanza in
                         VStack(alignment: .leading, spacing: 6) {
-                            ForEach(Array(stanza.enumerated()), id: \.offset) { _, line in
+                            ForEach(Array(stanza.enumerated()), id: \.offset) { lineIndex, line in
                                 ChordLineView(line: line)
+                                    .glideLine(.chart(index, stanzaIndex, lineIndex))
                             }
                         }
                     }

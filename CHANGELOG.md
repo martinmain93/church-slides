@@ -10,6 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **practice that follows you**, for organizations whose plan includes online AI. On the web app, open a song and press **Listen**: the chart scrolls along as you sing and play, and opens the service's next song when you start it. Scroll by hand whenever you like, and **Follow** picks it back up. The sound is used to find your place and isn't kept. It follows singing, so playing alone won't move it.
 - New: **add people to your organization by email.** In Settings → Account → Team, type the address; whoever signs in with it is in, with no link to send. Good for the church's own computer. Someone already in an organization is asked first. Invite links still work.
 - Improved: **signing in shows your organization's library** right away, and says so. Before, the computer stayed on its own songs until you switched libraries. In several organizations, it asks which. The computer's own songs stay, one switch away. If you leave an organization, the computer goes back to its own songs.
 - Changed: a service from **this computer's own library** no longer goes to your organization's band links. Open your organization's library before starting to include them; the band screens panel says so.

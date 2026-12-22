@@ -16,6 +16,7 @@ uniffi::setup_scaffolding!();
 mod chord_edit;
 mod nearby;
 mod planning;
+mod practice;
 mod song_edit;
 pub use chord_edit::*;
 pub use nearby::*;

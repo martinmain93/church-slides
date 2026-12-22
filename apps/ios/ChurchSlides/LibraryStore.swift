@@ -16,6 +16,8 @@ final class LibraryStore {
     private(set) var organizationId: String?
     /// Ask is on for this organization. False until we know, and false when the plan doesn't include it.
     private(set) var askAvailable = false
+    /// The organization whose members have Listen, once its server has said so.
+    private var practiceOrg: String?
     /// The organization whose plan was last checked for Ask.
     private var askChecked: String?
     private(set) var revision = 0
@@ -134,6 +136,22 @@ final class LibraryStore {
             // without Ask until its plan can be checked.
         }
     }
+
+    /// Listen can follow a practice in the library that's open.
+    var practiceAvailable: Bool { organizationId != nil && practiceOrg == organizationId }
+
+    /// Ask whether this organization has Listen. A network problem keeps the last answer.
+    func checkPractice() async {
+        guard let org = organizationId, let on = await account.practiceOn(orgId: org) else { return }
+        practiceOrg = on ? org : (practiceOrg == org ? nil : practiceOrg)
+    }
+
+    /// What Listen may hear: the service's songs, or the one song.
+    func practiceSongs(_ songId: String, in serviceId: String?) -> [PracticeSong] {
+        (try? library?.practiceSongs(songId: songId, serviceId: serviceId)) ?? []
+    }
+
+    func sungLines(_ songId: String) -> [SungLine] { (try? library?.sungLines(songId: songId)) ?? [] }
 
     func refreshAccount() async {
         accountState = await account.refresh()

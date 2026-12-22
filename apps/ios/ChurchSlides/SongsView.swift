@@ -113,11 +113,27 @@ struct SongRow: View {
 /// person picks), or just the words.
 struct SongView: View {
     @Environment(LibraryStore.self) private var store
-    let id: String
+    @Environment(\.scenePhase) private var phase
+    /// The song shown: the one opened, or the one of the service being sung.
+    private var id: String { heard?.songId ?? openedId }
+    private let openedId: String
     /// Set together when this song was opened from a service. The key badge
     /// then sets that service's key.
-    var serviceId: String? = nil
-    var itemId: String? = nil
+    private let serviceId: String?
+    private var itemId: String? { heard?.itemId ?? openedItemId }
+    private let openedItemId: String?
+
+    init(id: String, serviceId: String? = nil, itemId: String? = nil) {
+        openedId = id
+        openedItemId = itemId
+        self.serviceId = serviceId
+    }
+
+    /// Listen moved on to another song of the service.
+    @State private var heard: PracticeSong?
+    @State private var listener = PracticeListener()
+    @State private var frames = LineFrames()
+    @State private var sung: [SungLine] = []
     @State private var pickedKey: String? = nil
     @State private var editor: SongEditorRequest?
     @State private var openProblem: String?
@@ -178,6 +194,34 @@ struct SongView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
+            .environment(\.lineFrames, frames)
+            .background {
+                if listener.on {
+                    Glide(listener: listener, itemId: itemId ?? id, sung: sung, words: showWords || chart == nil, frames: frames)
+                }
+            }
+            .coordinateSpace(.named(LineFrames.space))
+        }
+        // Another song starts from its top.
+        .id(itemId ?? id)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if listens, song != nil { ListenBar(listener: listener, start: listen) }
+        }
+        .task(id: store.organizationId) { await store.checkPractice() }
+        .onChange(of: store.revision) {
+            guard listener.on else { return }
+            readSung()
+            listener.replace(songs: store.practiceSongs(id, in: serviceId), itemId: itemId ?? id)
+        }
+        .onChange(of: phase) { _, now in
+            if now == .background { listener.rest(true) } else if now == .active { listener.rest(false) }
+        }
+        // The chart is read while playing: don't let the screen sleep.
+        .onChange(of: listener.on) { _, on in UIApplication.shared.isIdleTimerDisabled = on }
+        .onChange(of: store.organizationId) { listener.stop() }
+        .onDisappear {
+            listener.stop()
+            UIApplication.shared.isIdleTimerDisabled = false
         }
         .task(id: id) { keys = try? store.library?.songKeys(songId: id) }
         .navigationTitle(song?.title ?? "Song")
@@ -235,6 +279,26 @@ struct SongView: View {
             if song == nil { ContentUnavailableView("This song isn't in the library", systemImage: "music.note") }
         }
     }
+
+    /// Listen is offered here: an organization's, when its plan has it.
+    private var listens: Bool { store.practiceAvailable }
+
+    private func readSung() { sung = store.sungLines(id) }
+
+    private func listen() {
+        guard let org = store.organizationId else { return }
+        readSung()
+        let account = store.account
+        let songs = store.practiceSongs(id, in: serviceId)
+        Task {
+            await listener.start(songs: songs, itemId: itemId ?? id, ticket: { try await account.practiceTicket(orgId: org) }) { song in
+                frames.frames = [:]
+                pickedKey = nil
+                heard = song
+                sung = store.sungLines(song.songId)
+            }
+        }
+    }
 }
 
 /// The words, section by section.
@@ -242,14 +306,14 @@ struct WordsView: View {
     let slides: [SongSlide]
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            ForEach(Array(slides.enumerated()), id: \.offset) { _, slide in
+            ForEach(Array(slides.enumerated()), id: \.offset) { index, slide in
                 if slide.startsSection {
                     Text(slide.section.capitalized)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(SectionStyle.color(slide.sectionKind))
                         .padding(.top, 8)
                 }
-                Text(slide.lyrics).font(.body)
+                Text(slide.lyrics).font(.body).glideLine(.slide(index))
             }
         }
     }

@@ -85,14 +85,24 @@ and lets a phone or browser run a service with following.
 
 Then chips, as their own story.
 
-Piece 4, so far (2026-12-22): the speech server and the Church Slides server
+Piece 5 (2026-12-22): built, and tried in the iOS simulator with a
+public-domain recording in place of the microphone (a debug build plays the
+file named by the `practiceSound` default). It followed in the words and the
+chords, let go when scrolled and took hold on **Follow**, opened the song
+being sung, came back after its engine was killed, and rested in the
+background. The connection and gliding are written again in Swift
+(`PracticeListener.swift`, `Glide.swift`), since the web's live in the browser;
+the songs sent and where each sung word sits come from the shared core
+(`crates/mobile/src/practice.rs`). Left: the microphone on a real iPhone.
+
+Piece 4 (2026-12-22): the speech server and the Church Slides server
 are on staging, with a staging copy of the web app (`pnpm web:deploy:staging`)
 since a phone's microphone needs https. The GPU image carries the engine's
 packages and chord model, and its engine processes reach `/stream` through a
 loopback port. On an L4, a listener was ready in 3.7 s and followed for a
 minute; then the server stopped it, as it does any organization it doesn't
-know. Left: a signed-in member, a phone, several at once, the delay and the
-cost. The line in `CHANGELOG.md` waits for production.
+know. The same day a signed-in member tried it on a phone's browser and it
+followed well. Left: several at once on a real GPU, and the cost.
 
 ## What we measured (2026-12-22)
 
@@ -120,8 +130,8 @@ the wrong slide was up, over the first 130 s:
   was killed. A stop held the place. Talking after it crept on by about two
   lines.
 
-Not tried yet: a real microphone, a phone, a voice with one instrument, and
-playing alone.
+Not measured yet: a real microphone, a voice with one instrument, and playing
+alone.
 
 ## What we don't know yet
 
