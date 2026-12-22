@@ -400,7 +400,7 @@ function OrgLibrary({
             >
               <SyncNotice status={status} onRetry={() => void opened.sync.syncNow()} />
               <main className={cn("flex-1", fullScreen(route) && "min-h-0")}>
-                <PageBoundary resetKey={href(route)}>{page(route, perms, account(status.waiting), {
+                <PageBoundary resetKey={href(route)}>{page(route, { ...perms, owner: org.role === "owner" }, account(status.waiting), {
                   bar: live ? <LiveNowBar /> : null,
                   listenAddress: practice ? listenAddress : undefined,
                   view: <LivePage session={session} orgId={orgId} orgName={orgName} onSignOut={onSignOut} />,
@@ -430,13 +430,13 @@ function fullScreen(route: Route): boolean {
 
 function page(
   route: Route,
-  perms: { editSongs: boolean; editServices: boolean },
+  perms: { editSongs: boolean; editServices: boolean; owner: boolean },
   account: ReactNode,
   live: { bar: ReactNode; view: ReactNode; listenAddress?: () => Promise<string> },
 ): ReactNode {
   switch (route.page) {
     case "songs":
-      return <SongsPage />;
+      return <SongsPage canAdd={perms.editSongs} owner={perms.owner} />;
     case "song":
       return (
         <SongPage

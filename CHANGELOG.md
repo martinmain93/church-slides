@@ -13,6 +13,7 @@ refuses to release a version that has no entry here.
 - New: **add people to your organization by email.** In Settings → Account → Team, type the address; whoever signs in with it is in, with no link to send. Good for the church's own computer. Someone already in an organization is asked first. Invite links still work.
 - Improved: **signing in shows your organization's library** right away, and says so. Before, the computer stayed on its own songs until you switched libraries. In several organizations, it asks which. The computer's own songs stay, one switch away. If you leave an organization, the computer goes back to its own songs.
 - Changed: a service from **this computer's own library** no longer goes to your organization's band links. Open your organization's library before starting to include them; the band screens panel says so.
+- Fixed: on the web, an empty song list pointed to a button by the wrong description, and to people who couldn't use it. Now only the owner is told, and it names the button.
 - Improved: the first time an organization's library downloads, the app says it's downloading rather than looking empty.
 - Fixed: starting the app without the internet could show a technical network message under the library's name instead of "Offline".
 
