@@ -75,7 +75,7 @@ scales down 5 minutes after its last stream closes.
 ## Test
 
 ```sh
-cd sidecar && uv run --with fastapi==0.165.0 --with httpx==0.28.1 python -m pytest ../speech-server/tests -q
+cd sidecar && uv run --with fastapi==0.165.0 --with httpx==0.28.1 --with uvicorn==0.54.0 python -m pytest ../speech-server/tests -q
 ```
 
 ## Protocol (version 0)
