@@ -143,7 +143,8 @@ Each listener gets an engine process of their own
 (`python -m auto_presenter.listener`), which hears through this server's own
 `/stream`: the audio is transcribed, scored and reported there, like any
 other stream, with `"kind": "practice"` in the reports. The process gets no
-secrets.
+secrets, and its log leaves out the words sung. A stop is for practice only:
+the organization's services still connect.
 
 | Direction | Message |
 |---|---|
@@ -157,11 +158,12 @@ secrets.
 
 | Code | When |
 |---|---|
-| 1000 | after `end`, or no audio for 60 s |
+| 1000 | after `end` |
 | 1008 | a `start` that isn't one, or audio that isn't (as for `/stream`) |
 | 1011 | the engine stopped: worth connecting again |
 | 4401, 4402 | refused, as for `/stream` |
 | 4408 | three hours: someone left it on |
+| 4410 | no sound for 60 s. Other messages don't count |
 | 4429 | the Church Slides server: the organization's places are taken |
 
 The engine processes reach `/stream` through a loopback port of their own

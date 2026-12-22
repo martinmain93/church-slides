@@ -12,7 +12,7 @@
  * search opening over them.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -261,6 +261,17 @@ export function ServiceBuilder({
   const [chartKeys, setChartKeys] = useState<Record<string, string | null>>({});
   // What "Fits next" picks from.
   const [fitChoices, setFitChoices] = useState<ReturnType<typeof fitSongs>>([]);
+  const searchShown = !readOnly && (searchOpen || (!phone && detail?.items.length === 0));
+  // After the service's last song, in the key it's played in that day. It
+  // looks through the whole library: not on every key typed or slide picked.
+  const items = detail?.items;
+  const offerFits = searchShown && searchQuery.trim() === "";
+  const fits = useMemo(() => {
+    const last = offerFits ? items?.filter((i) => i.song_id).slice(-1)[0] : undefined;
+    const meta = last && fitChoices.find((s) => s.id === last.song_id);
+    if (!meta) return [];
+    return fitsAfter({ ...meta, key: last.song_key ?? meta.key }, fitChoices, new Set(items!.map((i) => i.song_id ?? "")));
+  }, [offerFits, items, fitChoices]);
   const gridRef = useRef<HTMLDivElement>(null);
   const programmaticScrollUntilRef = useRef<number>(0);
 
@@ -848,10 +859,6 @@ export function ServiceBuilder({
     searchQuery.trim() === ""
       ? suggested // added songs stay put (ticked), so the next click lands where aimed
       : (found?.songs ?? []);
-  // After the service's last song, in the key it's played in that day.
-  const last = searchQuery.trim() === "" ? detail.items.filter((i) => i.song_id).slice(-1)[0] : undefined;
-  const lastMeta = last && fitChoices.find((s) => s.id === last.song_id);
-  const fits = lastMeta ? fitsAfter({ ...lastMeta, key: last.song_key ?? lastMeta.key }, fitChoices, itemSongIds) : [];
   const q = searchQuery.trim().toLowerCase();
   const checkedPassage = q === "" ? null : checkReference(searchQuery);
   const typedPassage = checkedPassage && "reference" in checkedPassage ? checkedPassage.reference : null;
@@ -861,7 +868,6 @@ export function ServiceBuilder({
 
   // An empty service needs the search to get started, so it stays open
   // (on a phone it opens from the Add button instead).
-  const searchShown = !readOnly && (searchOpen || (!phone && detail.items.length === 0));
   function openSearch(tab: "songs" | "scripture") {
     setRightTab(tab);
     setSearchOpen(true);
@@ -1127,7 +1133,12 @@ export function ServiceBuilder({
       <li key={song.id} className={cn("flex flex-wrap items-center rounded-md", open && "bg-accent ring-1 ring-primary")}>
         <button
           type="button"
-          onClick={(e) => (alreadyIn ? toggleSong(e, song.id) : pickResult(e, name, () => void add()))}
+          onClick={(e) => {
+            if (alreadyIn) return toggleSong(e, song.id);
+            pickResult(e, name, () => void add());
+            // Added, it leaves "Fits next": the keyboard's cursor with it.
+            if (fit && e.detail === 0) songSearchRef.current?.focus();
+          }}
           aria-expanded={alreadyIn ? open : undefined}
           aria-label={armed ? `Add ${song.title}` : undefined}
           data-result

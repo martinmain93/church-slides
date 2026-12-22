@@ -9,7 +9,8 @@ import { RecordStore } from "@/library/web/store";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider } from "@/lib/toast";
 import { PcmStream } from "@/lib/practice/pcm";
-import { wordY } from "@/lib/practice/useGlide";
+import { useGlide, wordY, type Glide } from "@/lib/practice/useGlide";
+import { PracticeListener, type PracticeSong } from "@/lib/practice/listener";
 import { SongPage } from "@/web/pages/SongPage";
 
 class FakeSocket {
@@ -184,6 +185,58 @@ describe("Listen", () => {
     expect(window.location.hash).toBe("#/stay");
   });
 
+  it("is told of a song opened while it was starting", async () => {
+    const s = await service();
+    fireEvent.click(button());
+    await act(async () => mic.open());
+    await settle();
+    await act(async () => FakeSocket.last.onopen?.());
+    s.open();
+    await settle();
+    expect(FakeSocket.last.json()).toHaveLength(1); // the start, with the first song
+    await act(async () => FakeSocket.last.say({ type: "listening" }));
+    expect(FakeSocket.last.json().at(-1)).toEqual({ type: "here", item: 1, slide: 0 });
+  });
+
+  it("doesn't open another song while someone keeps scrolling", async () => {
+    await listening();
+    await act(async () => FakeSocket.last.say(track()));
+    vi.useFakeTimers();
+    window.location.hash = "#/stay";
+    const main = screen.getByTestId("song-words").closest("main")!;
+    for (let i = 0; i < 4; i++) {
+      fireEvent.wheel(main);
+      await act(async () => vi.advanceTimersByTimeAsync(2_000));
+    }
+    await act(async () => FakeSocket.last.say(track({ item: 1, word: 1 })));
+    expect(window.location.hash).toBe("#/stay");
+    await act(async () => vi.advanceTimersByTimeAsync(4_000));
+    await act(async () => FakeSocket.last.say(track({ item: 1, word: 1 })));
+    expect(window.location.hash).not.toBe("#/stay");
+  });
+
+  it("begins again where it was when another song's words change", async () => {
+    const song = (w: string): PracticeSong => ({ title: w, slides: [[w], [w]], sections: ["verse:1", "verse:1"] });
+    vi.useFakeTimers();
+    const l = new PracticeListener({ address: async () => "wss://x", songs: [song("a"), song("b")], at: [0, 0], onState: vi.fn(), onTrack: vi.fn(), random: () => 0.5 });
+    void l.start();
+    await vi.advanceTimersByTimeAsync(0);
+    mic.open();
+    await vi.advanceTimersByTimeAsync(0);
+    FakeSocket.last.onopen?.();
+    FakeSocket.last.say({ type: "listening" });
+    FakeSocket.last.say({ type: "at", item: 0, slide: 1 });
+    l.replace([song("a"), song("c")], 0);
+    await vi.advanceTimersByTimeAsync(600);
+    FakeSocket.last.onopen?.();
+    expect(FakeSocket.last.json()[0]).toMatchObject({ at: [0, 1] });
+    l.replace([song("d"), song("c")], 0);
+    await vi.advanceTimersByTimeAsync(2_000);
+    FakeSocket.last.onopen?.();
+    expect(FakeSocket.last.json()[0]).toMatchObject({ at: [0, 0] });
+    l.stop();
+  });
+
   it("lets go when scrolled by hand, and Follow comes back", async () => {
     await listening();
     await act(async () => FakeSocket.last.say(track()));
@@ -224,4 +277,38 @@ it("finds how far down the chart a word is", () => {
   expect(wordY(lines, 2)).toBe(20);
   expect(wordY(lines, 4)).toBe(60);
   expect(wordY(lines, 9)).toBe(80);
+});
+
+it("follows again when the singing jumps to what the reader scrolled to", () => {
+  // jsdom lays nothing out: two lines, 1000 apart, in a 400 high window
+  let frame: FrameRequestCallback = () => undefined;
+  let now = 0;
+  vi.stubGlobal("requestAnimationFrame", (f: FrameRequestCallback) => ((frame = f), 1));
+  vi.stubGlobal("cancelAnimationFrame", () => undefined);
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const el = document.createElement("div");
+  Object.defineProperties(el, { scrollHeight: { value: 2000 }, clientHeight: { value: 400 } });
+  el.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
+  for (const [from, top] of [[0, 0], [10, 1000]] as const) {
+    const line = document.createElement("p");
+    line.dataset.from = String(from);
+    line.dataset.to = String(from + 10);
+    line.getBoundingClientRect = () => ({ top: top - el.scrollTop, height: 20 }) as DOMRect;
+    el.append(line);
+  }
+  const at = (word: number): Glide["track"] => ({ itemIdx: 0, word, rateWps: 0, correction: 0, settleSeconds: 0, limit: 20, jump: true, receivedAtMs: Date.now() });
+  const onReached = vi.fn();
+  const Chart = ({ track }: { track: Glide["track"] }) => {
+    useGlide({ current: el }, { track, following: false, onHand: vi.fn(), onReached });
+    return null;
+  };
+  const { rerender } = render(<Chart track={at(1)} />);
+  fireEvent.wheel(el);
+  el.scrollTop = 800; // ahead, to the second line
+  for (now = 100; now < 3000; now += 100) frame(now);
+  expect(onReached).not.toHaveBeenCalled();
+  rerender(<Chart track={at(11)} />);
+  frame((now += 100));
+  expect(onReached).toHaveBeenCalled();
+  vi.restoreAllMocks();
 });

@@ -91,7 +91,8 @@ struct RootView: View {
             // on opening, on coming back to the app, and every minute meanwhile.
             .task {
                 store.shareOutside()
-                if store.accountState.signedIn { await store.refreshAccount() }
+                // Waiting to be added: `checkIfAdded` asks, and opens what it finds.
+                if store.accountState.signedIn, !store.waitingToJoin { await store.refreshAccount() }
                 while !Task.isCancelled {
                     await store.checkIfAdded { router.screensOpen > 0 }
                     await store.sync()

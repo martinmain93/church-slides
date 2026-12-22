@@ -4,6 +4,8 @@
 
 use church_slides_core::{account, charts, chord_edit, chords, live, setlists, song, song_edit_order};
 
+use church_slides_core::song_edit_order::OrderedSlide;
+
 use crate::{Account, CoreError, Library};
 
 /// Where to connect, or why there's nowhere to.
@@ -94,21 +96,24 @@ impl Library {
                 };
                 for it in d.items {
                     if let Some(s) = it.song {
-                        out.push(practice_song(it.item.id, s.id, s.title, &s.body_text, s.slide_order.as_deref()));
+                        let slides = song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), it.item.slides_override.as_deref());
+                        out.push(practice_song(it.item.id, s.id, s.title, slides));
                     }
                 }
             }
             None => {
                 if let Some(s) = self.db.get_song(&song_id)? {
-                    out.push(practice_song(s.id.clone(), s.id, s.title, &s.body_text, s.slide_order.as_deref()));
+                    let slides = song_edit_order::resolve_slides(&s.body_text, s.slide_order.as_deref());
+                    out.push(practice_song(s.id.clone(), s.id, s.title, slides));
                 }
             }
         }
         Ok(out)
     }
 
-    /// Where each sung line is on the screen.
-    pub fn sung_lines(&self, song_id: String) -> Result<Vec<SungLine>, CoreError> {
+    /// Where each sung line is on the screen. `item_id`: its place in a
+    /// service, which may have slides of its own.
+    pub fn sung_lines(&self, song_id: String, item_id: Option<String>) -> Result<Vec<SungLine>, CoreError> {
         let Some(s) = self.db.get_song(&song_id)? else {
             return Ok(Vec::new());
         };
@@ -118,12 +123,22 @@ impl Library {
             let redrawn = chord_edit::chart_on_words(&s.body_text, Some(&row.chart_json));
             chords::parse_stored_chart(Some(redrawn.as_deref().unwrap_or(&row.chart_json)))
         });
-        Ok(sung_lines(&s.body_text, s.slide_order.as_deref(), chart.as_ref()))
+        let slides = song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), self.own_slides(item_id)?.as_deref());
+        Ok(sung_lines(&slides, chart.as_ref()))
     }
 }
 
-fn practice_song(item_id: String, song_id: String, title: String, body: &str, order: Option<&str>) -> PracticeSong {
-    let slides = song_edit_order::resolve_slides(body, order);
+impl Library {
+    /// The slides a service gave this item, as stored.
+    pub(crate) fn own_slides(&self, item_id: Option<String>) -> Result<Option<String>, CoreError> {
+        Ok(match item_id {
+            Some(id) => setlists::slides_override(&self.db, &id)?,
+            None => None,
+        })
+    }
+}
+
+fn practice_song(item_id: String, song_id: String, title: String, slides: Vec<OrderedSlide>) -> PracticeSong {
     PracticeSong {
         item_id,
         song_id,
@@ -149,7 +164,7 @@ fn shared(line: &[String], on: &[String]) -> usize {
     n
 }
 
-fn sung_lines(body: &str, order: Option<&str>, chart: Option<&chords::ChordChart>) -> Vec<SungLine> {
+fn sung_lines(slides: &[OrderedSlide], chart: Option<&chords::ChordChart>) -> Vec<SungLine> {
     // The chart's lines with their words, section by section.
     let on_chart: Vec<Vec<(ChartPlace, Vec<String>)>> = chart
         .map(|c| {
@@ -176,7 +191,7 @@ fn sung_lines(body: &str, order: Option<&str>, chart: Option<&chords::ChordChart
     // How far down its chart section the singing has got: a line sung twice
     // in a chorus is its second copy the second time.
     let mut after = 0usize;
-    for (si, slide) in song_edit_order::resolve_slides(body, order).iter().enumerate() {
+    for (si, slide) in slides.iter().enumerate() {
         if slide.order_in_section == 0 {
             after = 0;
         }
@@ -241,7 +256,7 @@ mod tests {
               {"label":"Chorus","stanzas":[[{"text":"Sing it out","chords":[]},{"text":"Sing it out","chords":[]}],[{"text":"All the earth will ring","chords":[]}]]},
               {"label":"Verse 2","stanzas":[[{"text":"Evening bells are calling","chords":[]}]]}]}"#,
         );
-        let lines = sung_lines(BODY, Some("V1, C, V2, C"), Some(&c));
+        let lines = sung_lines(&song_edit_order::resolve_slides(BODY, Some("V1, C, V2, C")), Some(&c));
         let chorus = [Some((2, 0, 0)), Some((2, 0, 1)), Some((2, 1, 0))];
         let mut want = vec![Some((1, 0, 0)), Some((1, 0, 1))];
         want.extend(chorus);
@@ -250,7 +265,7 @@ mod tests {
         assert_eq!(places(&lines), want);
         // Words are counted without a gap, as the listener counts them.
         assert_eq!((lines[0].from, lines[0].to, lines[1].from), (0, 4, 4));
-        let song = practice_song("i".into(), "s".into(), "T".into(), BODY, Some("V1, C, V2, C"));
+        let song = practice_song("i".into(), "s".into(), "T".into(), song_edit_order::resolve_slides(BODY, Some("V1, C, V2, C")));
         assert_eq!(lines.last().unwrap().to as usize, song.slides.iter().map(Vec::len).sum::<usize>());
         assert_eq!(song.sections[..3], ["verse:1", "chorus:1", "chorus:1"]);
     }
@@ -263,12 +278,12 @@ mod tests {
               {"label":"Verse 1","stanzas":[[{"text":"Morning light is breaking over field and stream","chords":[]}]]},
               {"label":"Refrain","stanzas":[[{"text":"Sing it out","chords":[]}]]}]}"#,
         );
-        let lines = sung_lines(BODY, None, Some(&c));
+        let lines = sung_lines(&song_edit_order::resolve_slides(BODY, None), Some(&c));
         assert_eq!(
             places(&lines),
             vec![Some((0, 0, 0)), Some((0, 0, 0)), Some((1, 0, 0)), Some((1, 0, 0)), None, None]
         );
-        assert!(sung_lines(BODY, None, None).iter().all(|l| l.chart.is_none()));
+        assert!(sung_lines(&song_edit_order::resolve_slides(BODY, None), None).iter().all(|l| l.chart.is_none()));
     }
 
     #[test]
@@ -286,5 +301,19 @@ mod tests {
         assert_eq!(one.len(), 1);
         assert_eq!(one[0].item_id, songs[1].id);
         assert_eq!(one[0].slides.len(), one[0].sections.len());
+
+        // A service's own words and order are what's heard, shown and followed.
+        let own = r#"[{"section":{"type":"chorus","number":1},"lyrics":"Sing it out"},{"section":{"type":"chorus","number":1},"lyrics":"Sing it loud"},{"section":{"type":"verse","number":1},"lyrics":"Then be still"}]"#;
+        let service = lib.new_service("2026-12-29".into(), 0).unwrap();
+        lib.add_song_to_service(service.clone(), songs[0].id.clone()).unwrap();
+        let item = lib.practice_songs(songs[0].id.clone(), Some(service.clone())).unwrap()[0].item_id.clone();
+        setlists::set_setlist_item_slides(&lib.db, &service, &item, Some(own)).unwrap();
+        let heard = &lib.practice_songs(songs[0].id.clone(), Some(service)).unwrap()[0];
+        assert_eq!(heard.sections, ["chorus:1", "chorus:1", "verse:1"]);
+        assert_eq!(heard.slides[1], ["sing", "it", "loud"]);
+        let shown = lib.song_slides(songs[0].id.clone(), Some(item.clone())).unwrap();
+        assert_eq!(shown.iter().map(|s| s.starts_section).collect::<Vec<_>>(), [true, false, true]);
+        assert_eq!(lib.sung_lines(songs[0].id.clone(), Some(item)).unwrap().last().unwrap().to, 9);
+        assert_ne!(lib.song_slides(songs[0].id.clone(), None).unwrap().len(), 0);
     }
 }

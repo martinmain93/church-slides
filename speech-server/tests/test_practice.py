@@ -2,6 +2,7 @@
 be sent, and what's passed on."""
 
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -53,6 +54,14 @@ def auth(kind="practice", secret=SECRET):
 
 def start(**kw):
     return json.dumps({"type": "start", "songs": SONGS, **kw})
+
+
+def running(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def closed(ws) -> int:
@@ -143,7 +152,48 @@ def test_silence_ends_it(monkeypatch):
     monkeypatch.setattr(practice, "IDLE_S", 0.2)
     with client().websocket_connect("/practice", headers=auth()) as ws:
         ws.send_text(start())
-        assert closed(ws) == 1000
+        assert closed(ws) == practice.IDLE_CODE
+
+
+def test_messages_without_sound_dont_keep_it_open(monkeypatch):
+    monkeypatch.setattr(practice, "IDLE_S", 0.3)
+    with client().websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        ws.receive_json()
+        ws.receive_json()
+        for _ in range(8):
+            ws.send_bytes(b"")
+            ws.send_text(json.dumps({"type": "here", "item": 0, "slide": 0}))
+            time.sleep(0.05)
+        assert closed(ws) == practice.IDLE_CODE
+
+
+def test_leaving_while_it_starts_ends_the_engine(monkeypatch):
+    left = []
+    real = practice.asyncio.create_subprocess_exec
+
+    async def spawn(*a, **k):
+        left.append(await real(*a, **k))
+        return left[-1]
+
+    monkeypatch.setattr(practice.asyncio, "create_subprocess_exec", spawn)
+    with client("import time; time.sleep(30)").websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        ws.receive_json()
+        ws.close()  # hung up; the server is still running
+        until = time.monotonic() + 5
+        while running(left[0].pid) and time.monotonic() < until:
+            time.sleep(0.05)
+        assert not running(left[0].pid)
+
+
+def test_a_song_opened_while_it_starts_is_heard():
+    with client('import time; time.sleep(0.3); out({"type": "listening"})').websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        ws.send_text(json.dumps({"type": "here", "item": 0, "slide": 1}))
+        ws.receive_json()
+        assert ws.receive_json() == {"type": "listening"}
+        assert ws.receive_json() == {"type": "here", "item": 0, "slide": 1}
 
 
 def test_one_left_on_ends_for_good(monkeypatch):

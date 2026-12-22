@@ -53,6 +53,8 @@ export function webLibrary(
   role = "owner",
 ): WebLibrary {
   const here = new Set<() => void>();
+  /** Each song's chart as last read, for lists: a big library has a lot of them. */
+  const readCharts = new Map<string, { json: string; meta: ChartMetaRow }>();
   const notify = () => {
     hooks.changedHere();
     for (const l of here) l();
@@ -278,20 +280,27 @@ export function webLibrary(
       for (const [id, f] of store.all("song")) {
         const chart = f.chart as Fields | undefined;
         if (!chart || typeof chart.chart_json !== "string") continue;
+        const key = typeof chart.original_key === "string" ? chart.original_key : null;
+        const read = readCharts.get(id);
+        if (read?.json === chart.chart_json) {
+          meta[id] = { ...read.meta, key };
+          continue;
+        }
         let parsed: { tempo?: unknown; time?: unknown; sections?: unknown } = {};
         try {
-          const read: unknown = JSON.parse(chart.chart_json);
-          if (read && typeof read === "object") parsed = read as typeof parsed;
+          const value: unknown = JSON.parse(chart.chart_json);
+          if (value && typeof value === "object") parsed = value as typeof parsed;
         } catch {
           // A chart that doesn't read still has its key.
         }
         const tempo = Number(parsed.tempo);
         meta[id] = {
-          key: typeof chart.original_key === "string" ? chart.original_key : null,
+          key,
           tempo: parsed.tempo != null && Number.isFinite(tempo) ? tempo : null,
           time: typeof parsed.time === "string" ? parsed.time : null,
           has_chords: hasChords(parsed),
         };
+        readCharts.set(id, { json: chart.chart_json, meta: meta[id] });
       }
       return meta;
     },

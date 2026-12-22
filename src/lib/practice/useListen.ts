@@ -72,7 +72,7 @@ export function useListen({
     if (!listener.current || sent.current === words) return;
     sent.current = words;
     heardIn.current = latest.current.songIdx;
-    listener.current.replace(JSON.parse(words) as PracticeSong[], [Math.max(0, latest.current.songIdx), 0]);
+    listener.current.replace(JSON.parse(words) as PracticeSong[], Math.max(0, latest.current.songIdx));
   }, [words]);
 
   // Another song opened by hand: start hearing it from there.
@@ -108,7 +108,10 @@ export function useListen({
 
   const tap = () => {
     if (listener.current) {
-      if (!following) return setFollowing(true);
+      if (!following) {
+        readAt.current = 0;
+        return setFollowing(true);
+      }
       listener.current.stop();
       return;
     }

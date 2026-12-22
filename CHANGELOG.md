@@ -10,6 +10,16 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Fixed: practice that used up its time could stop your organization's live services from listening online for a few minutes.
+- Fixed: on the practice chart, a song opened while Listen was still starting could be missed, and a song change could move the page under someone still scrolling. After losing its signal, a phone gets its place back even when five people are practising.
+- Changed: Listen turns off after a minute without any sound, and says so.
+- Fixed: on the iPhone app, a song whose words or order were changed for one service shows and follows that service's version.
+- Improved: on the iPhone app, trying a song in another key doesn't stop Listen.
+- Fixed: saying "No thanks" to one organization could join you to another that had also added you.
+- Fixed: a shared computer goes back to its own songs when the person who signs in isn't in the organization whose library is open.
+- Fixed: one failed request no longer hides adding people by email.
+- Improved: planning a service stays quick in a big library.
+
 ## 0.5.5 — 22 December 2026
 
 - New: **"Fits next" when you plan a service or practise.** After the service's last song, the song search offers up to three from your library in a close key, with a similar tempo or time signature, and says why. The web app does the same after the last line of a song you're practising on its own. It needs a chord chart with a key, tempo or time signature.

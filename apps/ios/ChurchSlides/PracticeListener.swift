@@ -94,14 +94,19 @@ final class PracticeListener {
     }
 
     /// The singing got to what's on the screen, or "Follow" was tapped.
-    func follow() { if !following { following = true } }
+    func follow() {
+        readAt = nil
+        if !following { following = true }
+    }
 
-    /// The songs' words changed (an edit came in): begin again with them.
+    /// The songs' words changed (an edit came in): begin again with them, from
+    /// the same place unless it's this song's words that changed.
     func replace(songs: [PracticeSong], itemId: String) {
         guard on, songs != self.songs else { return }
         guard let item = songs.firstIndex(where: { $0.itemId == itemId }) else { return off(nil) }
+        let same = self.songs.indices.contains(place.item) && self.songs[place.item] == songs[item]
         self.songs = songs
-        place = (item, 0)
+        place = (item, same ? place.slide : 0)
         track = nil
         if !paused { connect() }
     }
@@ -244,6 +249,7 @@ final class PracticeListener {
         4401: "Listening isn't available now.",
         4402: "Listening isn't available now.",
         4408: "Listening stopped after three hours.",
+        4410: "No sound for a minute, so listening stopped.",
         4429: "Too many people are practising now. Try again soon.",
     ]
 

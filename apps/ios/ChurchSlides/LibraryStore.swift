@@ -151,7 +151,7 @@ final class LibraryStore {
         (try? library?.practiceSongs(songId: songId, serviceId: serviceId)) ?? []
     }
 
-    func sungLines(_ songId: String) -> [SungLine] { (try? library?.sungLines(songId: songId)) ?? [] }
+    func sungLines(_ songId: String, item: String?) -> [SungLine] { (try? library?.sungLines(songId: songId, itemId: item)) ?? [] }
 
     func refreshAccount() async {
         accountState = await account.refresh()
@@ -266,7 +266,7 @@ final class LibraryStore {
     }
 
     func song(_ id: String) -> Song? { _ = revision; return try? library?.song(id: id) ?? nil }
-    func slides(_ id: String) -> [SongSlide] { _ = revision; return (try? library?.songSlides(id: id)) ?? [] }
+    func slides(_ id: String, item: String?) -> [SongSlide] { _ = revision; return (try? library?.songSlides(id: id, itemId: item)) ?? [] }
     func chart(_ id: String, key: String?) -> SongChart? { _ = revision; return try? library?.songChart(id: id, key: key) ?? nil }
     func service(_ id: String) -> ServiceDetail? { _ = revision; return try? library?.service(id: id) ?? nil }
 

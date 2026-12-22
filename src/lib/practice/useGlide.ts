@@ -55,6 +55,9 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
   const latest = useRef(glide);
   latest.current = glide;
   const handAt = useRef(-Infinity);
+  /** Whether the line sung was in view, last frame: kept from track to track,
+   * since a jump to what's on the screen comes as a new one. */
+  const onScreen = useRef(true);
   const track = glide?.track ?? null;
 
   useEffect(() => {
@@ -66,13 +69,13 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
     /** Where the last frame left it: anywhere else, someone scrolled. */
     let left = pos;
     let size = `${el.scrollHeight}:${el.clientHeight}`;
-    let onScreen = true;
     let last = performance.now();
     let frame = 0;
 
     const hand = () => {
       handAt.current = performance.now();
-      if (latest.current?.following) latest.current.onHand();
+      // Every time: someone still scrolling is still reading.
+      latest.current?.onHand();
     };
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
@@ -97,8 +100,8 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
 
       if (!g.following || now - handAt.current < HAND_REST_MS) {
         const seen = y >= el.scrollTop && y <= el.scrollTop + h * 0.9;
-        const reached = Math.abs(target - el.scrollTop) < REACHED_PX || (seen && !onScreen);
-        onScreen = seen;
+        const reached = Math.abs(target - el.scrollTop) < REACHED_PX || (seen && !onScreen.current);
+        onScreen.current = seen;
         if (!g.following && reached && now - handAt.current >= HAND_REST_MS) g.onReached();
         pos = left = el.scrollTop;
         return;

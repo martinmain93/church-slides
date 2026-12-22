@@ -46,6 +46,7 @@ const FINAL: Record<number, string> = {
   4401: "Listening isn't available now.",
   4402: "Listening isn't available now.",
   4408: "Listening stopped after three hours.",
+  4410: "No sound for a minute, so listening stopped.",
   4429: "Too many people are practising now. Try again soon.",
 };
 
@@ -67,6 +68,8 @@ export class PracticeListener {
   private stopped = false;
   private songs: PracticeSong[];
   private at: [number, number];
+  /** Another song was opened before it was listening: not told of it yet. */
+  private moved = false;
 
   constructor(private readonly o: ListenerOptions) {
     this.songs = o.songs;
@@ -98,13 +101,21 @@ export class PracticeListener {
   /** The person opened another song by hand. */
   here(item: number, slide: number): void {
     this.at = [item, slide];
-    if (this.state === "listening") this.ws?.send(JSON.stringify({ type: "here", item, slide }));
+    if (this.state === "listening") this.sayWhere();
+    else this.moved = true;
   }
 
-  /** The songs' words changed (an edit came in): begin again with them. */
-  replace(songs: PracticeSong[], at: [number, number]): void {
+  private sayWhere(): void {
+    this.moved = false;
+    this.ws?.send(JSON.stringify({ type: "here", item: this.at[0], slide: this.at[1] }));
+  }
+
+  /** The songs' words changed (an edit came in): begin again with them, from
+   * the same place unless it's this song's words that changed. */
+  replace(songs: PracticeSong[], item: number): void {
+    const same = JSON.stringify(this.songs[this.at[0]]) === JSON.stringify(songs[item]);
     this.songs = songs;
-    this.at = at;
+    this.at = [item, same ? this.at[1] : 0];
     if (this.ws) this.dropped();
   }
 
@@ -165,7 +176,8 @@ export class PracticeListener {
     const ws = new WebSocket(url);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
-    ws.onopen = () =>
+    ws.onopen = () => {
+      this.moved = false;
       ws.send(
         JSON.stringify({
           type: "start",
@@ -173,6 +185,7 @@ export class PracticeListener {
           songs: this.songs.map((s) => ({ ...s, slides: s.slides.map((w) => w.map((x) => x.slice(0, MAX_WORD))) })),
         }),
       );
+    };
     ws.onmessage = (e) => this.heard(String(e.data));
     ws.onclose = (e) => {
       const final = FINAL[e.code];
@@ -196,6 +209,7 @@ export class PracticeListener {
     if (m.type === "listening") {
       this.tries = 0;
       this.set("listening");
+      if (this.moved) this.sayWhere();
     } else if (m.type === "at") this.at = [m.item, m.slide];
     else if (m.type === "track") {
       this.o.onTrack({

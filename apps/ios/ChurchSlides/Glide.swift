@@ -136,7 +136,8 @@ final class GlideView: UIView {
             handAt = now
             position = nil
             // A finger resting on the chart isn't a scroll.
-            if scroller.isDragging, listener.following { listener.hand() }
+            // Every time: someone still scrolling is still reading.
+            if scroller.isDragging { listener.hand() }
             return
         }
         guard let track = listener.track(for: glide.itemId) else { return }

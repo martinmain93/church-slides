@@ -140,6 +140,7 @@ struct SongView: View {
     /// Words only, chosen once for this device (as the web keeps it).
     @AppStorage("songShowsWords") private var showWords = false
     @State private var keys: SongKeyInfo?
+    @State private var choosingKey = false
 
     /// "Played in G ×6 · A ×2 · last 7 Dec": nothing until there's history.
     private var playedLine: String? {
@@ -189,7 +190,7 @@ struct SongView: View {
                         .buttonStyle(.bordered)
                         .disabled(!store.permissions.editSongs)
                     }
-                    WordsView(slides: store.slides(id))
+                    WordsView(slides: store.slides(id, item: itemId))
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -236,12 +237,8 @@ struct SongView: View {
                 }
             } else if let chart, !showWords, chart.shownKey != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        // A preview: it leaves nothing behind.
-                        KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? chart.writtenKey, written: chart.writtenKey) { key in
-                            pickedKey = key
-                        }
-                    } label: {
+                    // Over the song, not in place of it: Listen carries on.
+                    Button { choosingKey = true } label: {
                         HStack(spacing: 4) {
                             KeyBadge(key: pickedKey ?? chart.shownKey ?? chart.writtenKey ?? "C", large: true)
                             if pickedKey != nil {
@@ -265,6 +262,17 @@ struct SongView: View {
                 }
             }
         }
+        .sheet(isPresented: $choosingKey) {
+            NavigationStack {
+                // A preview: it leaves nothing behind.
+                KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? chart?.writtenKey, written: chart?.writtenKey) { key in
+                    pickedKey = key
+                    choosingKey = false
+                }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosingKey = false } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: $editor, onDismiss: { pickedKey = nil }) { request in
             SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords) { _ in
                 showWords = false
@@ -283,7 +291,7 @@ struct SongView: View {
     /// Listen is offered here: an organization's, when its plan has it.
     private var listens: Bool { store.practiceAvailable }
 
-    private func readSung() { sung = store.sungLines(id) }
+    private func readSung() { sung = store.sungLines(id, item: itemId) }
 
     private func listen() {
         guard let org = store.organizationId else { return }
@@ -295,7 +303,7 @@ struct SongView: View {
                 frames.frames = [:]
                 pickedKey = nil
                 heard = song
-                sung = store.sungLines(song.songId)
+                sung = store.sungLines(song.songId, item: song.itemId)
             }
         }
     }

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 
 import { AccountSettings } from "@/components/settings/AccountSettings";
 import { TeamLibraryOpener } from "@/components/TeamLibraryOpener";
+import { announceAccount } from "@/lib/account";
 import { useAccountWatch } from "@/lib/accountWatch";
 import { Invitations } from "@/components/Invitations";
 import { ConfirmProvider } from "@/lib/confirm";
@@ -110,6 +111,32 @@ describe("showing the organization's library", () => {
     rerender(app(false, false, "No such organization."));
     expect(await screen.findByText(/no longer has access to Grace Chapel/)).toBeInTheDocument();
     expect(open).toHaveBeenCalledWith({ id: "this-computer" });
+  });
+
+  const graceOpen = [
+    { ...COMPUTER, open: false },
+    { id: "o1", name: "Grace Chapel", kind: "organization", open: true },
+  ];
+
+  it("goes back to it at the start, if the person was taken out while the app was closed", async () => {
+    const signedIn = await mockTauri.account_sign_in();
+    const none = { ...signedIn, memberships: [] };
+    vi.spyOn(mockTauri, "account_status").mockResolvedValue(none as never);
+    vi.spyOn(mockTauri, "account_refresh").mockResolvedValue(none as never);
+    vi.spyOn(mockTauri, "list_libraries").mockResolvedValue(graceOpen);
+    render(app(false, false));
+    await waitFor(() => expect(open).toHaveBeenCalledWith({ id: "this-computer" }));
+  });
+
+  it("goes back to it when someone in no organization signs in on a shared computer", async () => {
+    vi.spyOn(mockTauri, "list_libraries").mockResolvedValue(graceOpen);
+    render(app(false, false));
+    await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+    // signed out: the library stays as it was
+    expect(open).not.toHaveBeenCalled();
+    const signedIn = await mockTauri.account_sign_in();
+    act(() => announceAccount({ ...signedIn, memberships: [] } as never, true));
+    await waitFor(() => expect(open).toHaveBeenCalledWith({ id: "this-computer" }));
   });
 
   it("waits if a service or an edit starts while it's asking the server", async () => {

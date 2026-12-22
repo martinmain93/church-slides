@@ -124,7 +124,7 @@ mod tests {
         draft.body_text = "[Verse 1]\nAmazing grace\n\n[Chorus]\nHow sweet the sound\n".into();
         draft.slide_order = "C, V1".into();
         let id = lib.save_edited_song(blank(), draft).unwrap();
-        let slides = lib.song_slides(id.clone()).unwrap();
+        let slides = lib.song_slides(id.clone(), None).unwrap();
         let shown: Vec<_> = slides
             .iter()
             .map(|s| {

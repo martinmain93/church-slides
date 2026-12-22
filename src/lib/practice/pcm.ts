@@ -108,15 +108,20 @@ export async function openMic(send: (pcm: ArrayBuffer) => void, onLost: () => vo
   };
   source.connect(node);
   node.connect(audio.destination);
-  // A call or another app can pause it; the page coming back starts it again.
+  // A call, Siri or another app can pause it, with the page hidden or not:
+  // it starts again as soon as the browser lets it.
   const wake = () => {
-    if (document.visibilityState === "visible") void audio.resume?.().catch(() => undefined);
+    if (document.visibilityState === "visible" && audio.state !== "running" && audio.state !== "closed") void audio.resume?.().catch(() => undefined);
   };
   document.addEventListener("visibilitychange", wake);
+  audio.addEventListener?.("statechange", wake);
+  window.addEventListener("focus", wake);
   const close = () => {
     if (closed) return;
     closed = true;
     document.removeEventListener("visibilitychange", wake);
+    audio.removeEventListener?.("statechange", wake);
+    window.removeEventListener("focus", wake);
     node.onaudioprocess = null;
     node.disconnect();
     stream.getTracks().forEach((t) => t.stop());

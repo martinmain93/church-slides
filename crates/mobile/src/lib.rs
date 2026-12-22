@@ -695,12 +695,13 @@ impl Library {
 
     /// A song's slides in the order it's sung: its Order, or each section
     /// once as written when it has none.
-    pub fn song_slides(&self, id: String) -> Result<Vec<SongSlide>, CoreError> {
+    /// `item_id`: its place in a service, which may have slides of its own.
+    pub fn song_slides(&self, id: String, item_id: Option<String>) -> Result<Vec<SongSlide>, CoreError> {
         let Some(s) = self.db.get_song(&id)? else {
             return Ok(Vec::new());
         };
         Ok(
-            song_edit_order::resolve_slides(&s.body_text, s.slide_order.as_deref())
+            song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), self.own_slides(item_id)?.as_deref())
                 .into_iter()
                 .map(|sl| SongSlide {
                     section: sl.section.label(),
@@ -1160,7 +1161,7 @@ mod tests {
             first.title
         );
         assert!(lib.services().unwrap().is_empty());
-        let slides = lib.song_slides(first.id.clone()).unwrap();
+        let slides = lib.song_slides(first.id.clone(), None).unwrap();
         assert!(!slides.is_empty() && slides[0].starts_section);
     }
 
@@ -1404,7 +1405,7 @@ mod tests {
         assert_eq!(received.author, draft.author);
         assert_eq!(
             other
-                .song_slides(id.clone())
+                .song_slides(id.clone(), None)
                 .unwrap()
                 .first()
                 .unwrap()

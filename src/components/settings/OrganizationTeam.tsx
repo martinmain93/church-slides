@@ -32,9 +32,10 @@ export function OrganizationTeam({
   const confirm = useConfirm();
   const manage = canManageTeam(membership.role);
   const [members, setMembers] = useState<Member[] | null>(null);
-  // Added by email, not signed in yet. Null until known, and on a server that
-  // can't add by email: then only the link is offered.
+  // Added by email, not signed in yet. Null until known.
   const [pending, setPending] = useState<PendingMember[] | null>(null);
+  /** Couldn't be asked: people can still be added, and it's asked again. */
+  const [missed, setMissed] = useState(false);
   const [email, setEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<Role>("member");
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
@@ -46,7 +47,17 @@ export function OrganizationTeam({
     let live = true;
     api.listMembers(membership.orgId).then((r) => live && setMembers(r.members), fail);
     setPending(null);
-    if (manage) api.listPendingMembers(membership.orgId).then((r) => live && setPending(r.pending), () => undefined);
+    setMissed(false);
+    if (manage) {
+      api.listPendingMembers(membership.orgId).then(
+        (r) => live && setPending(r.pending),
+        () => {
+          if (!live) return;
+          setPending([]);
+          setMissed(true);
+        },
+      );
+    }
     return () => {
       live = false;
     };
@@ -54,7 +65,7 @@ export function OrganizationTeam({
   }, [membership.orgId, manage]);
 
   // Watching for someone to join: look again on coming back, and meanwhile.
-  const expecting = (pending?.length ?? 0) > 0;
+  const expecting = missed || (pending?.length ?? 0) > 0;
   useEffect(() => {
     if (!expecting) return;
     let live = true;
@@ -65,6 +76,7 @@ export function OrganizationTeam({
           if (!live) return;
           setMembers(m.members);
           setPending(p.pending);
+          setMissed(false);
         },
         () => undefined,
       );
