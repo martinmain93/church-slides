@@ -15,6 +15,7 @@ refuses to release a version that has no entry here.
 - Changed: a service from **this computer's own library** no longer goes to your organization's band links. Open your organization's library before starting to include them; the band screens panel says so.
 - Fixed: on the web, an empty song list pointed to a button by the wrong description, and to people who couldn't use it. Now only the owner is told, and it names the button.
 - Improved: adding to a service, a song that's already in it now opens to **Add again** and **Remove from service** with one click or tap. On a phone, **Done** goes back to the service, where an X did.
+- Improved: a song's key is always a circle, whether it's G or F#m.
 - Improved: the first time an organization's library downloads, the app says it's downloading rather than looking empty.
 - Fixed: starting the app without the internet could show a technical network message under the library's name instead of "Offline".
 

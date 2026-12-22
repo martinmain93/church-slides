@@ -1229,7 +1229,7 @@ export function ServiceBuilder({
                       )}
                     </div>
                     {songKey && (
-                      <KeyBadge songKey={songKey} className="size-5 shrink-0 text-[10px]" />
+                      <KeyBadge songKey={songKey} className={phone ? "size-6 text-[11px]" : "size-5 text-[10px]"} />
                     )}
                     {alreadyIn && (
                       <span title="In the service">

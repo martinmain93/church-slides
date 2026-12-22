@@ -1,19 +1,10 @@
 import { keyColor } from "@/lib/chords/keyColor";
 import { cn } from "@/lib/utils";
 
-/** A song's key as white text in that key's colour (see `keyColor`).
- * A size class such as `size-6` sets the height. It widens for "F#m", unless
- * `circle` keeps every key the same round badge. */
-export function KeyBadge({
-  songKey,
-  className = "",
-  circle = false,
-}: {
-  songKey: string;
-  className?: string;
-  circle?: boolean;
-}) {
-  const sized = className.replace(/\bsize-(\S+)/, circle ? "h-$1 w-$1" : "h-$1 min-w-$1");
+/** A song's key as white text in that key's colour (see `keyColor`): always a
+ * circle, "F#m" as much as "G", so a column of them lines up. A size class
+ * such as `size-6` sets it, with the text size for one or two characters. */
+export function KeyBadge({ songKey, className = "" }: { songKey: string; className?: string }) {
   return (
     <span
       title={`Key of ${songKey}`}
@@ -21,13 +12,12 @@ export function KeyBadge({
       aria-label={`Key of ${songKey}`}
       data-testid="key-badge"
       className={cn(
-        "inline-flex shrink-0 items-center justify-center rounded-full font-semibold tracking-tight text-white",
-        circle ? "overflow-hidden px-0.5 text-[10px] leading-none" : "h-8 min-w-8 px-1.5 text-xs",
-        sized,
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-semibold leading-none tracking-tight text-white",
+        className,
       )}
       style={{ backgroundColor: keyColor(songKey) }}
     >
-      {songKey}
+      {songKey.length > 2 ? <span className="text-[0.8em] tracking-tighter">{songKey}</span> : songKey}
     </span>
   );
 }
