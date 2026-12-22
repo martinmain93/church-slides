@@ -37,6 +37,15 @@ export interface WebLibrary extends LibrarySource {
 const byTitle = (a: { title: string }, b: { title: string }) =>
   a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true });
 
+/** Whether a stored chart has chords; one that isn't shaped right has none. */
+function hasChords(chart: { sections?: unknown }): boolean {
+  try {
+    return Array.isArray(chart.sections) && chartHasChords(chart as ChordChart);
+  } catch {
+    return false;
+  }
+}
+
 export function webLibrary(
   store: RecordStore,
   hooks: { changedHere: () => void; onChange: (listener: () => void) => () => void },
@@ -281,7 +290,7 @@ export function webLibrary(
           key: typeof chart.original_key === "string" ? chart.original_key : null,
           tempo: parsed.tempo != null && Number.isFinite(tempo) ? tempo : null,
           time: typeof parsed.time === "string" ? parsed.time : null,
-          has_chords: Array.isArray(parsed.sections) && chartHasChords(parsed as unknown as ChordChart),
+          has_chords: hasChords(parsed),
         };
       }
       return meta;

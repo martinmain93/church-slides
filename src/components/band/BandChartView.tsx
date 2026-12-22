@@ -57,6 +57,8 @@ export interface BandChartProps {
   beforeStrip?: ReactNode;
   /** Practice: what to show above a song's chart (its order, its credits). */
   songInfo?: (song: BandSong) => ReactNode;
+  /** Practice: what to show after a song's last line. */
+  afterSong?: ReactNode;
   /** Practice: glide with the singing. */
   glide?: Glide;
   /** Shown instead of the chart when there's nothing to show yet. */
@@ -83,6 +85,7 @@ export function BandChartView({
   settingsExtra,
   beforeStrip,
   songInfo,
+  afterSong,
   glide,
   empty,
   footer,
@@ -158,6 +161,7 @@ export function BandChartView({
         ) : (
           empty
         )}
+        {song && !empty && !live && afterSong}
       </main>
       {footer}
     </div>

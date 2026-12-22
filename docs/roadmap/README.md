@@ -115,9 +115,9 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
   its own model. Story and design:
   [PRACTICE_LISTENING](PRACTICE_LISTENING.md)
   ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 3 and 4).
-- **"Fits next" when planning and practising**: built for the live leader
-  screen only; show it in the service builder and in practice too
-  ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 5).
+- **"Fits next" on the iPhone app**: the live leader screen, the service
+  builder and the web's practice have it; the iPhone needs the scoring in the
+  shared core ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 5).
 - **Vocal range**: warn when a key sits outside the leader's range, and
   suggest one that fits.
 - **Suggestions that learn the leader's habits**: rank "Fits next" by what

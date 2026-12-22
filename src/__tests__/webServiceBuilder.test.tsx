@@ -59,6 +59,43 @@ const order = () => {
   return list ? within(list).queryAllByRole("listitem").map((li) => li.textContent) : [];
 };
 
+/** A chart that says only its key, tempo and time, with one chord to move. */
+const chartOf = (key: string, tempo: number) => ({
+  chart_json: JSON.stringify({
+    version: 1, key, tempo, time: "4/4",
+    sections: [{ label: "Verse 1", stanzas: [[{ text: "Amazing grace", chords: [{ chord: key, pos: 0 }] }]] }],
+  }),
+  original_key: key, source_format: "chordpro", source_text: null,
+});
+
+describe("Fits next while planning", () => {
+  it("offers what follows the last song, adds it in the key that suits, and moves on", async () => {
+    const lib = await library();
+    const first = await lib.createSong({ title: "First Song", body_text: GRACE });
+    await lib.saveChart(first, chartOf("G", 72) as never);
+    const near = await lib.createSong({ title: "Near Song", body_text: HOLY });
+    await lib.saveChart(near, chartOf("F", 72) as never);
+    await lib.createSong({ title: "No Chart", body_text: HOLY });
+    // One that doesn't read right leaves the others be.
+    const damaged = await lib.createSong({ title: "Damaged", body_text: HOLY });
+    await lib.saveChart(damaged, { ...chartOf("B", 200), chart_json: '{"sections":[{}]}' } as never);
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, first);
+    await open(lib, id);
+    fireEvent.click(screen.getByTestId("add-to-service"));
+    const fits = await screen.findByTestId("fits-next");
+    expect(within(fits).getAllByRole("listitem").map((li) => li.textContent)).toEqual([
+      expect.stringContaining("Play in G (+2), same tempo, also 4/4"),
+    ]);
+    fireEvent.click(within(fits).getByRole("button", { name: "Add Near Song" }));
+    // In the service's key for it, and gone from the list.
+    await waitFor(async () => expect((await lib.getSetlist(id))?.items[1]).toMatchObject({ song_id: near, song_key: "G" }));
+    await waitFor(() => expect(screen.queryByTestId("fits-next")).toBeNull());
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search songs" }), { target: { value: "grace" } });
+    expect(screen.queryByTestId("fits-next")).toBeNull();
+  });
+});
+
 describe("the web service page is the desktop's builder", () => {
   it("adds a song from the search on a phone", async () => {
     const lib = await library();
