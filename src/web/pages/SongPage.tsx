@@ -115,7 +115,7 @@ export function SongPage({
             {(listenAddress || listen.state !== "off") && song && <ListenButton listen={listen} />}
             {editSongs && song && (
               <a
-                href={href({ page: "edit-song", id: song.songId })}
+                href={href({ page: "edit-song", id: song.songId, from, item: from ? song.itemId : null })}
                 className={iconButtonClass}
                 aria-label="Edit song"
                 title="Edit"

@@ -112,13 +112,13 @@ struct Hit {
     chord: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct CanonChord {
     pos: usize,
     chord: String,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 struct CanonLine {
     text: String,
     chords: Vec<CanonChord>,
@@ -189,7 +189,7 @@ pub fn chart_on_words(body: &str, chart_json: Option<&str>) -> Option<String> {
     if body_words.len() == stream.len() && body_words.iter().zip(&stream).all(|(a, b)| *a == b.norm) {
         return None;
     }
-    paint(&mut lines, &stream);
+    let spans = paint(&mut lines, &stream);
     // Only when the chords found their words: a chart for other words (a
     // different arrangement, another song's sheet) is shown as it is.
     let on_words = stream.iter().filter(|w| !w.symbols.is_empty()).count();
@@ -197,7 +197,7 @@ pub fn chart_on_words(body: &str, chart_json: Option<&str>) -> Option<String> {
     if on_words == 0 || placed * 10 < on_words * 8 {
         return None;
     }
-    redrawn(&root, &lines, |l, sections| sections.last().map(|s| s.label.as_str()) != Some(l.chart_label.as_str()))
+    redrawn(&root, &lines, &spans, |l, sections| sections.last().map(|s| s.label.as_str()) != Some(l.chart_label.as_str()))
 }
 
 /// The chart drawn on a service's own slides, one stanza a slide in the order
@@ -214,36 +214,62 @@ pub fn chart_on_slides(slides: &[crate::song_edit_order::OrderedSlide], chart_js
     if stream.is_empty() || too_long(&lines, stream.len()) {
         return None;
     }
-    paint(&mut lines, &stream);
-    paint_lines_alone(&mut lines, &stream);
+    let mut spans = paint(&mut lines, &stream);
+    paint_lines_alone(&mut lines, &stream, &mut spans);
     if lines.iter().flat_map(|l| &l.words).all(|w| w.chords.is_empty()) {
         return None;
     }
-    redrawn(&root, &lines, |l, _| !l.section.is_empty())
+    redrawn(&root, &lines, &spans, |l, _| !l.section.is_empty())
 }
 
-/// `lines`, with their chords, as a chart in `root`'s key. `starts`: whether a
-/// slide's first line begins a section.
-fn redrawn(root: &Value, lines: &[BodyLine], starts: impl Fn(&BodyLine, &[CanonSection]) -> bool) -> Option<String> {
-    let mut sections: Vec<CanonSection> = Vec::new();
-    let mut current: Option<usize> = None;
-    for l in lines {
-        if current != Some(l.slide) {
-            current = Some(l.slide);
-            if sections.is_empty() || starts(l, &sections) {
-                sections.push(CanonSection { label: l.chart_label.clone(), stanzas: Vec::new() });
-            }
-            sections.last_mut()?.stanzas.push(Vec::new());
+/// `lines`, with their chords, as a chart in `root`'s key. Lines of chords
+/// alone (an intro, a turnaround) follow the slide they're played after.
+/// `starts`: whether a slide's first line begins a section.
+fn redrawn(
+    root: &Value,
+    lines: &[BodyLine],
+    spans: &[Span],
+    starts: impl Fn(&BodyLine, &[CanonSection]) -> bool,
+) -> Option<String> {
+    let stream = stream_of(root);
+    let runs = instrumentals_of(root);
+    let mut sections: Vec<CanonSection> = runs
+        .iter()
+        .filter(|r| r.before_word == 0)
+        .map(|r| CanonSection { label: r.label.clone(), stanzas: vec![r.lines.clone()] })
+        .collect();
+    let slides: Vec<&[BodyLine]> = lines.chunk_by(|a, b| a.slide == b.slide).collect();
+    let mut any = false;
+    for (i, slide) in slides.iter().enumerate() {
+        let first = &slide[0];
+        if !any || starts(first, &sections) {
+            sections.push(CanonSection { label: first.chart_label.clone(), stanzas: Vec::new() });
+            any = true;
         }
-        let chords = l
-            .words
+        let stanza = slide
             .iter()
-            .flat_map(|w| {
-                let pos = w.token_start + w.letter_offset;
-                w.chords.split_whitespace().map(move |c| CanonChord { pos, chord: c.to_string() })
+            .map(|l| CanonLine {
+                text: l.text.clone(),
+                chords: l
+                    .words
+                    .iter()
+                    .flat_map(|w| {
+                        let pos = w.token_start + w.letter_offset;
+                        w.chords.split_whitespace().map(move |c| CanonChord { pos, chord: c.to_string() })
+                    })
+                    .collect(),
             })
             .collect();
-        sections.last_mut()?.stanzas.last_mut()?.push(CanonLine { text: l.text.clone(), chords });
+        sections.last_mut()?.stanzas.push(stanza);
+        let goes_on = slides.get(i + 1).is_some_and(|n| !starts(&n[0], &sections));
+        for run in runs.iter().filter(|r| played_after(r, i, spans, &stream)) {
+            // In the middle of a section it stays in it, so the section isn't cut in two.
+            if goes_on || sections.last()?.label == run.label {
+                sections.last_mut()?.stanzas.push(run.lines.clone());
+            } else {
+                sections.push(CanonSection { label: run.label.clone(), stanzas: vec![run.lines.clone()] });
+            }
+        }
     }
     let chart = CanonChart {
         version: 1,
@@ -253,6 +279,70 @@ fn redrawn(root: &Value, lines: &[BodyLine], starts: impl Fn(&BodyLine, &[CanonS
         sections,
     };
     serde_json::to_string(&chart).ok()
+}
+
+/// The first and last chart words a slide holds, once it's been found.
+type Span = Option<(usize, usize)>;
+
+/// Lines of chords alone, together: `before_word` is the next sung word's
+/// place in the stream.
+struct Instrumental {
+    before_word: usize,
+    label: String,
+    lines: Vec<CanonLine>,
+}
+
+fn instrumentals_of(root: &Value) -> Vec<Instrumental> {
+    let mut out: Vec<Instrumental> = Vec::new();
+    let mut words = 0;
+    for sec in root.get("sections").and_then(|s| s.as_array()).into_iter().flatten() {
+        let label = sec.get("label").and_then(|l| l.as_str()).unwrap_or("");
+        for stanza in sec.get("stanzas").and_then(|s| s.as_array()).into_iter().flatten() {
+            let mut run = Vec::new();
+            for line in stanza.as_array().into_iter().flatten() {
+                let text = line.get("text").and_then(|t| t.as_str()).unwrap_or("");
+                let n = chart_tokens(text).len();
+                if n > 0 {
+                    if !run.is_empty() {
+                        out.push(Instrumental { before_word: words, label: label.to_string(), lines: std::mem::take(&mut run) });
+                    }
+                    words += n;
+                    continue;
+                }
+                let chords: Vec<CanonChord> = line
+                    .get("chords")
+                    .and_then(|c| c.as_array())
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| {
+                        let pos = c.get("pos")?.as_f64()?.max(0.0) as usize;
+                        Some(CanonChord { pos, chord: c.get("chord")?.as_str()?.to_string() })
+                    })
+                    .collect();
+                if !chords.is_empty() {
+                    run.push(CanonLine { text: text.to_string(), chords });
+                }
+            }
+            if !run.is_empty() {
+                out.push(Instrumental { before_word: words, label: label.to_string(), lines: run });
+            }
+        }
+    }
+    out
+}
+
+/// Whether `run` comes right after this slide: the slide ends on the word
+/// before it, or on that word's line when the line's end was reworded (and the
+/// next slide doesn't carry the line on).
+fn played_after(run: &Instrumental, slide: usize, spans: &[Span], stream: &[StreamWord]) -> bool {
+    let (Some(before), Some(Some((_, last)))) = (run.before_word.checked_sub(1), spans.get(slide).copied()) else {
+        return false;
+    };
+    let line = |w: usize| stream.get(w).map(|w| (w.section, w.stanza, w.line));
+    last == before
+        || (last < before
+            && line(last) == line(before)
+            && !spans.get(slide + 1).copied().flatten().is_some_and(|(first, _)| first > last && line(first) == line(before)))
 }
 
 /// Put `symbols` on the word at `line` / `word` (empty removes them).
@@ -370,43 +460,45 @@ pub fn place_word_chord(
     ))
 }
 
-fn paint(lines: &mut [BodyLine], stream: &[StreamWord]) {
+/// Each slide's chords on its words, and which chart words each one holds.
+fn paint(lines: &mut [BodyLine], stream: &[StreamWord]) -> Vec<Span> {
     let mut hint = 0i64;
     let slides = lines.last().map(|l| l.slide + 1).unwrap_or(0);
-    for slide in 0..slides {
+    let mut spans = vec![None; slides];
+    for (slide, span) in spans.iter_mut().enumerate() {
         let targets = slide_targets(lines, slide);
-        let norms: Vec<&str> = targets.iter().map(|t| t.norm.as_str()).collect();
-        let Some(at) = locate(stream, &norms, hint) else {
-            continue;
-        };
-        hint = at as i64 + norms.len() as i64;
-        for (t, si) in targets.iter().zip(align(stream, at, &norms)) {
-            if let Some(si) = si {
-                lines[t.global_line].words[t.word].chords = stream[si].symbols.join(" ");
-            }
-        }
+        paint_run(lines, stream, &targets, &mut hint, span);
+    }
+    spans
+}
+
+/// Find `targets` in the chart and put its chords on them.
+fn paint_run(lines: &mut [BodyLine], stream: &[StreamWord], targets: &[Target], hint: &mut i64, span: &mut Span) {
+    let norms: Vec<&str> = targets.iter().map(|t| t.norm.as_str()).collect();
+    let Some(at) = locate(stream, &norms, *hint) else { return };
+    *hint = at as i64 + norms.len() as i64;
+    for (t, si) in targets.iter().zip(align(stream, at, &norms)) {
+        let Some(si) = si else { continue };
+        lines[t.global_line].words[t.word].chords = stream[si].symbols.join(" ");
+        *span = Some(span.map_or((si, si), |(a, b)| (a.min(si), b.max(si))));
     }
 }
 
+/// A line by itself has to be this long to be found: a shorter one is in many
+/// places.
+const ALONE_WORDS: usize = 3;
+
 /// For slides `paint` didn't find: a line added to a short slide, or lines of
 /// two sections put together. Each of its lines is looked for by itself.
-fn paint_lines_alone(lines: &mut [BodyLine], stream: &[StreamWord]) {
-    let slides = lines.last().map(|l| l.slide + 1).unwrap_or(0);
-    for slide in 0..slides {
-        if lines.iter().filter(|l| l.slide == slide).flat_map(|l| &l.words).any(|w| !w.chords.is_empty()) {
+fn paint_lines_alone(lines: &mut [BodyLine], stream: &[StreamWord], spans: &mut [Span]) {
+    for (slide, span) in spans.iter_mut().enumerate() {
+        if span.is_some() {
             continue;
         }
         let targets = slide_targets(lines, slide);
         let mut hint = 0i64;
-        for line in targets.chunk_by(|a, b| a.global_line == b.global_line) {
-            let norms: Vec<&str> = line.iter().map(|t| t.norm.as_str()).collect();
-            let Some(at) = locate(stream, &norms, hint) else { continue };
-            hint = at as i64 + norms.len() as i64;
-            for (t, si) in line.iter().zip(align(stream, at, &norms)) {
-                if let Some(si) = si {
-                    lines[t.global_line].words[t.word].chords = stream[si].symbols.join(" ");
-                }
-            }
+        for line in targets.chunk_by(|a, b| a.global_line == b.global_line).filter(|l| l.len() >= ALONE_WORDS) {
+            paint_run(lines, stream, line, &mut hint, span);
         }
     }
 }

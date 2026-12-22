@@ -20,6 +20,7 @@ import time
 import uuid
 from pathlib import Path
 
+import numpy as np
 import tokens
 
 log = logging.getLogger("speech_server")
@@ -32,6 +33,11 @@ READY_WITHIN_S = 60.0
 #: left open holds a GPU, and so would one that kept coming back.
 IDLE_S = 60.0
 IDLE_CODE = 4410
+#: The same for one that sends nothing but a quiet room (a phone left on a
+#: music stand): this long without a sound as loud as this, of 1.0. Someone
+#: singing near a phone is ten times as loud.
+QUIET_S = 5 * 60.0
+QUIET_LEVEL = 0.003
 #: Someone who left it on: closed after this long, whatever it hears.
 LONGEST_S = 3 * 60 * 60.0
 #: What one listener may send. A long service is about 12 songs.
@@ -44,6 +50,9 @@ MAX_FRAME_BYTES = 32000
 #: Audio may run this far ahead of the wall clock (a phone catching up).
 AHEAD_S = 10.0
 FASTER_THAN = 1.5
+#: Messages it may send: the apps send about ten a second.
+MESSAGES_PER_S = 40
+MESSAGES_AHEAD = 400
 #: How often its time is reported, and whether it may go on asked.
 REPORT_EVERY_S = 60.0
 HEADER = struct.Struct(">cI")
@@ -102,6 +111,12 @@ def place(item, slide, songs: list) -> list[int]:
     if not 0 <= item < len(songs):
         raise ValueError("no such song")
     return [item, max(0, min(int(slide), max(0, len(songs[item]["slides"]) - 1)))]
+
+
+def loud(pcm: bytes) -> bool:
+    """Whether 16-bit sound is more than a quiet room."""
+    x = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+    return bool(len(x)) and float(np.sqrt(np.mean(x * x))) > QUIET_LEVEL
 
 
 class Beside:
@@ -258,7 +273,8 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                     early.append(msg)
                     recv = asyncio.ensure_future(ws.receive())
             log.info("practice listening listener=%s after %.1f s", listener, time.monotonic() - opened)
-            began = heard = time.monotonic()
+            began = heard = louder = time.monotonic()
+            messages = 0
             while True:
                 if time.monotonic() - opened > LONGEST_S:
                     code = 4408
@@ -281,6 +297,9 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                     if msg["type"] == "websocket.disconnect":
                         break
                     recv = asyncio.ensure_future(ws.receive())
+                messages += 1
+                if messages > MESSAGES_PER_S * (time.monotonic() - began) + MESSAGES_AHEAD:
+                    raise ValueError("too many messages")
                 if msg.get("text") is not None:
                     m = json.loads(msg["text"][:1000])
                     if m.get("type") == "end":
@@ -288,12 +307,19 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                     if m.get("type") == "here":
                         item, slide = place(m["item"], m["slide"], start["songs"])
                         to_engine(b"J", json.dumps({"type": "here", "item": item, "slide": slide}).encode())
+                        await engine.stdin.drain()
+                        louder = time.monotonic()
                     continue
                 data = msg.get("bytes") or b""
                 if len(data) % 2 or len(data) > MAX_FRAME_BYTES:
                     raise ValueError("not 16-bit audio of at most 1 s")
                 if data:
                     heard = time.monotonic()
+                if loud(data):
+                    louder = time.monotonic()
+                elif time.monotonic() - louder > QUIET_S:
+                    code = IDLE_CODE
+                    break
                 samples += len(data) // 2
                 if samples / 16000 > FASTER_THAN * (time.monotonic() - began) + AHEAD_S:
                     raise ValueError("audio faster than real time")

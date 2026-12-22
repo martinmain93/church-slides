@@ -419,7 +419,7 @@ function OrgLibrary({
 function whereabouts(route: Route): Whereabouts {
   if (route.page === "service") return { serviceId: route.id };
   if (route.page === "song") return { songId: route.id, serviceId: route.from ?? undefined };
-  if (route.page === "edit-song") return { songId: route.id ?? undefined };
+  if (route.page === "edit-song") return { songId: route.id ?? undefined, serviceId: route.from ?? undefined };
   return {};
 }
 
@@ -452,7 +452,7 @@ function page(
         />
       );
     case "edit-song":
-      return perms.editSongs ? <SongEditorPage id={route.id} /> : <Empty>Your role can&apos;t edit songs.</Empty>;
+      return perms.editSongs ? <SongEditorPage id={route.id} from={route.from ?? null} itemId={route.item ?? null} /> : <Empty>Your role can&apos;t edit songs.</Empty>;
     case "services":
       return <ServicesPage />;
     case "service":

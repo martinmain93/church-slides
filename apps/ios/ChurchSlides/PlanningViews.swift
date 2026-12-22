@@ -271,7 +271,7 @@ struct ServiceView: View {
                 pending.token += 1
                 undo = pending
             } else {
-                undo = ItemUndo(before: items.map(\.id), items: taken, token: 0)
+                undo = ItemUndo(before: items.map(\.id), items: taken, title: items.first { $0.id == ids[0] }?.title ?? "", token: 0)
             }
             error = nil
         case let .failure(e):
@@ -308,10 +308,12 @@ struct ServiceView: View {
 private struct ItemUndo {
     var before: [String]
     var items: [HeldServiceItem]
+    /// The first one's name.
+    var title: String
     var token: Int
 }
 
-/// "Removed", with Undo, along the bottom of the service and its Add list.
+/// What was removed, with Undo, along the bottom of the service and its Add list.
 private struct UndoBar: View {
     let undo: ItemUndo?
     let restore: () -> Void
@@ -319,7 +321,7 @@ private struct UndoBar: View {
     var body: some View {
         if let undo, !undo.items.isEmpty {
             HStack {
-                Text(undo.items.count == 1 ? "Removed" : "Removed \(undo.items.count)")
+                Text(undo.items.count == 1 ? "Removed \(undo.title.isEmpty ? "it" : undo.title)" : "Removed \(undo.items.count)")
                 Spacer()
                 Button("Undo", action: restore)
             }
@@ -439,7 +441,8 @@ private struct AddSongsList: View {
             get: { repeatItem != nil }, set: { if !$0 { repeatItem = nil } }
         ), titleVisibility: .visible, presenting: repeatItem) { item in
             Button("Add again") { insert(item) }
-            if case let .song(song) = item {
+            // In more than once, which one goes is chosen in the service.
+            if case let .song(song) = item, store.service(serviceId)?.items.filter({ $0.songId == song.id }).count == 1 {
                 Button("Remove from service", role: .destructive) { removeSong(song.id) }
             }
             Button("Cancel", role: .cancel) {}

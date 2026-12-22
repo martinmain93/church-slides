@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/lib/confirm";
+import { accountStatus } from "@/lib/account";
 import { canMoveLibrary, moveLibraryInto, openLibrary } from "@/lib/tauri";
 import { leaveOthersLibrary, moveOffer, movedMessage, openTeamLibrary, SHOW_OWN_LIBRARY, SHOW_TEAM_LIBRARY, type TeamOrg } from "@/lib/teamLibrary";
 import { useToast } from "@/lib/toast";
@@ -86,7 +87,12 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
   }
 
   async function backToOwn(from: TeamOrg) {
+    const mine = request.current;
+    // It may have waited: they can be back in it by now.
+    const now = await accountStatus().catch(() => null);
+    if (request.current !== mine || heldNow.current) return;
     setLeft(null);
+    if (now?.memberships.some((m) => m.orgId === from.orgId)) return;
     try {
       await openLibrary("this-computer");
       onOpened();

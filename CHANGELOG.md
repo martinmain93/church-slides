@@ -12,8 +12,8 @@ refuses to release a version that has no entry here.
 
 - Fixed: practice that used up its time could stop your organization's live services from listening online for a few minutes.
 - Fixed: on the practice chart, a song opened while Listen was still starting could be missed, and a song change could move the page under someone still scrolling. After losing its signal, a phone gets its place back even when everyone's places are taken.
-- Changed: Listen turns off after a minute without any sound, and says so.
-- Fixed: on the iPhone app, a song whose words or order were changed for one service shows and follows that service's version, with its chords. Editing a song from a service now says that it changes the song in your library.
+- Changed: Listen turns off after five minutes in a quiet room, and says so.
+- Fixed: on the iPhone app, a song whose words or order were changed for one service shows and follows that service's version, with its chords. Editing a song's words from a service now says that it changes the song in your library.
 - Improved: on the iPhone app, trying a song in another key doesn't stop Listen.
 - Fixed: saying "No thanks" to one organization could join you to another that had also added you.
 - Fixed: a shared computer goes back to its own songs when the person who signs in isn't in the organization whose library is open.
@@ -21,6 +21,11 @@ refuses to release a version that has no entry here.
 - Fixed: a song added from "Fits next" goes in the key it was suggested in. Before, it could go in its usual key instead.
 - Fixed: removing one person while they were listening could stop others in the organization from listening for a few minutes.
 - Improved: on the iPhone app, Songs and Add look for songs just added on another device when you open them.
+- Fixed: in the web app and on band screens, a song whose words were changed for one service keeps its chords. Before, adding a line could take a whole verse's chords away.
+- Fixed: if someone is taken out of an organization and added back during a service, the computer stays on its songs.
+- Improved: in Settings → Account → Team, change the role of someone who hasn't joined yet on their own row, and undo removing them.
+- Improved: in the web app, editing a song from a service says that it changes the song in your library, and Back returns to the service. On the iPhone app, a service marks its edited songs.
+- Changed: when a song is in a service more than once, choose which one to remove in the service itself.
 - Improved: planning a service stays quick in a big library.
 
 ## 0.5.5 — 22 December 2026

@@ -122,20 +122,22 @@ impl Library {
         let chart = stored.and_then(|row| shown_chart(&s.body_text, own.as_deref(), &row.chart_json));
         let slides = song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), own.as_deref());
         let mut lines = sung_lines(&slides, chart.as_ref());
-        if chart.is_some() && own.as_deref().and_then(song_edit_order::own_slides).is_some() {
-            // Drawn on these very slides (`chart_on_slides`): a stanza each.
-            let mut section = 0;
-            let places: Vec<(u32, u32)> = slides
+        if let (Some(chart), true) = (&chart, own.as_deref().and_then(song_edit_order::own_slides).is_some()) {
+            // Drawn on these very slides (`chart_on_slides`): a stanza each,
+            // with the lines of chords alone between them.
+            let chords_alone = |st: &Vec<chords::ChartLine>| {
+                st.iter().all(|l| l.text.trim().is_empty()) && st.iter().any(|l| !l.chords.is_empty())
+            };
+            let places: Vec<(u32, u32)> = chart
+                .sections
                 .iter()
                 .enumerate()
-                .map(|(i, sl)| {
-                    section += u32::from(i > 0 && sl.order_in_section == 0);
-                    (section, sl.order_in_section as u32)
-                })
+                .flat_map(|(i, sec)| sec.stanzas.iter().enumerate().map(move |(j, st)| (i as u32, j as u32, st)))
+                .filter(|(_, _, st)| !chords_alone(st))
+                .map(|(section, stanza, _)| (section, stanza))
                 .collect();
             for l in &mut lines {
-                let (section, stanza) = places[l.slide as usize];
-                l.chart = Some(ChartPlace { section, stanza, line: l.line });
+                l.chart = places.get(l.slide as usize).map(|&(section, stanza)| ChartPlace { section, stanza, line: l.line });
             }
         }
         Ok(lines)
@@ -344,7 +346,9 @@ mod tests {
     #[test]
     fn a_services_own_words_are_on_its_chart_and_followed_there() {
         let chart = r#"{"version":1,"key":"G","sections":[
+            {"label":"Intro","stanzas":[[{"text":"","chords":[{"pos":0,"chord":"D"}]}]]},
             {"label":"Verse 1","stanzas":[[{"text":"Morning light is breaking","chords":[{"pos":0,"chord":"G"}]}]]},
+            {"label":"Interlude","stanzas":[[{"text":"","chords":[{"pos":0,"chord":"Em"},{"pos":4,"chord":"C"}]}]]},
             {"label":"Chorus","stanzas":[[{"text":"Sing it out","chords":[{"pos":0,"chord":"C"}]}]]}]}"#;
         let dir = tempfile::tempdir().unwrap();
         let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
@@ -361,14 +365,17 @@ mod tests {
         assert!(lib.service(service).unwrap().unwrap().items[0].own_version);
         let shown = lib.song_chart(song.clone(), Some(item.id.clone()), None).unwrap().unwrap();
         let text = |s: usize, l: usize| (shown.sections[s].stanzas[0][l].lyrics.trim().to_string(), shown.sections[s].stanzas[0][l].chords.clone());
-        assert_eq!(shown.sections.len(), 3);
-        assert_eq!(text(0, 0), ("Sing it out".into(), "C".into()));
-        assert_eq!(text(1, 0), ("Quietly we gather".into(), "".into()));
-        assert_eq!(text(1, 1), ("Morning light is breaking".into(), "G".into()));
-        assert_eq!(text(2, 0), ("Sing it out".into(), "C".into()));
+        // The intro first, and the interlude still after the verse.
+        assert_eq!(shown.sections.len(), 5);
+        assert_eq!(text(0, 0), ("".into(), "D".into()));
+        assert_eq!(text(1, 0), ("Sing it out".into(), "C".into()));
+        assert_eq!(text(2, 0), ("Quietly we gather".into(), "".into()));
+        assert_eq!(text(2, 1), ("Morning light is breaking".into(), "G".into()));
+        assert_eq!(shown.sections[3].stanzas[0][0].chords.split_whitespace().collect::<Vec<_>>(), ["Em", "C"]);
+        assert_eq!(text(4, 0), ("Sing it out".into(), "C".into()));
         let lines = lib.sung_lines(song.clone(), Some(item.id)).unwrap();
-        assert_eq!(places(&lines), [Some((0, 0, 0)), Some((1, 0, 0)), Some((1, 0, 1)), Some((2, 0, 0))]);
+        assert_eq!(places(&lines), [Some((1, 0, 0)), Some((2, 0, 0)), Some((2, 0, 1)), Some((4, 0, 0))]);
         // The library's own is as it was.
-        assert_eq!(lib.song_chart(song, None, None).unwrap().unwrap().sections.len(), 2);
+        assert_eq!(lib.song_chart(song, None, None).unwrap().unwrap().sections.len(), 4);
     }
 }

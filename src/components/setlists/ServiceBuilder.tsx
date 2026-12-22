@@ -559,10 +559,12 @@ export function ServiceBuilder({
     try {
       const itemId = await library.addSong(setlistId, song.id);
       undo.push(() => takeOut([itemId]));
-      if (key) await library.setItemKey(setlistId, itemId, key);
+      // A key this library can't write (an old import's): it's in all the same.
+      const keyed = !key || (await library.setItemKey(setlistId, itemId, key).then(() => true, () => false));
       setSearchQuery("");
       await refresh();
-      if (phone) toast.success(`Added ${song.title}.`, 2000);
+      if (!keyed) toast.show(`Added ${song.title} in its usual key.`);
+      else if (phone) toast.success(`Added ${song.title}.`, 2000);
     } catch (err) {
       toast.error(`Add failed: ${err instanceof Error ? err.message : err}`);
     }
@@ -1169,7 +1171,8 @@ export function ServiceBuilder({
             <KeyBadge songKey={songKey} className={phone ? "size-6 text-[11px]" : "size-5 text-[10px]"} />
           )}
           {alreadyIn && (
-            <span title="In the service">
+            // Where the "+" was, so tapping there still does something.
+            <span title="In the service" className="-my-2 -mr-3 flex size-8 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
               <Check aria-label="In the service" className="size-4 shrink-0 text-primary" />
             </span>
           )}
@@ -1177,11 +1180,7 @@ export function ServiceBuilder({
         {/* The "+" adds at once; the row takes a second click
             (a stray double click never adds twice). A song
             already in the service has no "+": its row opens. */}
-        {alreadyIn ? (
-          <span aria-hidden className="size-8 shrink-0 [@media(pointer:coarse)]:size-11" />
-        ) : (
-          <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return add(); }} />
-        )}
+        {!alreadyIn && <AddButton label={`Add ${song.title}`} onClick={() => { setArmedAdd(null); return add(); }} />}
         {open && (
           <div className="flex w-full gap-2 px-3 pb-2">
             <Button
@@ -1193,14 +1192,17 @@ export function ServiceBuilder({
             >
               Add again
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1 text-destructive hover:text-destructive [@media(pointer:coarse)]:h-11"
-              onClick={(e) => songAction(e, () => void handleRemoveSong(song.id))}
-            >
-              Remove from service
-            </Button>
+            {/* In more than once, which one goes is chosen in the service. */}
+            {detail?.items.filter((i) => i.song_id === song.id).length === 1 && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="flex-1 text-destructive hover:text-destructive [@media(pointer:coarse)]:h-11"
+                onClick={(e) => songAction(e, () => void handleRemoveSong(song.id))}
+              >
+                Remove from service
+              </Button>
+            )}
           </div>
         )}
       </li>

@@ -95,7 +95,7 @@ describe("showing the organization's library", () => {
     expect((await mockTauri.account_status()).memberships.some((m: { orgId: string }) => m.orgId === "o2")).toBe(join);
   });
 
-  it("goes back to this computer's own library once taken out of the organization, after the service", async () => {
+  it.each([false, true])("goes back to this computer's own library once taken out of the organization, after the service (added back meanwhile: %s)", async (addedBack) => {
     const signedIn = await mockTauri.account_sign_in();
     vi.spyOn(mockTauri, "list_libraries").mockResolvedValue([
       { ...COMPUTER, open: false },
@@ -103,12 +103,21 @@ describe("showing the organization's library", () => {
     ]);
     const { rerender } = render(app(true, false));
     await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
-    vi.spyOn(mockTauri, "account_refresh").mockResolvedValue({ ...signedIn, memberships: [] } as never);
+    const none = { ...signedIn, memberships: [] } as never;
+    vi.spyOn(mockTauri, "account_refresh").mockResolvedValue(none);
+    const status = vi.spyOn(mockTauri, "account_status").mockResolvedValue(none);
     rerender(app(true, false, "No such organization."));
     await screen.findByText(/^waiting/);
     await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
     expect(open).not.toHaveBeenCalled();
+    if (addedBack) status.mockResolvedValue(signedIn);
     rerender(app(false, false, "No such organization."));
+    if (addedBack) {
+      await act(async () => void (await new Promise((r) => setTimeout(r, 20))));
+      expect(open).not.toHaveBeenCalled();
+      expect(screen.queryByText(/no longer has access/)).toBeNull();
+      return;
+    }
     expect(await screen.findByText(/no longer has access to Grace Chapel/)).toBeInTheDocument();
     expect(open).toHaveBeenCalledWith({ id: "this-computer" });
   });
@@ -135,6 +144,7 @@ describe("showing the organization's library", () => {
     // signed out: the library stays as it was
     expect(open).not.toHaveBeenCalled();
     const signedIn = await mockTauri.account_sign_in();
+    vi.spyOn(mockTauri, "account_status").mockResolvedValue({ ...signedIn, memberships: [] } as never);
     act(() => announceAccount({ ...signedIn, memberships: [] } as never, true));
     await waitFor(() => expect(open).toHaveBeenCalledWith({ id: "this-computer" }));
   });

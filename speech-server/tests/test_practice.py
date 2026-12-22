@@ -2,6 +2,7 @@
 be sent, and what's passed on."""
 
 import json
+import struct
 import os
 import sys
 import time
@@ -189,6 +190,35 @@ def test_silence_ends_it(monkeypatch):
     with client().websocket_connect("/practice", headers=auth()) as ws:
         ws.send_text(start())
         assert closed(ws) == practice.IDLE_CODE
+
+
+def tone(level: float) -> bytes:
+    return struct.pack("<1600h", *[int(level * 32767) * (1 if i % 2 else -1) for i in range(1600)])
+
+
+@pytest.mark.parametrize("level, ends", [(0.0005, True), (0.02, False)])
+def test_a_quiet_room_ends_it_and_quiet_singing_doesnt(monkeypatch, level, ends):
+    monkeypatch.setattr(practice, "QUIET_S", 0.2)
+    with client().websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        ws.receive_json()
+        for _ in range(8):
+            ws.send_bytes(tone(level))
+            time.sleep(0.05)
+        if not ends:
+            ws.send_text(json.dumps({"type": "end"}))
+        assert closed(ws) == (practice.IDLE_CODE if ends else 1000)
+
+
+@pytest.mark.parametrize("flood", [b"", json.dumps({"type": "here", "item": 0, "slide": 0})])
+def test_a_flood_of_messages_closes_it(monkeypatch, flood):
+    monkeypatch.setattr(practice, "MESSAGES_AHEAD", 50)
+    with client().websocket_connect("/practice", headers=auth()) as ws:
+        ws.send_text(start())
+        ws.receive_json()
+        for _ in range(200):
+            ws.send_bytes(flood) if isinstance(flood, bytes) else ws.send_text(flood)
+        assert closed(ws) == 1008
 
 
 def test_messages_without_sound_dont_keep_it_open(monkeypatch):

@@ -128,8 +128,8 @@ last report is sent however the stream ends.
 
 A stream the Church Slides server says to stop (the person no longer runs
 services there, or today's use is well past the allowance) is closed with
-code 4402, and that organization's new streams are refused (HTTP 403) on
-that container for 15 minutes; other containers learn at their first
+code 4402, and that person's new streams of the same kind (a service, or a
+practice) are refused (HTTP 403) on that container for 15 minutes; other containers learn at their first
 report. The app doesn't retry that token, and its own engine takes over.
 
 ## Practice
@@ -162,12 +162,13 @@ and everyone else's practice still connect.
 | Code | When |
 |---|---|
 | 1000 | after `end` |
-| 1008 | a `start` that isn't one, or audio that isn't (as for `/stream`) |
+| 1008 | a `start` that isn't one, audio that isn't (as for `/stream`), or far more than 40 messages a second |
 | 1011 | the engine stopped: worth connecting again |
+| 1013 | the Church Slides server: this person's own last ones are still being let go of. Worth connecting again |
 | 4401, 4402 | refused, as for `/stream` |
 | 4408 | three hours: someone left it on |
-| 4410 | no sound for 60 s. Other messages don't count |
-| 4429 | the Church Slides server: the organization's places (or this person's) are taken. Reason `practising somewhere else`: their newer connection took this one's |
+| 4410 | no sound sent for 60 s (other messages don't count), or nothing louder than a quiet room for five minutes |
+| 4429 | the Church Slides server: the organization's places are taken. Reason `practising somewhere else`: their newer connection took this one's |
 
 The engine processes reach `/stream` through a loopback port of their own
 (`Beside`), since on Modal the app has no address on its own computer. The

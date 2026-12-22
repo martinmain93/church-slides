@@ -311,6 +311,19 @@ describe("aligning a chart to slides", () => {
     expect(out[3]!.matched).toBe(false);
   });
 
+  it("keeps a service's reworded slides on their chords", () => {
+    const placed = (lyrics: string) => alignSlides(chart, [{ lyrics }])[0]!.lines.map((l) => l.chords.map((c) => `${c.chord}@${c.pos}`));
+    // A line added before, one added between, and a word changed under its chord.
+    expect(placed("Quietly we gather\nAmazing grace how sweet the sound\nThat saved a wretch like me")).toEqual([[], ["G@1", "C@18"], ["D@23"]]);
+    expect(placed("Amazing grace how sweet the sound\nQuietly we gather here\nThat saved a wretch like me")).toEqual([["G@1", "C@18"], [], ["D@23"]]);
+    expect(placed("Amazing grace how sweet the sound\nThat saved a soul like you")).toEqual([["G@1", "C@18"], ["D@21"]]);
+    // So many new lines that only the old ones themselves can be found.
+    expect(placed("Come as you are tonight\nCome with nothing in your hands\nMy chains are gone")).toEqual([[], [], ["C@0"]]);
+    // The turnaround still follows, once, though the line before it ends otherwise.
+    const out = alignSlides(chart, [{ lyrics: "Amazing grace how sweet the sound" }, { lyrics: "That saved a wretch" }, { lyrics: "My chains are gone" }]);
+    expect(out.map((a) => a.after.length)).toEqual([0, 1, 0]);
+  });
+
   it("aligns against slides resolved from the imported song", () => {
     const [s] = importChartFile("x.cho", "{title: X}\n{sov: Verse 1}\n[G]Hello [C]world\n\n[D]Second [G]slide\n{eov}\n{soc}\n[Em]Chorus [C]line\n{eoc}\n{chorus}").songs;
     const song = chartToSong(s!);

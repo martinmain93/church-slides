@@ -252,7 +252,7 @@ final class PracticeListener {
         4401: "Listening isn't available now.",
         4402: "Listening isn't available now.",
         4408: "Listening stopped after three hours.",
-        4410: "No sound for a minute, so listening stopped.",
+        4410: "Nothing heard for a while, so listening stopped.",
         4429: "Too many people are practising now. Try again soon.",
     ]
 
