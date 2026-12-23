@@ -69,18 +69,18 @@
 
   <div class="summary">
     <ul>
-      <li>Your songs, setlists, logs and any service recordings stay on your computer. The exceptions are the short log extract in an error report, and anything your church chooses to share through a Church Slides account (see below).</li>
+      <li>Your songs, services, logs and any service recordings stay on your computer. The exceptions are the short log extract in an error report, and anything your church chooses to share through a Church Slides account (see below).</li>
       <li>Audio from the microphone or sound desk is never sent to us, unless you speak a request to Ask, or your organization offers listening online and you turn it on. Then it’s turned into words and not kept (see below).</li>
       <li>The app doesn’t record services unless you turn recording on.</li>
       <li>No advertising, no selling of data, and no cookies or tracking on this website.</li>
-      <li>The app asks before it sends us anything automatically, and you can change your mind in Settings &rarr; Privacy.</li>
+      <li>The app asks before it sends us anything automatically, and you can change your mind in Settings &rarr; Other &rarr; Privacy.</li>
     </ul>
   </div>
 
   <h2>Who is responsible for what</h2>
   <p>
     For error reports, feedback, usage statistics and download counts, we decide what is collected
-    and why, so we are responsible for them. Everything else (your library, setlists, settings, the
+    and why, so we are responsible for them. Everything else (your library, services, settings, the
     app’s log, and any recordings) is held only on your church’s computers. Your church is
     responsible for that, and we don’t receive it, apart from the log extract in an error report.
   </p>
@@ -102,7 +102,7 @@
     name, and people’s names in device names (such as “Sarah’s AirPods”). Reports carry a random
     install number that doesn’t say who you are, plus a contact only if you type one in.
   </p>
-  <p class="switch">The app asks when you first open it, with error reports ticked; you can untick it then, or turn it off any time in Settings &rarr; Privacy &rarr; Send error reports. Nothing is sent before you’ve answered.</p>
+  <p class="switch">The app asks when you first open it, with error reports ticked; you can untick it then, or turn it off any time in Settings &rarr; Other &rarr; Privacy &rarr; Send error reports. Nothing is sent before you’ve answered.</p>
   <p>
     The web app (app.churchslides.app) sends a report when something fails there: the error, the
     page’s address without anything after it, the browser and system, and the web app’s version. When
@@ -117,7 +117,7 @@
     Only if you say yes when the app asks. For each service: how long it ran, how many songs it had,
     how long the AI was on, how many slide changes were made by the AI and how many by hand, and
     which screen layout was used. Once a day: how many songs are in the library and whether the AI
-    could start. Never song titles, lyrics, setlist names, or anything typed or said.
+    could start. Never song titles, lyrics, service names, or anything typed or said.
   </p>
   <p>
     With usage statistics on, the app’s update checks (when it opens, then once a day) also send a
@@ -130,13 +130,15 @@
     The install number isn’t your name or your church’s, but because it stays the same it is still
     treated as personal data, and everything on this page applies to it.
   </p>
-  <p class="switch">Off unless you agree. Change it any time: Settings &rarr; Privacy &rarr; Share usage statistics.</p>
+  <p class="switch">Off unless you agree. Change it any time: Settings &rarr; Other &rarr; Privacy &rarr; Share usage statistics.</p>
 
   <h3>Feedback</h3>
   <p>
     When you use Send feedback, we get your message, the email or church name you give (if any),
     the install number, the app version and system details. For a problem report you can also
-    attach the app’s recent log, cleaned as described under error reports. Feedback is also
+    attach the app’s recent log, cleaned as described under error reports. From the web app there is
+    no install number or log: we get your message, the web app’s version, your browser, and the
+    email shown in the form, which you can clear before sending. Feedback is also
     delivered to the developer’s email so we can reply.
   </p>
 
@@ -144,7 +146,7 @@
   <p>
     The app can save a recording of each service (the audio, a transcript of what the AI heard,
     and when each slide changed) to help tune the AI. It is off unless someone turns it on in
-    Settings &rarr; Developer tools, and the app explains what it captures before it starts. While it’s on,
+    Settings &rarr; Other &rarr; Developer tools, and the app explains what it captures before it starts. While it’s on,
     the operator screen shows <strong>Recording</strong>. Recordings stay on your computer, are
     never sent to us, and are deleted after 30 days unless you choose otherwise or approve one
     in Developer tools to keep.
@@ -172,12 +174,12 @@
     <li><strong>Adding hymns.</strong> Library → Add hymns fetches hymns from the Open Hymnal
       Project (openhymnal.org), which sees your computer’s internet address.</li>
     <li><strong>AI assistants.</strong> If you connect Claude or another assistant to your library
-      (this computer’s, or your organization’s through our server), the songs and setlists it reads go
+      (this computer’s, or your organization’s through our server), the songs and services it reads go
       to that assistant’s provider under your own account. Changes it makes to an organization’s
       library are recorded with your name and the assistant’s, like your own changes.</li>
     <li><strong>Online band screens (your own relay).</strong> These run in your church’s own
       Cloudflare account, not ours.</li>
-    <li><strong>Band screens and setlist sharing on your network.</strong> These talk directly
+    <li><strong>Band screens and sharing a service on your network.</strong> These talk directly
       between computers and phones on your church’s network and don’t go through us. The other
       device sees this one’s name; a phone you’re signed in on shows your first name, like
       “Sam’s iPhone”.</li>
@@ -219,8 +221,8 @@
       and beyond signing in and the changes you make, the web app only asks, while a song is open, whether your organization’s service is live, and connects to it when you choose to follow it. Ask and Listen, below, and error reports (see above) are the only things that go further.</li>
     <li><strong>AI through your organization.</strong> A computer signed in to an organization uses
       its AI allowance for spoken requests, finding Bible verses, and chord suggestions in the song
-      editor. Then the text for each request (the words the AI heard, or the lines of the song
-      you’re charting) goes through our server to DeepInfra, which runs the AI for us, and the answer
+      editor. Then the text for each request (the words the AI heard, with the names of the songs and sections in
+      the service and the Bible passage on screen or last shown, or the lines of the song you’re charting) goes through our server to DeepInfra, which runs the AI for us, and the answer
       comes back the same way. A service’s live audio stays on your computer, unless you choose to
       listen online (below). We don’t keep the text or the answers. We keep a record of each request:
       when, who made it, what it was for, how much it used (words in and out, or seconds of audio) and
@@ -331,7 +333,7 @@
 
   <h2>Your choices and rights</h2>
   <p>
-    Each kind of automatic sending has its own switch in Settings &rarr; Privacy, and changes take effect
+    Each kind of automatic sending has its own switch in Settings &rarr; Other &rarr; Privacy, and changes take effect
     straight away; in the web app, error reports are under Account. Error reports are on unless you turn them off, after the app has told you about
     them; usage statistics are sent only if you say yes. You can change either at any time. Feedback
     is sent because you choose to send it. Download counts hold
@@ -339,7 +341,7 @@
   </p>
   <p>
     You can ask to see or delete what we hold about your install: use <strong>Ask for my
-    data to be deleted</strong> at the bottom of Settings &rarr; Privacy, or email us your install
+    data to be deleted</strong> at the bottom of Settings &rarr; Other &rarr; Privacy, or email us your install
     number (shown in the same place). We’ll delete what we can find linked to that number and
     reply within 30 days. Standard server logs kept by our hosts can’t be searched by install
     number.
@@ -357,7 +359,7 @@
   <h2>Changes</h2>
   <p>If this changes, we’ll update this page and the date at the top. We’ll mention significant changes in the <a href="changelog.html">changelog</a>.</p>
 
-  <footer>Church Slides · <a href="./">Download</a> · <a href="changelog.html">Changelog</a> · <a href="terms.html">Terms of use</a></footer>
+  <footer>Church Slides · <a href="./">Download</a> · <a href="docs/">Help</a> · <a href="changelog.html">Changelog</a> · <a href="terms.html">Terms of use</a></footer>
 </main>
 </body>
 </html>

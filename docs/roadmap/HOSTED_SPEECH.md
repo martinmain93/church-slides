@@ -226,6 +226,9 @@ its "before" is on older code, so it shows no regression, not a gain.
 - **Checked on production:** a 90 s clip through `api.churchslides.app/speech`
   gave 303 words, final words 1.4 s after they were sung; both usage
   reports landed (200).
+- **2026-12-23:** the engine's machine check was refusing live AI on Windows and
+  Intel before Listen online was looked at, so it couldn't be turned on there.
+  Fixed; still to be tried on a real one.
 - **Not yet:** the in-app check on a Windows or Intel computer. The site's
   Windows download button still says 0.3.1 (Netlify refused the deploy:
   account credits used up); Windows apps update through the feed.

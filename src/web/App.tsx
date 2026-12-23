@@ -16,13 +16,16 @@ import { LibrarySync, type SyncStatus } from "@/library/web/sync";
 import { go, href, useRoute, type Route } from "@/web/route";
 import { returnAfterSignIn, startWebSignIn, WebSession } from "@/web/session";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
+import { JoinWithInvite } from "@/web/JoinWithInvite";
 import { LiveNowBar, LivePage, useOrgLive } from "@/web/live";
 import { webAssistant } from "@/web/assistant";
 import { AskButton, AssistantMemories, AssistantProvider } from "@/assistant/Assistant";
 import { tidyAskThreads } from "@/assistant/thread";
+import { FeedbackForm } from "@/components/FeedbackForm";
+import { sendWebFeedback } from "@/lib/webFeedback";
 import { DeleteAllData } from "@/components/DeleteAllData";
 import { setWebErrorReports, webErrorReportsAvailable, webErrorReportsOn } from "@/lib/webErrorReports";
-import { PRIVACY_URL } from "@/lib/siteLinks";
+import { helpUrl, PRIVACY_URL } from "@/lib/siteLinks";
 import { clearPageStorage } from "@/lib/wipe";
 import { practiceSocketUrl } from "@/lib/band/memberSignIn";
 import type { Whereabouts } from "@/assistant/conversation";
@@ -149,6 +152,7 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
         <Button className="h-11 px-4 min-w-40" onClick={() => void startWebSignIn()} data-testid="web-sign-in">
           Sign in
         </Button>
+        <JoinWithInvite onJoin={(invite) => startWebSignIn(invite)} />
         {state.error && <p className="w-full max-w-sm text-sm text-red-600 dark:text-red-400">{state.error}</p>}
       </div>
     );
@@ -171,9 +175,24 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
       }}
     />
   );
+  const joinWithInvite = (
+    <JoinWithInvite
+      onJoin={async (invite) => {
+        const api = orgApi((method, path, body) => state.session.api(method, path, body));
+        try {
+          const { membership } = await api.acceptInvite(invite);
+          remember(membership.orgId);
+        } catch (err) {
+          throw err instanceof NotMemberError ? new Error("That invite doesn't work. Ask for a new one.") : err;
+        }
+        await load(state.session);
+      }}
+    />
+  );
   if (!org) {
     return (
       <OrgPicker
+        join={joinWithInvite}
         email={email}
         memberships={memberships}
         invitations={invitations}
@@ -203,6 +222,7 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
           org={org}
           memberships={memberships}
           invitations={invitations}
+          join={joinWithInvite}
           waiting={waiting}
           onSwitch={() => setState({ ...state, org: null })}
           onLeft={() => void load(state.session)}
@@ -220,6 +240,7 @@ function OrgPicker({
   email,
   memberships,
   invitations,
+  join,
   current,
   onPick,
   onCheckAgain,
@@ -228,6 +249,8 @@ function OrgPicker({
   email: string | null;
   memberships: Membership[];
   invitations: ReactNode;
+  /** "Join with an invite". */
+  join: ReactNode;
   current: string | null;
   onPick: (m: Membership) => void;
   /** Read the memberships again (just accepted an invite). */
@@ -267,6 +290,7 @@ function OrgPicker({
           </div>
         </>
       )}
+      {join}
       <button type="button" className="h-11 px-3 text-sm text-muted-foreground underline hover:text-foreground" onClick={onSignOut}>
         Sign out
       </button>
@@ -565,6 +589,7 @@ function AccountPage({
   org,
   memberships,
   invitations,
+  join,
   waiting,
   onSwitch,
   onLeft,
@@ -578,6 +603,8 @@ function AccountPage({
   org: Membership;
   memberships: Membership[];
   invitations: ReactNode;
+  /** "Join with an invite". */
+  join: ReactNode;
   /** Changes made here that haven't gone up: signing out would lose them. */
   waiting: number;
   onSwitch: () => void;
@@ -588,6 +615,7 @@ function AccountPage({
   onDeleteAll: (account: boolean) => Promise<void>;
 }) {
   const confirm = useConfirm();
+  const [feedback, setFeedback] = useState(false);
   // The same team view and server calls as the slides computer's Settings → Account.
   const team = useMemo(() => orgApi((method, path, body) => api.api(method, path, body)), [api]);
   useTitle("Account");
@@ -623,6 +651,7 @@ function AccountPage({
               Switch organization
             </Button>
           )}
+          <div className="-ml-3 mt-1">{join}</div>
         </div>
         <AssistantMemories />
         <section aria-label="Team">
@@ -630,14 +659,29 @@ function AccountPage({
           <OrganizationTeam api={team} membership={org} myUserId={userId} onLeft={onLeft} />
         </section>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Presenting a service is in the Church Slides app on the slides computer. Everything you change here shows up there.
+          Presenting a service is in the Church Slides app on the slides computer. Everything you change here shows up there.{" "}
+          <a href={helpUrl()} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+            Help
+          </a>
         </p>
+        <Button variant="outline" className="h-11 px-4 w-full" onClick={() => setFeedback(true)}>
+          Send feedback
+        </Button>
         <Button variant="outline" className="h-11 px-4 w-full" onClick={() => void signOut()} data-testid="web-sign-out">
           Sign out
         </Button>
         <ErrorReportsSetting />
         <DeleteAllData device="browser" signedIn onDelete={onDeleteAll} />
       </div>
+      {feedback && (
+        <FeedbackForm
+          initialContact={email ?? ""}
+          hasLog={false}
+          onSend={sendWebFeedback}
+          onEmail={(mailto) => window.location.assign(mailto)}
+          onClose={() => setFeedback(false)}
+        />
+      )}
     </>
   );
 }

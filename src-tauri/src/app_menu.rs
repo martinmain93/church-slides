@@ -1,5 +1,5 @@
 //! The Mac menu bar: Tauri's usual menus, plus File (New Service, New Song),
-//! Find in Edit, and Settings in the app menu, where Mac users look for them
+//! Find in Edit, Settings in the app menu and Help, where Mac users look for them
 //! and their keys. A choice is sent to the window as an `app-menu` event; the
 //! interface does what the same button does (`src/lib/appMenu.ts`). Other
 //! platforms keep no menu bar: the keys work there without one.
@@ -12,7 +12,7 @@ use tauri::{
 
 /// The ids the interface listens for.
 #[cfg(target_os = "macos")]
-const ITEMS: [&str; 4] = ["new-service", "new-song", "find", "settings"];
+const ITEMS: [&str; 5] = ["new-service", "new-song", "find", "settings", "help"];
 
 #[cfg(target_os = "macos")]
 pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
@@ -59,9 +59,12 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
 
     let view = SubmenuBuilder::new(app, "View").fullscreen().build()?;
     let window = SubmenuBuilder::new(app, "Window").minimize().maximize().build()?;
+    let help = SubmenuBuilder::new(app, "Help")
+        .item(&MenuItemBuilder::with_id("help", "Church Slides Help").build(app)?)
+        .build()?;
 
     let menu = MenuBuilder::new(app)
-        .items(&[&app_menu, &file, &edit, &view, &window])
+        .items(&[&app_menu, &file, &edit, &view, &window, &help])
         .build()?;
     app.set_menu(menu)?;
 

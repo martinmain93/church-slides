@@ -44,8 +44,8 @@ In this order:
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
 4. **Help docs**: one set of plain articles behind a help site, its search
    and Ask's answers, versioned with the app and kept current with each
-   change. Planned 2026-12-22; the site moved to Cloudflare first,
-   the same day. Starts once Ask's help tool lands.
+   change. The site is built (2026-12-22); next, Ask reads the
+   articles once its help tool lands.
    [HELP_DOCS](HELP_DOCS.md)
 
 Built 2026-12-22, waiting for a release: the rest of Ask, sections 4–7.

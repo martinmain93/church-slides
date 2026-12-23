@@ -96,7 +96,7 @@ import { useDisplayPref } from "@/lib/displayPrefs";
 import { useItemLooks, useScreenLook, type DisplayLook } from "@/lib/displayLook";
 import { DisplayLookDialog } from "./DisplayLookDialog";
 import { ScreensDialog } from "./ScreensDialog";
-import { monitorCount } from "@/lib/presentation/projection";
+import { useMonitorCount } from "@/lib/presentation/useMonitorCount";
 import { anchorForItem } from "@/lib/presentation/flow";
 import { firstVerseLines, isBlankSlide } from "@/lib/slideSequence";
 import {
@@ -123,6 +123,7 @@ import { useToast } from "@/lib/toast";
 import { operatorStartAiMode } from "@/lib/aiPrefs";
 import { dismissAssistSuggestion, useAssistSuggestion } from "@/lib/assist";
 import { AIStatusPill } from "./AIStatusPill";
+import { AiHelpQuestion } from "./AiHelpQuestion";
 import { AssistNotice, slideTile, type PlaceDescription } from "./AssistNotice";
 import { AiHealthNotice, AiHealthProvider } from "./AiHealthIndicator";
 import { AudioWaveformIndicator } from "./AudioWaveformIndicator";
@@ -210,12 +211,16 @@ export function OperatorView({
   // A passage put up live, by hand or by voice.
   const scriptureSettings = useScriptureSettings();
   const onScreen = useScriptureOnScreen(scriptureSettings);
+  // The audience screen blanks while nobody is singing, as well as when asked.
+  const screen = useAutoBlank(state.blankMode, liveAiMode === "active", useLiveScripture() !== null);
   // What the keyboard, the grid and the band leader drive. A person moving
   // the slide takes a full-screen passage down; the AI (fed `actions` above)
   // does not.
   const humanActions = useHumanActions(actions, personMoved);
   // The grid and the arrow keys: moving the slide also lifts a blank screen.
-  const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode);
+  const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode, screen.lift);
+  // The leader's taps leave the operator's blank up, but not an automatic one.
+  const leaderActions = useLiftBlankOnMove(humanActions, "none", screen.lift);
   // A passage asked for (typed or out loud) that the service already has
   // prepared: go to those slides, as a person moving the screen would.
   // One too long for a screen joins the service as a reading after the
@@ -269,8 +274,6 @@ export function OperatorView({
   const onDismissSuggestion = useCallback((id: number) => {
     void dismissAssistSuggestion(id).catch(() => undefined);
   }, []);
-  // The audience screen blanks while nobody is singing, as well as when asked.
-  const screen = useAutoBlank(state.blankMode, liveAiMode === "active", useLiveScripture() !== null);
 
   // Projection: mirror the current slide to the audience window.
   // A song's or passage's own style for this service wins over scripture's,
@@ -383,7 +386,7 @@ export function OperatorView({
     itemIdx: state.itemIdx,
     slideIdx: state.slideIdx,
     blankMode: state.blankMode,
-    jumpTo: humanActions.jumpTo,
+    jumpTo: leaderActions.jumpTo,
     addSong: addSongHere,
     lastMove,
     lastMoveAt,
@@ -707,6 +710,7 @@ export function OperatorView({
             onGo={onAssistGo}
             onDismiss={onDismissSuggestion}
           />
+          <AiHelpQuestion />
         </div>
 
         {/* Search panel: songs, and verses to put up now */}
@@ -760,10 +764,7 @@ function ProjectionBar({
   const [peerSignal, setPeerSignal] = useState(0);
   const [screensOpen, setScreensOpen] = useState(false);
   // Only worth offering with somewhere else to put a screen.
-  const [displays, setDisplays] = useState(1);
-  useEffect(() => {
-    void monitorCount().then(setDisplays);
-  }, [open]);
+  const displays = useMonitorCount() ?? 1;
   const toast = useToast();
 
   return (
@@ -826,7 +827,7 @@ function ProjectionBar({
             Band screens…
           </MoreItem>
           <MoreItem icon={<Radio />} onSelect={() => setPeerSignal((n) => n + 1)}>
-            Send or get a setlist…
+            Send or get a service…
           </MoreItem>
           <MenuSeparator />
           {open ? (
@@ -1356,7 +1357,7 @@ function RightPanel({ songs, translation }: { songs: React.ReactNode; translatio
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {id === "songs" ? "Songs" : "Scripture"}
+            {id === "songs" ? "Songs" : "Bible"}
           </button>
         ))}
       </div>

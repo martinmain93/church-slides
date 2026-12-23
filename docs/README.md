@@ -4,6 +4,7 @@
 | --- | --- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the app, the AI engine and the band screens fit together |
 | [FEATURES.md](FEATURES.md) | What the app does, with links to each feature's design |
+| [help/](help/) | The help for people using the app: the articles behind churchslides.app/docs/, and how to write one |
 | [roadmap/](roadmap/) | What's next, and the open work in this repo |
 | [PRODUCT_PRINCIPLES.md](PRODUCT_PRINCIPLES.md) | Simple first: how every design is judged |
 | [SONG_FORMAT.md](SONG_FORMAT.md) | The song text format: sections, slides, slide order |

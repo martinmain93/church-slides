@@ -11,6 +11,7 @@ export default tseslint.config(
       "dist/**",
       "build/**",
       "site/**",
+      "docs-site/**",
       "relay/**",
       "web/dist/**",
       "stats/**",

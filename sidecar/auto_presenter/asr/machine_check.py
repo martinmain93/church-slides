@@ -26,8 +26,9 @@ A computer that fails can still be offered **Assist** (the operator drives,
 the AI points out where the band went): Assist only has to catch a wrong
 section, not switch on time, so it runs the cheaper setup `assist_load`
 times: a transcription pass every `ASSIST_TRANSCRIBE_EVERY_S`, no span
-scorer and no score follower. Below that bar nothing is offered; the
-operator is told before a service. Apple silicon passes without a
+scorer and no score follower. Below that bar the AI
+needs "Listen online" (`_state.remote_speech`), where the server does this
+work; the operator is told before a service. Apple silicon passes without a
 timing run: its reference path was measured on the M1, the slowest of them.
 
 Since 2026-11-23 only Apple silicon is offered live AI (`assess`); the CPU

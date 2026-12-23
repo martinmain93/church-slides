@@ -179,8 +179,9 @@ export function serverFor(client: BrowserClient, loc: Pick<Location, "search"> =
   return trustedServer(readJson<StoredSession>(localStorage, sessionKey(client))?.server) ?? DEFAULT_SERVER;
 }
 
-/** Go to the server's sign-in page; it comes back here with a code. */
-export async function startSignIn(client: BrowserClient, server = serverFor(client)): Promise<void> {
+/** Go to the server's sign-in page; it comes back here with a code. With an
+ * `invite` (a code or link), signing in also joins that organization. */
+export async function startSignIn(client: BrowserClient, server = serverFor(client), invite?: string): Promise<void> {
   const meta = await serverMeta(server);
   const pending: Pending = {
     server,
@@ -201,6 +202,7 @@ export async function startSignIn(client: BrowserClient, server = serverFor(clie
     code_challenge: await s256(pending.verifier),
     code_challenge_method: "S256",
     resource: `${server}/v1`,
+    ...(invite?.trim() ? { invite: invite.trim() } : {}),
   }).toString();
   window.location.assign(url.toString());
 }

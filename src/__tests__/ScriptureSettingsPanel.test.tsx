@@ -30,7 +30,7 @@ import { ScriptureSettingsPanel } from "@/components/scripture/ScriptureSettings
 
 afterEach(cleanup);
 
-describe("Settings → Scripture without song passages", () => {
+describe("Settings → Bible without song passages", () => {
   it("offers the Bibles and how passages look, but not the song-passages switch", async () => {
     render(<ScriptureSettingsPanel />);
     expect(await screen.findByText("Find a translation…")).toBeTruthy();

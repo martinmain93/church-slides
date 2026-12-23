@@ -120,6 +120,8 @@ export interface AiStatusSnapshot {
   state: AIStatusEvent["state"];
   lastDecisionTSeconds: number | null;
   lastOverrideTSeconds: number | null;
+  /** Assisting only until listening online is back: the person chose Auto. */
+  resumesActive?: boolean;
 }
 
 function sameStatus(a: AiStatusSnapshot, b: AiStatusSnapshot): boolean {
@@ -127,7 +129,8 @@ function sameStatus(a: AiStatusSnapshot, b: AiStatusSnapshot): boolean {
     a.mode === b.mode &&
     a.state === b.state &&
     a.lastDecisionTSeconds === b.lastDecisionTSeconds &&
-    a.lastOverrideTSeconds === b.lastOverrideTSeconds
+    a.lastOverrideTSeconds === b.lastOverrideTSeconds &&
+    a.resumesActive === b.resumesActive
   );
 }
 
@@ -149,6 +152,7 @@ export function useAiStatus(): AiStatusSnapshot | null {
             state: msg.state,
             lastDecisionTSeconds: msg.last_decision_t_seconds ?? null,
             lastOverrideTSeconds: msg.last_override_t_seconds ?? null,
+            resumesActive: msg.resumes_active ?? false,
           };
           // The director re-broadcasts status on every manual move. Keep the
           // old object when nothing changed, or every consumer (OperatorView
@@ -194,6 +198,22 @@ export async function setAiMode(mode: AIStatusEvent["mode"]): Promise<void> {
  * decision is gated on AI mode.
  */
 export function useLiveAiMode(initialMode: AIStatusEvent["mode"]): AIStatusEvent["mode"] {
+  return useModeFrom(liveMode, initialMode);
+}
+
+/** The mode the person chose: Auto, even while a slow computer standing in
+ * for the speech server only assists. What a restarted session starts in. */
+export function useChosenAiMode(initialMode: AIStatusEvent["mode"]): AIStatusEvent["mode"] {
+  return useModeFrom(chosenMode, initialMode);
+}
+
+const liveMode = (msg: AIStatusEvent) => msg.mode;
+const chosenMode = (msg: AIStatusEvent) => (msg.resumes_active ? "active" : msg.mode);
+
+function useModeFrom(
+  read: (msg: AIStatusEvent) => AIStatusEvent["mode"],
+  initialMode: AIStatusEvent["mode"],
+): AIStatusEvent["mode"] {
   // Only the mode, held as a string: `ai_status` arrives on every manual move
   // with a fresh override timestamp, and the views calling this re-render
   // their whole slide grid when it changes. A primitive state lets React skip
@@ -207,7 +227,7 @@ export function useLiveAiMode(initialMode: AIStatusEvent["mode"]): AIStatusEvent
       try {
         const conn = await getSharedConnection();
         if (cancelled) return;
-        unsub = conn.onMessage("ai_status", (msg) => setMode(msg.mode));
+        unsub = conn.onMessage("ai_status", (msg) => setMode(read(msg)));
       } catch {
         // sidecar offline — the initial mode stands
       }
@@ -216,7 +236,7 @@ export function useLiveAiMode(initialMode: AIStatusEvent["mode"]): AIStatusEvent
       cancelled = true;
       unsub?.();
     };
-  }, []);
+  }, [read]);
 
   return mode ?? initialMode;
 }

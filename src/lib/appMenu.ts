@@ -1,14 +1,15 @@
 /**
  * The Mac menu bar's own items (`src-tauri/src/app_menu.rs`): New Service,
- * New Song, Find and Settings, each doing what its button or key does.
- * Nothing happens during a live service, which never changes page.
+ * New Song, Find, Settings and Help, each doing what its button or key does.
+ * During a live service only Help does anything, in the browser: a service
+ * never changes page.
  */
 
 import { useEffect, useRef } from "react";
 
 import { pageFind } from "@/lib/pageShortcuts";
 
-export type AppMenuItem = "new-service" | "new-song" | "find" | "settings";
+export type AppMenuItem = "new-service" | "new-song" | "find" | "settings" | "help";
 
 export function useAppMenu(handle: (item: AppMenuItem) => void): void {
   const latest = useRef(handle);

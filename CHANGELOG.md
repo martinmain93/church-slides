@@ -10,6 +10,20 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Fixed: **Export library keeps everything.** The file now has your chords, keys, text slides and services as well as the words. Importing one adds to your library and can be cancelled; it never deletes a song or its chords.
+- Fixed: **clicking a slide brings the words back** after the AI blanks the screen because nobody was singing.
+- Fixed: **Listen online can be turned on for Windows and Intel computers,** which can't run the live AI by themselves. Your organization's plan has to include it.
+- Fixed: when listening online drops during a service, a slower computer only points out where the band is until it's back. It no longer tries to change the slides itself.
+- Fixed: **Screens…** appears when a projector is plugged in during a service. Before, you had to stop and start again.
+- Fixed: choosing or testing a microphone in Settings counts as setting it up.
+- Changed: **with one screen, a service fills it straight away,** and Esc ends the service. A note at the bottom says so for a few seconds.
+- Changed: the first time you run a service with the AI on, it asks whether the AI should change the slides or only help.
+- Changed: **slides are the default look,** and the words scroll only if you choose it. The app remembers your last choice, for your whole organization if you're in one. If you had chosen scrolling, choose it once more in Display look.
+- New: **Display look** says when a change reaches everyone in your organization.
+- Changed: it's **service** and **Bible** everywhere, in place of the last few "setlist"s and "Scripture"s.
+- Fixed: the web app's error reports now reach us. The browser was blocking them. You can turn them off under Account.
+- New: in the web app, **Send feedback** and **Join with an invite** are under Account. You can also join with an invite before signing in.
+- New: **help on the website,** at churchslides.app/docs: a Quickstart and short step-by-step articles. Open it from the Help menu on a Mac, or from Settings → Other.
 - New: while Listen follows you in the web or iPhone app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
 - New: on the iPhone app, "Fits next" suggests songs that follow well, by key and tempo: under a song, and when adding to a service. One that's suggested in another key opens, or is added, in that key.
 - Improved: on the iPhone app, anyone can try a song from a service in another key, just for themselves. Before, the key button did nothing for people who can't change the service.

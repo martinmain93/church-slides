@@ -10,7 +10,7 @@ use crate::references::{self, NewReference, ReferenceSummary};
 use crate::db::{Db, NewSong, SongRow, SortKey};
 use crate::keep_awake::KeepAwake;
 use crate::library_export::{
-    export_library_json, import_library_json, ImportMode, ImportSummary,
+    export_library_json, import_library_json, ImportSummary,
 };
 use crate::setlists::{self, ReadingRow, SetlistDetail, SetlistRow};
 use crate::settings::{self, Settings};
@@ -96,9 +96,8 @@ pub async fn export_library(state: tauri::State<'_, Arc<Db>>) -> Result<String, 
 pub async fn import_library(
     state: tauri::State<'_, Arc<Db>>,
     json: String,
-    mode: ImportMode,
 ) -> Result<ImportSummary, String> {
-    import_library_json(&state, &json, mode).map_err(|e| e.to_string())
+    import_library_json(&state, &json).map_err(|e| e.to_string())
 }
 
 // --- Setlists ---------------------------------------------------------------

@@ -69,3 +69,14 @@ pipeFromSidecar("pipeline_health", store, (m) => {
 export function usePipelineHealth(): PipelineHealth | null {
   return useLiveStore(store);
 }
+
+// Whether the running session listens online, whoever is listening this second.
+// The engine's word: the key in the settings can run out mid-service (no
+// internet to renew it) while the session carries on.
+const listensOnline = createLiveStore(false);
+pipeFromSidecar("pipeline_health", listensOnline, (m) => m.speech_online != null);
+pipeFromSidecar("audio_session_state", listensOnline, (m, was) => m.state === "running" && was);
+
+export function useSessionListensOnline(): boolean {
+  return useLiveStore(listensOnline);
+}

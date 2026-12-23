@@ -27,10 +27,16 @@ const press = (key: string, target: EventTarget = window) =>
   target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
 describe("live keys", () => {
-  it("Escape never ends the service: no slide, song or blank action", () => {
+  it("Escape ends a one-screen service, and does nothing on the operator screen", () => {
     const a = actions();
-    renderHook(() => usePresentationKeymap(a, { itemIdx: 2, slideCount: 5 }));
+    const onEnd = vi.fn();
+    const one = renderHook(() => usePresentationKeymap(a, { itemIdx: 2, slideCount: 5, onEnd }));
     press("Escape");
+    expect(onEnd).toHaveBeenCalledTimes(1);
+    one.unmount();
+    renderHook(() => usePresentationKeymap(a, { itemIdx: 2, slideCount: 5, operator: true }));
+    press("Escape");
+    expect(onEnd).toHaveBeenCalledTimes(1);
     for (const fn of Object.values(a)) expect(fn).not.toHaveBeenCalled();
   });
 
@@ -89,14 +95,6 @@ describe("live keys", () => {
     expect(a.jumpTo).not.toHaveBeenCalled();
   });
 
-  it("Escape asks the window to leave full screen (safe when it isn't)", async () => {
-    const { exitFullscreen } = await import("@/lib/presentation/fullscreen");
-    vi.mocked(exitFullscreen).mockClear();
-    renderHook(() => usePresentationKeymap(actions(), { itemIdx: 0, slideCount: 3 }));
-    press("Escape");
-    expect(exitFullscreen).toHaveBeenCalledTimes(1);
-  });
-
   it("in a reading, numbers do nothing (its slides are numbered by verse)", () => {
     const a = actions();
     renderHook(() => usePresentationKeymap(a, { itemIdx: 0, slideCount: 6, scripture: true }));
@@ -112,15 +110,12 @@ describe("live keys", () => {
     expect(enterFullscreen).toHaveBeenCalledTimes(1);
   });
 
-  it("on the operator screen, F5 and Esc leave the laptop's window alone", async () => {
+  it("on the operator screen, F5 leaves the laptop's window alone", async () => {
     const fs = await import("@/lib/presentation/fullscreen");
     vi.mocked(fs.enterFullscreen).mockClear();
-    vi.mocked(fs.exitFullscreen).mockClear();
     renderHook(() => usePresentationKeymap(actions(), { itemIdx: 0, slideCount: 3, operator: true }));
     press("F5");
-    press("Escape");
     expect(fs.enterFullscreen).not.toHaveBeenCalled();
-    expect(fs.exitFullscreen).not.toHaveBeenCalled();
   });
 
   it("F5 never reaches the window, even from a field (it would reload on Windows)", () => {

@@ -14,6 +14,7 @@ import {
 import { DebugPanel } from "@/components/debug/DebugPanel";
 import { usePageShortcuts } from "@/lib/pageShortcuts";
 import { menuFind, useAppMenu } from "@/lib/appMenu";
+import { helpUrl } from "@/lib/siteLinks";
 import { usePermissions } from "@/library/context";
 import { HomeScreen } from "@/components/home/HomeScreen";
 import { LibraryView } from "@/components/library/LibraryView";
@@ -45,7 +46,7 @@ import { useAccountWatch } from "@/lib/accountWatch";
 import { downloadingHint, useLibrarySync } from "@/lib/librarySync";
 import { useAssistantImport } from "@/lib/assistantImport";
 import { loadAudioInputPrefs } from "@/lib/audioInputPrefs";
-import { getAiEngineStatus, listLibraries, listSongs, type LibrarySyncStatus } from "@/lib/tauri";
+import { getAiEngineStatus, listLibraries, listSongs, openLink, type LibrarySyncStatus } from "@/lib/tauri";
 import { fillMissingVerses } from "@/lib/scripture/prepared";
 import { monitorCount } from "@/lib/presentation/projection";
 import { ConfirmProvider } from "@/lib/confirm";
@@ -227,6 +228,8 @@ function Inner() {
   // The Mac menu bar's items. A live service doesn't change page.
   const permissions = usePermissions();
   useAppMenu((item) => {
+    // Opens in the browser: the page here, live or not, stays as it is.
+    if (item === "help") return void openLink(helpUrl()).catch(() => undefined);
     if (view.kind === "presentation" || view.kind === "operator") return;
     if (item === "new-service") {
       if (permissions.editServices) void services.create();

@@ -69,7 +69,7 @@ export function textContent(item: Pick<SetlistItemRow, "kind" | "content">): Tex
 export function itemTitle(item: Pick<SetlistItemRow, "kind" | "content">, song: Pick<SongRow, "title"> | null | undefined): string {
   switch (itemKind(item)) {
     case "scripture":
-      return scriptureContent(item)?.reference ?? "Scripture";
+      return scriptureContent(item)?.reference ?? "Bible passage";
     case "text":
       return textContent(item)!.title;
     default:

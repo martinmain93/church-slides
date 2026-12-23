@@ -103,6 +103,17 @@ describe("usePresentationSession with recording off", () => {
   });
 });
 
+describe("usePresentationSession restarting its session", () => {
+  it("starts in the mode the person chose, not Assist standing in for it", async () => {
+    renderSession(0, 0);
+    await connected();
+    broadcast("ai_status", { kind: "ai_status", mode: "assist", state: "tracking", resumes_active: true });
+    expect(recordingOpts).toHaveBeenLastCalledWith(expect.objectContaining({ aiMode: "active" }));
+    broadcast("ai_status", { kind: "ai_status", mode: "assist", state: "tracking", resumes_active: false });
+    expect(recordingOpts).toHaveBeenLastCalledWith(expect.objectContaining({ aiMode: "assist" }));
+  });
+});
+
 describe("usePresentationSession recording notifications", () => {
   it("notifies once for the initial position", async () => {
     notifySlideChange.mockClear();

@@ -15,11 +15,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Moves } from "@/core/room";
-import { shouldApplyDecision, useAiDecisions, useLiveAiMode } from "@/lib/aiDecisions";
+import { shouldApplyDecision, useAiDecisions, useChosenAiMode, useLiveAiMode } from "@/lib/aiDecisions";
 import { aiOnMode, type AIMode } from "@/lib/aiPrefs";
 import {
   enterFullscreen,
-  exitFullscreen,
   toggleFullscreen,
 } from "@/lib/presentation/fullscreen";
 import {
@@ -178,14 +177,15 @@ export function usePresentationSession(
   // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately read once
   const initialAiMode = useMemo(() => requestedAiMode ?? aiOnMode(), []);
   const liveAiMode = useLiveAiMode(initialAiMode);
+  const restartAiMode = useChosenAiMode(initialAiMode);
   const recording = useRecordingSession({
     setlistId,
     enabled: true,
     record: recordingEnabled,
     setlistContent,
     // Live, so an engine restarted mid-service comes back in the mode the
-    // AI was in, at the slide that's up. Only read at (re)start.
-    aiMode: liveAiMode,
+    // person chose, at the slide that's up. Only read at (re)start.
+    aiMode: restartAiMode,
     position: aiAnchor(itemKinds, { itemIdx, slideIdx }) ?? { itemIdx, slideIdx },
   });
   // For the import listener below, subscribed once per setlist.
@@ -697,20 +697,25 @@ export function usePresentationSession(
  * `actions` whose moves — next/previous slide or song, jump to a slide —
  * also lift a blank screen: an operator moving the slide means "show this".
  * For the keyboard and the slide grid only; the AI and the band leader move
- * on under a blank and leave it blank.
+ * on under a blank and leave it blank. `liftAuto` lifts the automatic blank
+ * (`useAutoBlank`), which any person's move does, the leader's too.
  */
 export function useLiftBlankOnMove(
   actions: PresentationActions,
   blankMode: BlankMode,
+  liftAuto?: () => void,
 ): PresentationActions {
   const blankRef = useRef(blankMode);
   blankRef.current = blankMode;
+  const liftAutoRef = useRef(liftAuto);
+  liftAutoRef.current = liftAuto;
   return useMemo(() => {
     const lifting =
       <A extends unknown[]>(move: (...args: A) => void) =>
       (...args: A) => {
         const blank = blankRef.current;
         if (blank !== "none") actions.toggleBlank(blank);
+        liftAutoRef.current?.();
         move(...args);
       };
     return {
@@ -735,8 +740,9 @@ export function usePresentationKeymap(
   /** Where the live slide is: the item's index, how many slides it has (Home /
    * End), and whether it's a reading (its slides start at verse numbers, so 1–9
    * would show the wrong verse). `operator`: the two-window operator screen,
-   * whose own window isn't the room's, so F5 / Esc leave full screen alone. */
-  song: { itemIdx: number; slideCount: number; scripture?: boolean; operator?: boolean },
+   * whose own window isn't the room's, so F5 leaves full screen alone.
+   * `onEnd`: what Esc does, in a one-screen service: ends it. */
+  song: { itemIdx: number; slideCount: number; scripture?: boolean; operator?: boolean; onEnd?: () => void },
   onDispatch?: (action: PresentationAction) => void,
 ): void {
   const dispatchRef = useRef(onDispatch);
@@ -789,11 +795,8 @@ export function usePresentationKeymap(
         case "enterFullscreen":
           if (!songRef.current.operator) void enterFullscreen();
           break;
-        case "exitFullscreen":
-          if (songRef.current.operator) break;
-          // Safe when not full screen. (`isFullscreen()` only sees the browser's
-          // own full screen, not the desktop window's, so don't gate on it.)
-          void exitFullscreen();
+        case "endService":
+          songRef.current.onEnd?.();
           break;
         case "toggleDebug":
           // The AppShell-level debug panel listens for the same key combo

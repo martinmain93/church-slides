@@ -53,7 +53,7 @@ from auto_presenter.decision.scheduler import (
     LeadTimeSchedulerConfig,
     TrackedPosition,
 )
-from auto_presenter.decision.types import AIStatus
+from auto_presenter.decision.types import AIMode, AIStatus
 from auto_presenter.eval.types import SessionConfig, SetlistItemSnapshot
 from auto_presenter.index.library import build_index
 from auto_presenter.index.phonemic import warm as warm_pronunciations
@@ -158,6 +158,7 @@ from auto_presenter.server_follower import (
     onnx_scorer_dir,
     saved_verdict,
     session_side_pass,
+    slow_stand_in,
 )
 from auto_presenter.server_follower import observe_health as observe_follower_health
 from auto_presenter.server_hymns import _handle_get_hymn, _handle_search_hymns
@@ -897,7 +898,14 @@ async def _start_audio_session(
             _state.tunables = tun
         # The Assist-only tier (`assist_tier`) runs the same short-context
         # passes, half as often: that is what its machine check timed.
-        assist = assist_tier()
+        # So does a computer too slow for either, for when it stands in for the
+        # speech server (`slow_stand_in`).
+        online = (msg.online_speech and hosted_speech_url() is not None) or (
+            tun is not None and tun.asr_remote and bool(_env("AUTO_PRESENTER_REMOTE_SPEECH_URL"))
+        )
+        assist = assist_tier() or (
+            online and not cpu_path_enabled() and not MLXWhisperBackend.is_available()
+        )
         backend.short_context_s = (
             SHORT_CONTEXT_PAD_S
             if (tun is not None and tun.asr_short_context) or cpu_path_enabled() or assist
@@ -1166,6 +1174,7 @@ async def _finish_start_audio_session(
             return
     _state.matcher = matcher
     _state.director = director
+    _state.slow_stand_in = _state.resume_active = False
     server_assist.reset()
     if matcher is not None:
         start_learning(msg, injected=injected)
@@ -1636,6 +1645,7 @@ async def _broadcast_pipeline_health(health: PipelineHealth) -> None:
         # a cooldown ends on time even when no decision arrives
         note_time(health.audio_seconds)
     check_ai_move_landed()
+    sync_stand_in()
     await _tick_watchdog(health.audio_seconds)
     if _state.matcher is not None:
         await _tick_singing(health.audio_seconds)
@@ -1736,6 +1746,7 @@ async def _broadcast_ai_status(status: AIStatus) -> None:
         state=status.state,
         last_decision_t_seconds=status.last_decision_t_seconds,
         last_override_t_seconds=status.last_override_t_seconds,
+        resumes_active=_state.resume_active,
     )
     await _broadcast(msg)
 
@@ -1858,6 +1869,8 @@ def _make_transcript_handler(
             if event.words:
                 _state.singing.heard()
             return
+        # before these words can move a slide: they may be the stand-in's
+        sync_stand_in()
         session = _state.audio_session
         _apply_observed_lag(matcher)
         # every final word, doubtful ones included: the plan gate asks what
@@ -2304,7 +2317,7 @@ async def _handle_set_ai_mode(
     director = _state.director
     if director is None:
         await _send_error(
-            ws, msg.id, "no active session — start an audio session with a setlist first"
+            ws, msg.id, "no active session — start a service first"
         )
         return
     if msg.mode != "off" and not live_ai_allowed(msg.mode):
@@ -2318,17 +2331,47 @@ async def _handle_set_ai_mode(
             "Presenting by hand works as always.",
         )
         return
+    # While a slow computer stands in for the speech server, Auto waits: Assist
+    # until the server is back (`sync_stand_in`).
+    _state.resume_active = msg.mode == "active" and slow_stand_in()
+    mode: AIMode = "assist" if _state.resume_active else msg.mode
+    if mode == director.mode:
+        director.report_status()  # what comes back may have changed
+    _switch_mode(director, mode)
+    await _send(ws, PongMessage(id=msg.id))
+
+
+def _switch_mode(director: Director, mode: AIMode) -> None:
     previous = director.mode
-    director.set_mode(msg.mode)
-    if previous == "assist" and msg.mode == "active" and _state.last_slide is not None:
+    director.set_mode(mode)
+    if previous == "assist" and mode == "active" and _state.last_slide is not None:
         # Assist lets the engine run free of the screen (operator clicks don't
         # re-anchor it), so its belief can be anywhere. Taking over, it starts
         # from what the screen shows, as after an operator's click — live, it
         # otherwise jumped straight to its own guess (2026-10-28).
         director.on_override(*_state.last_slide)
-    server_assist.mode_changed(msg.mode)
+    server_assist.mode_changed(mode)
     sync_transcribing()
-    await _send(ws, PongMessage(id=msg.id))
+
+
+def sync_stand_in() -> None:
+    """The speech server went away or came back. A computer too slow to follow
+    by itself may not change slides while it stands in: Auto becomes Assist,
+    and Auto again once the server listens, unless a person chose otherwise."""
+    director = _state.director
+    slow = slow_stand_in()
+    if director is None or slow == _state.slow_stand_in:
+        return
+    _state.slow_stand_in = slow
+    if slow and director.mode == "active":
+        log.warning("speech server away and this computer is slow: Assist until it's back")
+        _state.resume_active = True
+        _switch_mode(director, "assist")
+    elif not slow and _state.resume_active:
+        log.info("speech server back: the AI changes the slides again")
+        _state.resume_active = False
+        _switch_mode(director, "active")
+    server_assist.refresh_config()
 
 
 def live_ai_allowed(mode: str = "active") -> bool:
@@ -2338,6 +2381,11 @@ def live_ai_allowed(mode: str = "active") -> bool:
     not offered at all, rather than offered worse) — or, for Assist alone,
     the Assist-only tier's bar (`assist_tier`)."""
     if _state.session_asr_backend != "whisper" or MLXWhisperBackend.is_available():
+        return True
+    # Listening online: the speech server does what this computer can't
+    # (0.272 against the Mac's own 0.24-0.25, 2026-12-16), and this
+    # computer's Whisper only stands in while the server is away.
+    if _state.remote_speech is not None:
         return True
     from auto_presenter.asr.machine_check import CPU_PATH_MODEL
 
