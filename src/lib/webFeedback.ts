@@ -14,7 +14,8 @@ export async function sendWebFeedback({ kind, message, contact }: Feedback, to =
   // Built from source, or the dev server.
   if (!parts) throw new Error("This copy of Church Slides can't send feedback itself.");
   const [, key, host, project] = parts;
-  const id = crypto.randomUUID().replaceAll("-", "");
+  // 32 hex digits. Not randomUUID: Safari 14 has none.
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const who = contact.trim();
   const event = JSON.stringify({
     event_id: id,

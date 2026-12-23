@@ -13,6 +13,7 @@ import { ASSISTANT_MODEL, type AssistantModel } from "@/assistant/models";
 import { agreedTo, inert, localTools, runLocal, Tally, type LocalContext, type PanelHooks } from "@/assistant/localTools";
 import { applyEdits, lineChanges, sectionsGone, unfoundLines, unfoundMessage, wordsKept, type LineChange, type TextEdit } from "@/assistant/lyrics";
 import { carriesOn, historyMessages, memoryBlock, openPlan, startedWith, Thread, unfinished, type Plan, type Step } from "@/assistant/thread";
+import { ulid } from "@/core/ids";
 import { firstLineOf } from "@/core/songCopies";
 import { unknownOrderTags } from "@/lib/slideSequence";
 import type { LibrarySource } from "@/library/source";
@@ -771,7 +772,7 @@ export class Conversation {
   private async change(name: string, args: Record<string, unknown>, ctx: RunContext): Promise<ToolAnswer> {
     const { signal } = ctx.hooks;
     if (ctx.unsure && ADDS.has(name)) return { text: `Not done. The ${ctx.unsure} before this got no answer, so it may have been made already. Look first (list_setlists, get_setlist or find_songs), then add only what's missing.`, isError: true };
-    const id = this.repeats ? `call_${crypto.randomUUID()}` : undefined;
+    const id = this.repeats ? `call_${ulid()}` : undefined;
     // Stopped while it's on its way: a moment for its answer, so it can be undone.
     const grace = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
