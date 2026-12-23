@@ -12,7 +12,7 @@
 
 import { ulid } from "@/core/ids";
 import { steadyNow } from "@/lib/steadyNow";
-import { Commands, type Answer } from "@/core/room";
+import { Commands, isOutdone, type Answer } from "@/core/room";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { serviceTranspose, storedChartWithKey, type ChordChart } from "@/lib/chords/chart";
@@ -93,6 +93,8 @@ export interface BandHostOptions {
   jumpHold?: JumpHoldApi;
   /** The number of the last person's move (`usePresentationSession`). */
   lastMove?: () => number;
+  /** When it was made (`steadyNow`). */
+  lastMoveAt?: () => number;
 }
 
 export interface BandHostApi {
@@ -248,9 +250,10 @@ export function useBandServer(): BandHostApi {
 }
 
 const noMoves = () => 0;
+const never = () => Number.NEGATIVE_INFINITY;
 
 export function useBandHost(opts: BandHostOptions): BandHostApi {
-  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, setKey, jumpHold, lastMove = noMoves } = opts;
+  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, setKey, jumpHold, lastMove = noMoves, lastMoveAt = never } = opts;
   const server = useBandServer();
   const { info } = server;
 
@@ -421,12 +424,21 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     if (lastMove() === pendingJump.asked) jumpToRef.current(idx, 0);
   }, [ctx, pendingJump, lastMove]);
   const [commands] = useState(() => new Commands());
+  // When the slide, and the blank, on screen were chosen. A leader's own tap
+  // counts from when it was made, not from when it got here: their next one
+  // may have been held up with it.
+  const tapped = useRef({ move: -1, at: 0 });
+  const slideChosenAt = () => (tapped.current.move === lastMove() ? tapped.current.at : lastMoveAt());
+  const blankChosen = useRef({ mode: blankMode, at: Number.NEGATIVE_INFINITY });
+  useEffect(() => {
+    if (blankChosen.current.mode !== blankMode) blankChosen.current = { mode: blankMode, at: steadyNow() };
+  }, [blankMode]);
   applyCommandRef.current = (payload: unknown) => {
     if (!isBandCommand(payload)) return;
     const ask = askOf(payload);
-    const answer = (ok: boolean, why?: Answer["why"]) => {
+    const answer = (ok: boolean, why?: Answer["why"], taken?: boolean) => {
       if (!ask.id) return;
-      const data: Answer = { id: ask.id, ok, now: steadyNow(), ...(why ? { why } : {}) };
+      const data: Answer = { id: ask.id, ok, now: steadyNow(), ...(why ? { why } : {}), ...(taken ? { taken } : {}) };
       if (localRunning) void bandPublish("answer", data).catch(() => undefined);
       onlineRoom.tell("answer", data);
       hostedRoom.tell("answer", data);
@@ -441,9 +453,12 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     }
     const action = resolveBandCommand(payload, ctxRef.current);
     if (action === null) return answer(false, "gone");
+    if (action.type === "jump" && isOutdone(ask.at, slideChosenAt())) return answer(false, "newer");
+    if (action.type === "blank" && isOutdone(ask.at, blankChosen.current.at)) return answer(false, "newer");
     if (action.type !== "add") answer(true);
     if (action?.type === "jump") {
       jumpToRef.current(action.itemIdx, action.slideIdx);
+      tapped.current = { move: lastMove(), at: ask.at ?? steadyNow() };
     } else if (action?.type === "blank") {
       // "Blank" means black; "show" clears whichever blank is up (the
       // operator may have used white).
@@ -453,6 +468,7 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
       // Two taps can come together after a stall: the second must see what
       // the first did, or it would undo it.
       blankModeRef.current = action.on ? "black" : "none";
+      blankChosen.current = { mode: blankModeRef.current, at: ask.at ?? steadyNow() };
     } else if (action?.type === "transpose") {
       // Kept as the song's key for this service when the chart says what key
       // it's in; otherwise only for as long as the service runs.
@@ -468,7 +484,8 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     } else if (action?.type === "add") {
       const add = addSongRef.current;
       if (!add) return answer(false, "gone");
-      const asked = lastMove();
+      const asked = isOutdone(ask.at, slideChosenAt()) ? -1 : lastMove();
+      answer(true, undefined, true);
       void add(action.songId).then((newItemId) => {
         answer(newItemId !== null, newItemId === null ? "gone" : undefined);
         // "Fits next" moved it: keep that key with the setlist, like a badge change.

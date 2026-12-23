@@ -82,7 +82,7 @@ const FALLBACK_AFTER_MS = 10_000;
  */
 function NetworkFallback({ conn, hosted }: { conn: BandConnection; hosted: boolean }) {
   const [offer, setOffer] = useState(false);
-  const { status, lanUrl, hostedLive } = conn;
+  const { status, lanUrl, hostedLive, unanswered } = conn;
 
   useEffect(() => {
     if (!hosted || status === "live" || !lanUrl) {
@@ -101,7 +101,7 @@ function NetworkFallback({ conn, hosted }: { conn: BandConnection; hosted: boole
   if (!offer || !lanUrl) return null;
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm">
-      <span>Can&apos;t reach the internet. On the church&apos;s Wi-Fi?</span>
+      <span>Can&apos;t reach the {unanswered ? "slides computer" : "internet"}. On the church&apos;s Wi-Fi?</span>
       <button
         type="button"
         className="shrink-0 rounded-md border border-border px-3 py-1"
@@ -172,6 +172,14 @@ export function BandView({ member, className }: { member?: MemberView; className
   useEffect(() => {
     if (isLeader && !library) requestLibrary();
   }, [isLeader, library, requestLibrary]);
+
+  // The library stays open on a song until it's in: that's where to tap again.
+  const { adding } = conn;
+  const wasAdding = useRef(false);
+  useEffect(() => {
+    if (wasAdding.current && adding === null) setSheet((s) => (s === "library" ? null : s));
+    wasAdding.current = adding !== null && !adding.failed;
+  }, [adding]);
 
   const { setlist, position } = conn;
   const song: BandSong | undefined =
@@ -277,10 +285,12 @@ export function BandView({ member, className }: { member?: MemberView; className
               current={song}
               inSet={inSet}
               midSong={midSong}
+              adding={adding}
               inputRef={searchRef}
               onAdd={(songId, when, key) => {
                 conn.send(key ? { kind: "add_song", songId, when, key } : { kind: "add_song", songId, when });
-                setSheet(null);
+                // One too old to answer: nothing to wait for.
+                if (setlist.service === undefined) setSheet(null);
               }}
               onGoExisting={(itemId) => {
                 conn.send({ kind: "go_to_song", itemId });

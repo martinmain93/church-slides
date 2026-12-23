@@ -175,7 +175,7 @@ export function OperatorView({
 
   const itemKinds = useMemo(() => ctx.items.map((i) => i.kind), [ctx.items]);
   const displayPref = useDisplayPref();
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, voiceStands } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "operator",
     displayPref,
@@ -386,6 +386,7 @@ export function OperatorView({
     jumpTo: humanActions.jumpTo,
     addSong: addSongHere,
     lastMove,
+    lastMoveAt,
     toggleBlank: actions.toggleBlank,
     setKey: handleKeyChange,
   });

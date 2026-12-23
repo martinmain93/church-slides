@@ -93,10 +93,12 @@ export function SongChart({
         const a = aligned[i]!;
         const active = i === currentSlide;
         const waiting = i === pickedSlide && !active;
+        // The one on screen too: it takes back a tap that hasn't landed yet,
+        // and holds it against the AI.
         // A plain click, not a pointer-down: a click doesn't fire when the
         // finger was scrolling, so reading down the chart can't move slides.
         const pick =
-          onPick && !active
+          onPick
             ? {
                 role: "button",
                 tabIndex: 0,
@@ -110,7 +112,7 @@ export function SongChart({
                 },
               }
             : {};
-        const pickable = onPick && !active ? `cursor-pointer active:bg-muted/50 ${waiting ? "" : "hover:border-border"}` : "";
+        const pickable = onPick ? `cursor-pointer active:bg-muted/50 ${waiting || active ? "" : "hover:border-border"}` : "";
         const lines = transposeLines(a.lines, shift, shownKey);
         const blank = isBlankSlide(slide);
         if (blank && a.after.length === 0) {

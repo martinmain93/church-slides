@@ -120,8 +120,14 @@ export function BandChartView({
   }, [songKey]);
   const midSong = Boolean(song && live && slideIdx > 0 && slideIdx < song.slides.length - 1);
 
+  const ignoreSlip = useSlipGuard(live);
+
   return (
-    <div className={`flex flex-col bg-background text-foreground ${className}`} style={{ fontSize: `${16 * prefs.scale}px` }}>
+    <div
+      className={`flex flex-col bg-background text-foreground ${className}`}
+      onClickCapture={ignoreSlip}
+      style={{ fontSize: `${16 * prefs.scale}px` }}
+    >
       {above}
       <Header
         song={song}
@@ -208,6 +214,32 @@ export function BandChartView({
       {footer}
     </div>
   );
+}
+
+/** A tapped slide scrolls to the top, and a sheet closes, within this long. */
+const PAGE_MOVES_MS = 700;
+/** Fingers don't land twice on the very same point. */
+const SAME_SPOT_PX = 30;
+
+/**
+ * Live: the second tap of a double tap, when the page has moved under the
+ * finger and it would land on something else (the slide after the one tapped,
+ * or the page behind a sheet that just closed). For `onClickCapture`.
+ */
+function useSlipGuard(live: boolean) {
+  const last = useRef<{ at: number; x: number; y: number; on: Element | null } | null>(null);
+  return (e: React.MouseEvent) => {
+    if (!live || e.detail === 0) return; // from the keyboard
+    const now = steadyNow();
+    const on = (e.target as Element).closest("button, [role=button]");
+    const l = last.current;
+    if (l && l.on && on !== l.on && now - l.at < PAGE_MOVES_MS && Math.hypot(e.clientX - l.x, e.clientY - l.y) < SAME_SPOT_PX) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    last.current = { at: now, x: e.clientX, y: e.clientY, on };
+  };
 }
 
 export function statusDot(status: ConnectionStatus, tight = false) {
@@ -354,24 +386,33 @@ function SongStrip({
   // it stays in view while moving through the set. Between changes the
   // strip is the reader's to scroll.
   const strip = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
+  const toCurrent = () => {
     const el = strip.current;
     const btn = el?.querySelector<HTMLElement>("[aria-current]");
     if (!el || !btn) return;
     const max = el.scrollWidth - el.clientWidth;
     const left = btn.offsetLeft - (el.clientWidth - btn.offsetWidth) / 2;
     return glideScrollLeft(el, Math.max(0, Math.min(max, left)));
-  }, [currentIdx]);
+  };
+  useEffect(toCurrent, [currentIdx]);
   // Asking: only as far as it takes to read it, so it stays under the finger.
+  // And back, when the answer is no.
   const { armed } = confirm;
+  const asked = useRef(false);
   useEffect(() => {
     const el = strip.current;
-    const btn = armed && el?.querySelector<HTMLElement>("[data-armed]");
+    if (!armed) {
+      const no = asked.current && !pickedId;
+      asked.current = false;
+      return no ? toCurrent() : undefined;
+    }
+    asked.current = true;
+    const btn = el?.querySelector<HTMLElement>("[data-armed]");
     if (!el || !btn) return;
     const right = btn.offsetLeft + btn.offsetWidth - el.clientWidth;
     if (right > el.scrollLeft) return glideScrollLeft(el, right, 200);
     if (btn.offsetLeft < el.scrollLeft) return glideScrollLeft(el, btn.offsetLeft, 200);
-  }, [armed]);
+  }, [armed, pickedId]);
 
   return (
     <section className="border-b border-border px-3 pb-1 pt-2" aria-label="Service">
@@ -388,7 +429,8 @@ function SongStrip({
               aria-current={isCurrent ? "true" : undefined}
               data-armed={asking || undefined}
               onClick={() => {
-                if (isCurrent && !midSong) return;
+                // Only to take back a tap on another one.
+                if (isCurrent && !midSong && !pickedId) return;
                 if (confirm.tap(s.itemId)) onGo(s.itemId);
                 else onAsk?.();
               }}

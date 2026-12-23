@@ -366,8 +366,6 @@ describe("band screen", () => {
       sock.deliver({ type: "position", data: { itemIdx: 0, slideIdx: 1, itemId: "it1", blankMode: "none" } });
     });
     const commands = () => sock.sent.map((m) => JSON.parse(m)).filter((m) => m.type === "command");
-    // The slide already up isn't a button.
-    expect(document.querySelector("[data-active]")!.getAttribute("role")).toBeNull();
     const sections = document.querySelectorAll("main section");
     act(() => (sections[2] as HTMLElement).click());
     expect(commands().at(-1)).toMatchObject({ type: "command", command: { kind: "go_to_slide", itemId: "it1", slideIdx: 2 } });
@@ -385,6 +383,64 @@ describe("band screen", () => {
     expect(commands().at(-1)).toMatchObject({ type: "command", command: { kind: "set_blank", on: false } });
   });
 
+  it("leader: a double tap doesn't land on what the page moved under the finger", () => {
+    window.history.replaceState(null, "", "/leader?pin=1234");
+    render(<BandView />);
+    const sock = connect();
+    act(() => {
+      sock.deliver({ type: "welcome", role: "leader" });
+      sock.deliver({ type: "setlist", data: setlist });
+      sock.deliver({ type: "position", data: { itemIdx: 0, slideIdx: 0, itemId: "it1", blankMode: "none" } });
+    });
+    const now = vi.spyOn(performance, "now");
+    let t = performance.now();
+    now.mockImplementation(() => t);
+    const picks = () => sock.sent.filter((m) => m.includes("go_to_slide")).map((m) => JSON.parse(m).command.slideIdx);
+    const finger = (i: number, x: number, y: number) =>
+      fireEvent.click(document.querySelectorAll("main section")[i]!, { detail: 1, clientX: x, clientY: y });
+    finger(1, 100, 700);
+    t += 400;
+    finger(2, 104, 703); // the next slide has scrolled there
+    expect(picks()).toEqual([1]);
+    finger(2, 100, 400); // meant: somewhere else
+    expect(picks()).toEqual([1, 2]);
+    t += 800;
+    finger(1, 100, 400); // meant: later
+    expect(picks()).toEqual([1, 2, 1]);
+    now.mockRestore();
+  });
+
+  it("leader: the library stays on the song being added until it's in", () => {
+    vi.useFakeTimers();
+    window.history.replaceState(null, "", "/leader?pin=1234");
+    render(<BandView />);
+    const sock = connect();
+    const cmds = () => sock.sent.filter((m) => m.startsWith("{")).map((m) => JSON.parse(m)).filter((m) => m.type === "command").map((m) => m.command);
+    const answer = (more = {}) => act(() => sock.deliver({ type: "answer", data: { id: cmds().at(-1).ask.id, ok: true, now: steadyNow(), ...more } }));
+    act(() => {
+      sock.deliver({ type: "welcome", role: "leader" });
+      sock.deliver({ type: "setlist", data: { ...setlist, canAddSongs: true, service: "a", n: 1 } });
+      sock.deliver({ type: "position", data: { itemIdx: 0, slideIdx: 0, itemId: "it1", blankMode: "none", service: "a", n: 2 } });
+      sock.deliver({ type: "library", data: [{ id: "s9", title: "Wayfarer's Song", author: null, body: "[Chorus]\nLantern bright", lastUsed: null, uses: 0, key: null, hasChart: false }] });
+    });
+    answer();
+    act(() => screen.getByTestId("all-songs").click());
+    act(() => screen.getByTestId("open-library").click());
+    act(() => void fireEvent.change(screen.getByLabelText("Search the library"), { target: { value: "lantern" } }));
+    act(() => screen.getByText("Wayfarer's Song").click());
+    act(() => screen.getByText("Play next").click());
+    expect(screen.getByText("Adding…")).toBeDisabled();
+    act(() => void vi.advanceTimersByTime(3100));
+    expect(screen.getByText("Didn't go through. Tap again.")).toBeTruthy();
+    act(() => screen.getByText("Play next").click());
+    answer({ taken: true });
+    act(() => void vi.advanceTimersByTime(5000)); // slow, and not failed
+    expect(screen.getByText("Adding…")).toBeTruthy();
+    answer();
+    expect(screen.queryByLabelText("Search the library")).toBeNull();
+    vi.useRealTimers();
+  });
+
   describe("a leader's tap", () => {
     beforeEach(() => vi.useFakeTimers());
     afterEach(() => vi.useRealTimers());
@@ -395,6 +451,16 @@ describe("band screen", () => {
     const failed = () => screen.queryByText(/didn.t go through/);
     const marked = () => document.querySelector("[data-waiting]");
     const tap = (i: number) => act(() => (document.querySelectorAll("main section")[i] as HTMLElement).click());
+
+    /** Time passing with the connection itself fine. */
+    const pass = (sock: { onmessage: ((e: MessageEvent) => void) | null }, ms: number) => {
+      for (let t = 0; t < ms; t += 5000) {
+        act(() => {
+          vi.advanceTimersByTime(5000);
+          sock.onmessage?.({ data: "pong" } as MessageEvent);
+        });
+      }
+    };
 
     function lead(stamped = true) {
       window.history.replaceState(null, "", "/leader?pin=1234");
@@ -430,7 +496,7 @@ describe("band screen", () => {
     });
 
     it("says so when it isn't answered in 3 seconds, or is refused", () => {
-      const { sent, answer } = lead();
+      const { sock, sent, answer } = lead();
       answer(sent()[0]);
       tap(2);
       act(() => void vi.advanceTimersByTime(2900));
@@ -444,14 +510,58 @@ describe("band screen", () => {
       expect(failed()).not.toBeNull();
       answer(sent().at(-1));
       expect(screen.getByTitle("Connected")).toBeTruthy();
-      act(() => void vi.advanceTimersByTime(7000));
-      expect(failed()).toBeNull();
+      // there to read until they tap again,
+      pass(sock, 30_000);
+      expect(failed()).not.toBeNull();
       tap(2);
       expect(failed()).toBeNull();
       answer(sent().at(-1), false);
       expect(failed()).not.toBeNull();
-      act(() => void vi.advanceTimersByTime(7000));
+      // or the slide moves on once there's been time to
+      act(() => sock.deliver(at(0, 3)));
+      expect(failed()).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(4100));
+      act(() => sock.deliver(at(2, 4)));
       expect(failed()).toBeNull();
+    });
+
+    it("can be taken back with the slide still showing, and gives way to a newer one quietly", () => {
+      const { sent, answer } = lead();
+      answer(sent()[0]);
+      tap(2);
+      tap(1); // the one that's up
+      expect(sent().at(-1)).toMatchObject({ kind: "go_to_slide", slideIdx: 1 });
+      tap(2);
+      answer(sent().at(-1), false, steadyNow(), "newer");
+      expect(marked()).toBeNull();
+      expect(failed()).toBeNull();
+    });
+
+    it("isn't reassured by what an online room kept, only by the slides computer", () => {
+      const { sock, sent, answer } = lead();
+      answer(sent()[0]);
+      tap(2);
+      act(() => void vi.advanceTimersByTime(3100));
+      act(() => sock.close());
+      act(() => void vi.advanceTimersByTime(600));
+      const again = connect();
+      act(() => again.deliver({ type: "setlist", data: { ...setlist, service: "a", n: 1 } }));
+      act(() => again.deliver(at(1, 2)));
+      expect(failed()?.textContent).toMatch(/Reconnecting/);
+      act(() => again.deliver(at(1, 2))); // back, with nothing new to say
+      expect(failed()?.textContent).toMatch(/Tap again/);
+    });
+
+    it("asks for a slides computer that's gone less and less", () => {
+      const { sock, sent, answer } = lead();
+      answer(sent()[0]);
+      tap(2);
+      act(() => void vi.advanceTimersByTime(3100));
+      const before = sent().length;
+      pass(sock, 3_600_000);
+      const asked = sent().length - before;
+      expect(asked).toBeGreaterThan(50);
+      expect(asked).toBeLessThan(80);
     });
 
     it("goes again by itself when the slides computer's clock isn't what it was", () => {

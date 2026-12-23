@@ -36,7 +36,8 @@ and on one online:
 - **A person beats the AI.** After a click, key, tap or spoken request, no AI
   move decided before it changes the screen. The AI then waits 5 seconds, as
   it does now.
-- **Between people, the last tap wins.**
+- **Between people, the last tap wins**, by when it was made, not when it
+  arrived.
 - **A tap answers at once.** The leader's page marks the slide they tapped
   straight away. If the slides computer hasn't taken it within 3 seconds, the
   mark goes and it names what failed: "Slide didn't go through. Tap again."

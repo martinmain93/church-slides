@@ -25,7 +25,8 @@ export const TAP_WAIT_MS = 3000;
 export class Moves {
   /** The number of the last person's move; 0 before the first. */
   last = 0;
-  private at = Number.NEGATIVE_INFINITY;
+  /** When it was made. */
+  at = Number.NEGATIVE_INFINITY;
   /** The last one made by hand: a tap, a click or a key. */
   private byHand = 0;
   private handAt = Number.NEGATIVE_INFINITY;
@@ -64,9 +65,20 @@ export interface Answer {
   ok: boolean;
   /** The slides computer's clock, for the device to date its next taps. */
   now: number;
-  /** Refused: it came too late, or what it names is no longer there. */
-  why?: "late" | "gone";
+  /** Under way, and slow (adding a song): another answer follows. */
+  taken?: boolean;
+  /** Refused: it came too late, what it names is no longer there, or someone
+   * has moved the screen since it was tapped. */
+  why?: "late" | "gone" | "newer";
 }
+
+/** A device's clock runs a little behind (`HostClock`): this much sooner than
+ * someone else's move still counts as after it. */
+const CLOSE_MS = 300;
+
+/** Whether a tap made at `at` is older than a choice made at `chosen`: held up
+ * on the way, it mustn't undo that. */
+export const isOutdone = (at: number | undefined, chosen: number) => at !== undefined && at + CLOSE_MS < chosen;
 
 const REMEMBERED = 64;
 
@@ -121,4 +133,11 @@ export interface Stamp {
 export function isOlder(next: Stamp | null | undefined, shown: Stamp | null | undefined): boolean {
   if (!next || !shown || next.service === undefined || next.service !== shown.service) return false;
   return (next.n ?? 0) < (shown.n ?? 0);
+}
+
+/** Whether a snapshot tells something the one shown didn't. A room online keeps
+ * the last one, and hands it out with the slides computer long gone. */
+export function isNews(next: Stamp, shown: Stamp | null): boolean {
+  if (!shown || next.service === undefined || next.service !== shown.service) return true;
+  return (next.n ?? 0) > (shown.n ?? 0);
 }

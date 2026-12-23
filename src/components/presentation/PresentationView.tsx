@@ -79,7 +79,7 @@ export function PresentationView({
   // Nobody at the laptop: an AI jump to another song waits for the leader's
   // OK on their screen, while one is unlocked (`useBandHost` says).
   const jumpHold = useJumpHold();
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, voiceStands } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "single",
     displayPref,
@@ -168,6 +168,7 @@ export function PresentationView({
     jumpTo: humanActions.jumpTo,
     addSong: addSongHere,
     lastMove,
+    lastMoveAt,
     toggleBlank: actions.toggleBlank,
     setKey: saveKey,
     jumpHold,

@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useState, useRef } from "react";
 import { steadyNow } from "@/lib/steadyNow";
+import type { Adding } from "@/lib/band/useBandConnection";
 import { flushSync } from "react-dom";
 import { ArrowLeft, Library, X } from "lucide-react";
 
@@ -188,6 +189,7 @@ export function LibrarySheet({
   current,
   inSet,
   midSong,
+  adding = null,
   onAdd,
   onGoExisting,
   onBack,
@@ -200,6 +202,8 @@ export function LibrarySheet({
   /** Song id → the set item already playing it. */
   inSet: Map<string, string>;
   midSong: boolean;
+  /** The song being added, or that couldn't be. */
+  adding?: Adding | null;
   /** `key`: play it in this key ("fits next" moved it). */
   onAdd: (songId: string, when: "next" | "now", key?: string) => void;
   onGoExisting: (itemId: string) => void;
@@ -272,6 +276,7 @@ export function LibrarySheet({
                     expanded={open === `fit:${f.song.id}`}
                     onToggle={() => setOpen(open === `fit:${f.song.id}` ? null : `fit:${f.song.id}`)}
                     confirm={confirm}
+                    adding={adding?.songId === f.song.id ? adding : null}
                     onAdd={onAdd}
                     onGoExisting={onGoExisting}
                   />
@@ -296,6 +301,7 @@ export function LibrarySheet({
                 expanded={open === song.id}
                 onToggle={() => setOpen(open === song.id ? null : song.id)}
                 confirm={confirm}
+                adding={adding?.songId === song.id ? adding : null}
                 onAdd={onAdd}
                 onGoExisting={onGoExisting}
               />
@@ -322,6 +328,7 @@ function SongRow({
   expanded,
   onToggle,
   confirm,
+  adding,
   onAdd,
   onGoExisting,
 }: {
@@ -334,9 +341,11 @@ function SongRow({
   expanded: boolean;
   onToggle: () => void;
   confirm: ReturnType<typeof useConfirmTap>;
+  adding: Adding | null;
   onAdd: (songId: string, when: "next" | "now", key?: string) => void;
   onGoExisting: (itemId: string) => void;
 }) {
+  const busy = adding !== null && !adding.failed;
   return (
     <li>
       <button
@@ -353,18 +362,24 @@ function SongRow({
         {songKey && <KeyBadge songKey={songKey} />}
       </button>
       {expanded && (
-        <div className="flex gap-2 px-4 pb-3">
+        <div className="flex flex-wrap gap-2 px-4 pb-3">
+          {adding?.failed && (
+            <p role="status" className="w-full text-sm font-medium text-amber-300">
+              Didn&apos;t go through. Tap again.
+            </p>
+          )}
           {existing ? (
             <ActionButton
-              label={confirm.armed === song.id ? "Tap again: go now" : "Go to it now"}
+              label={confirm.armed === song.id ? "Tap again to go" : "Go to it now"}
               armed={confirm.armed === song.id}
               onClick={() => confirm.tap(song.id) && onGoExisting(existing)}
             />
           ) : (
             <>
-              <ActionButton label="Play next" onClick={() => onAdd(song.id, "next", moveKey)} />
+              <ActionButton label={busy && adding.when === "next" ? "Adding…" : "Play next"} busy={busy} onClick={() => onAdd(song.id, "next", moveKey)} />
               <ActionButton
-                label={confirm.armed === song.id ? "Tap again: go now" : "Go now"}
+                label={busy && adding.when === "now" ? "Adding…" : confirm.armed === song.id ? "Tap again to go" : "Go now"}
+                busy={busy}
                 armed={confirm.armed === song.id}
                 primary
                 onClick={() => confirm.tap(song.id) && onAdd(song.id, "now", moveKey)}
@@ -377,14 +392,15 @@ function SongRow({
   );
 }
 
-function ActionButton({ label, onClick, primary, armed }: { label: string; onClick: () => void; primary?: boolean; armed?: boolean }) {
+function ActionButton({ label, onClick, primary, armed, busy }: { label: string; onClick: () => void; primary?: boolean; armed?: boolean; busy?: boolean }) {
   return (
     <button
       type="button"
       data-armed={armed || undefined}
+      disabled={busy}
       onClick={onClick}
-      className={`flex-1 rounded-lg py-2.5 text-sm font-medium ${
-        primary ? "bg-primary text-primary-foreground" : "border border-border bg-muted/40"
+      className={`flex-1 rounded-lg border py-2.5 text-sm font-medium disabled:opacity-60 ${
+        armed ? "border-amber-400 bg-amber-400/20 text-amber-300" : primary ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-muted/40"
       }`}
     >
       {label}

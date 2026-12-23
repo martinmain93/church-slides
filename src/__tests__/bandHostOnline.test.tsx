@@ -110,3 +110,34 @@ it("a song added to go to now gives way to a tap made while it was added", async
   expect(jumpTo.mock.calls).toEqual([[0, 0]]);
   extra = {};
 });
+
+it("a tap held up on the way gives way to a newer one made elsewhere, but not to the same leader's last", () => {
+  let move = 0;
+  let movedAt = Number.NEGATIVE_INFINITY;
+  extra = { lastMove: () => move, lastMoveAt: () => movedAt };
+  jumpTo.mockImplementation(() => {
+    move += 1;
+    movedAt = steadyNow();
+  });
+  host();
+  const now = steadyNow();
+  const go = (id: string, slideIdx: number, at: number) => act(() => command({ kind: "go_to_slide", itemId: "it1", slideIdx, ask: { id, at } }));
+  // two together after a stall: both count
+  go("a", 1, now - 1500);
+  go("b", 0, now - 1000);
+  expect(jumpTo).toHaveBeenCalledTimes(2);
+  // the operator clicks, then a tap from before that gets here
+  move += 1;
+  movedAt = now;
+  go("c", 1, now - 900);
+  expect(jumpTo).toHaveBeenCalledTimes(2);
+  expect(answers().at(-1)).toMatchObject({ id: "c", ok: false, why: "newer" });
+  go("d", 1, now + 10);
+  expect(jumpTo).toHaveBeenCalledTimes(3);
+  // the same for blank
+  act(() => command({ kind: "set_blank", on: true, ask: { id: "e", at: now } }));
+  act(() => command({ kind: "set_blank", on: false, ask: { id: "f", at: now - 900 } }));
+  expect(answers().at(-1)).toMatchObject({ id: "f", ok: false, why: "newer" });
+  jumpTo.mockReset();
+  extra = {};
+});
