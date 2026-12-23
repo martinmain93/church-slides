@@ -1746,6 +1746,7 @@ async def _broadcast_ai_status(status: AIStatus) -> None:
         state=status.state,
         last_decision_t_seconds=status.last_decision_t_seconds,
         last_override_t_seconds=status.last_override_t_seconds,
+        resumes_active=_state.resume_active,
     )
     await _broadcast(msg)
 
@@ -2333,7 +2334,10 @@ async def _handle_set_ai_mode(
     # While a slow computer stands in for the speech server, Auto waits: Assist
     # until the server is back (`sync_stand_in`).
     _state.resume_active = msg.mode == "active" and slow_stand_in()
-    _switch_mode(director, "assist" if _state.resume_active else msg.mode)
+    mode: AIMode = "assist" if _state.resume_active else msg.mode
+    if mode == director.mode:
+        director.report_status()  # what comes back may have changed
+    _switch_mode(director, mode)
     await _send(ws, PongMessage(id=msg.id))
 
 

@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Moves } from "@/core/room";
-import { shouldApplyDecision, useAiDecisions, useLiveAiMode } from "@/lib/aiDecisions";
+import { shouldApplyDecision, useAiDecisions, useChosenAiMode, useLiveAiMode } from "@/lib/aiDecisions";
 import { aiOnMode, type AIMode } from "@/lib/aiPrefs";
 import {
   enterFullscreen,
@@ -177,14 +177,15 @@ export function usePresentationSession(
   // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately read once
   const initialAiMode = useMemo(() => requestedAiMode ?? aiOnMode(), []);
   const liveAiMode = useLiveAiMode(initialAiMode);
+  const restartAiMode = useChosenAiMode(initialAiMode);
   const recording = useRecordingSession({
     setlistId,
     enabled: true,
     record: recordingEnabled,
     setlistContent,
     // Live, so an engine restarted mid-service comes back in the mode the
-    // AI was in, at the slide that's up. Only read at (re)start.
-    aiMode: liveAiMode,
+    // person chose, at the slide that's up. Only read at (re)start.
+    aiMode: restartAiMode,
     position: aiAnchor(itemKinds, { itemIdx, slideIdx }) ?? { itemIdx, slideIdx },
   });
   // For the import listener below, subscribed once per setlist.

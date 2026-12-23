@@ -235,16 +235,16 @@ def online(app_dir, monkeypatch):
     monkeypatch.setattr(_state, "last_slide", None)
     monkeypatch.setattr(_state, "audio_session", None)
     monkeypatch.setattr(server_assist, "_interp", None)
-    shown = []
+    shown, told = [], []
     from unittest.mock import MagicMock
 
     director = Director(
         matcher=MagicMock(),
         on_decision_broadcast=shown.append,
-        on_status_broadcast=lambda _s: None,
+        on_status_broadcast=lambda s: told.append((s.mode, _state.resume_active)),
         mode="active",
     )
-    director.shown = shown
+    director.shown, director.told = shown, told
     monkeypatch.setattr(_state, "director", director)
     return director
 
@@ -303,6 +303,9 @@ async def test_what_a_person_chooses_meanwhile_is_what_comes_back(online, chosen
     server.sync_stand_in()
     await server._handle_set_ai_mode(None, SetAIModeRequest(id=1, mode=chosen))
     assert online.mode == meanwhile
+    # what the app is told: the last word, even when the mode didn't change
+    assert _state.resume_active is (chosen == "active")
+    assert online.told[-1] == (meanwhile, chosen == "active")
     _state.remote_speech.falling_back = False
     server.sync_stand_in()
     assert online.mode == after

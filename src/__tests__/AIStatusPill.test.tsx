@@ -290,6 +290,19 @@ describe("AIStatusPill in the operator view", () => {
     expect(screen.queryByText("AI: tracking")).toBeNull();
   });
 
+  it("while Auto waits for listening online, says so, and lets Assist be chosen instead", async () => {
+    mockStatus.mockReturnValue({ mode: "assist", state: "tracking", resumesActive: true });
+    mockSetMode.mockResolvedValue();
+    render(<AIStatusPill operator />);
+    await act(async () => screen.getByTestId("ai-toggle").click());
+    expect(screen.getByText(/only assists until listening online is back/)).toBeTruthy();
+    await act(async () => screen.getByText("Change slides for me").click());
+    expect(mockSetMode).not.toHaveBeenCalled(); // already what comes back
+    await act(async () => screen.getByTestId("ai-toggle").click());
+    await act(async () => screen.getByText("Assist me").click());
+    expect(mockSetMode).toHaveBeenCalledWith("assist");
+  });
+
   it("remembers Auto as what 'on' means next time", async () => {
     const { operatorOnMode } = await import("@/lib/aiPrefs");
     expect(operatorOnMode()).toBe("assist");

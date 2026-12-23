@@ -26,8 +26,14 @@ vi.mock("@/lib/sidecarConnection", () => ({
   getSharedConnection: () => Promise.resolve(conn),
 }));
 
+import { hostedRoom } from "@/lib/band/hostedRoom";
+import { useBandHost } from "@/lib/band/useBandHost";
+import { buildContext } from "@/lib/presentation/state";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
+import { useLiftBlankOnMove } from "@/lib/presentation/usePresentationSession";
 import { resetSingingState } from "@/lib/singingState";
+import type { SetlistDetail } from "@/lib/tauri";
+import { ToastProvider } from "@/lib/toast";
 
 async function connected() {
   await act(async () => {
@@ -47,6 +53,39 @@ function singing(blanking: boolean) {
 beforeEach(async () => {
   await connected();
   act(() => resetSingingState());
+});
+
+describe("a leader's tap", () => {
+  // As both service views wire it: the band's commands, the lifting move, and the screen.
+  it.each([
+    ["none", "none"],
+    ["black", "black"], // the operator's own blank stays up
+  ] as const)("under an automatic blank, with the operator's at %s, leaves %s", (manual, after) => {
+    let command: (c: unknown) => void = () => undefined;
+    vi.spyOn(hostedRoom, "setCommandHandler").mockImplementation((h) => void (command = (h ?? (() => undefined)) as typeof command));
+    const jumpTo = vi.fn();
+    const actions = { nextSlide: vi.fn(), prevSlide: vi.fn(), nextSong: vi.fn(), prevSong: vi.fn(), jumpTo, toggleBlank: vi.fn(), reset: vi.fn() };
+    const song = { id: "s1", title: "Song", body_text: "[Verse 1]\nla\n\nlo", slide_order: null };
+    const ctx = buildContext({
+      id: "sl", name: "Sunday", created_at: 0, last_used_at: null,
+      items: [{ id: "it1", setlist_id: "sl", kind: "song", order: 0, song_id: "s1", slides_override: null, song }],
+    } as unknown as SetlistDetail);
+    const { result } = renderHook(
+      () => {
+        const screen = useAutoBlank(manual, true, false);
+        const leader = useLiftBlankOnMove(actions, "none", screen.lift);
+        useBandHost({ ctx, itemIdx: 0, slideIdx: 0, blankMode: screen.blankMode, jumpTo: leader.jumpTo, toggleBlank: actions.toggleBlank } as never);
+        return screen;
+      },
+      { wrapper: ToastProvider },
+    );
+    singing(true);
+    expect(result.current.blankMode).toBe("black");
+    act(() => command({ kind: "go_to_slide", itemId: "it1", slideIdx: 1 }));
+    expect(jumpTo).toHaveBeenCalledWith(0, 1);
+    expect(result.current.blankMode).toBe(after);
+    expect(actions.toggleBlank).not.toHaveBeenCalled();
+  });
 });
 
 describe("useAutoBlank", () => {
