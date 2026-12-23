@@ -41,12 +41,11 @@ export interface AppSettings {
   scripture?: ScriptureSettings;
 }
 
-export type ImportMode = "merge" | "replace";
-
 export interface ImportSummary {
-  schema_version: number;
-  songs_imported: number;
-  songs_replaced: number;
+  songs_added: number;
+  songs_updated: number;
+  services_added: number;
+  services_updated: number;
 }
 
 // --- Sidecar ---------------------------------------------------------------
@@ -164,8 +163,8 @@ export async function exportLibrary(): Promise<string> {
   return invoke<string>("export_library");
 }
 
-export async function importLibrary(json: string, mode: ImportMode): Promise<ImportSummary> {
-  return invoke<ImportSummary>("import_library", { json, mode });
+export async function importLibrary(json: string): Promise<ImportSummary> {
+  return invoke<ImportSummary>("import_library", { json });
 }
 
 // --- Setlists --------------------------------------------------------------

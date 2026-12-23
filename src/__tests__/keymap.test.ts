@@ -25,7 +25,7 @@ describe("PRESENTATION_KEYMAP", () => {
     ["b", "toggleBlankBlack"],
     ["B", "toggleBlankBlack"],
     ["F11", "toggleFullscreen"],
-    ["Escape", "exitFullscreen"],
+    ["Escape", "endService"],
     // A presentation clicker's keys.
     ["PageDown", "nextSlide"],
     ["PageUp", "prevSlide"],
@@ -91,7 +91,7 @@ describe("the \"?\" key list", () => {
     actions.delete("toggleDebug");
     // The list is on the operator screen, where F5 / Esc don't act.
     actions.delete("enterFullscreen");
-    actions.delete("exitFullscreen");
+    actions.delete("endService");
     expect(rows).toHaveLength(actions.size);
     expect(rows.find((r) => r.description === "Black blank")?.keys).toEqual(["B", "."]);
     expect(rows.find((r) => r.description === "Next slide")?.keys).toEqual(["→", "Page Down", "Space"]);

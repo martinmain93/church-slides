@@ -17,7 +17,6 @@ import type {
   ChartImportItem,
   ChartImportSummary,
   ChartRow,
-  ImportMode,
   ImportSummary,
   NewSongInput,
   NewSongReference,
@@ -427,7 +426,7 @@ export const mockTauri = {
     return JSON.stringify(blob, null, 2);
   },
 
-  async import_library(args: { json: string; mode: ImportMode }): Promise<ImportSummary> {
+  async import_library(args: { json: string }): Promise<ImportSummary> {
     interface Blob {
       schema_version: number;
       exported_at: number;
@@ -439,13 +438,10 @@ export const mockTauri = {
     } catch (err) {
       throw new Error(`parsing library import: ${err instanceof Error ? err.message : err}`, { cause: err });
     }
-    if (parsed.schema_version > 1) {
+    if (parsed.schema_version > 2) {
       throw new Error(
-        `library was exported with schema_version=${parsed.schema_version} but this build supports up to 1`,
+        `library was exported with schema_version=${parsed.schema_version} but this build supports up to 2`,
       );
-    }
-    if (args.mode === "replace") {
-      get().songs = {};
     }
     let imported = 0;
     let replaced = 0;
@@ -456,9 +452,10 @@ export const mockTauri = {
     }
     persist();
     return {
-      schema_version: parsed.schema_version,
-      songs_imported: imported,
-      songs_replaced: replaced,
+      songs_added: imported,
+      songs_updated: replaced,
+      services_added: 0,
+      services_updated: 0,
     };
   },
 

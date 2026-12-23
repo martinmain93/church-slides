@@ -2326,6 +2326,11 @@ def live_ai_allowed(mode: str = "active") -> bool:
     the Assist-only tier's bar (`assist_tier`)."""
     if _state.session_asr_backend != "whisper" or MLXWhisperBackend.is_available():
         return True
+    # Listening online: the speech server does what this computer can't
+    # (0.272 against the Mac's own 0.24-0.25, 2026-12-16), and this
+    # computer's Whisper only stands in while the server is away.
+    if _state.remote_speech is not None:
+        return True
     from auto_presenter.asr.machine_check import CPU_PATH_MODEL
 
     # the check judged this computer with small.en, and nothing else measured

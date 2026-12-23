@@ -5,13 +5,12 @@
  * on its edge offers both explicitly, for when the guess is wrong.
  */
 
-import { useEffect, useState } from "react";
 import { ChevronDown, MonitorPlay, Play, Presentation } from "lucide-react";
 
 import type { StartHow } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Menu, MenuItem } from "@/components/ui/Menu";
-import { monitorCount } from "@/lib/presentation/projection";
+import { useMonitorCount } from "@/lib/presentation/useMonitorCount";
 import { cn } from "@/lib/utils";
 
 export function StartServiceButton({
@@ -23,10 +22,7 @@ export function StartServiceButton({
   disabled?: boolean;
   className?: string;
 }) {
-  const [screens, setScreens] = useState<number | null>(null);
-  useEffect(() => {
-    void monitorCount().then(setScreens);
-  }, []);
+  const screens = useMonitorCount();
 
   const autoHint =
     screens === null

@@ -118,6 +118,7 @@ export function SettingsPage({
       // question) must not be undone by the next change here.
       const current = await getSettings();
       setSettings(await updateSettings({ ...current, ...patch }));
+      window.dispatchEvent(new Event(SETTINGS_CHANGED));
     } catch (err) {
       setSettings(previous);
       toast.error(`Couldn't save: ${err instanceof Error ? err.message : err}`);
@@ -572,7 +573,11 @@ function AudioInputPicker() {
       if (testing) await stream.stop();
       // Mock backend: we only need captured audio frames for the level
       // meter, not transcription — no model download, instant start.
-      else await stream.start({ backend: "mock" });
+      else {
+        await stream.start({ backend: "mock" });
+        // Tried, so it's the one meant, even with only one to choose from.
+        if (!prefs.setup_completed) updatePrefs({ ...prefs, setup_completed: true });
+      }
     } catch {
       // surfaced via stream.error
     }
@@ -596,6 +601,8 @@ function AudioInputPicker() {
       ...prefs,
       device_index: resolvedIdx,
       device_name: matched?.name ?? null,
+      // Choosing it here is the setup: the AI is ready to use it.
+      setup_completed: true,
     });
   }
 
@@ -974,8 +981,8 @@ function OnlineSpeechField({
   // Apple silicon listens well on its own: online is a choice there, not a recommendation
   const [onMac, setOnMac] = useState(false);
   const { availability } = useAiAvailability();
-  // where live AI can't run at all, listening online can't help either
-  const cantRun = availability.kind === "too_slow" || availability.kind === "engine_unavailable";
+  // no engine, no listening online either: the engine sends the audio
+  const cantRun = availability.kind === "engine_unavailable" || (availability.kind === "too_slow" && !availability.online);
   useEffect(() => {
     let cancelled = false;
     void Promise.all([hostedAiStatus(), resolveLiveAsr(loadAudioInputPrefs())])

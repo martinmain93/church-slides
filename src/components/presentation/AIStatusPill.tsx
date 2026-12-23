@@ -183,7 +183,7 @@ export function AIStatusPill({ operator = false }: {
     try {
       await setAiMode(target);
       // A computer the machine check passed needs no guess about its speed.
-      const checked = availability.kind === "ready" && availability.checked === true;
+      const checked = availability.kind === "ready" && (availability.checked === true || availability.online === true);
       if (turningOn && power && power.level !== "good" && !checked && toast && !warned.slow) {
         warned.slow = true;
         toast.show(power.summary, { duration: 15000 });

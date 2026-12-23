@@ -52,11 +52,25 @@ beforeEach(async () => {
 describe("useAutoBlank", () => {
   it("blanks while the engine says nobody is singing, and comes back", () => {
     const { result } = renderHook(() => useAutoBlank("none", true, false));
-    expect(result.current).toEqual({ blankMode: "none", auto: false });
+    expect(result.current).toMatchObject({ blankMode: "none", auto: false });
     singing(true);
-    expect(result.current).toEqual({ blankMode: "black", auto: true });
+    expect(result.current).toMatchObject({ blankMode: "black", auto: true });
     singing(false);
     expect(result.current.blankMode).toBe("none");
+  });
+
+  it("a person's move shows the words, until someone has sung and stopped again", () => {
+    const { result } = renderHook(() => useAutoBlank("none", true, false));
+    act(() => result.current.lift()); // nothing to lift: the next silence still blanks
+    singing(true);
+    expect(result.current.blankMode).toBe("black");
+    act(() => result.current.lift());
+    expect(result.current).toMatchObject({ blankMode: "none", auto: false });
+    singing(true);
+    expect(result.current.blankMode).toBe("none");
+    singing(false);
+    singing(true);
+    expect(result.current.blankMode).toBe("black");
   });
 
   it("only while the AI is driving", () => {
@@ -74,6 +88,6 @@ describe("useAutoBlank", () => {
   it("the operator's own blank wins, and is not reported as automatic", () => {
     const { result } = renderHook(() => useAutoBlank("white", true, false));
     singing(true);
-    expect(result.current).toEqual({ blankMode: "white", auto: false });
+    expect(result.current).toMatchObject({ blankMode: "white", auto: false });
   });
 });

@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { addSetlistItem, getSetlist, reorderSetlist, setSetlistItemKey, type SetlistDetail } from "@/lib/tauri";
 import { buildContext } from "@/lib/presentation/state";
-import { exitFullscreen, windowIsFullscreen } from "@/lib/presentation/fullscreen";
+import { enterFullscreen, exitFullscreen, windowIsFullscreen } from "@/lib/presentation/fullscreen";
 import { usePresentationController } from "@/lib/presentation/hook";
 import {
   useLiftBlankOnMove,
@@ -39,6 +39,7 @@ import {
 } from "@/lib/scripture/liveScripture";
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
+import { cn } from "@/lib/utils";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { isAiEnabled, serviceStartAiMode } from "@/lib/aiPrefs";
@@ -56,6 +57,33 @@ interface Props {
   initialPosition?: { itemIdx: number; slideIdx: number };
   /** When true, the sidecar records audio + slide changes for this service. */
   recordingEnabled?: boolean;
+}
+
+/** How long the way out stays on screen as the service starts. */
+const HINT_MS = 5000;
+
+/** The slides cover the controls here, so say how to get out, then fade. */
+function SingleScreenHint() {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const id = window.setTimeout(() => setShown(false), HINT_MS);
+    return () => window.clearTimeout(id);
+  }, []);
+  return (
+    <div
+      role="status"
+      data-testid="single-screen-hint"
+      data-shown={shown}
+      className={cn(
+        "pointer-events-none absolute inset-x-0 bottom-6 z-10 flex justify-center transition-opacity duration-700",
+        shown ? "opacity-100" : "opacity-0",
+      )}
+    >
+      <span className="rounded-full border border-white/20 bg-black/70 px-4 py-1.5 text-sm text-white/90">
+        Single screen mode - Click esc to exit
+      </span>
+    </div>
+  );
 }
 
 export function PresentationView({
@@ -117,6 +145,8 @@ export function PresentationView({
   const humanActions = useHumanActions(actions);
   // The screen blanks while nobody is singing, as well as when asked to.
   const screen = useAutoBlank(state.blankMode, liveAiMode === "active", useLiveScripture() !== null);
+  // The leader's taps leave a blank asked for up, but not an automatic one.
+  const leaderActions = useLiftBlankOnMove(humanActions, "none", screen.lift);
 
   // Nobody may be at the laptop (the leader drives from their own device), so
   // don't let the display — and the projector — go to sleep.
@@ -165,7 +195,7 @@ export function PresentationView({
     itemIdx: state.itemIdx,
     slideIdx: state.slideIdx,
     blankMode: state.blankMode,
-    jumpTo: humanActions.jumpTo,
+    jumpTo: leaderActions.jumpTo,
     addSong: addSongHere,
     toggleBlank: actions.toggleBlank,
     setKey: saveKey,
@@ -174,7 +204,7 @@ export function PresentationView({
 
   // The arrow keys and the drawer's slide list: moving the slide also lifts
   // a blank screen.
-  const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode);
+  const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode, screen.lift);
   // A passage asked for (typed or out loud) that the service already has
   // prepared: go to those slides, as a person moving the screen would.
   // One too long for a screen joins the service as a reading after the
@@ -202,13 +232,23 @@ export function PresentationView({
     itemIdx: state.itemIdx,
     slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
     scripture: ctx.items[state.itemIdx]?.kind === "scripture",
+    onEnd: onExit,
   });
-  // Full screen that began during the service ends with it, so the planning
-  // screens come back as a normal window. (Full screen from before stays.)
+  // The service fills the screen from the start, and full screen ends with it,
+  // so the planning screens come back as a normal window. (Full screen from
+  // before stays.)
   useEffect(() => {
     let wasFull: boolean | null = null;
-    void windowIsFullscreen().then((on) => (wasFull = on)).catch(() => (wasFull = false));
+    let ended = false;
+    void windowIsFullscreen()
+      .catch(() => false)
+      .then((on) => {
+        wasFull = on;
+        if (!on && !ended) return enterFullscreen();
+      })
+      .catch(() => {});
     return () => {
+      ended = true;
       if (wasFull === false) void exitFullscreen().catch(() => {});
     };
   }, []);
@@ -283,6 +323,7 @@ export function PresentationView({
           }
         />
         {aiEnabled && <AiHealthCorner />}
+        <SingleScreenHint />
       </AiHealthProvider>
     </div>
   );

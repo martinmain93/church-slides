@@ -88,6 +88,20 @@ def test_who_may_switch_live_ai_on(app_dir, monkeypatch, backend, mlx, verdict, 
     assert server.live_ai_allowed() is allowed
 
 
+@pytest.mark.parametrize("mode", ["active", "assist"])
+def test_listening_online_allows_live_ai_on_any_computer(app_dir, monkeypatch, mode):
+    from auto_presenter import server
+
+    monkeypatch.setattr(server.MLXWhisperBackend, "is_available", staticmethod(lambda: False))
+    monkeypatch.setattr(_state, "session_asr_backend", "whisper")
+    monkeypatch.setattr(_state, "session_asr_model", "small.en")
+    _save("insufficient")
+    monkeypatch.setattr(_state, "remote_speech", None)
+    assert server._allowed_start_mode(mode) == "off"
+    monkeypatch.setattr(_state, "remote_speech", object())
+    assert server._allowed_start_mode(mode) == mode
+
+
 def test_the_cpu_path_runs_only_the_model_it_was_judged_with(app_dir, monkeypatch):
     from auto_presenter import server
 

@@ -17,7 +17,7 @@ export type PresentationAction =
   | "showKeys"
   | "toggleFullscreen"
   | "enterFullscreen"
-  | "exitFullscreen"
+  | "endService"
   | "toggleDebug";
 
 export interface KeyBinding {
@@ -48,11 +48,10 @@ export const PRESENTATION_KEYMAP: KeyBinding[] = [
   // "." is a clicker's blank-screen button.
   { keys: ["b", "B", "."], action: "toggleBlankBlack", description: "Black blank" },
   { keys: ["F11"], action: "toggleFullscreen", description: "Full screen" },
-  // A clicker's start/stop button sends F5 and Escape in turn: F5 goes back in.
   { keys: ["F5"], action: "enterFullscreen", description: "Back to full screen" },
-  // Only leaves full screen: a stray Escape must never end the service.
-  // Ending it is the button.
-  { keys: ["Escape"], action: "exitFullscreen", description: "Leave full screen" },
+  // One screen only, where the slides cover the controls: the way out. (Home
+  // offers to carry on where the service stopped.)
+  { keys: ["Escape"], action: "endService", description: "End the service" },
   { keys: ["?"], action: "showKeys", description: "Show these keys" },
   // Debug panel — Cmd+D on macOS, Ctrl+D elsewhere; we accept either.
   {
@@ -119,7 +118,7 @@ export function keyLabel(key: string): string {
 export function liveKeyRows(): { keys: string[]; description: string }[] {
   // The list is on the operator screen, where F5 / Esc don't act (its window
   // isn't the room's).
-  const hidden = new Set(["toggleDebug", "enterFullscreen", "exitFullscreen"]);
+  const hidden = new Set(["toggleDebug", "enterFullscreen", "endService"]);
   return PRESENTATION_KEYMAP.filter((b) => !hidden.has(b.action)).map((b) => {
     if (b.action === "slideNumber") return { keys: ["1–9"], description: b.description };
     const keys = [...new Set(b.keys.map(keyLabel))];

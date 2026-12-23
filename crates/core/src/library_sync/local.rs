@@ -117,15 +117,25 @@ const PERFORMANCE_COLS: &[&str] = &[
 /// The fields this version of the app reads and writes for a record type.
 /// Fields it doesn't know (from a newer app) are left alone, never cleared.
 fn known(ty: &str) -> Vec<&'static str> {
-    let (cols, extra): (&[&str], &[&str]) = match ty {
-        "song" => (SONG_COLS, &["chart", "scriptures", "references"]),
-        "setlist" => (SETLIST_COLS, &["items", "refs"]),
-        "reading" => (READING_COLS, &[]),
-        "service" => (SERVICE_COLS, &["songs", "keys"]),
-        "look" => (LOOK_COLS, &[]),
-        _ => (&[], &[]),
+    let extra: &[&str] = match ty {
+        "song" => &["chart", "scriptures", "references"],
+        "setlist" => &["items", "refs"],
+        "service" => &["songs", "keys"],
+        _ => &[],
     };
-    cols.iter().chain(extra).copied().collect()
+    columns(ty).iter().chain(extra).copied().collect()
+}
+
+/// The columns of a record's own row, without the lists that hang off it.
+pub fn columns(ty: &str) -> &'static [&'static str] {
+    match ty {
+        "song" => SONG_COLS,
+        "setlist" => SETLIST_COLS,
+        "reading" => READING_COLS,
+        "service" => SERVICE_COLS,
+        "look" => LOOK_COLS,
+        _ => &[],
+    }
 }
 
 pub fn is_installed(conn: &Connection) -> bool {

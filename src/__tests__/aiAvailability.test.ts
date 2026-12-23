@@ -172,3 +172,25 @@ describe("the machine check (off Apple silicon)", () => {
     });
   });
 });
+
+describe("listening online, on a computer that can't run live AI itself", () => {
+  const cant = { state: "done" as const, verdict: "insufficient" as const, reason: "Needs Apple silicon." };
+
+  it("is ready once agreed to, with the model that stands in here", () => {
+    const a = describeAiAvailability(ready, model({ downloaded: true }), null, cant, "on");
+    expect(a).toMatchObject({ kind: "ready", online: true });
+    expect(availabilitySummary(a)).toMatch(/listening online/);
+    expect(describeAiAvailability(ready, model(), null, cant, "on").kind).toBe("needs_download");
+  });
+
+  it("says where to turn it on when the plan has it", () => {
+    const a = describeAiAvailability(ready, model(), null, cant, "offered");
+    expect(a).toMatchObject({ kind: "too_slow", online: true });
+    expect(availabilitySummary(a)).toMatch(/Listen online/);
+  });
+
+  it("gives the computer's own reason without it, and waits until it's known", () => {
+    expect(describeAiAvailability(ready, model(), null, cant, "none")).toEqual({ kind: "too_slow", reason: cant.reason });
+    expect(describeAiAvailability(ready, model(), null, cant, null).kind).toBe("checking_machine");
+  });
+});
