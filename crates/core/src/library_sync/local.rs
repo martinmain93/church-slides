@@ -597,6 +597,15 @@ fn shadow(conn: &Connection, ty: &str, id: &str) -> Result<Option<Shadow>> {
     .transpose()
 }
 
+/// When the server last said this record was deleted. It never takes a deleted
+/// id back, so bringing the record back needs a new one.
+pub fn deleted_at_seq(conn: &Connection, ty: &str, id: &str) -> Result<Option<i64>> {
+    if !is_installed(conn) {
+        return Ok(None);
+    }
+    Ok(shadow(conn, ty, id)?.filter(|s| s.deleted).map(|s| s.seq))
+}
+
 fn set_shadow(
     conn: &Connection,
     ty: &str,

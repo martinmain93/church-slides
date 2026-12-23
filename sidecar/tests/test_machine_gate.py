@@ -6,6 +6,7 @@ no live AI at all (2026-10-15: below the accuracy bar it isn't offered)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import pytest
@@ -309,3 +310,25 @@ async def test_what_a_person_chooses_meanwhile_is_what_comes_back(online, chosen
     _state.remote_speech.falling_back = False
     server.sync_stand_in()
     assert online.mode == after
+
+
+async def test_auto_coming_back_never_blanks_the_song_a_person_chose_meanwhile(online, monkeypatch):
+    from auto_presenter import server
+
+    monkeypatch.setattr(_state, "blank_when_idle", True)
+    monkeypatch.setattr(_state, "last_ai_item", None)
+    monkeypatch.setattr(_state, "song_probation", None)
+    monkeypatch.setattr(_state, "song_unconfirmed", False)
+    _state.remote_speech.falling_back = True
+    server.sync_stand_in()
+    assert online.mode == "assist"
+    # the engine lost its own song, while the person moved to another
+    monkeypatch.setattr(_state, "song_lost", True)
+    monkeypatch.setattr(_state, "blanking", True)
+    monkeypatch.setattr(_state, "last_slide", (3, 1))
+    _state.remote_speech.falling_back = False
+    server.sync_stand_in()
+    await asyncio.sleep(0)
+    assert online.mode == "active"
+    assert not _state.song_lost and _state.last_ai_item == 3
+    assert _state.blanking is False

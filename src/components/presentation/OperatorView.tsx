@@ -81,6 +81,7 @@ import {
 } from "@/lib/scripture/liveScripture";
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
+import { addSongAfter } from "@/lib/presentation/addSongAfter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { LiveScripturePanel } from "@/components/scripture/LiveScripturePanel";
@@ -338,14 +339,9 @@ export function OperatorView({
   const addSongHere = useCallback(
     async (songId: string): Promise<string | null> => {
       try {
-        const newItemId = await addSetlistItem(detail.id, songId);
-        // It appended at the tail; move it directly after the current song.
-        const ids = itemsRef.current.map((i) => i.id);
-        const insertAt = Math.min(itemIdxRef.current + 1, ids.length);
-        ids.splice(insertAt, 0, newItemId);
-        await reorderSetlist(detail.id, ids);
+        const { itemId } = await addSongAfter(detail.id, songId, itemsRef.current[itemIdxRef.current]?.id);
         await applyMutation();
-        return newItemId;
+        return itemId;
       } catch (err) {
         toast.error(`Add failed: ${err instanceof Error ? err.message : err}`);
         return null;

@@ -169,8 +169,8 @@ A `help(question)` tool (or `guide(topic)`) over the app's own help text, so
 "how do I get the band screen on my iPad" gets a real answer. The same
 mechanism can load Ask's own task rules on demand (handwritten lists, import
 cleanup, song format) to keep the core prompt lean for the open models.
-Each topic has its steps for the app the person is in (`src/assistant/help.ts`):
-the web app says what's done on the slides computer instead of giving its steps.
+It reads the same articles as the website (`src/help/ask.ts`), and says which
+device the steps are for when it isn't the one the person is on.
 
 ## 6. Lyrics: fix from the source, never from memory
 

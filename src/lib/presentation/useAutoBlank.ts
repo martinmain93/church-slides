@@ -17,7 +17,9 @@
  *   - Never over a passage a person put up: someone reading Jeremiah 29:11
  *     aloud is exactly "nobody singing", and the verse is the point.
  *   - A person moving the slide means "show this" (`lift`): the words stay up
- *     until someone has sung and gone quiet again.
+ *     until someone has sung and gone quiet again. So does taking their own
+ *     blank off (the button, B, or a leader's Show): the room may have been
+ *     quiet for long enough under it that this one would keep the screen black.
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -49,6 +51,11 @@ export function useAutoBlank(
   const lift = useCallback(() => {
     if (blankingRef.current) setLifted(true);
   }, []);
+  const wasManual = useRef(manual);
+  useEffect(() => {
+    if (wasManual.current !== "none" && manual === "none") lift();
+    wasManual.current = manual;
+  }, [manual, lift]);
   if (manual !== "none") return { blankMode: manual, auto: false, lift };
   const auto = aiActive && singing.blanking && !lifted && !passageUp;
   return { blankMode: auto ? "black" : "none", auto, lift };

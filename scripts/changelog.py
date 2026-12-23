@@ -165,7 +165,7 @@ def perf_card(perf: dict, version: str = "0.0.0") -> str:
         "          <tr><th></th><th>CPU</th><th>Memory</th><th>Speech pass</th>"
         "<th>Slides on time</th><th>Speed</th></tr>\n" + "\n".join(rows) + "\n        </table>\n"
         '        <p class="perf-note">Measured by the build: the AI engine following a 100-second '
-        "recorded song in a four-song setlist. CPU is a share of one core; memory is the peak; "
+        "recorded song in a four-song service. CPU is a share of one core; memory is the peak; "
         "speech pass is the slowest 5%; speed is how much faster than real time it can go.</p>\n"
         "      </details>\n"
     )

@@ -6,7 +6,7 @@
  */
 
 import { settleSoon, type ToolSpec } from "@/assistant/backend";
-import { help } from "@/assistant/help";
+import { help } from "@/help/ask";
 import { CHECKS, libraryReport } from "@/assistant/libraryReport";
 import type { TextEdit } from "@/assistant/lyrics";
 import { quotedStep, stillToDo, type MemoryScope, type Plan, type Step, type Thread, type Offer } from "@/assistant/thread";

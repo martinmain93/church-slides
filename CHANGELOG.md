@@ -10,7 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
-- Fixed: **Export library keeps everything.** The file now has your chords, keys, text slides and services as well as the words. Importing one adds to your library and can be cancelled; it never deletes a song or its chords.
+- Fixed: **Export library keeps everything.** The file now has your chords, keys, text slides and services as well as the words. Importing one adds to your library and can be cancelled; it never deletes a song or its chords. It also brings back a song your organization had deleted.
 - Fixed: **clicking a slide brings the words back** after the AI blanks the screen because nobody was singing.
 - Fixed: **Listen online can be turned on for Windows and Intel computers,** which can't run the live AI by themselves. Your organization's plan has to include it.
 - Fixed: when listening online drops during a service, a slower computer only points out where the band is until it's back. It no longer tries to change the slides itself.
@@ -34,6 +34,8 @@ refuses to release a version that has no entry here.
 - Fixed: after the slides computer's internet dropped and came back, a leader following online could be left unable to move the slides, and new devices couldn't join.
 - Fixed: a quick double tap on the leader's screen counted as two taps. It could skip a slide, leave a song half way through, or undo Blank.
 - Improved: adding a song from the leader's screen shows "Adding…" until it's in the service, and says there if it didn't go through.
+- Fixed: taking a blank off, with the button, B or a leader's "Show", always brings the words back. After a long quiet moment the screen could stay black.
+- Fixed: a leader can still add a song after another computer took one out of the running service.
 - Fixed: picking another song while the AI had blanked the screen for one it didn't know shows it straight away.
 - New: a leader following online gets "Go now" and "Stop" when the AI wants to jump to another song, like one on the building's network.
 - Improved: without a full band playing, Listen opens the next song of a service a little sooner. With or without one, the page keeps still until it does instead of jumping around the last song.
@@ -42,7 +44,7 @@ refuses to release a version that has no entry here.
 - Fixed: on a Mac that was very busy, the AI could stop and restart in the middle of a song.
 - New: **Ask sees long jobs through.** Ask for "fix every song" and it shows how far it has got, stops cleanly if it runs into a limit, and says what's left. **Carry on** picks it up from there.
 - New: **Ask fixes a song's words from its sheet.** Give it the sheet, or type or photograph the line. It shows what changed, before and after. It won't add words it can't find in what you gave it, and tells you which.
-- New: **Ask answers how-to questions** about Church Slides, such as getting the chords on an iPad, with the steps for the app you're in.
+- New: **Ask answers how-to questions** about Church Slides, such as getting the chords on an iPad, from the same articles as the website's help.
 - New: **add a song Ask suggests with a tap**, and take it off again the same way.
 - New: **give Ask a bulletin or order of service** (PDF or text) and it builds the service from it.
 - Improved: **Ask suggests what's useful where you are**, such as songs without chords in the service you have open, and the next step after a request: whether the service it made is ready, or fixing what a library check found. When a match is unclear it gives you the choices to tap, asks for missing sheets, and shows the service it made with its keys.

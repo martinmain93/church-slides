@@ -20,6 +20,7 @@ import {
 import { withScriptureDefaults } from "@/lib/scripture/settings";
 import {
   addServiceItem,
+  getSetlist,
   getSettings,
   setSetlistItemContent,
   setSetlistItemSlides,
@@ -180,8 +181,12 @@ export function useLongPassageAsReading(opts: {
     pending.current = { reference: passage.reference, asked: latest.current.lastMove?.() };
     void (async () => {
       try {
+        // Another computer may have taken the item that's up out of the service:
+        // then it goes at the end, not nowhere.
+        const up = items[itemIdx]?.itemId;
+        const saved = await getSetlist(setlistId);
         await addServiceItem(setlistId, "scripture", scriptureFromPassage(passage), {
-          afterItemId: items[itemIdx]?.itemId ?? null,
+          afterItemId: saved?.items.some((i) => i.id === up) ? up : null,
         });
         await reload();
       } catch (err) {

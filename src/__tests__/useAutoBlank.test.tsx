@@ -112,6 +112,19 @@ describe("useAutoBlank", () => {
     expect(result.current.blankMode).toBe("black");
   });
 
+  it.each(["black", "white"] as const)("taking a %s blank off shows the words, though the room has gone quiet under it", (mode) => {
+    const { result, rerender } = renderHook(({ manual }: { manual: "none" | "black" | "white" }) => useAutoBlank(manual, true, false), {
+      initialProps: { manual: mode as "none" | "black" | "white" },
+    });
+    singing(true);
+    expect(result.current.blankMode).toBe(mode);
+    rerender({ manual: "none" });
+    expect(result.current).toMatchObject({ blankMode: "none", auto: false });
+    singing(false);
+    singing(true);
+    expect(result.current.blankMode).toBe("black"); // the next silence still does
+  });
+
   it("only while the AI is driving", () => {
     const { result } = renderHook(() => useAutoBlank("none", false, false));
     singing(true);

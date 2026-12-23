@@ -260,16 +260,7 @@ else
     || die "CHANGELOG.md has no entry for $version (bump_version.sh names the Unreleased section)"
   # A major release (X.Y.0) needs the privacy and terms pages, and the help,
   # reviewed for it (docs/RELEASING.md).
-  if [[ "$version" == *.0 ]]; then
-    for page in site/privacy.html site/terms.html; do
-      reviewed="$(sed -n 's/.*<meta name="reviewed-for" content="\([^"]*\)".*/\1/p' "$page")"
-      [[ "$reviewed" == "${version%.*}" ]] \
-        || die "$page was reviewed for ${reviewed:-no version}, not ${version%.*}: review it (docs/RELEASING.md) and set its reviewed-for"
-    done
-    reviewed="$(sed -n 's/.*"reviewedFor": "\([^"]*\)".*/\1/p' docs/help/contents.json)"
-    [[ "$reviewed" == "${version%.*}" ]] \
-      || die "the help was reviewed for ${reviewed:-no version}, not ${version%.*}: review it (docs/RELEASING.md, \"Help\") and set reviewedFor in docs/help/contents.json"
-  fi
+  scripts/check_reviewed.sh "$version" || die "not reviewed for $version yet"
 
   # Already published from this commit? Then a re-push (say, after the page
   # deploy failed and refused the push) only redoes the page.

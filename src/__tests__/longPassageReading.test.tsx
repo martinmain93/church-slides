@@ -7,13 +7,15 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { addServiceItem, notify } = vi.hoisted(() => ({
+const { addServiceItem, getSetlist, notify } = vi.hoisted(() => ({
   addServiceItem: vi.fn(),
+  getSetlist: vi.fn(),
   notify: vi.fn(),
 }));
 
 vi.mock("@/lib/tauri", () => ({
   addServiceItem,
+  getSetlist,
   getSettings: () => Promise.resolve({}),
   setSetlistItemContent: vi.fn(),
 }));
@@ -56,6 +58,7 @@ const READING = {
 
 beforeEach(() => {
   addServiceItem.mockReset().mockResolvedValue("item_reading");
+  getSetlist.mockReset().mockResolvedValue({ items: [{ id: "item_song" }] });
   notify.mockReset();
 });
 
@@ -89,6 +92,17 @@ describe("a long passage asked for live", () => {
     );
     rerender();
     expect(jumpTo).toHaveBeenCalledWith(1, 0);
+  });
+
+  it("goes at the end when another computer took out the item that's up", async () => {
+    getSetlist.mockResolvedValue({ items: [{ id: "item_other" }] });
+    const reload = vi.fn(async () => undefined);
+    const { result } = renderHook(() =>
+      useLongPassageAsReading({ setlistId: "s1", items: [SONG], itemIdx: 0, jumpTo: vi.fn(), reload }),
+    );
+    act(() => void result.current(passage("John 3:1–28", 28)));
+    await waitFor(() => expect(reload).toHaveBeenCalled());
+    expect(addServiceItem.mock.calls[0]![3]).toEqual({ afterItemId: null });
   });
 
   it("leaves a passage that fits to the live pane", () => {

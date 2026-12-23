@@ -36,16 +36,21 @@ export async function sendWebFeedback({ kind, message, contact }: Feedback, to =
   });
   const envelope = [JSON.stringify({ event_id: id, dsn: to }), JSON.stringify({ type: "feedback" }), event].join("\n");
   let res: Response;
+  // Not AbortSignal.timeout: Safari has it only from 16.
+  const stop = new AbortController();
+  const late = setTimeout(() => stop.abort(), 20_000);
   try {
     res = await fetch(`https://${host}/api/${project}/envelope/?sentry_key=${key}&sentry_version=7`, {
       method: "POST",
       body: envelope,
       credentials: "omit",
       referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(20_000),
+      signal: stop.signal,
     });
   } catch {
     throw new Error("Couldn't reach the feedback service. Are you online?");
+  } finally {
+    clearTimeout(late);
   }
   if (!res.ok) throw new Error(`The feedback service said no (${res.status}).`);
 }

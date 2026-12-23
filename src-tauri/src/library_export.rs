@@ -9,9 +9,11 @@
 //!
 //! Bringing a file in never deletes a song or a service. One that's already
 //! here (the same id) goes back to how it is in the file; a song keeps its
-//! chords when the file has none. All of it is written, or none.
+//! chords when the file has none. One deleted from an organization's library
+//! comes back as a new one: the server never takes a deleted id back. All of
+//! it is written, or none.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use anyhow::{bail, Context, Result};
@@ -76,6 +78,7 @@ pub fn import_library_json(db: &Arc<Db>, json: &str) -> Result<ImportSummary> {
     let mut conn = db.conn().lock().unwrap();
     let tx = conn.transaction()?;
     let mut summary = ImportSummary::default();
+    let mut renamed: HashMap<String, String> = HashMap::new();
     for (ty, list, _) in KINDS {
         for record in blob.get(*list).and_then(Value::as_array).into_iter().flatten() {
             let mut record = record.as_object().context("This library file is damaged")?.clone();
@@ -83,6 +86,14 @@ pub fn import_library_json(db: &Arc<Db>, json: &str) -> Result<ImportSummary> {
                 Some(Value::String(id)) if !id.is_empty() => id,
                 _ => bail!("This library file is damaged: a {ty} has no id"),
             };
+            let id = match id_to_bring_back(&tx, ty, &id)? {
+                Some(new) => {
+                    renamed.insert(id, new.clone());
+                    new
+                }
+                None => id,
+            };
+            point_at_renamed(&mut record, &renamed);
             let here = local::read(&tx, ty, &id)?;
             let existed = here.is_some();
             let had = here.as_ref().map(item_ids).unwrap_or_default();
@@ -105,6 +116,41 @@ pub fn import_library_json(db: &Arc<Db>, json: &str) -> Result<ImportSummary> {
     }
     tx.commit()?;
     Ok(summary)
+}
+
+/// The id a deleted record comes back under, or `None` when it wasn't deleted.
+/// Made from the old one, so bringing the same file in again, here or on
+/// another computer, finds it instead of adding another.
+fn id_to_bring_back(conn: &Connection, ty: &str, id: &str) -> Result<Option<String>> {
+    let mut now = id.to_string();
+    while let Some(seq) = local::deleted_at_seq(conn, ty, &now)? {
+        now = format!("{id}-r{seq}");
+    }
+    Ok((now != id).then_some(now))
+}
+
+/// Services name songs, and past services name songs and the service.
+fn point_at_renamed(record: &mut Map<String, Value>, renamed: &HashMap<String, String>) {
+    fn point(value: Option<&mut Value>, renamed: &HashMap<String, String>) {
+        if let Some(Value::String(id)) = value {
+            if let Some(new) = renamed.get(id) {
+                *id = new.clone();
+            }
+        }
+    }
+    point(record.get_mut("setlist_id"), renamed);
+    for item in record.get_mut("items").and_then(Value::as_array_mut).into_iter().flatten() {
+        point(item.get_mut("song_id"), renamed);
+    }
+    for song in record.get_mut("songs").and_then(Value::as_array_mut).into_iter().flatten() {
+        point(Some(song), renamed);
+    }
+    if let Some(keys) = record.get_mut("keys").and_then(Value::as_object_mut) {
+        *keys = std::mem::take(keys)
+            .into_iter()
+            .map(|(id, key)| (renamed.get(&id).cloned().unwrap_or(id), key))
+            .collect();
+    }
 }
 
 fn item_ids(setlist: &Map<String, Value>) -> HashSet<String> {
@@ -264,6 +310,41 @@ mod tests {
         let conn = to.conn().lock().unwrap();
         let waiting: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM sync_dirty WHERE id = ?1)", [&song], |r| r.get(0)).unwrap();
         assert!(waiting);
+    }
+
+    #[test]
+    fn what_an_organization_deleted_comes_back_as_new_once() {
+        let (_a, db, song, service) = filled();
+        local::install(&db.conn().lock().unwrap()).unwrap();
+        let backup = export_library_json(&db).unwrap();
+        let gone = |ty: &str, id: &str, seq| local::Pulled { ty: ty.into(), id: id.into(), seq, deleted: true, fields: Map::new() };
+        let delete = |song: &str, service: &str, seq| {
+            let conn = db.conn().lock().unwrap();
+            conn.execute("DELETE FROM sync_dirty", []).unwrap();
+            local::apply_pull(&conn, &[gone("setlist", service, seq), gone("song", song, seq + 1)], seq + 1).unwrap();
+        };
+        delete(&song, &service, 7);
+        assert!(db.get_song(&song).unwrap().is_none());
+
+        let summary = import_library_json(&db, &backup).unwrap();
+        assert_eq!((summary.songs_added, summary.services_added), (1, 1));
+        let (back, sunday) = (format!("{song}-r8"), format!("{service}-r7"));
+        assert!(db.get_song(&song).unwrap().is_none());
+        assert_eq!(key_of(&db, &back).as_deref(), Some("G"));
+        let list = setlists::get_setlist(&db, &sunday).unwrap().unwrap();
+        assert_eq!(list.items[0].item.song_id.as_deref(), Some(back.as_str()));
+        assert_eq!(list.items[0].item.song_key.as_deref(), Some("A"));
+        assert_eq!(crate::services::list_recent_services(&db, 5).unwrap().len(), 1);
+        let up: Vec<String> = local::prepare_push(&db.conn().lock().unwrap()).unwrap().into_iter().map(|p| p.id).collect();
+        assert!(up.contains(&back) && up.contains(&sunday) && !up.contains(&song), "{up:?}");
+
+        // The same file again finds them.
+        let again = import_library_json(&db, &backup).unwrap();
+        assert_eq!((again.songs_added, again.services_added), (0, 0));
+        // Deleted once more, they come back once more.
+        delete(&back, &sunday, 20);
+        import_library_json(&db, &backup).unwrap();
+        assert!(db.get_song(&format!("{song}-r21")).unwrap().is_some());
     }
 
     #[test]

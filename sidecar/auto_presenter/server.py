@@ -1117,6 +1117,8 @@ async def _finish_start_audio_session(
     # blanking on, a black screen — until the clock caught up.
     _state.singing.reset()
     _state.blanking = False
+    # The app may still be blank from the last session, or a lost engine.
+    await _report_singing(False)
     if msg.setlist_id is not None:
         # A service (the debug panel's transcript session has no setlist id).
         apply_session_spoken_instructions(msg.spoken_instructions)
@@ -2350,6 +2352,9 @@ def _switch_mode(director: Director, mode: AIMode) -> None:
         # from what the screen shows, as after an operator's click — live, it
         # otherwise jumped straight to its own guess (2026-10-28).
         director.on_override(*_state.last_slide)
+        # Nor does it start by blanking a song a person chose while it assisted.
+        if note_operator_move(_state.last_slide[0]):
+            asyncio.get_running_loop().create_task(refresh_blanking())
     server_assist.mode_changed(mode)
     sync_transcribing()
 

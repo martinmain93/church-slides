@@ -13,7 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { addSetlistItem, getSetlist, reorderSetlist, setSetlistItemKey, type SetlistDetail } from "@/lib/tauri";
+import { getSetlist, setSetlistItemKey, type SetlistDetail } from "@/lib/tauri";
 import { buildContext } from "@/lib/presentation/state";
 import { enterFullscreen, exitFullscreen, windowIsFullscreen } from "@/lib/presentation/fullscreen";
 import { usePresentationController } from "@/lib/presentation/hook";
@@ -40,6 +40,7 @@ import {
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
 import { cn } from "@/lib/utils";
+import { addSongAfter } from "@/lib/presentation/addSongAfter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { isAiEnabled, serviceStartAiMode } from "@/lib/aiPrefs";
@@ -161,16 +162,12 @@ export function PresentationView({
   const addSongHere = useCallback(
     async (songId: string): Promise<string | null> => {
       try {
-        const newItemId = await addSetlistItem(detail.id, songId);
-        const ids = itemsRef.current.map((i) => i.id);
-        ids.splice(Math.min(itemIdxRef.current + 1, ids.length), 0, newItemId);
-        await reorderSetlist(detail.id, ids);
-        const fresh = await getSetlist(detail.id);
+        const { itemId, fresh } = await addSongAfter(detail.id, songId, itemsRef.current[itemIdxRef.current]?.id);
         if (fresh) {
           setDetail(fresh);
           recording.updateSetlistContent(buildSetlistContent(fresh), itemIdxRef.current);
         }
-        return newItemId;
+        return itemId;
       } catch (err) {
         console.error("leader add song failed:", err);
         return null;

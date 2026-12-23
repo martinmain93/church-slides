@@ -1,7 +1,5 @@
 /** Ask's own tools: fixing words, long jobs, help, the library report, and
  * the panel's questions (docs/roadmap/ASSISTANT_NEXT.md, sections 4-7). */
-import { readFileSync } from "node:fs";
-import { execSync } from "node:child_process";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +11,6 @@ import { Tally } from "@/assistant/localTools";
 import { NoAnswerError, settleSoon, type AssistantBackend, type ToolSpec } from "@/assistant/backend";
 import { chipsFor } from "@/assistant/chips";
 import { compact, Conversation, type Attached, type TurnHooks } from "@/assistant/conversation";
-import { help, HELP } from "@/assistant/help";
 import { lineChanges, unfoundLines } from "@/assistant/lyrics";
 import { checkLibrary, libraryReport } from "@/assistant/libraryReport";
 import { historyMessages, mergeUndo, openPlan, planAfter, Thread, UNDO_FOR_MS, type Plan, type Step } from "@/assistant/thread";
@@ -262,35 +259,6 @@ describe("the library report", () => {
     expect(names("no_sections")).toEqual(["clean!"]);
     expect(names("no_chords")).toHaveLength(4);
     expect(await libraryReport(lib, { check: "order" })).toMatch(/1 of 4 songs\.\n- song_\S+: Broken \(B/);
-  });
-});
-
-describe("help", () => {
-  it.each([
-    ["how do I get the band screen on my iPad", HELP.band_screens!.title],
-    ["how do I add someone to the team", HELP.team!.title],
-    ["make the font bigger", HELP.look!.title],
-    ["how do I blank the screen", HELP.live_keys!.title],
-    ["transpose a song", HELP.chords_and_keys!.title],
-    ["the AI isn't listening to the microphone", HELP.ai_following!.title],
-  ])("answers “%s”", (q, title) => {
-    expect(help(q).split("\n")[0]).toBe(title);
-  });
-  it("answers for the app they're in, and shortly", () => {
-    expect(help("how do I start the service on the projector", "desktop")).not.toContain("Not in the web app");
-    expect(help("how do I start the service on the projector", "web")).toContain("Not in the web app: on the slides computer");
-    expect(help("how do I get the band screen on my iPad", "web")).toContain("Under Account");
-    for (const t of Object.values(HELP)) for (const words of [t.text, t.web ?? ""]) if (t.title !== HELP.ask_and_privacy!.title) expect(words.length).toBeLessThan(640);
-  });
-  it("says so when it has nothing, rather than guessing", () => {
-    expect(help("wifi password for the xylophone tuner")).not.toContain("**");
-    expect(help("zzz")).toContain("don't guess");
-  });
-  it("names only things the screens still say", () => {
-    const files = execSync("find src -name '*.tsx' -o -name '*.ts' | grep -v __tests__ | grep -v assistant/help.ts", { encoding: "utf8" }).trim().split("\n");
-    const screens = files.map((f) => readFileSync(f, "utf8")).join("\n").replace(/&apos;|&rsquo;|’/g, "'").replace(/\s+/g, " ");
-    const gone = Object.values(HELP).flatMap((t) => [...`${t.text} ${t.web ?? ""}`.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]!)).filter((name) => !screens.includes(name));
-    expect(gone).toEqual([]);
   });
 });
 
