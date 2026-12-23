@@ -76,6 +76,9 @@ jobs:
         run: pnpm test
 
       # The help site, in its own folder with its own packages and Node.
+      - name: Fetch the release tags, which earlier versions of the help are built from
+        run: git fetch --quiet --depth=1 origin 'refs/tags/v*:refs/tags/v*'
+
       - name: Help site build
         run: pnpm --dir docs-site install --frozen-lockfile && pnpm --dir docs-site build
 

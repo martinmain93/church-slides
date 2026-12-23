@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .astro/
-# Written by scripts/prepare.mjs
+# Written by scripts/prepare.mjs and build.mjs
 src/content/docs/
+src/help.json
 public/
+.earlier/

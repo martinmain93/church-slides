@@ -1,4 +1,5 @@
 {
+  "reviewedFor": "0.5",
   "home": [
     {
       "title": "Quickstart",
@@ -27,8 +28,8 @@
     },
     {
       "title": "Something's not working",
-      "text": "The slides, the projector or a tablet",
-      "to": "slides-are-not-following"
+      "text": "Nothing on the projector, and other fixes",
+      "to": "nothing-on-the-projector"
     }
   ],
   "tabs": [
@@ -78,8 +79,8 @@
     {
       "label": "Fix a problem",
       "articles": [
-        "slides-are-not-following",
         "nothing-on-the-projector",
+        "slides-are-not-following",
         "a-tablet-will-not-connect",
         "my-songs-are-missing"
       ]

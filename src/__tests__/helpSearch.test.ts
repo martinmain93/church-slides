@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { parseArticle, plainText } from "@/help/article";
+import { answersIn, parseArticle, plainText } from "@/help/article";
 import { helpSearch, oneLetterOff, wordsOf } from "@/help/search";
 
 const folder = join(__dirname, "../../docs/help");
@@ -13,7 +13,7 @@ const search = helpSearch(
     .filter((f) => f.endsWith(".md") && f !== "README.md")
     .map((f) => {
       const a = parseArticle(f.slice(0, -3), readFileSync(join(folder, f), "utf8"));
-      return { slug: a.slug, title: a.title, tab: "", summary: a.summary, words: a.words, text: plainText(a.body) };
+      return { slug: a.slug, title: a.title, tab: "", summary: a.summary, words: a.words, answers: answersIn(a.body), text: plainText(a.body) };
     }),
 );
 const found = (typed: string) => search(typed).map((e) => e.slug);
@@ -51,6 +51,13 @@ describe("help search", () => {
     ["say go to the chorus", "ask-for-a-slide-out-loud"],
     ["start the service", "start-a-service"],
     ["musicians", "band-and-leader-screens"],
+    ["app won't open", "quickstart"],
+    ["slides wont change", "slides-are-not-following"],
+    ["screen went blank by itself", "let-the-ai-change-the-slides"],
+    ["mirror", "nothing-on-the-projector"],
+    ["streaming", "start-a-service"],
+    ["escape", "keys-and-clickers"],
+    ["announcments", "bible-passages-and-text-slides"],
   ])("%s", (typed, slug) => {
     expect(found(typed).slice(0, 3)).toContain(slug);
   });

@@ -13,10 +13,13 @@ On the slides computer:
 1. Press **Songs** on the left, then **Import**.
 2. If ProPresenter, FreeShow, OpenLP or OpenSong is on this computer, choose it at the top of the list. Its songs and services come across, and nothing in it changes.
 3. If not, choose **Song files…** or **A whole folder…**.
+4. Check the list it shows, then press **Import**.
 
 You can also drag song files onto the list of songs, there or in the web app.
 
 Church Slides doesn't come with a licence for songs. Your church needs its own, such as one from CCLI, for songs that are in copyright.
+
+![The list of songs with the Import menu open.](pictures/bring-your-songs-in.webp)
 
 :::details[Type or paste a song]
 Press **New song** and paste the words. They're split into slides, and repeated parts become the chorus. Check them over before you use them.
@@ -30,6 +33,6 @@ Choose **Import**, then **Hymns from the Open Hymnal…**. Each one says whether
 See [Which files can I import?](which-files-can-i-import.md) A scanned page is only a picture, so there are no words in it to read.
 :::
 
-:::details[Save a copy of every song]
-In **Songs**, open "⋯" and choose **Export library…**. It puts every song in one file, as a backup or to move to another computer.
+:::details[Save the words of every song]
+In **Songs**, open "⋯" and choose **Export library…**. It puts them in one file. Chords, keys and services aren't in it.
 :::

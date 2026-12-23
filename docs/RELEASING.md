@@ -64,3 +64,26 @@ the server as they are, not as remembered:
 
 The pages promise little on purpose: say what's true and what we can keep
 doing, not more.
+
+## Help
+
+The help site goes out with every deploy of the website, and people still on an earlier 0.x
+keep that version's articles, made from its last tag. So the articles have to
+be right when the release is tagged.
+
+Between releases, `--site-only` publishes this checkout's articles as the
+current version's. To redeploy the site without showing people steps for
+buttons they don't have yet, run it from the release's tag. `release.sh` says
+so when the articles differ.
+
+**Before every release,** see which articles cover what changed, and read
+those:
+
+```sh
+node scripts/help_for_changes.mjs --release
+```
+
+**Before a major release** (X.Y.0), read every article against the app, retake
+the pictures (`pnpm --dir docs-site pictures`), then set `reviewedFor` in
+`docs/help/contents.json` to X.Y. `release.sh` refuses the release until it
+says so. The `update-docs` skill does both.

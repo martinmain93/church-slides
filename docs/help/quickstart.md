@@ -1,7 +1,7 @@
 ---
 title: Quickstart
 summary: From download to words on the projector, in about ten minutes.
-words: free cost price install download begin beginner first time new setup set up get started tutorial open mac windows
+words: problem crash launch start blocked free cost price install download begin beginner first time new setup set up get started tutorial open mac windows
 devices: [computer]
 covers:
   - src/components/setlists/StartServiceButton.tsx
@@ -11,13 +11,15 @@ covers:
 
 Church Slides is free, and you don't need an account. A few hymns come with it, so you can try it before bringing in any songs of your own.
 
-1. Download Church Slides from [churchslides.app](https://churchslides.app/) and open it. If the computer stops you, see below.
-2. Connect the projector or TV.
-3. Press **New service**.
-4. In the search box on the right, type `amazing grace`. Press the + beside the song.
+1. Download Church Slides from [churchslides.app](https://churchslides.app/). On a Mac, drag it onto Applications. Then open it. If the computer stops you, see below.
+2. It asks a few things the first time. You can press **Skip** on the audio setup for now.
+3. Connect the projector or TV to this computer. In this help, we call it the slides computer.
+4. Press **New service**. In the search box on the right, type `amazing grace`, and press the + beside the song. It turns into a tick.
 5. Press **Start service**. The slides go to the projector, and the controls stay in front of you.
-6. The screen starts blank. Press the right arrow key for the first words, and again for each slide. The left arrow goes back.
+6. The projector starts blank. Press the right arrow key for the first words, and again for each slide. The left arrow goes back.
 7. When you're finished, press **Stop presenting**.
+
+![A new service with Amazing Grace added: its slides in the middle, the song search on the right, Start service at the top.](pictures/quickstart.webp)
 
 That's a whole service. What next?
 
@@ -28,10 +30,9 @@ That's a whole service. What next?
 :::details[The Mac says it can't open Church Slides]
 This is an early version, and Apple hasn't checked it yet, so the Mac asks you to allow it once.
 
-1. Drag Church Slides onto Applications, then open it from there.
-2. When the Mac says it can't check the app, click "Done". Don't move it to the bin.
-3. Open System Settings, then Privacy & Security. Scroll down and click "Open Anyway" beside Church Slides.
-4. Confirm with your password or fingerprint.
+1. When the Mac says it can't check the app, click "Done". Don't move it to the bin.
+2. Open System Settings, then Privacy & Security. Scroll down and click "Open Anyway" beside Church Slides.
+3. Confirm with your password or fingerprint.
 
 On macOS 14 or older, hold Control and click the app in Applications instead. Choose "Open", then "Open" again.
 :::
@@ -45,5 +46,9 @@ Click "More info", then "Run anyway". The Windows version is experimental, so tr
 :::
 
 :::details[The projector shows the same picture as my screen]
-The computer is copying its screen. Set it to extend instead: on a Mac in System Settings, Displays; on Windows, hold the Windows key and press P, then choose "Extend". Then start the service again.
+The computer is copying its screen.
+
+1. End the service. Press **Stop presenting**, or if the slides cover your screen, move the mouse to the bottom and press **Exit**.
+2. Set the computer to extend its screen. On a Mac, that's in System Settings, Displays. On Windows, hold the Windows key and press P, then choose "Extend".
+3. Start the service again.
 :::

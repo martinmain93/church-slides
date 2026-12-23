@@ -22,7 +22,7 @@ import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider 
 import { tidyAskThreads } from "@/assistant/thread";
 import { DeleteAllData } from "@/components/DeleteAllData";
 import { setWebErrorReports, webErrorReportsAvailable, webErrorReportsOn } from "@/lib/webErrorReports";
-import { PRIVACY_URL } from "@/lib/siteLinks";
+import { helpUrl, PRIVACY_URL } from "@/lib/siteLinks";
 import { clearPageStorage } from "@/lib/wipe";
 import { practiceSocketUrl } from "@/lib/band/memberSignIn";
 import type { Whereabouts } from "@/assistant/conversation";
@@ -628,7 +628,10 @@ function AccountPage({
           <OrganizationTeam api={team} membership={org} myUserId={userId} onLeft={onLeft} />
         </section>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Presenting a service is in the Church Slides app on the slides computer. Everything you change here shows up there.
+          Presenting a service is in the Church Slides app on the slides computer. Everything you change here shows up there.{" "}
+          <a href={helpUrl()} target="_blank" rel="noreferrer" className="underline underline-offset-2">
+            Help
+          </a>
         </p>
         <Button variant="outline" className="h-11 px-4 w-full" onClick={() => void signOut()} data-testid="web-sign-out">
           Sign out

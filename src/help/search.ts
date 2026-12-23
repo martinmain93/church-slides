@@ -3,7 +3,8 @@
  * in the reader's browser: nothing typed is sent anywhere.
  *
  * A word can match an article's title, its `words` (what people call the
- * thing), its summary or its text, in that order of worth. The start of a word
+ * thing), its folded parts' titles, its summary or its text, in that order of
+ * worth. The start of a word
  * is enough, and one wrong letter is forgiven in a word of four or more.
  */
 
@@ -14,14 +15,20 @@ export interface HelpEntry {
   tab: string;
   summary: string;
   words: string;
+  /** The titles of its folded parts. */
+  answers: string;
   text: string;
 }
 
 const COMMON = new Set(
-  "a an the and or for of to in on at is are be do does did can could how what where when why which who i im my me we our you your it its this that these there with from if get got want need please app church slides".split(" "),
+  "a an the and or for of to in on at is are be do does did can could how what where when why which who i im my me we our you your it its this that these there with from if get got want need please app church slides by".split(" "),
 );
 
-const WORTH = { title: 8, words: 5, summary: 3, text: 1 } as const;
+/** "The slides won't change" is a problem, and the articles that fix one say so
+ * in their `words`. */
+const TROUBLE = new Set("wont cant doesnt isnt arent not".split(" "));
+
+const WORTH = { title: 8, words: 5, answers: 4, summary: 3, text: 1 } as const;
 type Field = keyof typeof WORTH;
 const FIELDS = Object.keys(WORTH) as Field[];
 
@@ -61,6 +68,8 @@ function closeness(typed: string, word: string): number {
   // The first letter is nearly always right, and asking for it keeps
   // "hand" from finding "band".
   if (typed.length >= 4 && typed[0] === word[0] && (oneLetterOff(typed, word) || oneLetterOff(typed, word.slice(0, typed.length)))) return 0.4;
+  // "announcments": a plural with a wrong letter.
+  if (stem.length >= 6 && stem !== typed && oneLetterOff(stem, word)) return 0.35;
   return 0;
 }
 
@@ -71,7 +80,7 @@ export function helpSearch(entries: HelpEntry[]): (typed: string, limit?: number
     fields: FIELDS.map((f) => ({ worth: WORTH[f], words: [...new Set(wordsOf(entry[f]))] })),
   }));
   return (typed, limit = 6) => {
-    const all = wordsOf(typed);
+    const all = wordsOf(typed).map((w) => (TROUBLE.has(w) ? "problem" : w));
     const telling = all.filter((w) => !COMMON.has(w));
     // "church" or "how do" on their own still deserve an answer.
     const asked = telling.length ? telling : all;

@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import fs from "node:fs";
 import path from "node:path";
 
 import { bundledPackages } from "./scripts/vite-plugin-bundled-packages.mjs";
@@ -7,10 +8,14 @@ import { woff2Only } from "./scripts/vite-plugin-woff2-only.mjs";
 
 const host = process.env.TAURI_DEV_HOST;
 
+const { version } = JSON.parse(fs.readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string };
+
 export default defineConfig(async () => ({
   // bundledPackages: what the third-party notices list (scripts/third_party_notices.py).
   // woff2Only: each font once, as WOFF2 (see the plugin).
   plugins: [react(), woff2Only(), bundledPackages("app")],
+  // Which version of the help to open (src/lib/siteLinks.ts).
+  define: { "import.meta.env.VITE_APP_VERSION": JSON.stringify(version) },
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -34,6 +39,8 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
+    // Vite's own list, and the release settings: this server is on the network.
+    fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "*.local.env"] },
     host: host || "0.0.0.0",
     hmr: host
       ? { protocol: "ws", host, port: 1421 }

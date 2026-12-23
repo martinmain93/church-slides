@@ -36,7 +36,7 @@ export function DisplayLookDialog({ onClose, override }: { onClose: () => void; 
   return (
     <LookDialog
       title="Display look"
-      description="Applies to all services on this computer — slides and scrolling lyrics alike."
+      description="Applies to every service, for everyone who shares this library."
       onClose={onClose}
     >
       {(done) => <DisplayLookControls footer={done} />}

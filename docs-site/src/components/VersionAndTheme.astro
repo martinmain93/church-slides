@@ -1,0 +1,43 @@
+---
+// Beside the light and dark choice: which version of the help this is. Hidden
+// until there are two to choose from.
+import ThemeSelect from "@astrojs/starlight/components/ThemeSelect.astro";
+
+import help from "../help.json";
+
+const slug = Astro.locals.starlightRoute.id;
+const options = help.versions.map((v, i) => ({
+  label: i === 0 ? `Version ${v.name} (newest)` : `Version ${v.name}`,
+  // The same article there, or that version's home page.
+  href: `${v.base}${slug && v.slugs.includes(slug) ? `${slug}/` : ""}`,
+  here: v.name === help.version,
+}));
+---
+
+{
+  options.length > 1 && (
+    <help-version>
+      <select aria-label="Version of the help" autocomplete="off">
+        {options.map((o) => (
+          <option value={o.href} selected={o.here}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </help-version>
+  )
+}
+<ThemeSelect />
+
+<script>
+  class HelpVersion extends HTMLElement {
+    connectedCallback() {
+      const select = this.querySelector("select")!;
+      const here = select.value;
+      select.addEventListener("change", () => location.assign(select.value));
+      // Coming back with the browser's Back button, it says where you are.
+      window.addEventListener("pageshow", () => (select.value = here));
+    }
+  }
+  customElements.define("help-version", HelpVersion);
+</script>

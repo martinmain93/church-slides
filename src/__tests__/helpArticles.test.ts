@@ -67,7 +67,14 @@ describe.each(articles)("help: $slug", (a) => {
   it("links only to articles there are", () => {
     expect(articleLinks(a.body).filter((slug) => !slugs.has(slug))).toEqual([]);
     // Every other link is a whole address: "/privacy" would break in the app.
-    expect([...a.body.matchAll(/\]\(([^)]*)\)/g)].map((m) => m[1]!).filter((to) => !/^(https:\/\/|[\w-]+\.md)/.test(to))).toEqual([]);
+    expect([...a.body.matchAll(/(?<!!\[[^\]]*)\]\(([^)]*)\)/g)].map((m) => m[1]!).filter((to) => !/^(https:\/\/|[\w-]+\.md)/.test(to))).toEqual([]);
+  });
+
+  it("has pictures that are there and say what they show", () => {
+    for (const [, alt, file] of a.body.matchAll(/!\[([^\]]*)\]\(([^)]*)\)/g)) {
+      expect(alt!.length).toBeGreaterThan(10);
+      expect(existsSync(join(folder, file!)), file).toBe(true);
+    }
   });
 
   it("is short, and keeps its technical part last", () => {
@@ -97,6 +104,19 @@ describe("help contents", () => {
   it("has home page cards that go somewhere", () => {
     expect(contents.home.filter((c) => !slugs.has(c.to))).toEqual([]);
   });
+});
+
+it("has every article the website links to", () => {
+  const site = join(folder, "../../site");
+  const pages = readdirSync(site).filter((f) => f.endsWith(".html") || f === "_redirects");
+  const linked = pages.flatMap((f) => [...readFileSync(join(site, f), "utf8").matchAll(/\bdocs\/([a-z][\w-]*)\//g)].map((m) => m[1]!));
+  expect(linked.length).toBeGreaterThan(1);
+  expect(linked.filter((slug) => !articles.some((a) => a.slug === slug))).toEqual([]);
+});
+
+it("keeps no picture that no article shows", () => {
+  const shown = articles.map((a) => a.body).join("\n");
+  expect(readdirSync(join(folder, "pictures")).filter((f) => !shown.includes(`pictures/${f}`))).toEqual([]);
 });
 
 describe("the article format", () => {
@@ -130,7 +150,7 @@ Port 7777.
   });
 
   it("makes a page with plain details and links to the same version", () => {
-    const page = toPage(article, "/docs/0.6/", "https://churchslides.app/docs/");
+    const page = toPage(article, { base: "/docs/0.6/", canonical: "https://churchslides.app/docs/one/" });
     expect(page).toContain("](/docs/0.6/another-one/#part)");
     expect(page).toContain("<summary>Less common</summary>");
     expect(page).toContain('href: "https://churchslides.app/docs/one/"');

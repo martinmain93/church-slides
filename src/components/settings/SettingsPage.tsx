@@ -21,6 +21,7 @@ import {
   updateSettings,
   type AppSettings,
 } from "@/lib/tauri";
+import { helpUrl } from "@/lib/siteLinks";
 import { PRIVACY_EMAIL, PRIVACY_URL, TERMS_URL, officialBuild } from "@/lib/usage";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { DeleteAllData } from "@/components/DeleteAllData";
@@ -277,6 +278,20 @@ export function SettingsPage({
                     </div>
                     <div className="mt-4">
                       <DeleteAllData device="computer" signedIn={signedIn} onDelete={deleteAllOnThisComputer} />
+                    </div>
+                  </Section>
+
+                  <Section title="Help">
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-sm">Step-by-step articles, in your browser.</span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void openLink(helpUrl()).catch(() => undefined)}
+                      >
+                        Open the help
+                      </Button>
                     </div>
                   </Section>
 

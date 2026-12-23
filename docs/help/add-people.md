@@ -1,7 +1,7 @@
 ---
 title: Add people to your organization
 summary: Share your songs and services with your team.
-words: invite member team join email account role operator set leader admin user share sign in organization church
+words: login log invite member team join email account role operator set leader admin user share sign in organization church
 devices: [computer, web]
 covers:
   - src/components/settings/OrganizationTeam.tsx
@@ -10,11 +10,10 @@ covers:
 
 You need to be an owner or admin.
 
-1. In the app, open **Settings**, then **Account**. In the web app, open **Account**.
-2. On the slides computer, press **Team** beside the organization's name.
-3. Under **Add someone by email**, type their address and choose their role.
-4. Press **Add**.
-5. Tell them to sign in to Church Slides with that address. We don't send them an email.
+1. On the slides computer, open **Settings**, then **Account**, and press **Team** beside the organization's name. In the web app, open **Account**.
+2. Under **Add someone by email**, type their address and choose their role.
+3. Press **Add**.
+4. Tell them to sign in at [app.churchslides.app](https://app.churchslides.app/) with that email address. We don't send them an email.
 
 :::details[Which role should I choose?]
 | Role | Can |
@@ -26,13 +25,13 @@ You need to be an owner or admin.
 :::
 
 :::details[Send a link instead]
-Press **Invite with a link** and send it to them. Anyone who has the link can join for 14 days.
+Choose their role, press **Invite with a link**, and send it to them privately. For 14 days, anyone who has the link can join with that role.
 :::
 
 :::details[Someone sent me a link]
-Open it. Or press **Join with an invite** under **Account** and paste it there.
+Open it. Or, on the slides computer, open **Settings**, then **Account**, press **Join with an invite** and paste it there.
 :::
 
 :::details[I don't have an organization]
-Accounts are being tried with a few churches. Press **Ask us to join** under **Account**. The app works without one.
+Accounts are being tried with a few churches. On the slides computer, open **Settings**, then **Account**, and press **Ask us to join**. The app works without one.
 :::

@@ -1,6 +1,6 @@
 ---
 title: Chords and keys
-summary: Add chords to a song, and play it in the key that suits you.
+summary: Add chords to a song, and change its key.
 words: chord chart transpose capo key change nashville numbers sharps flats suggest edit tempo guitar piano
 devices: [computer, web]
 covers:
@@ -11,9 +11,11 @@ covers:
 1. Open a song under **Songs**.
 2. Press **Show chords**.
 3. Click a word to put a chord over it, or click a chord to change it.
-4. Choose the **Key** the chords are written in.
+4. Beside **Chords written in**, choose the key.
 
 It saves by itself, and the band sees the chords on [their screens](band-and-leader-screens.md).
+
+![A song with chords over its words.](pictures/chords-and-keys.webp)
 
 :::details[Play it in another key]
 For one service, press the key beside the song in that service. The library song stays as it is.
@@ -22,7 +24,7 @@ To move the chords for good, use **Transpose…** in the song.
 :::
 
 :::details[I have a chord sheet already]
-On the slides computer, open the song, then "⋯" and **Fill from PDF or chord sheet…**.
+On the slides computer, open the song and press **Fill from PDF**. It reads other chord sheets too.
 :::
 
 :::details[Get chord ideas]

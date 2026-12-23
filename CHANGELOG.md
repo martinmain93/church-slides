@@ -10,7 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
-- New: **help on the website.** churchslides.app/docs has a Quickstart and short step-by-step articles, with a search that shows matches as you type.
+- New: **help on the website,** at churchslides.app/docs: a Quickstart and short step-by-step articles. Open it from the Help menu on a Mac, or from Settings → Other.
 
 ## 0.5.6 — 22 December 2026
 

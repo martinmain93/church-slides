@@ -7,7 +7,7 @@ covers:
   - src/assistant/**
 ---
 
-Ask is there when you're signed in to an organization whose plan includes it.
+You need to be signed in to an organization whose plan includes it.
 
 1. Press **Ask**.
 2. Type what you want, or press the microphone and say it. For example: "Make a service for Sunday with these songs", with a photo of the list.
@@ -20,7 +20,7 @@ It can't change slides during a service, or place chords over words.
 :::
 
 :::details[What Ask remembers]
-Ask keeps short notes on how you do things, on this device only. See them under **What Ask remembers** in your account, where you can delete any of them.
+Ask keeps short notes on how you do things. They're kept on this device, and sent with what you ask. See them under **What Ask remembers** in your account, where you can delete any of them.
 :::
 
 :::details[Where my words go]

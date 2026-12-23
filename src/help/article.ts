@@ -75,6 +75,11 @@ export function articleLinks(body: string): string[] {
   return [...body.matchAll(/\]\(([\w-]+)\.md(?:#[\w-]*)?\)/g)].map((m) => m[1]!);
 }
 
+/** The titles of its folded parts, which are questions people have. */
+export function answersIn(body: string): string {
+  return [...body.matchAll(/^:::details\[(.*)\]$/gm)].map((m) => m[1]!).filter((t) => t !== "Technical details").join(" ");
+}
+
 /** The words of an article for search: no markup, and no "Technical details",
  * which would bring up a plain question's article for the wrong reason. */
 export function plainText(body: string): string {
@@ -82,6 +87,7 @@ export function plainText(body: string): string {
     .replace(/^:::details\[Technical details\]\n[\s\S]*?^:::$/gm, "")
     .replace(/^:::details\[(.*)\]$/gm, "$1")
     .replace(/^:::$/gm, "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\]\([^)]*\)/g, "")
     .replace(/[*_`#[\]|>]/g, "")
     .replace(/\s+/g, " ")
@@ -99,8 +105,9 @@ export function devicesLine(devices: Device[]): string {
 }
 
 /** The article as the page the site's framework reads. `base` is where this
- * version of the help lives ("/docs/", "/docs/0.6/"). */
-export function toPage(article: Article, base: string, canonical: string): string {
+ * version of the help lives ("/docs/", "/docs/0.6/"), `canonical` the address
+ * search engines should list, and `extra` more lines for the page's settings. */
+export function toPage(article: Article, { base, canonical, extra = "" }: { base: string; canonical: string; extra?: string }): string {
   const body = article.body
     .replace(/\]\(([\w-]+)\.md(#[\w-]*)?\)/g, (_, slug: string, hash = "") => `](${base}${slug}/${hash})`)
     // A plain <details>, so it opens without JavaScript.
@@ -111,8 +118,8 @@ title: ${JSON.stringify(article.title)}
 description: ${JSON.stringify(article.summary)}
 head:
   - tag: link
-    attrs: { rel: canonical, href: ${JSON.stringify(`${canonical}${article.slug}/`)} }
----
+    attrs: { rel: canonical, href: ${JSON.stringify(canonical)} }
+${extra}---
 
 <p class="help-summary">${escapeHtml(article.summary)}</p>
 <p class="help-devices">On ${escapeHtml(devicesLine(article.devices))}</p>

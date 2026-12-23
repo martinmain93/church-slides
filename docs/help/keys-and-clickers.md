@@ -1,14 +1,14 @@
 ---
 title: Keys and clickers
 summary: Change slides with the keyboard or a presentation clicker.
-words: keyboard shortcut arrow remote clicker next previous slide space page down blank black pointer
+words: escape esc keyboard shortcut arrow remote clicker next previous slide space page down blank screen pointer presenter
 devices: [computer]
 covers:
   - src/lib/presentation/keymap.ts
   - src/components/presentation/LiveKeysHelp.tsx
 ---
 
-During a service, press `?` to see this list on the screen.
+With a projector connected, press `?` during a service to see this list on your own screen.
 
 | Press | To |
 | --- | --- |
@@ -17,7 +17,7 @@ During a service, press `?` to see this list on the screen.
 | Down arrow | Go to the next song |
 | Up arrow | Go to the song before |
 | 1 to 9 | Go to that slide of the song |
-| Home or End | Go to the first words, or the last slide, of the song |
+| Home or End | Go to the start or end of the song |
 | B or full stop | Make the screen black. Press it again to bring the words back |
 
 Most presentation clickers work as they are: plug one in and try it before the service.

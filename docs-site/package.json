@@ -3,11 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node scripts/prepare.mjs && astro dev",
-    "build": "node scripts/build.mjs"
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "pictures": "node scripts/pictures.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.4",
     "astro": "7.5.3"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "sharp": "^0.35.6"
   }
 }

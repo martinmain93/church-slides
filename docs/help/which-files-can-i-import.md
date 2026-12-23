@@ -9,7 +9,7 @@ covers:
   - src/components/library/UnreadableFiles.tsx
 ---
 
-Not sure what you have? Drop it on your songs and see. A file it can't read changes nothing.
+If you're not sure what you have, drop it on your list of songs. A file it can't read changes nothing.
 
 | From | How |
 | --- | --- |
@@ -19,18 +19,18 @@ Not sure what you have? Drop it on your songs and see. A file it can't read chan
 | Chord sheets | PDF, ChordPro, OnSong or plain text |
 | EasyWorship, Proclaim and others | Export the songs as text or OpenLyrics if the app offers it, then import those files |
 
-:::details[ProPresenter on another computer]
+:::details[An older ProPresenter, or one on another computer]
 In ProPresenter, choose File, then Export.
 
 - "Presentation…" makes a file for each song.
 - "Playlist…" keeps the songs and their order together.
 - In older versions, "Text" makes one file with the whole library.
 
-Copy the files across and import them. After a text export, check the names of the verses and choruses, because the app has to guess them.
+Import those files on the slides computer. After a text export, check the names of the verses and choruses, because the app has to guess them.
 :::
 
 :::details[It still can't read my file]
-You can connect an AI assistant in Settings, then **AI**, under **AI assistants**, and ask it to read the file into your library. Then tell us what the file was with **Send feedback**, so we can add it.
+On the slides computer, press **Send feedback** and tell us what the file was, so we can add it.
 :::
 
 :::details[Technical details]
@@ -39,8 +39,8 @@ You can connect an AI assistant in Settings, then **AI**, under **AI assistants*
 | ChordPro | `.cho`, `.chopro`, `.chordpro`, `.pro` |
 | OnSong | `.onsong` |
 | OpenLyrics | `.xml`, also exported by OpenLP |
-| OpenSong | Song files with no ending |
-| SongSelect | `.usr`, `.txt` |
+| OpenSong | Song files with no ending. Drag them in |
+| SongSelect | `.usr` (words only), `.txt` |
 | ProPresenter 7 and later | `.pro`, `.proplaylist` |
 | OpenLP services | `.osz` |
 | Sheets | `.pdf` with real text, not a scan |

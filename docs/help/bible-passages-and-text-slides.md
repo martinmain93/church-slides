@@ -12,7 +12,7 @@ covers:
 
 On the slides computer:
 
-1. Open the service. Above the search box, press **Bible**.
+1. Open the service. Above the search box, press **Bible**. The first time, download the free Bible it offers.
 2. Type a reference, such as `John 3:16-17`.
 3. Press **Add to service**, and drag it into place.
 
@@ -22,7 +22,7 @@ On the slides computer:
 2. Press **New text slide** and type the words. A blank line starts another slide.
 
 :::details[Show a passage nobody planned]
-During a service, press **Scripture** above the search box and type the reference. Enter puts the first result on the screen. **Take down** removes it.
+During a service the button is called **Scripture**. Press it and type the reference. Enter puts the first result on the screen. **Take down** removes it.
 :::
 
 :::details[Get another translation]
@@ -32,5 +32,9 @@ For one your church has a licence for, such as the NIV or ESV, use **Import a Bi
 :::
 
 :::details[Add a passage in the web app]
-Open the service, press **Add**, and type the reference. The slides computer fills in the verses from its own Bibles.
+Open the service and press **Bible**. On a phone, press **Add** first. Type the reference and press **Add passage**. The slides computer fills in the verses from its own Bibles.
+:::
+
+:::details[Technical details]
+Bible files can be USFM, USX, USFX, OSIS, Zefania, OpenSong, CSV or JSON. Bibles bought inside ProPresenter or EasyWorship can't be read.
 :::

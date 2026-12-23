@@ -9,7 +9,7 @@ covers:
 ---
 
 1. On your phone, tablet or computer, open [app.churchslides.app](https://app.churchslides.app/).
-2. Sign in with the address your team added.
+2. Sign in with the email address your team [added](add-people.md).
 3. Open the service, then a song.
 
 You'll see the words and chords in the key and order for that service.
@@ -17,7 +17,7 @@ You'll see the words and chords in the key and order for that service.
 :::details[Make it scroll as I sing]
 Press **Listen** and allow the microphone. The chart follows your singing, and opens the next song when you start it. If you scroll away, **Follow** takes you back.
 
-It follows singing, so playing on its own won't move it. It's there when your organization's plan includes it. The sound is used to find your place and isn't kept.
+It follows singing, so playing on its own won't move it. You need to be signed in to an organization whose plan includes it. The sound and the songs' words go to our server to find your place. The sound isn't kept.
 :::
 
 :::details[I use a capo]
