@@ -579,13 +579,18 @@ its own models.
 ### The assistant's tools
 
 `GET {api}/orgs/{orgId}/assistant/tools` (`view`) returns
-`{ tools, instructions }`: the same tools as the MCP server (`/mcp`), about
+`{ tools, instructions, repeats }`: the same tools as the MCP server (`/mcp`), about
 this organization (no `organization` argument, no `list_organizations`).
 `POST {api}/orgs/{orgId}/assistant/call` with `{ name, arguments }` runs one
 and returns `{ text, isError }`; a refusal is `isError: true` with a reason
 for the model to read. Changes are sync pushes from "Church Slides
 assistant", checked against the person's role, and reach every device
-through change notices like any other.
+through change notices like any other. With `repeats: true` in the list, a
+change may carry `call`, an id of the app's own (8 to 64 letters, digits, `-`
+or `_`): sent again with the same one because the answer was lost, it gives
+the first answer back and changes nothing twice. `unsure: true` with
+`isError` means it was begun and its outcome isn't known: look before trying
+again. Undoing what is undone already counts as undone.
 
 ### Live speech
 

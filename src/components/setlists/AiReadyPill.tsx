@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Sparkles } from "lucide-react";
+import { AlertTriangle, AudioLines } from "lucide-react";
 
 import { type AiAvailability, availabilitySummary, useAiAvailability } from "@/lib/aiAvailability";
 import { setAiEnabled, useAiEnabled } from "@/lib/aiPrefs";
@@ -116,7 +116,7 @@ export function AiReadyPill({ className }: { className?: string }) {
         )}
         title="The AI is off — services run by hand. Click to let the AI follow the singing and change the slides."
       >
-        <Sparkles className="size-3" />
+        <AudioLines className="size-3" />
         Turn on AI
       </button>
     );
@@ -190,7 +190,7 @@ export function AiReadyPill({ className }: { className?: string }) {
       )}
       title={`Click to turn the AI off and run the service by hand.${readiness.detail ? `\n\n${readiness.detail}` : ""}`}
     >
-      <Sparkles className="size-3" />
+      <AudioLines className="size-3" />
       AI Ready
     </button>
   );
