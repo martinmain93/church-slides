@@ -207,6 +207,7 @@ class Client:
         moved: Callable[[], None],
         keys: ChartKeyWatch | None = None,
         unheard: Callable[[int], bool] = lambda item: False,
+        held: Callable[[], None] = lambda: None,
     ) -> None:
         self._place = place
         self._write = write
@@ -220,6 +221,7 @@ class Client:
         self._words_on = False
         self._keys = keys
         self._unheard = unheard
+        self._held = held
         self._key: tuple[int, int] | None = None
 
     async def send(self, data: str) -> None:
@@ -231,6 +233,7 @@ class Client:
             # Another song has started, and its words are being looked for in
             # this one: stay, rather than hop about until it's recognised.
             if self._place.hops(msg) and self._unheard(msg["item_idx"]):
+                self._held()
                 return
             if not self._place.follow(msg, time.monotonic()):
                 return
@@ -300,6 +303,16 @@ def unheard(item: int) -> bool:
         and best < UNHEARD_GAIN
         and followers.audio_now - t < UNHEARD_FOR_S
     )
+
+
+def forget_track() -> None:
+    """A track was held back, so the page isn't where the engine thinks it is:
+    the next one says where to be, not how to get there from a place the page
+    never went."""
+    from auto_presenter.server_state import _state
+
+    if _state.flow_follower is not None:
+        _state.flow_follower.track = None
 
 
 def session_request(start: dict) -> Any:
@@ -391,7 +404,7 @@ async def run(stdin: BinaryIO, write: Callable[[dict], None], speech: Any = None
     keys = ChartKeyWatch([s.get("chords") for s in start["songs"]], place.at[0])
     _state.chart_key = keys
 
-    client = Client(place, write, moved, keys, unheard)
+    client = Client(place, write, moved, keys, unheard, forget_track)
     _state.clients.add(client)  # type: ignore[arg-type]
     if speech is None:
         from auto_presenter.asr.remote_backend import RemoteStreamingBackend

@@ -669,6 +669,14 @@ mod tests {
     use serde_json::Value;
 
     #[test]
+    fn ma7_is_a_major_and_madd9_a_minor() {
+        assert!(!keys_transpose("Cma7", "Am"));
+        assert!(keys_transpose("Cma7", "C"));
+        assert!(keys_transpose("Am(add9)", "Amadd9"));
+        assert!(keys_transpose("Am7", "Am"));
+    }
+
+    #[test]
     fn a_number_becomes_the_letter_in_the_key() {
         assert_eq!(spell_number_chord("1", "G").as_deref(), Some("G"));
         assert_eq!(spell_number_chord("4", "G").as_deref(), Some("C"));
