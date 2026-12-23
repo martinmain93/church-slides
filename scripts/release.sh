@@ -3,6 +3,9 @@
 #
 #   scripts/release.sh              release the version tag at HEAD
 #   scripts/release.sh --site-only  redeploy the page without rebuilding
+#   scripts/release.sh --site-preview
+#                                   put the page on its workers.dev address,
+#                                   leaving churchslides.app alone
 #   scripts/release.sh --build-only build the working tree into build/release,
 #                                   publish nothing (for trying an installer)
 #   scripts/release.sh --windows [vX.Y.Z]
@@ -25,7 +28,7 @@
 #                 work without a GitHub login; the source repo stays private)
 #   updates    -> the same release: a signed .app.tar.gz per Mac and latest.json,
 #                 which installed apps check at startup (see tauri.conf.json)
-#   page       -> Netlify site $NETLIFY_SITE (the page links to
+#   page       -> Cloudflare, site/wrangler.jsonc (the page links to
 #                 releases/latest/download/..., so old links keep working),
 #                 plus changelog.html built from CHANGELOG.md
 #   windows    -> built by .github/workflows/windows.yml (PyInstaller can't
@@ -51,7 +54,7 @@ export VITE_CHURCH_SLIDES_STATS_URL="${VITE_CHURCH_SLIDES_STATS_URL:-}"
 OUT="$ROOT/build/release"
 PERF="$ROOT/build/perf"
 SITE_OUT="$ROOT/build/site"
-NETLIFY=(pnpm --package="netlify-cli@$NETLIFY_CLI_VERSION" dlx netlify)
+WRANGLER=(pnpm --package=wrangler@4.157.0 dlx wrangler)
 
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -61,7 +64,7 @@ die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 build_site() {
   local version="$1"
   rm -rf "$SITE_OUT" && mkdir -p "$SITE_OUT"
-  rsync -a --exclude README.md site/ "$SITE_OUT/"
+  rsync -a --exclude README.md --exclude wrangler.jsonc --exclude .wrangler site/ "$SITE_OUT/"
   # The band page for hosted live rooms (/live/): the same band screen the
   # relay serves, built from this version of the app.
   pnpm -s exec vite build --config relay/vite.band.config.ts --logLevel warn \
@@ -107,10 +110,9 @@ build_site() {
 }
 
 deploy_site() {
-  say "Deploying the page to Netlify ($NETLIFY_SITE)"
-  "${NETLIFY[@]}" deploy --prod --no-build --dir "$SITE_OUT" --site "$NETLIFY_SITE" \
-    --message "$1" \
-    || die "Netlify deploy failed. First time? Run: pnpm --package=netlify-cli@$NETLIFY_CLI_VERSION dlx netlify login"
+  say "Deploying the page to Cloudflare"
+  "${WRANGLER[@]}" deploy --config site/wrangler.jsonc --env "${2:-}" --message "$1" \
+    || die "Cloudflare deploy failed. First time? Run: ${WRANGLER[*]} login"
 }
 
 current_version() {
@@ -122,6 +124,13 @@ if [[ "$mode" == "--site-only" ]]; then
   version="$(current_version)"
   build_site "$version"
   deploy_site "Page only, v$version"
+  exit 0
+fi
+
+if [[ "$mode" == "--site-preview" ]]; then
+  version="$(current_version)"
+  build_site "$version"
+  deploy_site "Preview, v$version" staging
   exit 0
 fi
 

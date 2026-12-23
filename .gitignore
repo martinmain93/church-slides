@@ -70,6 +70,8 @@ tsconfig.tsbuildinfo
 relay/dist/
 relay/src/assets.ts
 relay/.wrangler/
+site/.wrangler/
+scripts/www-redirect/.wrangler/
 eval_tapes/
 
 # Lyric-video research output and the compiled OCR helper. Not app data.
