@@ -290,7 +290,7 @@ export function usePresentationSession(
     const anchor = aiAnchor(itemKindsRef.current, positionRef.current);
     // Their answer, though the song on screen carries on.
     trackMove.current = moves.person(steadyNow());
-    if (anchor) recordingRef.current.notifySlideChange({ ...anchor, source: "manual", move: moves.last });
+    if (anchor) recordingRef.current.notifySlideChange({ ...anchor, source: "manual", move: asBefore ? undefined : moves.last });
   };
   /** Offer a jump to another song to the leader; true when it now waits. */
   const heldSongJump = (
@@ -685,10 +685,10 @@ export function usePresentationSession(
     // Over a passage or text item the AI is told the next song's start, so
     // it waits there; the recording's display log therefore shows that too.
     const anchor = aiAnchor(itemKindsRef.current, { itemIdx, slideIdx });
-    if (anchor) recording.notifySlideChange({ ...anchor, source, move: moves.last || undefined });
+    if (anchor) recording.notifySlideChange({ ...anchor, source, move: asBefore ? undefined : moves.last || undefined });
     // The opening slide isn't a change anyone made.
     if (changed) tally.slideShown(itemIdx, first ? null : source);
-  }, [recording, itemIdx, slideIdx, picks, moves, tally]);
+  }, [recording, itemIdx, slideIdx, picks, moves, tally, asBefore]);
 
   return { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands };
 }

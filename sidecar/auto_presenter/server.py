@@ -1098,7 +1098,7 @@ async def _finish_start_audio_session(
     _state.openings_pending = None
     _state.band.reset()
     _state.pipeline_lag_s = 0.0
-    _state.audio_clock = None
+    _state.restart_audio_clock()
     _state.ai_move_pending = None
     _state.song_probation = None
     _state.song_unconfirmed = False
@@ -1343,7 +1343,7 @@ async def _stop_audio_session() -> None:
     _state.last_slide = None
     _state.last_slide_source = None
     _state.person_move = _state.hand_move = None
-    _state.hand_move_t = _state.voice_asked_t = None
+    _state.restart_audio_clock()
     # Matcher + director are scoped to a single session.
     _state.matcher = None
     _state.director = None

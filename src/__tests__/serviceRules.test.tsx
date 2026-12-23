@@ -231,6 +231,8 @@ describe.each(["slide", "continuous"] as const)("on a %s display", (display) => 
     localStorage.setItem(SERVICE_RULES_KEY, "old");
     const { result, at } = await start();
     act(() => result.current.person.jumpTo(0, 3));
+    // the engine isn't told of a move, so its own new rules stay out of it too
+    expect(report).toHaveBeenLastCalledWith({ itemIdx: 0, slideIdx: 3, source: "manual", move: undefined });
     ai(2);
     await wait(300);
     expect(at()).toEqual([0, 2]);

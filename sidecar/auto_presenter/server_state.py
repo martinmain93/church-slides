@@ -267,6 +267,16 @@ class _ServerState:
         # No clock yet: after everything heard so far.
         self.hand_move_t = now if now is not None else self.voice_last_t + 0.001
 
+    def restart_audio_clock(self) -> None:
+        """Each session's clock starts at zero: nothing dated by the last one's
+        may be compared with this one's, nor its words be heard again."""
+        self.audio_clock = None
+        self.voice_last_t = 0.0
+        self.hand_move_t = self.voice_asked_t = None
+        self.utterance_buffer.reset()
+        self.sentence_gate.reset()
+        self.voice_next = None
+
     def audio_now(self) -> float | None:
         """The session's audio clock now: the last health report's reading
         carried forward by the wall clock (at most 5 s), or None before one."""

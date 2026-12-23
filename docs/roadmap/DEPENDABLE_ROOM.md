@@ -119,8 +119,9 @@ The server is released before the app, as with every step.
   through the old rules and the new.
 - **What the microphone heard stays in the building.** The question on a
   leader's page there shows the last few words; online it names only the song.
-- **Going back:** `localStorage.setItem("service-rules", "old")` in the app,
-  then start the service again. It undoes the part that moves the screen;
+- **Going back:** `localStorage.setItem("service-rules", "old")` in a
+  development build (a release has no way to type it: there, going back means
+  the last version), then start the service again. It undoes the part that moves the screen;
   the leader's marks and answers stay. Remove it one release after this one.
 
 ## Decisions to approve

@@ -150,6 +150,11 @@ async def _observe_spoken_instructions(
         or asked is None
         or event.t_end - asked > _state.utterance_buffer.context_seconds
     ):
+        # Someone moved the screen between the last request and this one: that
+        # one lost, and mustn't be carried along by this one's words.
+        tapped = _state.hand_move_t
+        if asked is not None and tapped is not None and asked < tapped < event.t_end:
+            utterance = _state.utterance_buffer.forget_until(tapped)
         _state.voice_asked_t = event.t_end
     # Not straight to the model: a request is offered again every time it
     # grows, and acting on each version put a half-heard request on screen.
@@ -249,7 +254,8 @@ async def _decide_and_apply(
     after_move = _state.person_move
     if outdone and _state.hand_move is not None:
         after_move = _state.hand_move - 1
-    if outdone and not isinstance(result, ShowScripture):
+    # A passage beside the words leaves the slide they chose alone.
+    if outdone and not (isinstance(result, ShowScripture) and result.display != "full"):
         log.info("spoken instruction «%s»: someone moved the screen since; dropping it", utterance)
         # For good: the next words heard mustn't bring it back.
         _state.utterance_buffer.consume()

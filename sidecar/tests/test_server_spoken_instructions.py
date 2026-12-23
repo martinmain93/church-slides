@@ -9,9 +9,11 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from unittest.mock import MagicMock
 
 import pytest
 
+from auto_presenter import server as server_mod_main
 from auto_presenter import server_instructions as server_mod
 from auto_presenter.asr.types import TranscriptEvent, Word
 from auto_presenter.decision.instructions import GoToSlide, ShowScripture, UtteranceBuffer
@@ -225,6 +227,48 @@ async def test_a_request_said_after_the_tap_counts(broadcasts):
     _tap(4, 9.0)
     await _hear(director, "go to the chorus", 10.0, ends_segment=True)
     assert director.overrides == [(0, 3)]
+
+
+async def test_a_beaten_request_is_not_carried_along_by_the_next_ones_words(broadcasts):
+    engine = _AlwaysChorus()
+    _listen(engine)
+    director = _RecordingDirector()
+    server_mod._state.matcher, server_mod._state.director = _FakeMatcher(), director
+    try:
+        await _hear(director, "go to the chorus", 10.0, ends_segment=False)
+        _tap(4, 10.6)
+        await _hear(director, "let's sing it out", 11.5, ends_segment=True)
+    finally:
+        server_mod._state.matcher = server_mod._state.director = None
+    assert engine.asked == ["let's sing it out"]
+    assert director.overrides == []
+
+
+@pytest.mark.parametrize("display, sent", [("full", 0), ("beside", 1)])
+async def test_a_passage_a_tap_beat_does_not_cover_the_slide(broadcasts, display, sent):
+    class Passage:
+        def decide(self, *_a, **_k):
+            return ShowScripture("Psalm 23", display)
+
+    _listen(Passage())
+    _tap(4, 11.0)
+    await _hear(_RecordingDirector(), "go to Psalm 23", 10.0, ends_segment=True)
+    shown = [m for m in broadcasts if m.kind == "show_scripture"]
+    assert [m.after_move for m in shown] == [3] * sent
+
+
+async def test_a_second_services_requests_are_not_dated_by_the_first(broadcasts):
+    _listen(_AlwaysChorus())
+    first, second = _RecordingDirector(), _RecordingDirector()
+    await _hear(first, "go to the chorus", 3000.0, ends_segment=True)
+    await _hear(first, "go to", 3001.0, ends_segment=False)
+    server_mod._state.audio_session = MagicMock()
+    await server_mod_main._stop_audio_session()
+    # tapped before the new session's first health report
+    server_mod._state.person_move = 1
+    server_mod._state.note_hand_move(1)
+    await _hear(second, "go to the chorus", 10.0, ends_segment=True)
+    assert second.overrides == [(0, 3)]
 
 
 async def test_no_action_overrides_nothing_but_still_reports_the_utterance(broadcasts):
