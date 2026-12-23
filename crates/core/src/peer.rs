@@ -106,7 +106,7 @@ const PROTOCOL_SERVICE_ITEMS: u32 = 2;
 const PROTOCOL_LIBRARY: u32 = 3;
 
 pub fn build_bundle(db: &Arc<Db>, setlist_id: &str) -> Result<SetlistBundle> {
-    let detail = setlists::get_setlist(db, setlist_id)?.ok_or_else(|| anyhow!("no setlist {setlist_id}"))?;
+    let detail = setlists::get_setlist(db, setlist_id)?.ok_or_else(|| anyhow!("no service {setlist_id}"))?;
     let mut songs: Vec<BundleSong> = Vec::new();
     let mut seen = HashSet::new();
     let mut items = Vec::new();
@@ -242,7 +242,7 @@ pub fn apply_bundle(
     backup_dir: Option<&Path>,
 ) -> Result<ApplySummary> {
     if bundle.protocol > PROTOCOL {
-        bail!("This setlist came from a newer version of Church Slides — update this computer to receive it.");
+        bail!("This service came from a newer version of Church Slides — update this computer to receive it.");
     }
     for s in &bundle.songs {
         if !decisions.contains_key(&s.ref_id) {
@@ -341,7 +341,7 @@ pub fn apply_bundle(
     for (pos, it) in bundle.items.iter().enumerate() {
         if it.kind != "song" {
             if !setlists::SERVICE_ITEM_KINDS.contains(&it.kind.as_str()) {
-                bail!("This setlist holds an item this version can't show — update this computer to receive it.");
+                bail!("This service holds an item this version can't show — update this computer to receive it.");
             }
             tx.execute(
                 "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position, slides_override, content, look) \
@@ -352,7 +352,7 @@ pub fn apply_bundle(
         }
         let song_id = local
             .get(it.song_ref.as_str())
-            .ok_or_else(|| anyhow!("setlist item refers to a song that wasn't sent"))?;
+            .ok_or_else(|| anyhow!("service item refers to a song that wasn't sent"))?;
         tx.execute(
             "INSERT INTO setlist_items (id, setlist_id, kind, song_id, position, slides_override, look, song_key) \
              VALUES (?1, ?2, 'song', ?3, ?4, ?5, ?6, ?7)",
@@ -911,7 +911,7 @@ mod tests {
         song(&sdb, "Not in any set", "[v1]\nJust in the library");
         let bundle = build_library_bundle(&sdb).unwrap();
         assert!(bundle.library);
-        assert_eq!(bundle.protocol, 3, "an older copy refuses it rather than making an empty setlist");
+        assert_eq!(bundle.protocol, 3, "an older copy refuses it rather than making an empty service");
         // Every song, the seeded example hymns included — not only the set's two.
         assert_eq!(bundle.songs.len(), sdb.list_songs().unwrap().len());
         assert!(bundle.songs.iter().any(|s| s.title == "Not in any set"));

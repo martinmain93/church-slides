@@ -12,7 +12,7 @@ export const FEATURES = {
    * operator switched it off. */
   spokenInstructions: true,
   /** A verse on screen now, from the operator's Scripture tab or by asking
-   * for it out loud, and the Bibles it reads from: Settings → Scripture's
+   * for it out loud, and the Bibles it reads from: Settings → Bible's
    * translations (download, import) and how passages look. Shipped
    * 2026-10-17. */
   liveScripture: true,

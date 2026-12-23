@@ -2291,7 +2291,7 @@ async def _handle_set_ai_mode(
     director = _state.director
     if director is None:
         await _send_error(
-            ws, msg.id, "no active session — start an audio session with a setlist first"
+            ws, msg.id, "no active session — start a service first"
         )
         return
     if msg.mode != "off" and not live_ai_allowed(msg.mode):

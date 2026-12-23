@@ -91,7 +91,7 @@ fn pretty(v: &Value) -> String {
 /// What a model should know before touching a worship library. Kept here,
 /// next to the tools, rather than in a separate skill file, so every client
 /// gets it with no extra install step.
-pub(crate) const INSTRUCTIONS: &str = r#"Church Slides is a worship-lyrics presenter. These tools read and edit the user's song library and setlists on this computer. The app updates live while it is open.
+pub(crate) const INSTRUCTIONS: &str = r#"Church Slides is a worship-lyrics presenter. These tools read and edit the user's song library and services on this computer. The app updates live while it is open. A service is the running order for one day; the tool names call it a setlist.
 
 SONG FORMAT (body_text)
 - Section tags on their own line: [Verse 1], [Verse 2], [Chorus], [Pre-Chorus], [Bridge], [Tag], [Intro], [Outro], [Instrumental]. Short forms work too: [V1], [C], [B].
@@ -120,7 +120,7 @@ WORKING WITH THE LIBRARY
 - Titles vary; when the user quotes a line of the song, use it to confirm the match (first_line, or get_song).
 
 GETTING A SERVICE READY FOR THE BAND
-A setlist is only done when the band can play from it. After building or changing one, read it back with get_setlist and, in the same pass:
+A service is only done when the band can play from it. After building or changing one, read it back with get_setlist and, in the same pass:
 - Chords: every song with has_chords false needs a chord sheet. If the user has a folder of charts (they mentioned one, or you imported from one), find each missing song's sheet there with find_song_files and import it — chords attach to the existing song. Prefer the sheet in the key the user wants, else the newest copy. A folder named for this service that holds most of the set is usually the band's own set: import it whole. Report any song you couldn't find a sheet for.
 - A song with chords but no original_key can't be transposed reliably: read its chords (or the sheet) and record the key with update_song chart_key.
 - Keys: when the user gives keys for the service ("Goodness of God - Ab"), set them with update_setlist, songs: [{song_id, key}] — one call for the whole set, and it can reorder at the same time. A range like "C-E" usually means the song modulates: set the starting key and mention the change. If no key is given, a song added to a service comes in its usual key (usual_key: the key its last services used most); leave it there. When a leader asks for keys that suit them, choose within the song's key_range where it has one.

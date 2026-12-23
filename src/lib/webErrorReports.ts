@@ -17,7 +17,7 @@ const CHOICE_KEY = "church-slides:error-reports";
 type SentryModule = typeof import("@sentry/browser");
 let sentry: Promise<SentryModule | null> | null = null;
 
-function dsn(): string {
+export function dsn(): string {
   return import.meta.env.VITE_CHURCH_SLIDES_SENTRY_DSN ?? "";
 }
 

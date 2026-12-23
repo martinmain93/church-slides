@@ -29,7 +29,7 @@ Choose their role, press **Invite with a link**, and send it to them privately. 
 :::
 
 :::details[Someone sent me a link]
-Open it. Or, on the slides computer, open **Settings**, then **Account**, press **Join with an invite** and paste it there.
+Open it. Or press **Join with an invite** and paste it: on the slides computer, that's in **Settings**, then **Account**. In the web app, it's under **Account**, or on the first page if you haven't signed in.
 :::
 
 :::details[I don't have an organization]

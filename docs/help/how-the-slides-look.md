@@ -8,7 +8,7 @@ covers:
   - src/components/presentation/DisplayLookDialog.tsx
 ---
 
-This changes every service. In an organization, it changes on every computer that shows its services.
+This changes every service. In an organization, it changes for everyone, right away.
 
 1. Open a service. Open "⋯" at the top and choose **Display look…**.
 2. Choose the colours and typeface.
@@ -18,6 +18,10 @@ This changes every service. In an organization, it changes on every computer tha
 You can do this during a service too. The projector changes as you go.
 
 ![The Display look window, with a sample slide and a choice of colours.](pictures/how-the-slides-look.webp)
+
+:::details[Scroll the words instead of slides]
+Under **Lyrics**, choose **Automatic**. The words scroll with the singing while the AI follows. **Scrolling** always shows one long page, and **Slides** goes back. The app remembers what you choose.
+:::
 
 :::details[Give one song or passage its own look]
 Click it in the service, then press **Style** (the palette). Everything else keeps its look. **Use default style** takes it back.

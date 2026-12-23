@@ -75,7 +75,7 @@ export function useDisplayLook(): DisplayLook {
 // --- style overrides -------------------------------------------------------
 //
 // One style system: the look above is the default for everything on screen.
-// Scripture may have its own (Settings → Scripture → Override default style,
+// Scripture may have its own (Settings → Bible → Override default style,
 // kept per device like the default), and any song or passage in a setlist may
 // have its own for that service (`setlist_items.look`). The most specific wins.
 

@@ -87,7 +87,7 @@ describe("LiveScripturePanel", () => {
     expect(screen.queryByRole("button", { name: "See all translations" })).toBeNull();
   });
 
-  it("before the service, See all opens Settings → Scripture", async () => {
+  it("before the service, See all opens Settings → Bible", async () => {
     requestSidecar.mockImplementation(async (msg: { kind: string }) => {
       if (msg.kind === "list_scripture_translations") {
         return { translations: TRANSLATIONS.map((t) => ({ ...t, installed: false })), default_translation: "web" };

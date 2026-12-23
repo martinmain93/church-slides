@@ -31,7 +31,7 @@ If the menu doesn't have **Screens…**, the computer can't see the projector. S
 :::
 
 :::details[Use one screen for everything]
-Press the small arrow beside **Start service** and choose **Present on this screen only**. Move the mouse to the bottom of the screen for the controls.
+Press the small arrow beside **Start service** and choose **Present on this screen only**. Move the mouse to the bottom of the screen for the controls, and press Esc to end the service.
 :::
 
 :::details[Technical details]

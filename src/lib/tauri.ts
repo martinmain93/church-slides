@@ -1,3 +1,4 @@
+import type { Feedback } from "@/components/FeedbackForm";
 import { invoke } from "@/lib/invoke";
 import type { ScriptureSettings } from "@/lib/scripture/settings";
 import { withServiceItems } from "@/lib/serviceItems";
@@ -133,22 +134,15 @@ export async function getAppIdentity(): Promise<AppIdentity> {
   return invoke<AppIdentity>("app_identity");
 }
 
-export type FeedbackKind = "problem" | "idea" | "praise" | "other";
-
-/** Send feedback to the developers. Rejects with a message to show when it
- * didn't arrive (offline, say). */
 /** A file the song import couldn't read — sent only if error reports are on. */
 export async function reportUnreadableImport(extension: string, reason: string, signature: string): Promise<void> {
   await invoke<void>("report_unreadable_import", { extension, reason, signature });
 }
 
-export async function sendFeedback(args: {
-  kind: FeedbackKind;
-  message: string;
-  contact: string;
-  includeLog: boolean;
-}): Promise<void> {
-  return invoke<void>("send_feedback", args);
+/** Send feedback to the developers. Rejects with a message to show when it
+ * didn't arrive (offline, say). */
+export async function sendFeedback({ kind, message, contact, includeLog }: Feedback): Promise<void> {
+  return invoke<void>("send_feedback", { kind, message, contact, includeLog });
 }
 
 /** Open the app's website or an email to the developers (`open_link` only

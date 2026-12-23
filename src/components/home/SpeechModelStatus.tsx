@@ -85,7 +85,7 @@ export function SpeechModelStatus() {
       >
         <AlertTriangle className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
         <div className="flex-1 space-y-0.5">
-          <div className="text-sm font-medium">Live AI isn't available on this computer</div>
+          <div className="text-sm font-medium">{a.online ? "This computer needs to listen online for the AI" : "Live AI isn't available on this computer"}</div>
           <div className="text-xs text-muted-foreground">{availabilitySummary(a)}</div>
         </div>
       </section>

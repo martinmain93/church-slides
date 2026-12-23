@@ -42,13 +42,13 @@ Click "More info", then "Run anyway". The Windows version is experimental, so tr
 :::
 
 :::details[I don't have a projector here]
-**Start service** fills your own screen with the slides instead. Move the mouse to the bottom of the screen for the controls, and press **Exit** there to finish.
+**Start service** fills your own screen with the slides instead. Move the mouse to the bottom of the screen for the controls, and press Esc to finish.
 :::
 
 :::details[The projector shows the same picture as my screen]
 The computer is copying its screen.
 
-1. End the service. Press **Stop presenting**, or if the slides cover your screen, move the mouse to the bottom and press **Exit**.
+1. End the service. Press **Stop presenting**, or if the slides cover your screen, press Esc.
 2. Set the computer to extend its screen. On a Mac, that's in System Settings, Displays. On Windows, hold the Windows key and press P, then choose "Extend".
 3. Start the service again.
 :::

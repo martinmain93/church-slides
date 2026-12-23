@@ -7,7 +7,7 @@
  *
  * It wears the same style as the lyrics: the display look from
  * `DisplayLookContext` (colours, typeface, size, weight), which is the
- * scripture override when one is set (Settings → Scripture). There are no
+ * scripture override when one is set (Settings → Bible). There are no
  * scripture-only size or font settings any more.
  *
  * Type is sized in container units (`cqw`), so it scales to the pane, not

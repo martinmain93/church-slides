@@ -1488,8 +1488,8 @@ export function ServiceBuilder({
             <button
               type="button"
               onClick={() => openSearch("scripture")}
-              title="Add scripture"
-              aria-label="Add scripture"
+              title="Add a Bible passage"
+              aria-label="Add a Bible passage"
               className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
             >
               <BookOpen className="size-4" />

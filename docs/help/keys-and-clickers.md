@@ -23,5 +23,5 @@ With a projector connected, press `?` during a service to see this list on your 
 Most presentation clickers work as they are: plug one in and try it before the service.
 
 :::details[Technical details]
-Clickers send Page Up, Page Down, a full stop, F5 and Escape. In a one-screen service, Escape leaves full screen and F5 goes back to it. Escape never ends a service.
+Clickers send Page Up, Page Down, a full stop, F5 and Escape. With one screen, Escape ends the service, and Home offers to carry on where you were. With a projector, Escape does nothing.
 :::

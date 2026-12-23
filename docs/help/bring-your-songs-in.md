@@ -33,6 +33,6 @@ Choose **Import**, then **Hymns from the Open Hymnal…**. Each one says whether
 See [Which files can I import?](which-files-can-i-import.md) A scanned page is only a picture, so there are no words in it to read.
 :::
 
-:::details[Save the words of every song]
-In **Songs**, open "⋯" and choose **Export library…**. It puts them in one file. Chords, keys and services aren't in it.
+:::details[Keep a backup]
+In **Songs**, open "⋯" and choose **Export library…**. It puts your songs, chords, keys and services in one file. **Import** brings them back, and never deletes a song.
 :::

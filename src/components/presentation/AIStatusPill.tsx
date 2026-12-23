@@ -230,7 +230,7 @@ export function AIStatusPill({ operator = false }: {
           className="border-border bg-background/80 text-muted-foreground"
           title={`${availabilitySummary(availability)}\n\nYou're presenting by hand — slides move when you move them.`}
         >
-          AI unavailable on this computer
+          {availability.kind === "too_slow" && availability.online ? "AI off: listen online to use it" : "AI unavailable on this computer"}
         </Pill>
       );
     }

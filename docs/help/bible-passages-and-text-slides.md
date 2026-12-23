@@ -22,11 +22,11 @@ On the slides computer:
 2. Press **New text slide** and type the words. A blank line starts another slide.
 
 :::details[Show a passage nobody planned]
-During a service the button is called **Scripture**. Press it and type the reference. Enter puts the first result on the screen. **Take down** removes it.
+During a service the button is called **Bible**. Press it and type the reference. Enter puts the first result on the screen. **Take down** removes it.
 :::
 
 :::details[Get another translation]
-Open Settings, then **Scripture**. **Find a translation…** has free ones that work offline.
+Open Settings, then **Bible**. **Find a translation…** has free ones that work offline.
 
 For one your church has a licence for, such as the NIV or ESV, use **Import a Bible file…**. You can also paste one passage into the service with its copyright line.
 :::

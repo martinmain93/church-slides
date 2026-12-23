@@ -824,7 +824,7 @@ function ProjectionBar({
             Band screens…
           </MoreItem>
           <MoreItem icon={<Radio />} onSelect={() => setPeerSignal((n) => n + 1)}>
-            Send or get a setlist…
+            Send or get a service…
           </MoreItem>
           <MenuSeparator />
           {open ? (
@@ -1354,7 +1354,7 @@ function RightPanel({ songs, translation }: { songs: React.ReactNode; translatio
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {id === "songs" ? "Songs" : "Scripture"}
+            {id === "songs" ? "Songs" : "Bible"}
           </button>
         ))}
       </div>

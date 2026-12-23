@@ -12,7 +12,7 @@ If both computers are signed in to the same organization, there's nothing to do.
 If not, put both on the same Wi-Fi:
 
 1. Open Church Slides on both computers.
-2. On the one that has the service, open it. Then open "⋯" at the top and choose **Send or get a setlist…**. A setlist is a service.
+2. On the one that has the service, open it. Then open "⋯" at the top and choose **Send or get a service…**.
 3. Find the other computer in the list and press **Send this service**.
 4. On the other computer, check it and accept it.
 
@@ -23,7 +23,7 @@ Both computers show a network code. If the codes are different, they're on diffe
 :::
 
 :::details[Carry it on a USB stick]
-In **Songs**, open "⋯" and choose **Export library…**. Copy that file across, and open it with **Import** on the other computer. When it asks, choose **Merge** to keep the songs already there. This carries the words, not the chords or services.
+In **Songs**, open "⋯" and choose **Export library…**. Copy that file across, and open it with **Import** on the other computer. This carries your songs, chords, keys and services, and the songs already there stay.
 :::
 
 :::details[Technical details]
