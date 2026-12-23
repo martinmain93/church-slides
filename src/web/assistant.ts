@@ -8,9 +8,11 @@ import type { AssistantBackend, ToolSpec, UndoResult } from "@/assistant/backend
 import { keyCache } from "@/assistant/keyCache";
 import { ApiError, type BrowserSession } from "@/lib/account/browserSignIn";
 
-export function webAssistant(session: BrowserSession, orgId: string): AssistantBackend {
+/** `settle`: this browser's copy and the server's made the same. */
+export function webAssistant(session: BrowserSession, orgId: string, settle?: () => Promise<void>): AssistantBackend {
   const base = `/orgs/${encodeURIComponent(orgId)}`;
   return {
+    app: "web",
     key: keyCache(async () => {
       try {
         const k = await session.api<{ key: string; expiresAt: number; baseUrl: string; features?: string[] }>("POST", `${base}/ai/key`);
@@ -24,5 +26,6 @@ export function webAssistant(session: BrowserSession, orgId: string): AssistantB
     tools: () => session.api<{ tools: ToolSpec[]; instructions: string }>("GET", `${base}/assistant/tools`),
     call: (name, args) => session.api<{ text: string; isError: boolean; undo?: unknown[] }>("POST", `${base}/assistant/call`, { name, arguments: args }),
     undo: (records) => session.api<UndoResult>("POST", `${base}/assistant/undo`, { records }),
+    ...(settle ? { settle } : {}),
   };
 }

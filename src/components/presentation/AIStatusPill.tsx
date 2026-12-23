@@ -39,7 +39,7 @@
  */
 
 import { cloneElement, isValidElement, useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { AudioLines } from "lucide-react";
 
 import { availabilitySummary, useAiAvailability } from "@/lib/aiAvailability";
 import { setAiMode, useAiStatus } from "@/lib/aiDecisions";
@@ -333,7 +333,7 @@ export function AIStatusPill({ operator = false }: {
           onClick={onPillClick}
           busy={switching}
         >
-          <Sparkles className="size-3" />
+          <AudioLines className="size-3" />
           <span>{switching ? "Turning on…" : "Turn on AI tracking"}</span>
         </Pill>
       );

@@ -380,7 +380,11 @@ impl Library {
                 Some(_) => bail!("title must not be empty"),
                 None => cur.title.clone(),
             },
-            body_text: opt_str(args, "body_text")?.unwrap_or(cur.body_text.clone()),
+            body_text: match opt_str(args, "body_text")? {
+                Some(b) if !b.trim().is_empty() => b,
+                Some(_) => bail!("body_text can't be empty: leave it out to keep the words"),
+                None => cur.body_text.clone(),
+            },
             ccli: patch("ccli", cur.ccli.clone())?,
             author: patch("author", cur.author.clone())?,
             copyright: patch("copyright", cur.copyright.clone())?,
@@ -1620,6 +1624,8 @@ mod tests {
         assert_eq!(s["author"], "Someone");
         assert_eq!(s["slide_order"], "V1, C, C");
         l.call("update_song", &json!({ "id": id, "slide_order": null })).unwrap();
+        // Words are never blanked by accident.
+        assert!(l.call("update_song", &json!({ "id": id, "body_text": " " })).is_err());
         let s = l.call("get_song", &json!({ "id": id })).unwrap();
         assert_eq!(s["slide_order"], Value::Null);
         assert_eq!(s["author"], "Someone");

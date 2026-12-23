@@ -312,6 +312,7 @@ function Inner() {
       threadKey={askLibrary}
       where={where}
       held={view.kind === "presentation" || view.kind === "operator"}
+      onServiceGone={() => setView({ kind: "home" })}
       onOpenLink={(l) =>
         setView(l.kind === "notes" ? { kind: "settings", page: "account" } : l.kind === "service" ? { kind: "setlist", id: l.id } : { kind: "editor", songId: l.id })
       }

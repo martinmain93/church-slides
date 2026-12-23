@@ -251,7 +251,7 @@ export async function readImportFiles(
         else results.push({ fileName: f.name, songs: [], error: "A whole-library file — import it on its own" });
         continue;
       }
-      results.push(importChartFile(f.name, text));
+      results.push({ ...importChartFile(f.name, text), text });
   
     } finally {
       for (const r of results.slice(before)) {

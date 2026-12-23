@@ -27,18 +27,40 @@ export interface AiKey {
   expiresAt: number;
 }
 
+/** What a tool said. A refusal is text for the model, not a thrown error.
+ * `undo`: what takes the change back, to hand to `undo` as it came. */
+export interface ToolAnswer {
+  text: string;
+  isError: boolean;
+  undo?: unknown[];
+}
+
+/** `settle`, but no longer than a few seconds: a stalled connection mustn't
+ * hold up the person. What didn't go now goes with the next sync. */
+export async function settleSoon(settle: (() => Promise<void>) | undefined, ms = 4000): Promise<void> {
+  if (!settle) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([settle().catch(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]);
+  clearTimeout(timer);
+}
+
 export interface AssistantBackend {
   /** A key that's good for a few minutes yet, or null when the organization
    * has no assistant allowance (then there's no Ask). `fresh`: the one held
    * was refused, so ask for a new one. */
   key(fresh?: boolean): Promise<AiKey | null>;
+  /** Which app it's in, for answers about how to do things. */
+  app?: "desktop" | "web";
   tools(): Promise<{ tools: ToolSpec[]; instructions: string }>;
-  /** Run one tool. A refusal is text for the model, not a thrown error.
-   * `undo`: what takes the change back, to hand to `undo` as it came. */
-  call(name: string, args: Record<string, unknown>): Promise<{ text: string; isError: boolean; undo?: unknown[] }>;
+  /** Run one tool. */
+  call(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
   /** Take back one request's changes, newest first. Anything changed since
    * by someone else is left alone and named in `skipped`. */
   undo?(records: unknown[]): Promise<UndoResult>;
+  /** After this device changed the library itself (an import), or before it
+   * reads what a tool changed: on the web, wait for this browser and the
+   * server to have the same; on the desktop, have the open pages reload. */
+  settle?(): Promise<void>;
 }
 
 export interface UndoResult {

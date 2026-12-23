@@ -251,6 +251,12 @@ fn unfilled(m: Option<&Map<String, Value>>) -> Vec<String> {
 fn as_compared(m: Option<&Map<String, Value>>, unfilled: &[String]) -> Option<Map<String, Value>> {
     let mut m = m?.clone();
     m.remove("last_used_at");
+    // Nor when it was saved, or which editor saved the chart: putting a song sheet back (Ask's own undo) saves it anew.
+    m.remove("updated_at");
+    if let Some(Value::Object(chart)) = m.get_mut("chart") {
+        chart.remove("updated_at");
+        chart.remove("source_format");
+    }
     if let Some(Value::Array(items)) = m.get_mut("items") {
         for item in items.iter_mut().filter_map(Value::as_object_mut) {
             let id = item.get("id").and_then(Value::as_str).unwrap_or_default().to_string();
@@ -352,6 +358,20 @@ mod tests {
         l.call("delete_song", &json!({ "id": b })).unwrap();
         let r = l.undo(&undo).unwrap();
         assert_eq!((r.undone, r.skipped.clone()), (0, vec!["Sunday (a song in it is gone)".to_string()]));
+    }
+
+    #[test]
+    fn a_song_put_back_by_its_sheets_undo_still_undoes() {
+        // Ask puts a dropped sheet back itself, which saves the song anew.
+        let song = |at: i64, chart_at: i64, format: &str, title: &str| {
+            json!({ "title": title, "updated_at": at, "chart": { "chart_json": "[]", "original_key": "G", "source_format": format, "updated_at": chart_at } })
+                .as_object()
+                .unwrap()
+                .clone()
+        };
+        let left = song(1, 1, "chordpro", "Holy");
+        assert!(same(as_compared(Some(&left), &[]).as_ref(), as_compared(Some(&song(2, 3, "editor", "Holy")), &[]).as_ref()));
+        assert!(!same(as_compared(Some(&left), &[]).as_ref(), as_compared(Some(&song(1, 1, "chordpro", "Holy, Holy")), &[]).as_ref()));
     }
 
     #[test]

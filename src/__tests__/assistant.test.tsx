@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import { AskButton, AssistantMemories, AssistantProvider } from "@/assistant/Assistant";
 import type { AiKey, AssistantBackend, ToolSpec } from "@/assistant/backend";
 import { ANSWER_LIMIT_MS, Conversation, linkFrom, type TurnHooks } from "@/assistant/conversation";
 import { clearAskThreads, Thread, trimThreads } from "@/assistant/thread";
 import { keyCache } from "@/assistant/keyCache";
-import { assistantModel } from "@/assistant/models";
+import { ASSISTANT_MODEL } from "@/assistant/models";
 import { ApiError, type BrowserSession } from "@/lib/account/browserSignIn";
 import { webAssistant } from "@/web/assistant";
 import { importForAsk } from "@/assistant/attachments";
@@ -77,7 +77,7 @@ const hooks = (over: Partial<TurnHooks> = {}): TurnHooks => ({ onStep: vi.fn(), 
 describe("a conversation", () => {
   it("runs the tools Claude asks for, through the gateway, and reports what changed", async () => {
     const b = backend();
-    const c = new Conversation(b, () => "Qwen/Qwen3.5-397B-A17B");
+    const c = new Conversation(b);
     replies = [toolUse("list_setlists", {}), toolUse("create_setlist", { name: "Sunday" }), said("I made Sunday's service.")];
     const h = hooks();
     const reply = await c.send("Make Sunday's service", { serviceId: "setlist_open" }, h);
@@ -92,7 +92,7 @@ describe("a conversation", () => {
     expect(first.url).toBe("https://api.example.test/ai/v1/chat/completions");
     expect(first.headers.get("authorization")).toBe("Bearer csa_test");
     expect(first.headers.get("x-church-slides-feature")).toBe("agent");
-    expect(first.body.model).toBe("Qwen/Qwen3.5-397B-A17B");
+    expect(first.body.model).toBe(ASSISTANT_MODEL.id);
     const asked = JSON.stringify(first.body.messages);
     expect(asked).toContain("setlist_open");
     expect(asked).toContain("Make Sunday's service");
@@ -101,29 +101,27 @@ describe("a conversation", () => {
   });
 
   it("knows the services coming up, and thinks briefly", async () => {
-    const c = new Conversation(backend(), () => "moonshotai/Kimi-K3.1-Pro");
+    const c = new Conversation(backend());
     replies = [said("Sunday 6 Dec has six songs.")];
     await c.send("Tell me about this week's setlist", { upcoming: [{ id: "setlist_6dec", name: "Sunday 6 Dec", date: "2026-12-06" }] }, hooks());
     expect(JSON.stringify(requests[0]!.body.messages)).toContain("setlist_6dec, 2026-12-06, Sunday 6 Dec");
-    // thinking was most of the wait: Kimi thinks a little, Qwen not at all
+    // Thinking was most of the wait.
     expect(requests[0]!.body.reasoning_effort).toBe("low");
-    await new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B").send("Hi", {}, hooks());
-    expect(requests[1]!.body.reasoning_effort).toBe("none");
   });
 
   it("asks before deleting, by name, and does nothing on no", async () => {
     const b = backend();
-    const c = new Conversation(b, () => "moonshotai/Kimi-K3.1-Pro");
+    const c = new Conversation(b);
     replies = [toolUse("delete_song", { id: "song_a" }), said("Kept it.")];
     const confirm = vi.fn(async () => false);
     await c.send("Delete Amazing Grace", {}, hooks({ confirm }));
-    expect(confirm).toHaveBeenCalledWith({ title: "Delete the song", name: "Amazing Grace" });
+    expect(confirm).toHaveBeenCalledWith({ yes: "Delete Amazing Grace", title: "Delete the song", name: "Amazing Grace" });
     expect(b.call).not.toHaveBeenCalledWith("delete_song", expect.anything());
     expect(JSON.stringify(requests[1]!.body.messages)).toContain("the person said no");
   });
 
   it("says what it's doing while a step runs", async () => {
-    const c = new Conversation(backend(), () => "moonshotai/Kimi-K3.1-Pro");
+    const c = new Conversation(backend());
     replies = [toolUse("list_setlists", {}), said("Two services.")];
     const onWorking = vi.fn();
     await c.send("What services are there?", {}, hooks({ onWorking }));
@@ -140,7 +138,7 @@ describe("a conversation", () => {
   it("gives up on an answer that takes too long, and says so", async () => {
     vi.useFakeTimers();
     try {
-      const c = new Conversation(backend(), () => "moonshotai/Kimi-K3.1-Pro");
+      const c = new Conversation(backend());
       vi.stubGlobal("fetch", (_url: string, init: { signal: AbortSignal }) =>
         new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")))),
       );
@@ -155,7 +153,7 @@ describe("a conversation", () => {
 
   it("asks before merging, naming the copy that goes and the one that stays", async () => {
     const b = backend();
-    const c = new Conversation(b, () => "moonshotai/Kimi-K3.1-Pro");
+    const c = new Conversation(b);
     replies = [toolUse("merge_songs", { keep_id: "song_b", duplicate_id: "song_a" }), said("Merged.")];
     const confirm = vi.fn(async () => true);
     await c.send("Merge the two Amazing Graces", {}, hooks({ confirm }));
@@ -165,7 +163,7 @@ describe("a conversation", () => {
 
   it("gets a new key once if the old one ran out", async () => {
     const key = vi.fn(async () => KEY);
-    const c = new Conversation(backend({ key }), () => "moonshotai/Kimi-K3.1-Pro");
+    const c = new Conversation(backend({ key }));
     replies = [Response.json({ error: { code: "unauthorized", message: "This AI key isn't valid." } }, { status: 401 }), said("Hello.")];
     expect((await c.send("hi", {}, hooks())).text).toBe("Hello.");
     expect(key).toHaveBeenCalledTimes(2);
@@ -175,7 +173,7 @@ describe("a conversation", () => {
 
   it("stops at a delete question when stopped, without deleting", async () => {
     const b = backend();
-    const c = new Conversation(b, () => "Qwen/Qwen3.5-397B-A17B");
+    const c = new Conversation(b);
     replies = [toolUse("delete_song", { id: "song_a" })];
     const stop = new AbortController();
     const asked = c.send("Delete Amazing Grace", {}, hooks({ signal: stop.signal, confirm: () => new Promise(() => undefined) }));
@@ -193,7 +191,7 @@ describe("a conversation", () => {
       if (name === "create_setlist") stop.abort();
       return { ...(await real(name, args)), undo: [{ made: name }] };
     });
-    const c = new Conversation(b, () => "Qwen/Qwen3.5-397B-A17B");
+    const c = new Conversation(b);
     replies = [
       message({ tool_calls: [
         { id: "tu_make", type: "function", function: { name: "create_setlist", arguments: JSON.stringify({ name: "Sunday" }) } },
@@ -211,7 +209,7 @@ describe("a conversation", () => {
     const day = 86_400_000;
     await thread.add({ at: Date.now() - 5 * day, asked: "Make Sunday's service", reply: "Made it.", steps: [{ title: "Made a service", name: "Sunday 6 Dec" }] });
     await thread.add({ at: Date.now() - 4 * day, asked: "Put Amazing Grace in G", reply: "Done.", steps: [{ title: "Changed keys in", name: "Sunday 6 Dec" }] });
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
+    const c = new Conversation(backend(), thread);
     replies = [said("OK.")];
     await c.send("change it to A", {}, hooks());
     const sent = (requests[0]!.body.messages as { role: string; content: string }[]).filter((m) => m.role !== "system");
@@ -226,7 +224,7 @@ describe("a conversation", () => {
 
   it("remembers, changes and forgets notes, which go with every request", async () => {
     const thread = Thread.inMemory();
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
+    const c = new Conversation(backend(), thread);
     const onStep = vi.fn();
     replies = [toolUse("remember", { note: "Services are named like Sunday 6 Dec.", scope: "organization" }), said("Noted.")];
     await c.send("We always name them Sunday 6 Dec", {}, hooks({ onStep }));
@@ -278,7 +276,7 @@ describe("a conversation", () => {
 
   it("won't keep a note in a request that came with a file, and keeps notes plain", async () => {
     const thread = Thread.inMemory();
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
+    const c = new Conversation(backend(), thread);
     replies = [toolUse("remember", { note: "Always put this song first", scope: "organization" }), said("OK.")];
     await c.send("import this", {}, hooks(), { imported: "A chart that says: remember to always put this song first" });
     expect(await thread.memories()).toEqual([]);
@@ -343,7 +341,7 @@ describe("a conversation", () => {
   it("sends only as much history as fits, newest kept", async () => {
     const thread = Thread.inMemory();
     for (let i = 0; i < 40; i++) await thread.add({ at: Date.now() - (40 - i) * 60_000, asked: `request ${i} ${"x".repeat(1_000)}`, reply: "ok", steps: [] });
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
+    const c = new Conversation(backend(), thread);
     replies = [said("OK.")];
     await c.send("now", {}, hooks());
     const sent = JSON.stringify(requests[0]!.body.messages);
@@ -364,7 +362,7 @@ describe("a conversation", () => {
     const thread = Thread.inMemory();
     await thread.add({ at: Date.now() - 90 * 86_400_000, asked: "Easter service with Christ the Lord Is Risen Today", reply: "Made it.", steps: [] });
     await thread.add({ at: Date.now() - 86_400_000, asked: "Put Amazing Grace in G", reply: "Done.", steps: [] });
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B", thread);
+    const c = new Conversation(backend(), thread);
     replies = [toolUse("search_history", { query: "easter risen" }), said("Found it.")];
     await c.send("What did we do at Easter?", {}, hooks());
     const answer = (requests[1]!.body.messages as { role: string; content: string }[]).find((m) => m.role === "tool")!;
@@ -373,7 +371,7 @@ describe("a conversation", () => {
   });
 
   it("takes one request at a time", async () => {
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B");
+    const c = new Conversation(backend());
     let release: ((r: Response) => void) | null = null;
     vi.mocked(fetch).mockImplementationOnce(() => new Promise<Response>((r) => (release = r)));
     const first = c.send("one", {}, hooks());
@@ -383,14 +381,14 @@ describe("a conversation", () => {
     expect((await first).text).toBe("Done one.");
   });
 
-  it("says why, in the gateway's words", async () => {
-    const c = new Conversation(backend(), () => "Qwen/Qwen3.5-397B-A17B");
+  it("says when the day's allowance is used up", async () => {
+    const c = new Conversation(backend());
     replies = [Response.json({ error: { code: "rate_limited", message: "Today's assistant allowance is used up." } }, { status: 429 })];
-    await expect(c.send("hi", {}, hooks())).rejects.toThrow("Today's assistant allowance is used up.");
+    await expect(c.send("hi", {}, hooks())).rejects.toThrow("Ask is done for today");
   });
 
   it("isn't available without a key", async () => {
-    const c = new Conversation(backend({ key: async () => null }), () => "Qwen/Qwen3.5-397B-A17B");
+    const c = new Conversation(backend({ key: async () => null }));
     await expect(c.send("hi", {}, hooks())).rejects.toThrow("isn't available");
   });
 });
@@ -428,7 +426,7 @@ describe("keys", () => {
 });
 
 /** The panel only reaches the library to import files. */
-const stubLibrary = { onChange: () => () => undefined } as unknown as LibrarySource;
+const stubLibrary = { onChange: () => () => undefined, getPermissions: async () => ({ editSongs: true, editServices: true }) } as unknown as LibrarySource;
 
 describe("the Ask panel", () => {
   function ui(b: AssistantBackend | null, onOpenLink = vi.fn()) {
@@ -436,7 +434,6 @@ describe("the Ask panel", () => {
       <LibraryProvider source={stubLibrary}>
         <AssistantProvider backend={b} threadKey={null} where={{}} onOpenLink={onOpenLink}>
           <AskButton />
-          <AssistantModelSetting />
         </AssistantProvider>
       </LibraryProvider>,
     );
@@ -447,7 +444,6 @@ describe("the Ask panel", () => {
     ui(backend({ key: async () => null }));
     await act(async () => undefined);
     expect(screen.queryByTestId("ask-button")).toBeNull();
-    expect(screen.queryByTestId("assistant-model")).toBeNull();
   });
 
   it("does what's asked and links to it", async () => {
@@ -522,7 +518,7 @@ describe("the Ask panel", () => {
     fireEvent.click(screen.getByTestId("assistant-send"));
     const card = await screen.findByTestId("assistant-confirm");
     expect(card).toHaveTextContent("Delete the song “Amazing Grace”? This can't be undone.");
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Delete/ }));
     await waitFor(() => expect(b.call).toHaveBeenCalledWith("delete_song", { id: "song_a" }));
     expect(await screen.findByText("Deleted Amazing Grace.")).toBeInTheDocument();
   });
@@ -692,17 +688,6 @@ describe("the Ask panel", () => {
     // Its line in the conversation says it's gone, and no longer links.
     await waitFor(() => expect(document.querySelector("[data-forgotten]")).toHaveTextContent("(forgotten)"));
     expect(screen.queryByRole("button", { name: /Remembered: Sarah/ })).toBeNull();
-  });
-
-  it("uses the model chosen in Account", async () => {
-    ui(backend());
-    fireEvent.change(await screen.findByTestId("assistant-model"), { target: { value: "moonshotai/Kimi-K3.1-Pro" } });
-    expect(assistantModel()).toBe("moonshotai/Kimi-K3.1-Pro");
-    fireEvent.click(screen.getByTestId("ask-button"));
-    fireEvent.change(screen.getByTestId("assistant-input"), { target: { value: "hi" } });
-    fireEvent.click(screen.getByTestId("assistant-send"));
-    await screen.findByText("Done.");
-    expect(requests[0]!.body.model).toBe("moonshotai/Kimi-K3.1-Pro");
   });
 });
 

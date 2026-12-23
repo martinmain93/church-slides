@@ -18,7 +18,7 @@ import { returnAfterSignIn, startWebSignIn, WebSession } from "@/web/session";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
 import { LiveNowBar, LivePage, useOrgLive } from "@/web/live";
 import { webAssistant } from "@/web/assistant";
-import { AskButton, AssistantMemories, AssistantModelSetting, AssistantProvider } from "@/assistant/Assistant";
+import { AskButton, AssistantMemories, AssistantProvider } from "@/assistant/Assistant";
 import { tidyAskThreads } from "@/assistant/thread";
 import { DeleteAllData } from "@/components/DeleteAllData";
 import { setWebErrorReports, webErrorReportsAvailable, webErrorReportsOn } from "@/lib/webErrorReports";
@@ -345,8 +345,10 @@ function OrgLibrary({
   // Signed out while open (from another device, or the sign-in ran out): Ask
   // goes from the screen until they sign in again.
   const signedOutHere = status?.state === "signed_out";
+  const syncRef = useRef<LibrarySync | null>(null);
+  syncRef.current = opened?.sync ?? null;
   const assistant = useMemo(
-    () => (perms.editServices && !signedOutHere ? webAssistant(session, orgId) : null),
+    () => (perms.editServices && !signedOutHere ? webAssistant(session, orgId, () => syncRef.current?.syncNow() ?? Promise.resolve()) : null),
     [perms.editServices, signedOutHere, session, orgId],
   );
 
@@ -374,6 +376,7 @@ function OrgLibrary({
         backend={assistant}
         threadKey={askThreadKey(session.server, orgId, userId)}
         where={whereabouts(route)}
+        onServiceGone={() => go({ page: "services" })}
         onOpenLink={(l) =>
           go(
             l.kind === "notes"
@@ -545,7 +548,7 @@ function TabBar({ route, orgName }: { route: Route; orgName: string }) {
         <AskButton
           className={cn(
             "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground hover:text-foreground",
-            "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm",
+            "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm lg:[&_svg]:size-5",
           )}
         />
         {tabs.slice(2).map(tab)}
@@ -621,7 +624,6 @@ function AccountPage({
             </Button>
           )}
         </div>
-        <AssistantModelSetting />
         <AssistantMemories />
         <section aria-label="Team">
           <div className="mb-2 text-sm text-muted-foreground">Team</div>

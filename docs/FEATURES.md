@@ -85,8 +85,11 @@ computers present by hand.
 - **Ask**, the assistant in the app, on the web, and on iPhone and iPad: type,
   say, or photograph what you want done to the library or a service; it asks
   before deleting. A text chord sheet shared into the phone app is added from
-  its words.
-  ([ASSISTANT](roadmap/ASSISTANT.md))
+  its words. In the app and on the web it also sees long jobs through and can
+  carry on later, fixes a song's words from its sheet (never from memory),
+  answers how-to questions, builds a service from a bulletin, and suggests
+  what's useful where you are.
+  ([ASSISTANT](roadmap/ASSISTANT.md), [ASSISTANT_NEXT](roadmap/ASSISTANT_NEXT.md))
 - **AI assistants** (Claude Desktop and others) can read and edit the library
   and build setlists through the app's MCP server.
 

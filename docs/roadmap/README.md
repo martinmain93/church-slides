@@ -35,20 +35,20 @@ microphone, its cost, and the chips.
 
 In this order:
 
-1. **The score follower online** (below, under Following the band): built
-   2026-12-16 and checked on Modal staging, load included; release is left.
-2. **Mobile on a real iPhone.** Steps 0 to 3 of
+1. **Mobile on a real iPhone.** Steps 0 to 3 of
    [NATIVE_MOBILE](NATIVE_MOBILE.md) are built. Step 4 (TestFlight, Sign in
    with Apple, privacy labels) and notarised Mac builds both wait on an
    Apple Developer account. Then the stage microphone and display screen
    (steps 5–6), and Android (step 7).
-3. **Ask, the rest**: long tasks, help from the docs, fixing lyrics from a
-   source, and the smaller agreed points (sections 4–7 of
+2. **Ask on the iPhone**: what the app and web Ask gained (sections 1–7 of
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
 
-In 0.5.5 (2026-12-22): signing in opens the organization's
-library, and adding people by email.
-[FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 1 and 2.
+Built 2026-12-22, waiting for a release: the rest of Ask, sections 4–7.
+
+Released 2026-12-22 in 0.5.5: signing in opens the organization's library,
+and adding people by email
+([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 1 and 2). In
+0.5.3: the score follower online.
 
 In its own session alongside: **moves a person wouldn't make** (below).
 

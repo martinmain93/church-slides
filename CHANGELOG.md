@@ -10,6 +10,29 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **Ask sees long jobs through.** Ask for "fix every song" and it shows how far it has got, stops cleanly if it runs into a limit, and says what's left. **Carry on** picks it up from there.
+- New: **Ask fixes a song's words from its sheet.** Give it the sheet, or type or photograph the line. It shows what changed, before and after. It won't add words it can't find in what you gave it, and tells you which.
+- New: **Ask answers how-to questions** about Church Slides, such as getting the chords on an iPad, with the steps for the app you're in.
+- New: **add a song Ask suggests with a tap**, and take it off again the same way.
+- New: **give Ask a bulletin or order of service** (PDF or text) and it builds the service from it.
+- Improved: **Ask suggests what's useful where you are**, such as songs without chords in the service you have open, and the next step after a request: whether the service it made is ready, or fixing what a library check found. When a match is unclear it gives you the choices to tap, asks for missing sheets, and shows the service it made with its keys.
+- Improved: Ask lists every file it brought in, and any it couldn't read or add. A failed request has **Try again**.
+- Improved: before deleting a service, Ask shows which songs are in it, and the button names the service. Before deleting a song, it shows which services use it.
+- Improved: Ask's lines say what changed in a service, and keep its questions with your answers. **Undo** also takes back what a sheet changed on a song that was already in the library.
+- Improved: when a sheet takes the place of chords a song already had, Ask says so, and how its key changed.
+- Improved: before merging two songs, Ask shows which copy goes and which stays.
+- Improved: Ask keeps what you tell it to remember, and only that.
+- Improved: **Stop** puts a message that was waiting its turn back in the box.
+- Changed: Ask always uses its careful model. The choice between Careful and Quick in Account is gone.
+- Improved: a dot on **Ask** shows when it has an answer or a question for you while it's closed.
+- Improved: when your organization's Ask time for the day runs out, Ask says when it's back.
+- Improved: Ask asks before an edit takes most of a song's words out.
+- Improved: Ask won't delete or merge anything because a file you gave it says to, and always asks you before it does either.
+- Changed: the button that turns the slide-following AI on has its own icon, so it isn't mistaken for Ask.
+- Fixed: asking Ask to change some of a service's songs, such as their keys, could take the others off. It now keeps them, and asks before taking off a song you didn't mention, even when you say "don't remove any".
+- Fixed: Ask could say it had changed something when it hadn't.
+- Fixed: a message waiting its turn in Ask could be sent after a service started. It goes back in the box instead.
+
 ## 0.5.6 — 22 December 2026
 
 - Fixed: practice that used up its time could stop your organization's live services from listening online for a few minutes.

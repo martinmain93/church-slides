@@ -228,7 +228,9 @@
       app and the web app) carries out what you type or say. What you ask, any photo you take or choose for it
       (a song list), and the songs and services it reads to do it, go through our server to DeepInfra,
       which runs the AI for us. Song files you give it are read on your device and added to your
-      library like any import. What
+      library like any import. The words on a sheet go to the AI when Ask checks or fixes that song, and
+      so does the text of a bulletin, order of service or other document you give it. To add or fix a song from a photo, it may
+      read the photo a second time to check the words. What
       you say into its microphone goes through our server to Cloudflare’s Workers AI to be turned
       into words (in the app and the web app), and isn’t kept; on iPhone and iPad it’s turned into words by the device’s own speech recognition (Apple), and only when the device can do that without sending the audio anywhere. Either way the words come back to you to check before they’re sent. A chord sheet you share into the iPhone app is read on the phone, and its text is sent with your request so Ask can add the song; the phone doesn’t keep a copy of the file. The changes it
       makes are yours, made with your role, and you can undo one request’s changes from Ask.
@@ -237,7 +239,9 @@
       app in that browser. They stay when you sign out, kept apart for each person so whoever
       signs in next on that device doesn’t see them, and go with “Delete all my data”. Past 50 MB on
       a device, the oldest requests are deleted. To undo a request, the
-      device keeps a copy of what it changed for up to a week, or until you undo it. Recent requests and the notes go with each new request so Ask can
+      device keeps a copy of what it changed for up to a week, or until you undo it. In the app and the web app, the
+      device also keeps the text of the latest 500 song sheets you gave Ask, so it can fix a song’s words from its
+      own sheet, and how far a long job got, so it can carry on. Recent requests and the notes go with each new request so Ask can
       follow on; you can see and delete the notes under Account. We don’t keep what you asked or its answers on our server. We keep the same record
       of each request as above, and a log line with its reference, how long it took and how large it was, for up to a week.</li>
     <li><strong>Listening online.</strong> Signed in to an organization whose plan includes it, the
