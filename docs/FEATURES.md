@@ -41,6 +41,9 @@ computers present by hand.
 - **Change slides for me**: the AI listens and moves the slides just before
   each line. ([ARCHITECTURE](ARCHITECTURE.md#the-ai-engine),
   [PHASE_6](done/PHASE_6.md), [PHASE_7](done/PHASE_7.md))
+- **Listen, for practice**: on a song in the web or iPhone app, the chart follows
+  you as you sing. In the web app it also offers the key you're playing in.
+  ([PRACTICE_LISTENING](roadmap/PRACTICE_LISTENING.md))
 - **Next-line check**: moves about a second after a line starts, instead of
   waiting for the transcript. Apple silicon.
   ([NEXT_LINE_CHECK](done/NEXT_LINE_CHECK.md))

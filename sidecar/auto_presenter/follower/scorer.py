@@ -124,9 +124,10 @@ class MLXSpanScorer:
             from mlx_whisper.tokenizer import get_tokenizer
             from mlx_whisper.transcribe import ModelHolder
 
-            from auto_presenter.asr.mlx_backend import _configure_mlx_memory
+            from auto_presenter.asr.mlx_backend import _configure_mlx_memory, one_word_timing_at_a_time
 
             _configure_mlx_memory()
+            one_word_timing_at_a_time()
             self._model = ModelHolder.get_model(self.repo, mx.float16)
             multi = bool(getattr(self._model, "is_multilingual", False))
             self._tok = get_tokenizer(multi, language="en" if multi else None, task="transcribe")

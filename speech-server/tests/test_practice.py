@@ -127,8 +127,10 @@ def test_sound_and_places_go_to_the_engine_and_its_answers_come_back(monkeypatch
     monkeypatch.setenv("SPEECH_TOKEN_SECRET", SECRET)
     monkeypatch.setenv("MODAL_THING", "x")
     with client().websocket_connect("/practice", headers=auth()) as ws:
-        ws.send_text(start(at=[0, 9]))
+        chords = [0] * 23 + [30_000]
+        ws.send_text(start(at=[0, 9], songs=[{**SONGS[0], "chords": chords}, *SONGS[1:]]))
         first = ws.receive_json()
+        assert first["start"]["songs"][0]["chords"] == chords
         assert first["start"]["songs"][0]["slides"] == SONGS[0]["slides"]
         assert first["start"]["at"] == [0, 1]  # held to the song
         assert first["start"]["url"] == "ws://here"
@@ -148,12 +150,17 @@ def test_sound_and_places_go_to_the_engine_and_its_answers_come_back(monkeypatch
     "first",
     [
         "not json",
+        "[" * 100_000,
         json.dumps({"type": "start", "songs": []}),
         json.dumps({"type": "start", "songs": SONGS * 61}),
         json.dumps({"type": "start", "songs": [{"slides": [["x" * 61]]}]}),
         json.dumps({"type": "start", "songs": [{"slides": [["x"]] * 201}]}),
         json.dumps({"type": "start", "songs": [{"slides": [["x"]], "sections": ["a", "b"]}]}),
+        json.dumps({"type": "start", "songs": [{"slides": [["x"]], "chords": [1] * 23}]}),
+        json.dumps({"type": "start", "songs": [{"slides": [["x"]], "chords": [-1] * 24}]}),
+        json.dumps({"type": "start", "songs": [{"slides": [["x"]], "chords": [True] * 24}]}),
         json.dumps({"type": "start", "songs": SONGS, "at": [3, 0]}),
+        json.dumps({"type": "start", "songs": SONGS, "at": [float("inf"), 0]}),
     ],
 )
 def test_a_bad_start_never_reaches_an_engine(first):

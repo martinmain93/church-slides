@@ -434,6 +434,8 @@ def follower_frame_observer(loop: asyncio.AbstractEventLoop):
             _state.chord_cost.add((time.perf_counter() - started) * 1000, frame.duration_seconds)
         if update is not None:
             _state.band.observe(update.t_end, update.chord_probs)
+            if _state.chart_key is not None:
+                _state.chart_key.observe(update.t_end, update.chord_probs)
         if watch is not None and update is not None:
             for change in watch.update(update.t_end, update.chord_probs, update.bpm):
                 log.info(

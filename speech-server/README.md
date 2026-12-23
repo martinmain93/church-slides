@@ -151,14 +151,20 @@ and everyone else's practice still connect.
 
 | Direction | Message |
 |---|---|
-| client → server | `{"type": "start", "songs": [{"title", "slides": [[<word>, …], …], "sections": ["verse:1", …]}, …], "at": [<song>, <slide>]}` within 10 s |
+| client → server | `{"type": "start", "songs": [{"title", "slides": [[<word>, …], …], "sections": ["verse:1", …], "chords": [<24 counts>]}, …], "at": [<song>, <slide>]}` within 10 s |
 | server → client | `{"type": "listening"}`: send audio from now on |
 | client → server | binary: 16 kHz mono int16 little-endian PCM |
 | server → client | `{"type": "track", "item", "word", "rate", "correction", "settle", "limit", "jump", "confidence"}` every second or so while singing is heard: where the singing is and how fast it's moving, as `FlowTrack` in `src/lib/presentation/flow.ts` reads it |
 | server → client | `{"type": "at", "item", "slide"}` when the slide being sung changes |
 | server → client | `{"type": "words", "on"}`: words are being heard, or none have been for 3 seconds (and the time one takes to be heard). The place in the song stands either way |
+| server → client | `{"type": "key", "item", "shift"}`: the key being played, 0 to 11 semitones up from the song's `chords`. Only once it's sure, and again if it changes |
 | client → server | `{"type": "here", "item", "slide"}`: the person opened another song by hand |
 | client → server | `{"type": "end"}` |
+
+`chords` is optional: how often the song's chart writes each chord, in the
+chart's own key (root × 2 counted from C, and 1 more for a minor). Without it
+there's no `key` message. A song's own lift into its last chorus is reported
+like any other key: the app decides what to offer (`src/lib/practice/useListen.ts`).
 
 | Code | When |
 |---|---|

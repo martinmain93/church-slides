@@ -10,6 +10,11 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: while Listen follows you in the web app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
+- Improved: without a full band playing, Listen opens the next song of a service a little sooner. With or without one, the page keeps still until it does instead of jumping around the last song.
+- Fixed: tapping "Follow" just as the singing caught up could turn Listen off.
+- Fixed: on a Mac that was very busy, the AI could stop and restart in the middle of a song.
+
 ## 0.5.6 — 22 December 2026
 
 - Fixed: practice that used up its time could stop your organization's live services from listening online for a few minutes.
