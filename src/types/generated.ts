@@ -222,6 +222,7 @@ export interface FlowPositionMessage {
   settle_seconds?: number;
   limit: number;
   jump?: boolean;
+  after_move?: number | null;
   confidence?: number;
 }
 
@@ -312,6 +313,7 @@ export interface ImportLibrarySongMessage {
   query?: string;
   reason?: "spoken" | "spontaneous";
   source?: "ai" | "voice";
+  after_move?: number | null;
   replaces_song_id?: string | null;
   maybe?: MaybeSong[];
 }
@@ -833,6 +835,7 @@ export interface RecordSlideChangeNotification {
   item_idx: number;
   slide_idx: number;
   source?: "manual" | "override" | "ai" | "voice";
+  move?: number | null;
 }
 
 export interface Recording {
@@ -1166,6 +1169,7 @@ export interface ShowScriptureMessage {
   display?: "full" | "beside" | "off";
   translation?: string;
   source?: "voice";
+  after_move?: number | null;
 }
 
 export interface SingingStateMessage {
@@ -1194,6 +1198,7 @@ export interface SlideChangeMessage {
   slide_idx: number;
   confidence?: number;
   source?: "ai" | "override" | "manual" | "voice";
+  after_move?: number | null;
 }
 
 export interface SlideProb {

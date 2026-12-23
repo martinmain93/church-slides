@@ -10,6 +10,9 @@
  * AI's override handling) and the operator grid follows it like any click.
  */
 
+import { ulid } from "@/core/ids";
+import { steadyNow } from "@/lib/steadyNow";
+import { Commands, isOutdone, type Answer } from "@/core/room";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { serviceTranspose, storedChartWithKey, type ChordChart } from "@/lib/chords/chart";
@@ -20,6 +23,7 @@ import {
   BAND_COMMAND_EVENT,
   BAND_LEADERS_EVENT,
   clampTranspose,
+  askOf,
   isBandCommand,
   type BandCommand,
   type BandPosition,
@@ -87,6 +91,11 @@ export interface BandHostOptions {
    * leader's screen, answered from it, and told how many leaders are on.
    */
   jumpHold?: JumpHoldApi;
+  /** The number of the last person's move (`usePresentationSession`). */
+  lastMove?: () => number;
+  /** When one was last made by hand (`steadyNow`). A spoken one is put on
+   * screen seconds after it was said, so it doesn't count against a tap. */
+  lastMoveAt?: () => number;
 }
 
 export interface BandHostApi {
@@ -148,7 +157,7 @@ export function resolveBandCommand(
   }
   if (command.kind === "set_blank") return { type: "blank", on: command.on };
   // Answered by the waiting jump itself (`applyCommandRef`), not here.
-  if (command.kind === "jump_answer") return null;
+  if (command.kind === "jump_answer" || command.kind === "clock") return null;
   const idx = ctx.items.findIndex((it) => it.itemId === command.itemId);
   if (idx < 0) return null; // the song was removed after the leader's screen drew it
   // Slide 0 is the blank that opens every song.
@@ -241,14 +250,23 @@ export function useBandServer(): BandHostApi {
   );
 }
 
+const noMoves = () => 0;
+const never = () => Number.NEGATIVE_INFINITY;
+
 export function useBandHost(opts: BandHostOptions): BandHostApi {
-  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, setKey, jumpHold } = opts;
+  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, setKey, jumpHold, lastMove = noMoves, lastMoveAt = never } = opts;
   const server = useBandServer();
   const { info } = server;
 
-  // Jumps wait only while a leader's screen on this computer's band server
-  // is unlocked, and only if it's running: no server, no leader, no wait.
-  const leadersOn = info !== null ? server.leaders : 0;
+  const hosted = useSyncExternalStore(hostedRoom.subscribe, hostedRoom.getState);
+  // Jumps wait only while a leader's screen is there to answer: one unlocked
+  // on this computer's band server, or on one of the online rooms while it's
+  // connected. No leader, no wait.
+  const room = useSyncExternalStore(onlineRoom.subscribe, onlineRoom.getState);
+  const leadersOn =
+    (info !== null ? server.leaders : 0) +
+    (hosted.connection === "live" ? hosted.leaders : 0) +
+    (room.connection === "live" ? room.leaders : 0);
   const setHoldLeaders = jumpHold?.setLeaders;
   useEffect(() => {
     setHoldLeaders?.(leadersOn);
@@ -256,6 +274,10 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
   const holdNotice = jumpHold?.notice ?? null;
   useEffect(() => {
     if (info !== null) void bandPublish("jump_hold", holdNotice).catch(() => undefined);
+    // What the microphone heard stays in the building: online, only the song.
+    const online = holdNotice && { ...holdNotice, words: "" };
+    onlineRoom.tell("jump_hold", online);
+    hostedRoom.tell("jump_hold", online);
   }, [info, holdNotice]);
   const jumpHoldRef = useRef(jumpHold);
   jumpHoldRef.current = jumpHold;
@@ -296,7 +318,6 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
       live = false;
     };
   }, []);
-  const hosted = useSyncExternalStore(hostedRoom.subscribe, hostedRoom.getState);
   const startServer = server.start;
   useEffect(() => {
     if (!liveOrg) return;
@@ -340,19 +361,23 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     () => buildBandSetlist(ctx, charts, transposes, canAddSongs),
     [ctx, charts, transposes, canAddSongs],
   );
+  // This service, and how many snapshots it has sent (`isOlder`).
+  const [service] = useState(() => ulid());
+  const sent = useRef(0);
   useEffect(() => {
-    if (localRunning) void bandPublish("setlist", setlist).catch(() => undefined);
-    if (onlineActive) onlineRoom.publish("setlist", setlist);
-    if (hostedActive) hostedRoom.publish("setlist", setlist);
-  }, [localRunning, onlineActive, hostedActive, setlist]);
+    const data: BandSetlist = { ...setlist, service, n: ++sent.current };
+    if (localRunning) void bandPublish("setlist", data).catch(() => undefined);
+    if (onlineActive) onlineRoom.publish("setlist", data);
+    if (hostedActive) hostedRoom.publish("setlist", data);
+  }, [service, localRunning, onlineActive, hostedActive, setlist]);
 
   const itemId = ctx.items[itemIdx]?.itemId ?? null;
   useEffect(() => {
-    const position: BandPosition = { itemIdx, slideIdx, itemId, blankMode };
+    const position: BandPosition = { itemIdx, slideIdx, itemId, blankMode, service, n: ++sent.current };
     if (localRunning) void bandPublish("position", position).catch(() => undefined);
     if (onlineActive) onlineRoom.publish("position", position);
     if (hostedActive) hostedRoom.publish("position", position);
-  }, [localRunning, onlineActive, hostedActive, itemIdx, slideIdx, itemId, blankMode]);
+  }, [service, localRunning, onlineActive, hostedActive, itemIdx, slideIdx, itemId, blankMode]);
 
   // Where devices in the hosted room can reach this computer if the room
   // can't be reached; the leader's address carries the local PIN.
@@ -389,30 +414,65 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
 
   // "Go now" on a song the leader just added: the set has to be saved and
   // rebuilt before there's a slide to jump to (`jumpTo` clamps to the
-  // current context), so wait for the new item to show up.
-  const [pendingJumpItemId, setPendingJumpItemId] = useState<string | null>(null);
+  // current context), so wait for the new item to show up. Anyone moving the
+  // screen meanwhile is the newer wish: then it's only added.
+  const [pendingJump, setPendingJump] = useState<{ itemId: string; asked: number } | null>(null);
   useEffect(() => {
-    if (!pendingJumpItemId) return;
-    const idx = ctx.items.findIndex((it) => it.itemId === pendingJumpItemId);
+    if (!pendingJump) return;
+    const idx = ctx.items.findIndex((it) => it.itemId === pendingJump.itemId);
     if (idx < 0) return;
-    setPendingJumpItemId(null);
-    jumpToRef.current(idx, 0);
-  }, [ctx, pendingJumpItemId]);
+    setPendingJump(null);
+    if (lastMove() === pendingJump.asked) jumpToRef.current(idx, 0);
+  }, [ctx, pendingJump, lastMove]);
+  const [commands] = useState(() => new Commands());
+  // When the slide, and the blank, on screen were chosen. A leader's own tap
+  // counts from when it was made, not from when it got here: their next one
+  // may have been held up with it.
+  const tapped = useRef({ move: -1, at: 0 });
+  const slideChosenAt = () => (tapped.current.move === lastMove() ? tapped.current.at : lastMoveAt());
+  const blankChosen = useRef({ mode: blankMode, at: Number.NEGATIVE_INFINITY });
+  useEffect(() => {
+    if (blankChosen.current.mode !== blankMode) blankChosen.current = { mode: blankMode, at: steadyNow() };
+  }, [blankMode]);
   applyCommandRef.current = (payload: unknown) => {
     if (!isBandCommand(payload)) return;
+    const ask = askOf(payload);
+    // Never from the future: a computer that slept can make a device's dates
+    // run ahead, and every later tap would then lose to that one.
+    if (ask.at !== undefined) ask.at = Math.min(ask.at, steadyNow());
+    const answer = (ok: boolean, why?: Answer["why"], taken?: boolean) => {
+      if (!ask.id) return;
+      const data: Answer = { id: ask.id, ok, now: steadyNow(), ...(why ? { why } : {}), ...(taken ? { taken } : {}) };
+      if (localRunning) void bandPublish("answer", data).catch(() => undefined);
+      onlineRoom.tell("answer", data);
+      hostedRoom.tell("answer", data);
+    };
+    if (payload.kind === "clock") return answer(true);
+    const taken = commands.take(ask, steadyNow());
+    if (taken === "repeat") return;
+    if (taken === "late") return answer(false, "late");
     if (payload.kind === "jump_answer") {
       jumpHoldRef.current?.answer(payload.id, payload.go);
-      return;
+      return answer(true);
     }
     const action = resolveBandCommand(payload, ctxRef.current);
+    if (action === null) return answer(false, "gone");
+    if (action.type === "jump" && isOutdone(ask.at, slideChosenAt())) return answer(false, "newer");
+    if (action.type === "blank" && isOutdone(ask.at, blankChosen.current.at)) return answer(false, "newer");
+    if (action.type !== "add") answer(true);
     if (action?.type === "jump") {
       jumpToRef.current(action.itemIdx, action.slideIdx);
+      tapped.current = { move: lastMove(), at: ask.at ?? steadyNow() };
     } else if (action?.type === "blank") {
       // "Blank" means black; "show" clears whichever blank is up (the
       // operator may have used white).
       const current = blankModeRef.current;
       if (action.on && current !== "black") toggleBlankRef.current?.("black");
       else if (!action.on && current !== "none") toggleBlankRef.current?.(current);
+      // Two taps can come together after a stall: the second must see what
+      // the first did, or it would undo it.
+      blankModeRef.current = action.on ? "black" : "none";
+      blankChosen.current = { mode: blankModeRef.current, at: ask.at ?? steadyNow() };
     } else if (action?.type === "transpose") {
       // Kept as the song's key for this service when the chart says what key
       // it's in; otherwise only for as long as the service runs.
@@ -427,11 +487,14 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
       }
     } else if (action?.type === "add") {
       const add = addSongRef.current;
-      if (!add) return;
+      if (!add) return answer(false, "gone");
+      const asked = isOutdone(ask.at, slideChosenAt()) ? -1 : lastMove();
+      answer(true, undefined, true);
       void add(action.songId).then((newItemId) => {
+        answer(newItemId !== null, newItemId === null ? "gone" : undefined);
         // "Fits next" moved it: keep that key with the setlist, like a badge change.
         if (newItemId && action.key) setKeyRef.current?.(newItemId, action.key);
-        if (newItemId && action.goNow) setPendingJumpItemId(newItemId);
+        if (newItemId && action.goNow) setPendingJump({ itemId: newItemId, asked });
       });
     }
   };

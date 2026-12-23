@@ -41,6 +41,7 @@ import {
   useActiveTranslation,
   useHumanActions,
   useLiveScripture,
+  usePreparedScripture,
   useScriptureOnScreen,
 } from "@/lib/scripture/liveScripture";
 import { DEFAULT_SCRIPTURE_SETTINGS } from "@/lib/scripture/settings";
@@ -192,6 +193,28 @@ describe("spoken requests", () => {
     );
     act(() => setSessionTranslation(null));
     expect(result.current).toBe("kjv");
+  });
+
+  it("older than someone's tap, a passage neither covers their slide nor leaves it", async () => {
+    requestSidecar.mockResolvedValue({
+      passages: [JER],
+      errors: {},
+      resolved: { "Jeremiah 29:11": "Jeremiah 29:11" },
+    });
+    const goTo = vi.fn(() => true);
+    const stands = (after: number | null | undefined) => (after ?? 0) >= 4;
+    const { result } = renderHook(() => (usePreparedScripture(goTo, stands), useLiveScripture()));
+    broadcast("show_scripture", { reference: "Jeremiah 29:11", display: "full", after_move: 3 });
+    await settle();
+    expect(result.current).toBeNull();
+    broadcast("show_scripture", { reference: "Jeremiah 29:11", display: "beside", after_move: 3 });
+    await settle();
+    expect(result.current?.display).toBe("beside");
+    expect(goTo).not.toHaveBeenCalled();
+    broadcast("show_scripture", { reference: "Jeremiah 29:11", display: "full", after_move: 4 });
+    await settle();
+    expect(goTo).toHaveBeenCalledTimes(1);
+    act(() => clearLiveScripture());
   });
 
   it("'off' takes it down", () => {

@@ -434,6 +434,8 @@ def follower_frame_observer(loop: asyncio.AbstractEventLoop):
             _state.chord_cost.add((time.perf_counter() - started) * 1000, frame.duration_seconds)
         if update is not None:
             _state.band.observe(update.t_end, update.chord_probs)
+            if _state.chart_key is not None:
+                _state.chart_key.observe(update.t_end, update.chord_probs)
         if watch is not None and update is not None:
             for change in watch.update(update.t_end, update.chord_probs, update.bpm):
                 log.info(
@@ -533,6 +535,7 @@ async def observe_follower_flow(flow: FlowEvidence) -> None:
             settle_seconds=track.settle_seconds,
             limit=track.limit,
             jump=track.jump,
+            after_move=_state.person_move,
             confidence=track.confidence,
         )
     )
@@ -695,7 +698,8 @@ def note_operator_move(item_idx: int) -> bool:
     """A person chose the screen: never blank their song. True when a blank lifted."""
     _state.last_ai_item = item_idx
     _state.song_probation = None
-    lifted, _state.song_unconfirmed = _state.song_unconfirmed, False
+    lifted = _state.song_unconfirmed or _state.song_lost
+    _state.song_unconfirmed = _state.song_lost = False
     return lifted
 
 

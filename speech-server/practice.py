@@ -75,7 +75,10 @@ def read_start(text: str) -> dict:
     """The songs and the place to start, checked: ValueError if it isn't that."""
     if len(text) > MAX_START_CHARS:
         raise ValueError("too long")
-    m = json.loads(text)
+    try:
+        m = json.loads(text)
+    except RecursionError:
+        raise ValueError("too deep") from None
     if not isinstance(m, dict) or m.get("type") != "start":
         raise ValueError("not a start")
     songs = m.get("songs")
@@ -96,7 +99,15 @@ def read_start(text: str) -> dict:
             raise ValueError("bad sections")
         if sections and len(sections) != len(slides):
             raise ValueError("sections and slides differ")
-        out.append({"id": str(i), "title": str(s.get("title", ""))[:200], "slides": slides, "sections": sections})
+        song = {"id": str(i), "title": str(s.get("title", ""))[:200], "slides": slides, "sections": sections}
+        chords = s.get("chords")
+        if chords is not None:
+            if not isinstance(chords, list) or len(chords) != 24 or not all(
+                type(n) is int and 0 <= n <= MAX_WORDS for n in chords
+            ):
+                raise ValueError("bad chords")
+            song["chords"] = chords
+        out.append(song)
     if words > MAX_WORDS:
         raise ValueError("too many words")
     at = m.get("at")
@@ -327,7 +338,7 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                 await engine.stdin.drain()
         except (WebSocketDisconnect, asyncio.TimeoutError):
             pass  # they went away, or never began
-        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as exc:
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError, OverflowError) as exc:
             # the kind of mistake only: the message could hold their words
             log.warning("practice closed listener=%s: %s", listener, type(exc).__name__)
             code = 1008

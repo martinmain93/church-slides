@@ -164,6 +164,9 @@ away. It never changes anything by itself.
 | "Sounds like *Amazing Grace*. Go there?" | The desktop already notices a song that isn't in the set | The same for practice |
 | "Fits next: …" | See item 5 | No listening needed |
 
+**Built, 2026-12-22:** the first, for practice in the web app
+([PRACTICE_LISTENING](PRACTICE_LISTENING.md#sounds-like-youre-in-c)).
+
 The first two need item 3's listening. In practice, a key change is "just for
 you". In a live service, the key chip is the roadmap's existing **Notice a
 different key**, for the leader: build it once for both. The song chip isn't

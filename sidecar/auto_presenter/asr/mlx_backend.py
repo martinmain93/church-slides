@@ -146,6 +146,31 @@ def _configure_mlx_memory() -> None:
     _memory_configured = True
 
 
+_timing_lock = threading.Lock()
+
+
+def one_word_timing_at_a_time() -> None:
+    """mlx-whisper's DTW is compiled for Numba's threads: on a Mac without
+    OpenMP or TBB, two at once abort the whole process. Transcription and the
+    span scorer both reach it through its module, so the lock goes there."""
+    try:
+        from mlx_whisper import timing
+    except ImportError:  # no mlx-whisper: nothing to guard
+        return
+
+    with _timing_lock:
+        if getattr(timing.dtw, "locked", False):
+            return
+        dtw = timing.dtw
+
+        def locked(x):
+            with _timing_lock:
+                return dtw(x)
+
+        locked.locked = True
+        timing.dtw = locked
+
+
 def release_cache() -> None:
     """Hand MLX's cached buffers back to the system (e.g. when a session ends).
 
@@ -259,6 +284,7 @@ class MLXWhisperBackend:
         import mlx_whisper
 
         _configure_mlx_memory()
+        one_word_timing_at_a_time()
         max_tokens = max(MIN_TOKENS, int(MAX_TOKENS_PER_S * len(audio) / SAMPLE_RATE))
         try:
             with GPU_LOCK:

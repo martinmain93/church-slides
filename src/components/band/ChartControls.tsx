@@ -37,6 +37,8 @@ function savePrefs(key: string, p: DevicePrefs) {
   }
 }
 
+export const KEY_BUTTON_ID = "chart-key";
+
 /** This device's way of reading charts, kept under `storageKey`. */
 export function useDevicePrefs(storageKey: string): [DevicePrefs, (patch: Partial<DevicePrefs>) => void] {
   const [prefs, setPrefs] = useState(() => loadPrefs(storageKey));
@@ -141,7 +143,8 @@ export function KeyMenu({
         onClick={() => setOpen((v) => !v)}
         className="flex items-center gap-1 rounded-md px-1.5 py-1 text-right leading-tight hover:bg-muted"
         aria-expanded={open}
-        aria-label={key ? `Key ${key} — change key or capo` : "Capo"}
+        id={KEY_BUTTON_ID}
+        aria-label={key ? `Key ${key}${shapes ? `, capo ${capo}: ${shapes} shapes` : ""} — change key or capo` : "Capo"}
         data-testid="key-button"
       >
         <span>

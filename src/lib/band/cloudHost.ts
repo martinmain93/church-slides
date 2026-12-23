@@ -18,7 +18,8 @@ export type CloudConnection = "connecting" | "live" | "reconnecting" | "closed";
 
 export interface CloudHostHandlers {
   onCommand: (command: BandCommand) => void;
-  onClients: (count: number) => void;
+  /** `leaders`: pages with leader controls that can show a waiting jump. */
+  onClients: (count: number, leaders: number) => void;
   onConnection: (state: CloudConnection) => void;
   /** The library for a leader's search screen. */
   libraryIndex: () => Promise<LibrarySong[]>;
@@ -115,7 +116,9 @@ export class CloudHost {
       } catch {
         return;
       }
-      if (msg.type === "clients" && typeof msg.count === "number") this.handlers.onClients(msg.count);
+      if (msg.type === "clients" && typeof msg.count === "number") {
+        this.handlers.onClients(msg.count, typeof msg.leaders === "number" ? msg.leaders : 0);
+      }
       else if (msg.type === "command" && isBandCommand(msg.command)) this.handlers.onCommand(msg.command);
       else if (msg.type === "library_request" && typeof msg.from === "string") void this.sendLibrary(msg.from);
     };
@@ -146,6 +149,11 @@ export class CloudHost {
   /** Remember and send a snapshot. Remembered ones are re-sent on reconnect. */
   publish(kind: HostSnapshot, data: unknown): void {
     this.latest[kind] = data;
+    if (this.sock?.readyState === WebSocket.OPEN) this.sock.send(JSON.stringify({ type: kind, data }));
+  }
+
+  /** Send something that only matters now: gone if the connection is down. */
+  tell(kind: "jump_hold" | "answer", data: unknown): void {
     if (this.sock?.readyState === WebSocket.OPEN) this.sock.send(JSON.stringify({ type: kind, data }));
   }
 
