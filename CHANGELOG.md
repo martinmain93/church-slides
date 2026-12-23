@@ -35,7 +35,8 @@ refuses to release a version that has no entry here.
 - Fixed: a quick double tap on the leader's screen counted as two taps. It could skip a slide, leave a song half way through, or undo Blank.
 - Improved: adding a song from the leader's screen shows "Adding…" until it's in the service, and says there if it didn't go through.
 - Fixed: taking a blank off, with the button, B or a leader's "Show", always brings the words back. After a long quiet moment the screen could stay black.
-- Fixed: a leader can still add a song after another computer took one out of the running service.
+- Fixed: a leader can still add a song after another computer took one out of the running service. The song on the screen stays there, even if it's the one taken out.
+- Fixed: if the AI stops while it has blanked the screen, the words come back.
 - Fixed: picking another song while the AI had blanked the screen for one it didn't know shows it straight away.
 - New: a leader following online gets "Go now" and "Stop" when the AI wants to jump to another song, like one on the building's network.
 - Improved: without a full band playing, Listen opens the next song of a service a little sooner. With or without one, the page keeps still until it does instead of jumping around the last song.

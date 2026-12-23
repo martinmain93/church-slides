@@ -40,7 +40,7 @@ import {
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
 import { cn } from "@/lib/utils";
-import { addSongAfter } from "@/lib/presentation/addSongAfter";
+import { addSongAfter, keepOnScreen } from "@/lib/presentation/addSongAfter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { isAiEnabled, serviceStartAiMode } from "@/lib/aiPrefs";
@@ -108,6 +108,12 @@ export function PresentationView({
   // Nobody at the laptop: an AI jump to another song waits for the leader's
   // OK on their screen, while one is unlocked (`useBandHost` says).
   const jumpHold = useJumpHold();
+  // A song taken out on another computer stays while it's the one up.
+  const keepUp = (fresh: SetlistDetail, removed?: string) =>
+    keepOnScreen(fresh, detail.items, ctx.items[state.itemIdx]?.itemId, removed);
+  const keepUpRef = useRef(keepUp);
+  keepUpRef.current = keepUp;
+
   const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "single",
@@ -124,6 +130,7 @@ export function PresentationView({
     jumpTo: actions.jumpTo,
     itemCount: ctx.items.length,
     onSetlistMutated: setDetail,
+    keepUp,
     jumpHold,
     songFor: (i) => {
       const item = ctx.items[i];
@@ -162,8 +169,9 @@ export function PresentationView({
   const addSongHere = useCallback(
     async (songId: string): Promise<string | null> => {
       try {
-        const { itemId, fresh } = await addSongAfter(detail.id, songId, itemsRef.current[itemIdxRef.current]?.id);
-        if (fresh) {
+        const { itemId, fresh: saved } = await addSongAfter(detail.id, songId, itemsRef.current[itemIdxRef.current]?.id);
+        if (saved) {
+          const fresh = keepUpRef.current(saved);
           setDetail(fresh);
           recording.updateSetlistContent(buildSetlistContent(fresh), itemIdxRef.current);
         }
@@ -197,6 +205,7 @@ export function PresentationView({
     lastMove,
     lastMoveAt,
     toggleBlank: actions.toggleBlank,
+    liftBlank: screen.lift,
     setKey: saveKey,
     jumpHold,
   });
@@ -215,8 +224,9 @@ export function PresentationView({
     jumpTo: operatorActions.jumpTo,
     lastMove,
     reload: async () => {
-      const fresh = await getSetlist(detail.id);
-      if (!fresh) return;
+      const saved = await getSetlist(detail.id);
+      if (!saved) return;
+      const fresh = keepUpRef.current(saved);
       setDetail(fresh);
       recording.updateSetlistContent(buildSetlistContent(fresh), itemIdxRef.current);
     },

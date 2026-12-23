@@ -88,6 +88,9 @@ pub fn import_library_json(db: &Arc<Db>, json: &str) -> Result<ImportSummary> {
             };
             let id = match id_to_bring_back(&tx, ty, &id)? {
                 Some(new) => {
+                    // Its items too: the old service may still be here, with
+                    // changes that haven't gone up.
+                    rename_items(&mut record, &new[id.len()..]);
                     renamed.insert(id, new.clone());
                     new
                 }
@@ -127,6 +130,14 @@ fn id_to_bring_back(conn: &Connection, ty: &str, id: &str) -> Result<Option<Stri
         now = format!("{id}-r{seq}");
     }
     Ok((now != id).then_some(now))
+}
+
+fn rename_items(record: &mut Map<String, Value>, suffix: &str) {
+    for item in record.get_mut("items").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(Value::String(id)) = item.get_mut("id") {
+            id.push_str(suffix);
+        }
+    }
 }
 
 /// Services name songs, and past services name songs and the service.
@@ -338,6 +349,11 @@ mod tests {
         let up: Vec<String> = local::prepare_push(&db.conn().lock().unwrap()).unwrap().into_iter().map(|p| p.id).collect();
         assert!(up.contains(&back) && up.contains(&sunday) && !up.contains(&song), "{up:?}");
 
+        // The old service still here, changed and not sent, isn't in the way.
+        let fields = local::read(&db.conn().lock().unwrap(), "setlist", &sunday).unwrap().unwrap();
+        let mut old = fields.clone();
+        old["items"][0]["id"] = json!(old["items"][0]["id"].as_str().unwrap().trim_end_matches("-r7"));
+        local::write(&db.conn().lock().unwrap(), "setlist", &service, &old).unwrap();
         // The same file again finds them.
         let again = import_library_json(&db, &backup).unwrap();
         assert_eq!((again.songs_added, again.services_added), (0, 0));

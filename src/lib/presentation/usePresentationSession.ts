@@ -100,6 +100,8 @@ export interface PresentationSessionOptions {
   itemCount?: number;
   /** Persist-and-rebuild the running setlist after an off-setlist import. */
   onSetlistMutated?: (detail: SetlistDetail) => void;
+  /** The saved setlist with the item that's up still in it (`keepOnScreen`). */
+  keepUp?: (fresh: SetlistDetail, removed?: string) => SetlistDetail;
   /**
    * The AI mode the session starts in. Defaults to on (`aiOnMode`); the
    * operator view starts with the AI off and lets the operator switch it on.
@@ -155,7 +157,7 @@ export function usePresentationSession(
 ): PresentationSessionApi {
   const {
     setlistId, setlistContent, recordingEnabled, itemIdx, slideIdx, jumpTo,
-    itemCount = 0, onSetlistMutated, initialAiMode: requestedAiMode,
+    itemCount = 0, onSetlistMutated, keepUp, initialAiMode: requestedAiMode,
     displayPref = "slide", slidesFor, screen = "single", itemKinds: shownKinds = NO_KINDS,
     jumpHold, songFor,
   } = opts;
@@ -352,6 +354,8 @@ export function usePresentationSession(
   const [maybeBySong, setMaybeBySong] = useState<Record<string, MaybeSong[]>>({});
   const onSetlistMutatedRef = useRef(onSetlistMutated);
   onSetlistMutatedRef.current = onSetlistMutated;
+  const keepUpRef = useRef(keepUp);
+  keepUpRef.current = keepUp;
   const jumpToRef = useRef(jumpTo);
   jumpToRef.current = jumpTo;
   const liveAiModeRef = useRef(liveAiMode);
@@ -476,7 +480,7 @@ export function usePresentationSession(
         // isn't added after all, send the real one.
         const notAdded = () =>
           void getSetlist(setlistId)
-            .then((now) => now && recordingRef.current.updateSetlistContent(buildSetlistContent(now), positionRef.current.itemIdx))
+            .then((now) => now && recordingRef.current.updateSetlistContent(buildSetlistContent(keepUpRef.current?.(now) ?? now), positionRef.current.itemIdx))
             .catch(() => undefined);
         if (!standsRef.current(msg.source ?? "ai", msg.after_move)) return notAdded();
         if (msg.source === "voice") moves.person(steadyNow(), "voice");
@@ -495,6 +499,7 @@ export function usePresentationSession(
           // A swap lands where the old song is, so its jump must wait until
           // the new song is there (`importsApplied`), not just for the slot.
           if (!msg.replaces_song_id) pendingImport.current = pending;
+          let replaced: string | undefined;
           try {
             const current = await getSetlist(setlistId);
             const already = current?.items.some((i) => i.song?.id === msg.song_id);
@@ -508,6 +513,7 @@ export function usePresentationSession(
               if (current && old) {
                 await reorderSetlist(setlistId, current.items.map((i) => (i.id === old.id ? added : i.id)));
                 await removeSetlistItem(setlistId, old.id);
+                replaced = old.id;
               }
             }
             setMaybeBySong((m) => {
@@ -517,7 +523,8 @@ export function usePresentationSession(
               else delete next[msg.song_id];
               return next;
             });
-            const next = await getSetlist(setlistId);
+            const saved = await getSetlist(setlistId);
+            const next = saved && (keepUpRef.current?.(saved, replaced) ?? saved);
             if (next) {
               // Someone moved the screen while it was added: it stays there.
               const going = asBefore || moves.last === asked;

@@ -4,19 +4,25 @@
  */
 
 import { act, renderHook } from "@testing-library/react";
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { handlers, conn } = vi.hoisted(() => {
+const { handlers, statuses, conn } = vi.hoisted(() => {
+  const statuses: ((s: string) => void)[] = [];
   const handlers = new Map<string, ((raw: unknown) => void)[]>();
   return {
     handlers,
+    statuses,
     conn: {
       status: "open",
       onMessage: (kind: string, cb: (raw: unknown) => void) => {
         handlers.set(kind, [...(handlers.get(kind) ?? []), cb]);
         return () => {};
       },
-      onStatus: () => () => {},
+      onStatus: (cb: (s: string) => void) => {
+        statuses.push(cb);
+        return () => {};
+      },
       request: async () => ({}),
     },
   };
@@ -88,7 +94,36 @@ describe("a leader's tap", () => {
   });
 });
 
+describe("a leader's Show", () => {
+  it.each([[["show"]], [["blank", "show"]]])("brings the words back from an automatic blank (%s)", (taps) => {
+    let command: (c: unknown) => void = () => undefined;
+    vi.spyOn(hostedRoom, "setCommandHandler").mockImplementation((h) => void (command = (h ?? (() => undefined)) as typeof command));
+    const ctx = buildContext({ id: "sl", name: "Sunday", created_at: 0, last_used_at: null, items: [] } as unknown as SetlistDetail);
+    const { result } = renderHook(
+      () => {
+        const [manual, setManual] = useState<"none" | "black" | "white">("none");
+        const screen = useAutoBlank(manual, true, false);
+        useBandHost({ ctx, itemIdx: 0, slideIdx: 0, blankMode: manual, jumpTo: vi.fn(), liftBlank: screen.lift,
+          toggleBlank: (m: "black" | "white") => setManual((now) => (now === m ? "none" : m)) } as never);
+        return screen;
+      },
+      { wrapper: ToastProvider },
+    );
+    singing(true);
+    expect(result.current.blankMode).toBe("black");
+    act(() => taps.forEach((t) => command({ kind: "set_blank", on: t === "blank" })));
+    expect(result.current.blankMode).toBe("none");
+  });
+});
+
 describe("useAutoBlank", () => {
+  it("brings the words back when the engine is lost", () => {
+    const { result } = renderHook(() => useAutoBlank("none", true, false));
+    singing(true);
+    expect(result.current.blankMode).toBe("black");
+    act(() => statuses.forEach((h) => h("closed")));
+    expect(result.current.blankMode).toBe("none");
+  });
   it("blanks while the engine says nobody is singing, and comes back", () => {
     const { result } = renderHook(() => useAutoBlank("none", true, false));
     expect(result.current).toMatchObject({ blankMode: "none", auto: false });
