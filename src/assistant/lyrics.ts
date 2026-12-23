@@ -236,6 +236,16 @@ export function wordsKept(before: string, after: string): number {
   return words.filter((w) => run.includes(w)).length / words.length;
 }
 
+/** The parts of a song (between blank lines or labels) that a new version has
+ * left out: a verse or chorus most of whose words are nowhere in it. Credits
+ * and stray lines aren't parts of the song. */
+export function sectionsGone(before: string, after: string): string[] {
+  return lf(before)
+    .split(/\n[ \t]*\n|^[ \t]*\[[^\]\n]*\][ \t]*$/m)
+    .map((p) => p.trim())
+    .filter((p) => p.split("\n").length > 1 && wordsOf(withoutChords(p)).length >= 6 && !/©|\bccli\b|\bcopyright\b|\ball rights\b/i.test(p) && wordsKept(p, after) < 0.5);
+}
+
 /** What the model is told when words it wrote have no source. */
 export function unfoundMessage(found: readonly Unfound[]): string {
   const lines = found.slice(0, 6).map((u) => `- "${u.line.slice(0, 100)}"${u.words.length ? ` (${u.words.slice(0, 6).join(", ")})` : ""}`);

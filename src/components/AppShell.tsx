@@ -606,8 +606,9 @@ function SidebarLink({
 /** Ask's thread on this computer: one per person per library, since its
  * notes ("how this church names services") belong to the library they were
  * made in. Checked again when the window comes back to the front: a sign-out
- * from another device ("Sign out everywhere") is noticed then, and the
- * signed-out person's threads are deleted. Kept as it was if the lookup fails. */
+ * from another device ("Sign out everywhere") is noticed then, and Ask lets
+ * go of that person's thread. It stays on this computer for when they sign in
+ * again. Kept as it was if the lookup fails. */
 function useAskLibrary(): string | null {
   const [key, setKey] = useState<string | null>(null);
   const keyRef = useRef<string | null>(null);

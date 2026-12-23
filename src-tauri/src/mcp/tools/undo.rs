@@ -105,6 +105,13 @@ impl Library {
                 };
                 let left_unfilled = unfilled(after);
                 if !same(as_compared(now.as_ref(), &left_unfilled).as_ref(), as_compared(after, &left_unfilled).as_ref()) {
+                    // As undo would leave it already: undone before (its answer
+                    // was lost), or put back by hand.
+                    let was_unfilled = unfilled(before);
+                    if same(as_compared(now.as_ref(), &was_unfilled).as_ref(), as_compared(before, &was_unfilled).as_ref()) {
+                        report.undone += 1;
+                        continue;
+                    }
                     skip(&mut report, if now.is_none() { "deleted since" } else { "changed since" });
                     continue;
                 }
@@ -330,6 +337,21 @@ mod tests {
         let got = l.call("get_song", &json!({ "id": a })).unwrap();
         assert_eq!(got["title"], "Amazing Grace");
         assert!(l.call("get_setlist", &json!({ "id": setlist })).is_err(), "the service it made is gone");
+    }
+
+    #[test]
+    fn undone_already_is_undone() {
+        let (_d, l) = lib();
+        let a = song(&l, "Amazing Grace");
+        let (_, renamed) = l.call_undoable("update_song", &json!({ "id": a, "title": "Grace" })).unwrap();
+        let (_, made) = l.call_undoable("create_setlist", &json!({ "name": "Sunday" })).unwrap();
+        let all: Vec<Value> = [renamed, made].concat();
+        // The second time, because the first answer was lost.
+        for _ in 0..2 {
+            let r = l.undo(&all).unwrap();
+            assert_eq!((r.undone, r.skipped.len()), (2, 0));
+        }
+        assert_eq!(l.call("get_song", &json!({ "id": a })).unwrap()["title"], "Amazing Grace");
     }
 
     #[test]

@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AskButton, AssistantProvider } from "@/assistant/Assistant";
 import { importForAsk, isDocument, undoCharts } from "@/assistant/attachments";
-import { settleSoon, type AssistantBackend, type ToolSpec } from "@/assistant/backend";
+import { ApiError, type BrowserSession } from "@/lib/account/browserSignIn";
+import { webAssistant } from "@/web/assistant";
+import { Tally } from "@/assistant/localTools";
+import { NoAnswerError, settleSoon, type AssistantBackend, type ToolSpec } from "@/assistant/backend";
 import { chipsFor } from "@/assistant/chips";
 import { compact, Conversation, type Attached, type TurnHooks } from "@/assistant/conversation";
 import { help, HELP } from "@/assistant/help";
@@ -21,7 +24,7 @@ import { memoryPersist } from "@/library/web/persist";
 import { RecordStore } from "@/library/web/store";
 
 const BODY = "[Verse 1]\nAmazing grace how sweat the sound\nThat saved a wretch like me";
-const TOOLS: ToolSpec[] = ["get_song", "update_song", "create_song", "create_setlist", "update_setlist", "get_setlist"].map((name) => ({ name, description: "", inputSchema: { type: "object" }, annotations: { readOnlyHint: name.startsWith("get") } }));
+const TOOLS: ToolSpec[] = ["get_song", "update_song", "create_song", "create_setlist", "update_setlist", "get_setlist", "add_text_to_setlist"].map((name) => ({ name, description: "", inputSchema: { type: "object" }, annotations: { readOnlyHint: name.startsWith("get") } }));
 
 let songs: Record<string, { title: string; body_text: string }>;
 function backend(): AssistantBackend & { call: ReturnType<typeof vi.fn> } {
@@ -1643,5 +1646,142 @@ describe("the fifth round of reviews", () => {
     const before = { doing: "Fixing", done: 0, total: 3, left: ["song_1", "song_2", "song_3"] };
     expect(planAfter(before, undefined, "done", [{ title: "Edited", link: { kind: "song", id: "song_1" } }])).toEqual({ ...before, done: 1, left: ["song_2", "song_3"] });
     expect(planAfter(before, undefined, "done", [])).toEqual({ ...before, over: true });
+  });
+});
+
+describe("when the connection drops", () => {
+  const never = () => new Promise<never>(() => undefined);
+
+  it("Stop frees a request whose tool never answers", async () => {
+    const stop = new AbortController();
+    const b = backend();
+    b.call.mockImplementation(never);
+    replies = [use("get_song", { id: "song_a" })];
+    const sent = ask(b, "read it", hooks({ signal: stop.signal }));
+    await waitFor(() => expect(b.call).toHaveBeenCalled());
+    stop.abort();
+    await expect(sent).rejects.toThrow("Stopped.");
+  });
+
+  it("Stop says a change on its way may have been made", async () => {
+    const stop = new AbortController();
+    const b = backend();
+    b.call.mockImplementation(never);
+    replies = [use("create_setlist", { name: "Sunday" })];
+    const sent = ask(b, "make it", hooks({ signal: stop.signal }));
+    await waitFor(() => expect(b.call).toHaveBeenCalled());
+    stop.abort();
+    await expect(sent).rejects.toThrow(/may have been made/);
+  });
+
+  it("Stop keeps what undoes a change whose answer still comes", async () => {
+    const stop = new AbortController();
+    const b = backend();
+    b.call.mockImplementation(async () => {
+      stop.abort();
+      await new Promise((r) => setTimeout(r, 50));
+      return { text: '{"id":"setlist_1"}', isError: false, undo: [{ type: "setlist", id: "setlist_1", before: null, after: 1 }] };
+    });
+    replies = [use("create_setlist", { name: "Sunday" })];
+    const err = await ask(b, "make it", hooks({ signal: stop.signal })).catch((e: unknown) => e);
+    expect((err as { undo: unknown[] }).undo).toHaveLength(1);
+  });
+
+  it("sends a change again with the same id when the server knows it", async () => {
+    const b = backend();
+    const tools = await b.tools();
+    b.call.mockRejectedValueOnce(new Error("lost")).mockResolvedValueOnce({ text: '{"id":"setlist_1"}', isError: false });
+    replies = [toolCall("create_setlist", { name: "Sunday" }), said("Made it.")];
+    await ask({ ...b, tools: async () => ({ ...tools, repeats: true }) } as typeof b, "make it");
+    const ids = b.call.mock.calls.map((c) => (c as unknown[])[2]);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toMatch(/^call_[\w-]{8,59}$/);
+    expect(ids[1]).toBe(ids[0]);
+  });
+
+  it("looks before adding again when the server doesn't", async () => {
+    const b = backend();
+    b.call.mockRejectedValueOnce(new Error("lost")).mockResolvedValue({ text: "[]", isError: false });
+    const make = () => toolCall("create_setlist", { name: "Sunday" });
+    replies = [make(), make(), toolCall("get_setlist", { id: "setlist_1" }), make(), said("Made it.")];
+    await ask(b, "make it");
+    // The second was held back; the third came after a look.
+    expect(b.call.mock.calls.map((c) => c[0])).toEqual(["create_setlist", "get_setlist", "create_setlist"]);
+    expect(b.call.mock.calls[0]).toHaveLength(2);
+  });
+
+  it("the web app gives up on an answer that never comes, and passes on a refusal", async () => {
+    vi.useFakeTimers();
+    const api = vi.fn<(...a: unknown[]) => Promise<unknown>>(never);
+    const b = webAssistant({ api } as unknown as BrowserSession, "org");
+    const gone = expect(b.call("create_song", {}, "call_12345678")).rejects.toThrow(NoAnswerError);
+    await vi.advanceTimersByTimeAsync(30_000);
+    await gone;
+    expect(api).toHaveBeenCalledWith("POST", "/orgs/org/assistant/call", { name: "create_song", arguments: {}, call: "call_12345678" });
+    api.mockRejectedValueOnce(new ApiError("No.", 403, "forbidden"));
+    expect(await b.call("create_song", {})).toEqual({ text: "No.", isError: true });
+    api.mockRejectedValueOnce(new ApiError("Broken.", 500, null));
+    await expect(b.call("create_song", {})).rejects.toThrow("Broken.");
+  });
+});
+
+describe("what's asked and counted", () => {
+  it("counts what came off a list that names only some of what's left", () => {
+    const plan: Plan = { doing: "Fixing", done: 10, total: 300, left: Array.from({ length: 20 }, (_, i) => `song_${i}`) };
+    expect(planAfter(null, plan, "cut", [{ title: "Edited", link: { kind: "song", id: "song_0" } }])).toMatchObject({ done: 11, total: 300 });
+  });
+
+  it("shows words from nowhere before they go on a slide", async () => {
+    const add = () => toolCall("add_text_to_setlist", { setlist_id: "setlist_1", title: "Hill Song", slides: ["Lanterns gather on the winter hill\nEvery window answers still"] });
+    const b = backend();
+    const confirm = vi.fn(async () => false);
+    replies = [add(), said("Not added.")];
+    await ask(b, "add the song Hill Song", hooks({ confirm }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Add these words as “Hill Song”", detail: expect.stringContaining("Lanterns gather") }));
+    expect(b.call).not.toHaveBeenCalled();
+    // Typed by the person: no question.
+    confirm.mockClear();
+    replies = [add(), said("Added.")];
+    await ask(b, "add a slide: Lanterns gather on the winter hill / Every window answers still", hooks({ confirm }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(b.call).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks before a whole verse goes, unless they said to take it out", async () => {
+    const verses = (n: number) => ["[Verse 1]\nMorning rises over water\nSilver branches gently bending", "[Verse 2]\nEvening settles across valleys\nQuiet voices softly ending"].slice(0, n).join("\n\n");
+    songs.song_a!.body_text = verses(2);
+    const confirm = vi.fn(async () => false);
+    const cut = () => toolCall("update_song", { id: "song_a", body_text: verses(1) });
+    replies = [cut(), said("Kept.")];
+    await ask(backend(), "fix the labels", hooks({ confirm }));
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ detail: "Evening settles across valleys\nQuiet voices softly ending" }));
+    expect(songs.song_a!.body_text).toBe(verses(2));
+    confirm.mockClear();
+    replies = [cut(), said("Done.")];
+    await ask(backend(), "remove verse 2", hooks({ confirm }));
+    expect(confirm).not.toHaveBeenCalled();
+    expect(songs.song_a!.body_text).toBe(verses(1));
+  });
+
+  it("knows a service it made by its new name, and with its date left out", async () => {
+    const b = backend();
+    b.call.mockImplementation(async () => ({ text: '{"id":"setlist_1"}', isError: false }));
+    replies = [
+      toolCall("create_setlist", { name: "Sunday", service_date: "2027-01-17" }),
+      use("create_setlist", { name: " sunday " }),
+      use("update_setlist", { id: "setlist_1", name: "Carols" }),
+      use("create_setlist", { name: "Carols", service_date: "2027-01-17" }),
+      use("create_setlist", { name: "Sunday", service_date: "2027-01-17" }),
+      said("Made them."),
+    ];
+    await ask(b, "make them");
+    expect(b.call.mock.calls.filter((c) => c[0] === "create_setlist").map((c) => (c[1] as { name: string }).name)).toEqual(["Sunday", "Sunday"]);
+  });
+
+  it("counts what was deleted", () => {
+    const t = new Tally();
+    t.add({ kind: "song", id: "song_a" });
+    t.gone("service");
+    expect(String(t)).toBe("1 song and 0 services changed, 1 service deleted in this request");
   });
 });

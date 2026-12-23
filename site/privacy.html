@@ -242,7 +242,9 @@
       device keeps a copy of what it changed for up to a week, or until you undo it. In the app and the web app, the
       device also keeps the text of the latest 500 song sheets you gave Ask, so it can fix a song’s words from its
       own sheet, and how far a long job got, so it can carry on. Recent requests and the notes go with each new request so Ask can
-      follow on; you can see and delete the notes under Account. We don’t keep what you asked or its answers on our server. We keep the same record
+      follow on; you can see and delete the notes under Account. We don’t keep what you asked or its replies on our server. In the
+      web app, our server keeps a copy of each change Ask makes to the shared library, so a dropped connection doesn’t make it twice; copies over a day old go the next time the library is
+      changed. We keep the same record
       of each request as above, and a log line with its reference, how long it took and how large it was, for up to a week.</li>
     <li><strong>Listening online.</strong> Signed in to an organization whose plan includes it, the
       AI can listen online. On a computer without Apple silicon, where it follows songs better that

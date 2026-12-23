@@ -9,8 +9,8 @@ import { Component, createContext, useCallback, useContext, useEffect, useLayout
 import { ArrowUp, Camera, Check, FileText, Image as ImageIcon, Loader2, Mic, Paperclip, Plus, Sparkles, Square, X } from "lucide-react";
 
 import { ATTACH_ACCEPT, importForAsk, isChartUndo, isImage, photoForAsk, undoCharts, type ChartUndo } from "@/assistant/attachments";
-import { settleSoon, type AssistantBackend } from "@/assistant/backend";
-import { AllowanceError, AssistantError, Conversation, newRef, type Question, type Step, type Whereabouts } from "@/assistant/conversation";
+import { NoAnswerError, settleSoon, within, type AssistantBackend } from "@/assistant/backend";
+import { AllowanceError, AssistantError, Conversation, newRef, StoppedError, type Question, type Step, type Whereabouts } from "@/assistant/conversation";
 import { fileKind, reportAskFailure } from "@/lib/webErrorReports";
 import { chipsFor, type Chip } from "@/assistant/chips";
 import { carriesOn, onThreadChange, openPlan, planAfter, stillToDo, Thread, undoable, type Memory, type Offer, type Plan, type Turn } from "@/assistant/thread";
@@ -168,6 +168,8 @@ const SLIDE_MS = 200;
 
 /** Changes undone in one go, at most (the library refuses more). */
 const UNDO_AT_ONCE = 500;
+/** Undo gives up after this long; tapped again, it carries on from there. */
+const UNDO_MS = 20_000;
 
 /** Turns shown at first, and how many more each time you scroll to the top. */
 const PAGE = 30;
@@ -363,6 +365,7 @@ function Panel({
     [dropMic, onNews],
   );
 
+  const settle = useMemo(() => backend.settle?.bind(backend), [backend]);
   /** Back to the services when the open one went with what Ask just did. (A
    * song opened from it stays: it may have unsaved words.) */
   const goneRef = useRef(onServiceGone);
@@ -373,11 +376,11 @@ function Panel({
     let there = await library.getSetlist(serviceId).catch(() => undefined);
     // (On the web it goes on the server first, and from here a moment later.)
     if (there && backend.settle) {
-      await backend.settle().catch(() => undefined);
+      await settleSoon(settle);
       there = await library.getSetlist(serviceId).catch(() => undefined);
     }
     if (there === null && whereRef.current.serviceId === serviceId && !whereRef.current.songId) goneRef.current?.();
-  }, [library, backend]);
+  }, [library, backend, settle]);
   const send = useCallback(
     async (text: string, files: File[], label?: string) => {
       const asked = text.trim();
@@ -445,12 +448,12 @@ function Panel({
           setStatus((stage = `Reading ${songs.length} song file${songs.length === 1 ? "" : "s"}…`));
           const bringing = (async () => {
             // (On the web, what the tools changed so far comes here first.)
-            if (touched?.size) await backend.settle?.();
+            if (touched?.size && !(await settleSoon(settle, 10_000))) throw new AssistantError("Can't reach Church Slides, so those files weren't added. Check the connection and try again.");
             const got = await importForAsk(library, songs, platform.readLeadSheet, (await library.getPermissions()).editSongs, signal, touched);
             await thread.keepSources(got.sources).catch(() => undefined);
             charts.push(...got.undo);
             got.steps.forEach(onStep);
-            await backend.settle?.();
+            await settleSoon(settle);
             return got;
           })();
           importing = bringing.catch(() => undefined);
@@ -510,15 +513,16 @@ function Panel({
       } catch (err) {
         const undo = (err as { undo?: unknown[] } | null)?.undo;
         if (abort.current?.signal.aborted) {
-          await answer({ text: "Stopped.", undo, cut: true });
+          await answer({ text: err instanceof StoppedError ? err.message : "Stopped.", undo, cut: true });
         } else if (err instanceof AllowanceError) {
           // Nothing's wrong, and trying again won't help: no reference, no red.
           await answer({ text: `${done.some((s) => !s.failed && !s.answer) ? "Your files are in. " : ""}${err.message}`, undo, cut: true });
         } else {
-          const text = err instanceof AssistantError ? err.message : "Something went wrong. Try again.";
+          const known = err instanceof AssistantError || err instanceof NoAnswerError;
+          const text = known ? err.message : "Something went wrong. Try again.";
           reportAskFailure({
             ref,
-            message: err instanceof AssistantError ? text : `${(err as Error | null)?.name ?? "Error"}: ${String((err as Error | null)?.message ?? err).slice(0, 200)}`,
+            message: known ? text : `${(err as Error | null)?.name ?? "Error"}: ${String((err as Error | null)?.message ?? err).slice(0, 200)}`,
             stage,
             seconds: Math.round((Date.now() - at) / 1000),
             fileKinds: names.map(fileKind),
@@ -539,7 +543,7 @@ function Panel({
         void leaveGone();
       }
     },
-    [conversation, thread, library, backend, platform.readLeadSheet, onNews, leaveGone],
+    [conversation, thread, library, settle, platform.readLeadSheet, onNews, leaveGone],
   );
 
   /** Typed something at a question that takes a tap. */
@@ -606,7 +610,6 @@ function Panel({
   }, [unqueue, cutShort]);
   /** The last request to make or change a service: only it shows the card. */
   const cardTurn = useMemo(() => turns.filter((t) => serviceOf(t.steps) && !takenBack(t)).pop(), [turns]);
-  const settle = useMemo(() => backend.settle?.bind(backend), [backend]);
   /** Which turn is being undone. */
   const [undoing, setUndoing] = useState<string | null>(null);
   /** A suggested song is being added or taken off. */
@@ -651,12 +654,17 @@ function Panel({
         let from = left.length;
         while (from > 0 && left.length - from < UNDO_AT_ONCE && isChartUndo(left[from - 1]) === mine) from--;
         const some = left.slice(from);
-        if (mine) await backend.settle?.();
-        const part = mine ? await undoCharts(library, some.filter(isChartUndo)) : await backend.undo(some);
-        if (mine) await backend.settle?.();
+        // (The two take turns, so each has to see what the other did.)
+        const same = async () => {
+          if (!(await settleSoon(settle, 10_000))) throw new NoAnswerError();
+        };
+        if (mine) await same();
+        const part = mine ? await undoCharts(library, some.filter(isChartUndo)) : await within(backend.undo(some), UNDO_MS);
         r.undone += part.undone;
         r.skipped.push(...part.skipped);
         left = left.slice(0, from);
+        if (mine && left.length) await same();
+        else if (mine) await settleSoon(settle);
       }
       skipped = r.skipped;
       result = !r.skipped.length ? "all" : r.undone ? "some" : "none";

@@ -103,7 +103,8 @@ export function planAfter(before: Plan | null, reached: Plan | undefined, ended:
     const p = (reached ?? before)!;
     const did = new Set(steps.flatMap((s) => (s.failed || s.answer ? [] : [s.link?.id, s.name])));
     const left = p.left.filter((x) => !did.has(x));
-    if (left.length < p.left.length) return { ...p, left, done: Math.max(p.done, p.total - left.length) };
+    // (`left` may name only some of what's left: what came off it is what counts.)
+    if (left.length < p.left.length) return { ...p, left, done: Math.min(p.total, p.done + p.left.length - left.length) };
     return ended === "cut" ? p : { ...p, over: true };
   }
   if (!before || !reached) return reached;

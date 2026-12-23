@@ -33,15 +33,40 @@ export interface ToolAnswer {
   text: string;
   isError: boolean;
   undo?: unknown[];
+  /** It may or may not have been done: nobody knows yet. */
+  unsure?: boolean;
 }
 
-/** `settle`, but no longer than a few seconds: a stalled connection mustn't
- * hold up the person. What didn't go now goes with the next sync. */
-export async function settleSoon(settle: (() => Promise<void>) | undefined, ms = 4000): Promise<void> {
-  if (!settle) return;
+/** The connection isn't answering. */
+export class NoAnswerError extends Error {
+  constructor() {
+    super("Can't reach Church Slides. Check the connection and try again.");
+  }
+}
+
+/** `asking`, or a NoAnswerError after this long: a stalled connection
+ * mustn't hold up the person. */
+export async function within<T>(asking: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([settle().catch(() => undefined), new Promise<void>((r) => (timer = setTimeout(r, ms)))]);
-  clearTimeout(timer);
+  try {
+    return await Promise.race([asking, new Promise<never>((_, no) => (timer = setTimeout(() => no(new NoAnswerError()), ms)))]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** `settle`, but no longer than a few seconds. What didn't go now goes with
+ * the next sync. Resolves with whether it finished. */
+export async function settleSoon(settle: (() => Promise<void>) | undefined, ms = 4000): Promise<boolean> {
+  if (!settle) return true;
+  return within(settle(), ms).then(() => true, () => false);
+}
+
+export interface ToolList {
+  tools: ToolSpec[];
+  instructions: string;
+  /** A change can be sent again safely, with the same id. (Older servers can't.) */
+  repeats?: boolean;
 }
 
 export interface AssistantBackend {
@@ -51,9 +76,11 @@ export interface AssistantBackend {
   key(fresh?: boolean): Promise<AiKey | null>;
   /** Which app it's in, for answers about how to do things. */
   app?: "desktop" | "web";
-  tools(): Promise<{ tools: ToolSpec[]; instructions: string }>;
-  /** Run one tool. */
-  call(name: string, args: Record<string, unknown>): Promise<ToolAnswer>;
+  tools(): Promise<ToolList>;
+  /** Run one tool. `id`, when the list says `repeats`: this change's own, so
+   * that sent again with it, it's made only once. Throws when no answer
+   * came: a change may have been made or not. */
+  call(name: string, args: Record<string, unknown>, id?: string): Promise<ToolAnswer>;
   /** Take back one request's changes, newest first. Anything changed since
    * by someone else is left alone and named in `skipped`. */
   undo?(records: unknown[]): Promise<UndoResult>;

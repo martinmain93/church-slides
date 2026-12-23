@@ -23,6 +23,8 @@ refuses to release a version that has no entry here.
 - Improved: before merging two songs, Ask shows which copy goes and which stays.
 - Improved: Ask keeps what you tell it to remember, and only that.
 - Improved: **Stop** puts a message that was waiting its turn back in the box.
+- Improved: Ask shows you words it wrote itself before putting them on a slide, and asks before a whole verse comes out of a song.
+- Fixed: Ask no longer gets stuck when the connection stalls. **Stop** always works, and a change isn't made twice.
 - Changed: Ask always uses its careful model. The choice between Careful and Quick in Account is gone.
 - Improved: a dot on **Ask** shows when it has an answer or a question for you while it's closed.
 - Improved: when your organization's Ask time for the day runs out, Ask says when it's back.

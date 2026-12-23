@@ -187,13 +187,18 @@ export interface PanelHooks {
 /** What one request has done so far, counted here, not by the model. */
 export class Tally {
   private changed = { song: new Set<string>(), service: new Set<string>() };
+  private deleted = { song: 0, service: 0 };
   refused = 0;
   add(link: Step["link"]): void {
     if (link?.kind === "song" || link?.kind === "service") this.changed[link.kind].add(link.id);
   }
+  gone(kind: "song" | "service"): void {
+    this.deleted[kind]++;
+  }
   toString(): string {
+    const { song, service } = this.deleted;
     const n = (count: number, what: string) => `${count} ${what}${count === 1 ? "" : "s"}`;
-    return `${n(this.changed.song.size, "song")} and ${n(this.changed.service.size, "service")} changed in this request${this.refused ? `, ${n(this.refused, "change")} refused` : ""}`;
+    return `${n(this.changed.song.size, "song")} and ${n(this.changed.service.size, "service")} changed${song || service ? `, ${[song && n(song, "song"), service && n(service, "service")].filter(Boolean).join(" and ")} deleted` : ""} in this request${this.refused ? `, ${n(this.refused, "change")} refused` : ""}`;
   }
 }
 
@@ -218,8 +223,10 @@ export interface LocalContext {
   /** Other songs and their sheets read on the way: a line can be copied from
    * one whole. */
   elsewhere: string[];
-  /** The services made in this request, by name and date. */
-  made: Map<string, string>;
+  /** The services made in this request, by id. */
+  made: Map<string, { name: string; date: string | null }>;
+  /** What was being made when no answer came: it may be there already. */
+  unsure?: string;
   /** Which app this is: what the help says depends on it. */
   app: "desktop" | "web";
   /** This device's library made the same as the tools'. */

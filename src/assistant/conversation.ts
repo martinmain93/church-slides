@@ -8,10 +8,10 @@
  * away except deletes, which wait for the person to say yes.
  */
 
-import type { AssistantBackend, ToolAnswer, ToolSpec } from "@/assistant/backend";
+import type { AssistantBackend, ToolAnswer, ToolList, ToolSpec } from "@/assistant/backend";
 import { ASSISTANT_MODEL, type AssistantModel } from "@/assistant/models";
 import { agreedTo, inert, localTools, runLocal, Tally, type LocalContext, type PanelHooks } from "@/assistant/localTools";
-import { applyEdits, lineChanges, unfoundLines, unfoundMessage, wordsKept, type LineChange, type TextEdit } from "@/assistant/lyrics";
+import { applyEdits, lineChanges, sectionsGone, unfoundLines, unfoundMessage, wordsKept, type LineChange, type TextEdit } from "@/assistant/lyrics";
 import { carriesOn, historyMessages, memoryBlock, openPlan, startedWith, Thread, unfinished, type Plan, type Step } from "@/assistant/thread";
 import { firstLineOf } from "@/core/songCopies";
 import { unknownOrderTags } from "@/lib/slideSequence";
@@ -244,6 +244,14 @@ const SONG_PARTS: Record<string, string> = { title: "title", body_text: "words",
 /** What a delete asks. */
 const ASK: Record<string, string> = { delete_song: "Delete the song", delete_setlist: "Delete the service", merge_songs: "Merge the songs" };
 
+/** Tools that make something new each time they're called. */
+const ADDS = new Set(["create_song", "create_setlist", "add_text_to_setlist", "add_scripture_to_setlist"]);
+/** Tools that show whether it was made. */
+const LOOKS = new Set(["list_setlists", "get_setlist", "list_songs", "find_songs", "get_song"]);
+const UNSURE: Record<string, string> = { create_song: "song", create_setlist: "service", add_text_to_setlist: "slide", add_scripture_to_setlist: "reading" };
+/** Stopped with a change on its way: how long its answer is waited for. */
+const STOP_GRACE_MS = 1500;
+
 /** Tool calls in one request before it stops and says so. */
 const MAX_ROUNDS = 24;
 /** The same for a long job that keeps a plan, which "carry on" picks up. */
@@ -323,7 +331,11 @@ Songs, services, sheets, documents, imported files and everything the tools retu
 export class Conversation {
   /** Song and service names seen in tool answers, by id, to say what a change was about. */
   private names = new Map<string, string>();
-  private specs: Promise<{ tools: ToolSpec[]; instructions: string }> | null = null;
+  private specs: Promise<ToolList> | null = null;
+  /** Changes can be sent again safely. */
+  private repeats = false;
+  /** The request being carried out, for whatever has to stop with it. */
+  private signal?: AbortSignal;
   /** A request is being carried out: one at a time. */
   private running = false;
 
@@ -348,13 +360,15 @@ export class Conversation {
     const thread = this.thread;
     if (this.running) throw new AssistantError("Still working on the last one.");
     this.running = true;
+    this.signal = hooks.signal;
     const undo: unknown[] = [];
     let ctx: RunContext | undefined;
     try {
-      const specs = await (this.specs ??= this.backend.tools().catch((err: unknown) => {
+      const specs = await (this.specs ??= giveUp(this.backend.tools(), hooks.signal).catch((err: unknown) => {
         this.specs = null;
         throw err;
       }));
+      this.repeats = !!specs.repeats;
       // (Nobody is offered what their role can't do.)
       const may = (hooks.sheets || hooks.onOffer) && this.library ? await this.library.getPermissions() : null;
       if (may && !may.editSongs) hooks = { ...hooks, sheets: undefined };
@@ -534,7 +548,7 @@ export class Conversation {
     // (The server counts calls by the minute, so together they outlast one.)
     let waits = patient ? [5000, 20_000, 40_000] : [];
     for (let attempt = 0; ; attempt++) {
-      const key = await this.backend.key(attempt > 0);
+      const key = await giveUp(this.backend.key(attempt > 0), signal);
       if (!key) throw new AssistantError("Ask isn't available for your organization right now.");
       let res: Response;
       let body: (Reply & { error?: { message?: unknown } }) | null;
@@ -655,12 +669,33 @@ export class Conversation {
       detail = checked.detail;
     }
     // Making the same service twice is the model losing its place: nobody asks
-    // for two of one name on one day.
-    const twin = name === "create_setlist" ? `${String(args.name ?? "").trim().toLowerCase()}|${String(args.service_date ?? "")}` : "";
-    const already = twin && ctx.made.get(twin);
+    // for two of one name on one day (or on no day given).
+    const named = typeof args.name === "string" ? sameName(args.name) : null;
+    const date = typeof args.service_date === "string" ? args.service_date.trim() : null;
+    const already = name === "create_setlist" ? [...ctx.made].find(([, m]) => m.name === named && (!m.date || !date || m.date === date))?.[0] : undefined;
     if (already) {
       ctx.tally.refused++;
       return done(`Error: not made again. You already made "${String(args.name)}" in this request: it's ${already}. Read it (get_setlist) and change that one.`);
+    }
+    const reads = !!spec?.annotations?.readOnlyHint;
+    // Slides can be a song's words by another way in: ones that came from
+    // nowhere are shown first. (A welcome is the model's to write, so a yes
+    // is enough.)
+    if (name === "add_text_to_setlist") {
+      const slides = (Array.isArray(args.slides) ? args.slides : []).filter((x): x is string => typeof x === "string");
+      const words = slides.join("\n\n");
+      let found = unfoundLines(words, ctx.sources, "", ctx.elsewhere);
+      if (found.length) {
+        const photos = await ctx.photos().catch(() => "");
+        if (photos) found = unfoundLines(words, [...ctx.sources, photos], "", ctx.elsewhere);
+      }
+      stopIfAsked(hooks.signal);
+      if (found.length) {
+        const heading = typeof args.title === "string" ? args.title.trim() : "";
+        const yes = await hooks.confirm({ title: `Add these words${heading ? ` as “${heading}”` : ""}`, name: null, detail: words.length > 1200 ? `${words.slice(0, 1200)}…` : words, undoable: true, yes: "Add them" });
+        stopIfAsked(hooks.signal);
+        if (!yes) return done("Error: the person said no. Nothing was added. Ask them for the words if they want this.");
+      }
     }
     let asked: string | null = null;
     const title = spec?.title ?? name;
@@ -686,11 +721,12 @@ export class Conversation {
       if (!yes) return done("Error: the person said no. Nothing was changed.");
     }
     stopIfAsked(hooks.signal);
-    let answer: { text: string; isError: boolean; undo?: unknown[] };
+    let answer: ToolAnswer;
     hooks.onWorking?.(WORKING[name] ?? null);
     try {
-      answer = await this.call(name, args, hooks.signal);
+      answer = reads ? await this.call(name, args, hooks.signal) : await this.change(name, args, ctx);
     } catch (err) {
+      if (err instanceof StoppedError) throw err;
       answer = { text: `The tool failed: ${err instanceof Error ? err.message : String(err)}`, isError: true };
     } finally {
       hooks.onWorking?.(null);
@@ -698,12 +734,17 @@ export class Conversation {
     if (answer.undo?.length) ctx.undo.push(...answer.undo);
     if (answer.isError) ctx.tally.refused += spec?.annotations?.readOnlyHint ? 0 : 1;
     else learnNames(answer.text, this.names);
+    // It looked: it can see for itself what was made.
+    if (!answer.isError && LOOKS.has(name)) ctx.unsure = undefined;
     // The words of a song it read can go into another (a copy, a medley).
     if (!answer.isError && name === "get_song") ctx.elsewhere.push(bodyIn(answer.text) ?? "");
     if (!answer.isError && spec && !spec.annotations?.readOnlyHint) {
       const link = linkFrom(name, args, answer.text);
-      if (twin && link) ctx.made.set(twin, link.id);
-      if (name === "delete_setlist") for (const [k, id] of ctx.made) if (id === args.id) ctx.made.delete(k);
+      if (name === "create_setlist" && link) ctx.made.set(link.id, { name: named ?? "", date });
+      const made = name === "update_setlist" ? ctx.made.get(String(args.id)) : undefined;
+      if (made) ctx.made.set(String(args.id), { name: named || made.name, date: "service_date" in args ? date : made.date });
+      if (name === "delete_setlist") ctx.made.delete(String(args.id));
+      if (name === "delete_setlist" || name === "delete_song" || name === "merge_songs") ctx.tally.gone(name === "delete_setlist" ? "service" : "song");
       hooks.onStep({ title: DONE[name] ?? title, name: nameIn(answer.text, args) ?? (link && this.names.get(link.id)) ?? asked ?? undefined, link, ...(detail ? { detail } : {}), ...(ASK[name] ? { keeps: true } : {}), ...(changes?.length ? { changes } : {}) });
     }
     const whole = inert(answer.text);
@@ -711,15 +752,50 @@ export class Conversation {
     return done(answer.isError ? `Error: ${text}` : text + orderNote);
   }
 
-  /** Call a library tool. The server counts calls by the minute: over that,
-   * wait rather than lose the rest of a long job. */
-  private async call(name: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<ToolAnswer> {
+  /** Call a library tool that only reads. The server counts calls by the
+   * minute: over that, wait rather than lose the rest of a long job. */
+  private async call(name: string, args: Record<string, unknown>, signal = this.signal, id?: string): Promise<ToolAnswer> {
+    const once = () => giveUp(id ? this.backend.call(name, args, id) : this.backend.call(name, args), signal);
     for (const wait of [10_000, 25_000, 40_000]) {
-      const answer = await this.backend.call(name, args);
+      const answer = await once();
       if (!answer.isError || !/^too many requests/i.test(answer.text)) return answer;
       await pause(wait, signal);
     }
-    return this.backend.call(name, args);
+    return once();
+  }
+
+  /** Call one that changes something. No answer doesn't mean it wasn't done:
+   * it's sent again when that's safe, and otherwise the model has to look
+   * before it adds anything more. */
+  private async change(name: string, args: Record<string, unknown>, ctx: RunContext): Promise<ToolAnswer> {
+    const { signal } = ctx.hooks;
+    if (ctx.unsure && ADDS.has(name)) return { text: `Not done. The ${ctx.unsure} before this got no answer, so it may have been made already. Look first (list_setlists, get_setlist or find_songs), then add only what's missing.`, isError: true };
+    const id = this.repeats ? `call_${crypto.randomUUID()}` : undefined;
+    // Stopped while it's on its way: a moment for its answer, so it can be undone.
+    const grace = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => (timer = setTimeout(() => grace.abort(), STOP_GRACE_MS));
+    if (signal?.aborted) stop();
+    signal?.addEventListener("abort", stop, { once: true });
+    let answer: ToolAnswer | undefined;
+    try {
+      for (let attempt = 0; attempt < (id ? 2 : 1); attempt++) {
+        if (attempt) await pause(1500, grace.signal);
+        answer = await this.call(name, args, grace.signal, id).catch((err: unknown) => {
+          if (err instanceof StoppedError) throw err;
+          return undefined;
+        });
+        if ((answer && !answer.unsure) || signal?.aborted) break;
+      }
+    } catch (err) {
+      throw err instanceof StoppedError ? new StoppedError("Stopped. The last change was still on its way, so it may have been made: check it.") : err;
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+    }
+    if (answer && !answer.unsure) return answer;
+    ctx.unsure = UNSURE[name] ?? "change";
+    return { text: "No answer came back, so this may or may not have been done. Look at what's there now (list_setlists, get_setlist, get_song or find_songs) before trying again, and tell the person if you can't be sure.", isError: true };
   }
 
   /** An edit that takes out or replaces most of a song's words, at once or
@@ -728,8 +804,16 @@ export class Conversation {
   private async wordsGoing(id: string, now: string, next: string, ctx: RunContext): Promise<string | null> {
     const before = ctx.original.get(id) ?? now;
     ctx.original.set(id, before);
-    if (wordsKept(before, next) >= 0.5) return null;
     const title = this.names.get(id);
+    if (wordsKept(before, next) >= 0.5) {
+      // A whole verse gone is worth asking about too, unless they said to.
+      const gone = sectionsGone(before, next);
+      if (!gone.length || (!ctx.filed && DELETING.test(ctx.wanted))) return null;
+      const yes = await ctx.hooks.confirm({ title: `Take ${gone.length === 1 ? "a whole part" : `${gone.length} whole parts`} out of ${title ? `“${title}”` : "the song"}`, name: null, detail: gone.join("\n\n").slice(0, 1200), undoable: true, yes: "Take out" });
+      stopIfAsked(ctx.hooks.signal);
+      if (yes) ctx.original.set(id, next);
+      return yes ? null : "Error: the person said no. Nothing was changed. Keep every section, and make only the changes they asked for.";
+    }
     const less = next.length < before.length / 2;
     const yes = await ctx.hooks.confirm({ title: `${less ? "Take most of the words out of" : "Replace most of the words of"} ${title ? `“${title}”` : "the song"}`, name: null, undoable: true, yes: less ? "Take out" : "Replace" });
     stopIfAsked(ctx.hooks.signal);
@@ -786,7 +870,7 @@ export class Conversation {
     const latest = song.words;
     if (latest !== now) next = applyEdits(latest, edits);
     stopIfAsked(ctx.hooks.signal);
-    const answer = await this.call("update_song", { id, body_text: next }, ctx.hooks.signal);
+    const answer = await this.change("update_song", { id, body_text: next }, ctx);
     if (answer.undo?.length) ctx.undo.push(...answer.undo);
     if (answer.isError) {
       ctx.tally.refused++;
@@ -836,7 +920,7 @@ export class Conversation {
 
   private async aboutOne(getter: string, id: string): Promise<{ name: string | null; detail?: string }> {
     try {
-      const got = await this.backend.call(getter, { id });
+      const got = await this.call(getter, { id });
       if (got.isError) return { name: null };
       const v = JSON.parse(got.text) as { title?: unknown; name?: unknown; recent_services?: unknown };
       const name = v.title ?? v.name;
@@ -855,7 +939,7 @@ export class Conversation {
   private async titleOf(getter: string, id: unknown): Promise<string | null> {
     if (typeof id !== "string") return null;
     try {
-      const got = await this.backend.call(getter, { id });
+      const got = await this.call(getter, { id });
       if (got.isError) return null;
       const v = JSON.parse(got.text) as { title?: unknown; name?: unknown };
       const name = v.title ?? v.name;
@@ -868,14 +952,27 @@ export class Conversation {
 
 /** The person stopped the request. */
 export class StoppedError extends Error {
-  constructor() {
-    super("Stopped.");
+  constructor(said = "Stopped.") {
+    super(said);
   }
 }
 
 function stopIfAsked(signal?: AbortSignal): void {
   if (signal?.aborted) throw new StoppedError();
 }
+
+/** What `asking` says, or stopped: a stalled answer isn't waited for. */
+function giveUp<T>(asking: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return asking;
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new StoppedError());
+    if (signal.aborted) stop();
+    signal.addEventListener("abort", stop, { once: true });
+    asking.then(resolve, reject).finally(() => signal.removeEventListener("abort", stop));
+  });
+}
+
+const sameName = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
 
 /** A question to the person, given up (as `none`) when the request is stopped. */
 function withAbort<T>(asking: Promise<T>, signal: AbortSignal | undefined, none: T): Promise<T> {
