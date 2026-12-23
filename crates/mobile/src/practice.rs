@@ -2,7 +2,10 @@
 //! where to connect, the songs' words as the listener counts them, and where
 //! each of those words is on the chart shown.
 
-use church_slides_core::{account, charts, chord_edit, chords, live, setlists, song, song_edit_order};
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use church_slides_core::{account, charts, chord_edit, chords, heard_keys, live, setlists, song, song_edit_order};
 
 use church_slides_core::song_edit_order::OrderedSlide;
 
@@ -28,6 +31,56 @@ pub struct PracticeSong {
     pub slides: Vec<Vec<String>>,
     /// `verse:1`, one for each slide.
     pub sections: Vec<String>,
+    /// How often its chart writes each chord. None without a chart.
+    pub chords: Option<Vec<u32>>,
+}
+
+/// A key to offer: "Sounds like you're in C".
+#[derive(Debug, Clone, PartialEq, uniffi::Record)]
+pub struct KeyOffer {
+    pub key: String,
+    /// Semitones up from the written key, 0 to 11.
+    pub shift: i32,
+}
+
+/// Which key to offer someone practising (`heard_keys` in the core): what
+/// Listen has heard, and what's been answered, while a chart is open. `item`
+/// is a `PracticeSong`'s; `shown` and `chords` are its chart's now.
+#[derive(Default, uniffi::Object)]
+pub struct HeardKeys(Mutex<heard_keys::HeardKeys>);
+
+#[uniffi::export]
+impl HeardKeys {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::default()
+    }
+
+    /// Listening starts afresh. What was answered stays answered.
+    pub fn start(&self) {
+        self.0.lock().unwrap().start();
+    }
+
+    /// The server's `key` message. `chords`: the counts it was sent.
+    pub fn hear(&self, item: String, shift: i32, shown: i32, chords: Option<Vec<u32>>) {
+        self.0.lock().unwrap().hear(&item, shift, shown, chords);
+    }
+
+    /// The key to offer, or None. `written`: the chart's own key.
+    pub fn offer(&self, item: String, written: String, shown: i32, chords: Vec<u32>) -> Option<KeyOffer> {
+        let shift = i32::from(self.0.lock().unwrap().offer(&item, shown, Some(&chords))?);
+        Some(KeyOffer { key: chords::transpose_key(&written, shift), shift })
+    }
+
+    /// The offer was taken or turned down.
+    pub fn answer(&self, item: String, shift: i32) {
+        self.0.lock().unwrap().answer(&item, shift);
+    }
+
+    /// Another key is about to be picked by hand.
+    pub fn picked(&self, item: String, shown: i32, chords: Vec<u32>) {
+        self.0.lock().unwrap().picked(&item, shown, Some(&chords));
+    }
 }
 
 /// A sung line: the words it covers, counted through the song as it's sung,
@@ -94,17 +147,21 @@ impl Library {
                 let Some(d) = setlists::get_setlist(&self.db, &service)? else {
                     return Ok(out);
                 };
+                let ids: Vec<String> = d.items.iter().filter_map(|it| it.item.song_id.clone()).collect();
+                let counts = self.chord_counts(&ids)?;
                 for it in d.items {
                     if let Some(s) = it.song {
                         let slides = song_edit_order::sung_slides(&s.body_text, s.slide_order.as_deref(), it.item.slides_override.as_deref());
-                        out.push(practice_song(it.item.id, s.id, s.title, slides));
+                        let chords = counts.get(&s.id).cloned();
+                        out.push(practice_song(it.item.id, s.id, s.title, slides, chords));
                     }
                 }
             }
             None => {
                 if let Some(s) = self.db.get_song(&song_id)? {
                     let slides = song_edit_order::resolve_slides(&s.body_text, s.slide_order.as_deref());
-                    out.push(practice_song(s.id.clone(), s.id, s.title, slides));
+                    let chords = self.chord_counts(std::slice::from_ref(&s.id))?.remove(&s.id);
+                    out.push(practice_song(s.id.clone(), s.id, s.title, slides, chords));
                 }
             }
         }
@@ -144,7 +201,20 @@ impl Library {
     }
 }
 
+/// How often a stored chart writes each chord; None when it can't be read.
+pub(crate) fn chord_counts(chart_json: &str) -> Option<Vec<u32>> {
+    chords::parse_stored_chart(Some(chart_json)).map(|c| chords::chord_counts(&c))
+}
+
 impl Library {
+    /// How often each song's chart writes each chord, for those with a chart.
+    fn chord_counts(&self, songs: &[String]) -> Result<HashMap<String, Vec<u32>>, CoreError> {
+        Ok(charts::get_charts(&self.db, songs)?
+            .into_iter()
+            .filter_map(|(id, row)| Some((id, chord_counts(&row.chart_json)?)))
+            .collect())
+    }
+
     /// The slides a service gave this item, as stored.
     pub(crate) fn own_slides(&self, item_id: Option<String>) -> Result<Option<String>, CoreError> {
         Ok(match item_id {
@@ -164,11 +234,12 @@ pub(crate) fn shown_chart(body: &str, own: Option<&str>, chart_json: &str) -> Op
     chords::parse_stored_chart(Some(redrawn.as_deref().unwrap_or(chart_json)))
 }
 
-fn practice_song(item_id: String, song_id: String, title: String, slides: Vec<OrderedSlide>) -> PracticeSong {
+fn practice_song(item_id: String, song_id: String, title: String, slides: Vec<OrderedSlide>, chords: Option<Vec<u32>>) -> PracticeSong {
     PracticeSong {
         item_id,
         song_id,
         title,
+        chords,
         sections: slides
             .iter()
             .map(|s| format!("{}:{}", s.section.kind.name(), s.section.number))
@@ -291,7 +362,7 @@ mod tests {
         assert_eq!(places(&lines), want);
         // Words are counted without a gap, as the listener counts them.
         assert_eq!((lines[0].from, lines[0].to, lines[1].from), (0, 4, 4));
-        let song = practice_song("i".into(), "s".into(), "T".into(), song_edit_order::resolve_slides(BODY, Some("V1, C, V2, C")));
+        let song = practice_song("i".into(), "s".into(), "T".into(), song_edit_order::resolve_slides(BODY, Some("V1, C, V2, C")), None);
         assert_eq!(lines.last().unwrap().to as usize, song.slides.iter().map(Vec::len).sum::<usize>());
         assert_eq!(song.sections[..3], ["verse:1", "chorus:1", "chorus:1"]);
     }
@@ -377,6 +448,38 @@ mod tests {
         assert_eq!(places(&lines), [Some((1, 0, 0)), Some((2, 0, 0)), Some((2, 0, 1)), Some((4, 0, 0))]);
         // The library's own is as it was.
         assert_eq!(lib.song_chart(song, None, None).unwrap().unwrap().sections.len(), 4);
+    }
+
+    #[test]
+    fn the_listener_is_sent_each_charts_chords_and_offers_come_by_name() {
+        let chart = r#"{"version":1,"key":"G","sections":[{"label":"Verse 1","stanzas":[[{"text":"Morning light","chords":[{"pos":0,"chord":"G"},{"pos":3,"chord":"(Em7)"},{"pos":8,"chord":"G/B"}]}]]}]}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let lib = Library::open(dir.path().join("library.db").to_string_lossy().into()).unwrap();
+        let songs = lib.songs().unwrap();
+        let (song, plain) = (songs[0].id.clone(), songs[1].id.clone());
+        lib.db.conn().lock().unwrap().execute("DELETE FROM song_charts", []).unwrap();
+        let put = "INSERT INTO song_charts (song_id, chart_json, original_key, updated_at) VALUES (?1, ?2, 'G', 0)";
+        lib.db.conn().lock().unwrap().execute(put, [song.as_str(), chart]).unwrap();
+        let service = lib.new_service("2026-12-29".into(), 0).unwrap();
+        for id in [&song, &plain] {
+            lib.add_song_to_service(service.clone(), id.clone()).unwrap();
+        }
+        let set = lib.practice_songs(song.clone(), Some(service)).unwrap();
+        let counts = set[0].chords.clone().unwrap();
+        assert_eq!((counts[14], counts[9], counts.iter().sum::<u32>()), (2, 1, 3), "G twice, Em once");
+        assert_eq!(set[1].chords, None);
+        assert_eq!(lib.practice_songs(song.clone(), None).unwrap()[0].chords, set[0].chords);
+
+        // Shown in E, three down; played in C.
+        let shown = lib.song_chart(song, None, Some("E".into())).unwrap().unwrap();
+        assert_eq!((shown.shift, &shown.chord_counts), (-3, &counts));
+        let keys = HeardKeys::new();
+        let item = set[0].item_id.clone();
+        keys.hear(item.clone(), 5, shown.shift, set[0].chords.clone());
+        let offer = keys.offer(item.clone(), "G".into(), shown.shift, shown.chord_counts.clone());
+        assert_eq!(offer, Some(KeyOffer { key: "C".into(), shift: 5 }));
+        keys.answer(item.clone(), 5);
+        assert_eq!(keys.offer(item, "G".into(), shown.shift, shown.chord_counts), None);
     }
 
     #[test]

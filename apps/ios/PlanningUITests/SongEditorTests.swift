@@ -47,7 +47,7 @@ final class SongEditorTests: LocalPlanningTest {
         wait(for: [clearedChord], timeout: 3)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["No chords for this song"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["No chords for this song"].waitForExistence(timeout: 5))
     }
 
     func testNumberPaletteAdvancesAndSkipsARepeat() throws {
@@ -115,6 +115,21 @@ final class SongEditorTests: LocalPlanningTest {
         capture("Pasted song")
     }
 
+    /// Two songs in one key: the first suggests the second, and a tap opens it.
+    func testASongSuggestsWhatFitsNext() {
+        let run = UUID().uuidString.prefix(6)
+        let first = "Harvest \(run)", second = "Orchard \(run)"
+        song(second, in: "C")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        song(first, in: "C")
+        XCTAssertTrue(app.staticTexts["Fits next"].waitForExistence(timeout: 5))
+        let fit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", second)).firstMatch
+        XCTAssertTrue(fit.label.contains("Same key"), fit.label)
+        capture("Fits next under a song")
+        fit.tap()
+        XCTAssertTrue(app.navigationBars[second].waitForExistence(timeout: 5))
+    }
+
     func testCancellingNeverCreatesTheDraft() {
         let name = "Unkept \(UUID().uuidString.prefix(6))"
         app.buttons["New song"].tap()
@@ -123,6 +138,21 @@ final class SongEditorTests: LocalPlanningTest {
         app.buttons["Discard changes"].tap()
         XCTAssertTrue(app.navigationBars["Songs"].waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch.exists)
+    }
+
+    /// Makes a song with one chord in `key`, and leaves it open.
+    private func song(_ name: String, in key: String) {
+        app.buttons["New song"].tap()
+        fill("Song title", name)
+        fill("Song words", "[Verse 1]\nCarry the lantern")
+        app.collectionViews.buttons["Chords"].tap()
+        app.buttons["chordWord-0-0"].tap()
+        app.buttons["Pick a key"].tap()
+        app.buttons[key].tap()
+        app.buttons["chord-\(key)"].tap()
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars[name].waitForExistence(timeout: 5))
     }
 
     private func textField(_ label: String, required: Bool = true) -> XCUIElement {

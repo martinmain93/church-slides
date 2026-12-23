@@ -186,6 +186,41 @@ def test_it_stays_put_in_a_song_that_isnt_being_heard():
     assert place.at == (0, 1) and len(got) == 2
 
 
+def test_after_staying_put_it_doesnt_come_back_from_where_it_never_went(monkeypatch):
+    """The engine's own track had gone to another part; the page hadn't."""
+    from auto_presenter.decision.flow import FlowFollower
+
+    words = [[f"w{s}{i}" for i in range(8)] for s in range(6)]
+    item = SimpleNamespace(slides=[SimpleNamespace(words=w) for w in words], spoken=False)
+    follower = FlowFollower(setlist=SimpleNamespace(item=lambda i: item))
+    monkeypatch.setattr(_state, "flow_follower", follower)
+    clock = [100.0]
+    monkeypatch.setattr(listener.time, "monotonic", lambda: clock[0])
+    place, got, seen = listener.Place([words], (0, 1)), [], []
+    client = listener.Client(
+        place, got.append, lambda: seen.append(place.at[1]), unheard=lambda i: True, held=listener.forget_track
+    )
+
+    def engine_at(slide: int) -> None:
+        t = clock[0]
+        track = follower.update({(0, slide, 2, 0): 1.0}, t_observed=t, t_now=t, rate_wps=0.5)
+        if track is not None:
+            msg = {
+                "kind": "flow_position", "item_idx": 0, "word": track.word0, "rate_wps": track.rate_wps,
+                "correction": track.correction, "settle_seconds": track.settle_seconds, "limit": track.limit,
+                "jump": track.jump, "confidence": track.confidence,
+            }  # fmt: skip
+            asyncio.run(client.send(json.dumps(msg)))
+
+    for slide in (1, 4, 4, 1, 1):
+        engine_at(slide)
+        for _ in range(4):
+            clock[0] += 0.5
+            client.sync()
+    assert seen == [] and place.at == (0, 1)
+    assert len(got) >= 2  # it did go on being told where to be
+
+
 def test_going_on_past_an_instrumental_isnt_hopping():
     place = listener.Place([[[], ["one", "two"], [], ["three", "four"], ["alleluia"], "la la la la".split()]], (0, 1))
     track = lambda word: {**TRACK, "word": word, "correction": 0.0}  # noqa: E731

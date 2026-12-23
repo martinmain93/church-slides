@@ -20,7 +20,8 @@ final class ServicePlanningTests: LocalPlanningTest {
         song.tap()
         app.buttons["Remove from service"].tap()
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 2))
-        app.buttons["Undo"].tap()
+        // The service under the sheet has its own.
+        app.buttons.matching(identifier: "Undo").allElementsBoundByIndex.last(where: \.isHittable)?.tap()
         XCTAssertTrue(app.buttons["Undo"].waitForNonExistence(timeout: 2))
         let search = app.searchFields.firstMatch
         search.tap()
@@ -33,20 +34,20 @@ final class ServicePlanningTests: LocalPlanningTest {
         let passage = app.textFields["John 3:16-17"]
         passage.tap()
         passage.typeText("jo 1:1")
-        app.navigationBars.buttons["Add passage"].tap()
+        app.buttons["Add passage"].tap()
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'Which book'")).firstMatch.exists)
         XCTAssertEqual((passage.value as? String)?.lowercased(), "jo 1:1")
         passage.tap()
         passage.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: "jo 1:1".count))
         passage.typeText("ps 23")
-        app.navigationBars.buttons["Add passage"].tap()
+        app.buttons["Add passage"].tap()
         XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Added Psalm 23'")).firstMatch.exists)
         app.navigationBars.buttons["Done"].tap()
         XCTAssertTrue(app.staticTexts["Psalm 23"].exists)
         XCTAssertTrue(app.staticTexts["Welcome team"].exists)
         app.buttons["Key not set. Change it"].firstMatch.tap()
-        app.buttons["A"].tap()
-        XCTAssertTrue(app.buttons["Key A. Change it"].exists)
+        app.buttons["C"].tap()
+        XCTAssertTrue(app.buttons["Key C. Change it"].exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "Mixed service with a band key"
         shot.lifetime = .keepAlways

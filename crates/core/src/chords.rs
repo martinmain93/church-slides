@@ -130,10 +130,10 @@ pub fn parse_chord(symbol: &str) -> Option<Chord> {
     })
 }
 
-fn is_minor_suffix(suffix: &str) -> bool {
-    (suffix.starts_with('m') && !suffix.starts_with("maj"))
-        || suffix.starts_with("min")
-        || suffix.starts_with('-')
+pub(crate) fn is_minor_suffix(suffix: &str) -> bool {
+    // "ma7" is a major; "madd9" isn't
+    let major = suffix.starts_with("ma") && !suffix.starts_with("madd");
+    (suffix.starts_with('m') && !major) || suffix.starts_with('-')
 }
 
 /// Whether moving a chart from one key to the other transposes it. Between a
@@ -533,6 +533,19 @@ pub fn parse_stored_chart(json: Option<&str>) -> Option<ChordChart> {
     })
 }
 
+/// How often the chart writes each chord, in its own key: 24 counts, root * 2
+/// from C, and 1 more for a minor. What Listen compares the playing with.
+pub fn chord_counts(chart: &ChordChart) -> Vec<u32> {
+    let mut counts = vec![0; 24];
+    for c in chart.sections.iter().flat_map(|s| &s.stanzas).flatten().flat_map(|l| &l.chords) {
+        let symbol = c.chord.strip_prefix('(').and_then(|s| s.strip_suffix(')')).unwrap_or(&c.chord);
+        if let Some(chord) = parse_chord(symbol) {
+            counts[usize::from(chord.root) * 2 + usize::from(is_minor_suffix(&chord.suffix))] += 1;
+        }
+    }
+    counts
+}
+
 /// Every chord in a chart moved by `semitones`, spelled for `target_key`.
 pub fn transpose_chart(chart: &ChordChart, semitones: i32, target_key: Option<&str>) -> ChordChart {
     if semitones.rem_euclid(12) == 0 {
@@ -654,6 +667,14 @@ pub fn chord_segments(line: &ChartLine) -> Vec<(Option<String>, String)> {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn ma7_is_a_major_and_madd9_a_minor() {
+        assert!(!keys_transpose("Cma7", "Am"));
+        assert!(keys_transpose("Cma7", "C"));
+        assert!(keys_transpose("Am(add9)", "Amadd9"));
+        assert!(keys_transpose("Am7", "Am"));
+    }
 
     #[test]
     fn a_number_becomes_the_letter_in_the_key() {
@@ -805,6 +826,16 @@ mod tests {
                 c["family"].as_i64(),
                 "{c}"
             );
+        }
+    }
+
+    #[test]
+    fn counts_chords_as_the_typescript_does() {
+        let all = cases();
+        for c in all["counts"].as_array().unwrap() {
+            let chart = parse_stored_chart(Some(&c["chart"].to_string())).unwrap();
+            let want: Vec<u32> = serde_json::from_value(c["counts"].clone()).unwrap();
+            assert_eq!(chord_counts(&chart), want, "{c}");
         }
     }
 

@@ -362,6 +362,36 @@ describe("Listen", () => {
     expect(FakeMic.last!.tracksStopped).toBe(false);
   });
 
+  it("goes on through a tap on Follow just as the next song opens", async () => {
+    const song = (itemId: string) => ({ itemId, title: itemId, transpose: 0, slides: [{ lyrics: "Amazing grace", section: { type: "verse", number: 1 } }] });
+    const songs = [song("a"), song("b")] as unknown as BandSong[];
+    const { result, rerender, unmount } = renderHook(({ songIdx }) => useListen({ songs, songIdx, onSong: () => undefined, address: async () => "wss://api.example.test/practice?ticket=1" }), {
+      initialProps: { songIdx: 0 },
+    });
+    act(() => result.current.tap());
+    await act(async () => mic.open());
+    await settle();
+    await act(async () => FakeSocket.last.onopen?.());
+    await act(async () => FakeSocket.last.say({ type: "listening" }));
+    const clock = vi.spyOn(Date, "now");
+    const t = 1_000_000;
+    clock.mockReturnValue(t);
+    act(() => result.current.onHand());
+    expect(result.current.following).toBe(false);
+    clock.mockReturnValue(t + 6_000);
+    await act(async () => FakeSocket.last.say(track({ item: 1 })));
+    rerender({ songIdx: 1 });
+    expect(result.current.following).toBe(true);
+    clock.mockReturnValue(t + 6_200);
+    act(() => result.current.tap());
+    expect(result.current.state).not.toBe("off");
+    clock.mockReturnValue(t + 8_000);
+    act(() => result.current.tap());
+    expect(result.current.state).toBe("off");
+    clock.mockRestore();
+    unmount();
+  });
+
   it("goes on through a chord edit, and through a tap on Follow just as it goes", async () => {
     const song = (chord: string) =>
       [

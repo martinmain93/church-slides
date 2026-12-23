@@ -42,10 +42,18 @@ final class PracticeListener {
     /// Words are being heard; the track stands when they aren't.
     @ObservationIgnored private(set) var words = false
 
+    /// The keys heard and answered, for as long as the chart is open.
+    @ObservationIgnored private let keys = HeardKeys()
+    /// Changes with them, so the chart asks again.
+    private var keysChanged = 0
+
+    /// As the server has them: chords fixed since wait for the next start.
     @ObservationIgnored private var songs: [PracticeSong] = []
     @ObservationIgnored private var ticket: (() async throws -> PracticeTicket)?
     /// Another song of the service is being sung.
     @ObservationIgnored private var onSong: ((PracticeSong) -> Void)?
+    /// How far the chords shown for a song are moved; nil when it has none.
+    @ObservationIgnored private var shown: ((PracticeSong) -> Int32?)?
     /// The song shown, and the slide the listener last heard.
     @ObservationIgnored private var place = (item: 0, slide: 0)
     @ObservationIgnored private var mic: PracticeMic?
@@ -67,11 +75,14 @@ final class PracticeListener {
 
     var on: Bool { state != .off }
 
-    func start(songs: [PracticeSong], itemId: String, ticket: @escaping () async throws -> PracticeTicket, onSong: @escaping (PracticeSong) -> Void) async {
+    func start(songs: [PracticeSong], itemId: String, ticket: @escaping () async throws -> PracticeTicket, shown: @escaping (PracticeSong) -> Int32?, onSong: @escaping (PracticeSong) -> Void) async {
         guard state == .off, let item = songs.firstIndex(where: { $0.itemId == itemId }) else { return }
         self.songs = songs
         self.ticket = ticket
         self.onSong = onSong
+        self.shown = shown
+        keys.start()
+        keysChanged += 1
         place = (item, 0)
         problem = nil
         following = true
@@ -102,15 +113,45 @@ final class PracticeListener {
     }
 
     /// The songs' words changed (an edit came in): begin again with them, from
-    /// the same place unless it's this song's words that changed.
+    /// the same place unless it's this song's words that changed. Chords fixed
+    /// wait for the next start, as each start costs practice time.
     func replace(songs: [PracticeSong], itemId: String) {
-        guard on, songs != self.songs else { return }
+        guard on, songs.map(Self.words) != self.songs.map(Self.words) else { return }
         guard let item = songs.firstIndex(where: { $0.itemId == itemId }) else { return off(nil) }
-        let same = self.songs.indices.contains(place.item) && self.songs[place.item] == songs[item]
+        let same = self.songs.indices.contains(place.item) && Self.words(self.songs[place.item]) == Self.words(songs[item])
         self.songs = songs
         place = (item, same ? place.slide : 0)
         track = nil
         if !paused { connect() }
+    }
+
+    private static func words(_ song: PracticeSong) -> PracticeSong {
+        var song = song
+        song.chords = nil
+        return song
+    }
+
+    // --- The key being played ("Sounds like you're in C")
+
+    /// The key to offer for the song shown, or nil.
+    func offer(_ itemId: String, _ chart: SongChart) -> KeyOffer? {
+        _ = keysChanged
+        guard on, let written = chart.writtenKey else { return nil }
+        return keys.offer(item: itemId, written: written, shown: chart.shift, chords: chart.chordCounts)
+    }
+
+    /// Taken or turned down: that key isn't offered again.
+    func answer(_ itemId: String, _ offer: KeyOffer) {
+        keys.answer(item: itemId, shift: offer.shift)
+        keysChanged += 1
+    }
+
+    /// Another key is about to be picked by hand, which answers too while
+    /// listening.
+    func picking(_ itemId: String, _ chart: SongChart?) {
+        guard on, let chart else { return }
+        keys.picked(item: itemId, shown: chart.shift, chords: chart.chordCounts)
+        keysChanged += 1
     }
 
     /// Away from the app the phone gives no sound: rest, and come back to it.
@@ -180,6 +221,8 @@ final class PracticeListener {
         watching.forEach(NotificationCenter.default.removeObserver)
         watching = []
         track = nil
+        onSong = nil
+        shown = nil
         problem = why
         state = .off
     }
@@ -264,8 +307,10 @@ final class PracticeListener {
         let body: [String: Any] = [
             "type": "start",
             "at": [place.item, place.slide],
-            "songs": songs.map { s in
-                ["title": s.title, "slides": s.slides.map { $0.map { String($0.prefix(Self.maxWord)) } }, "sections": s.sections] as [String: Any]
+            "songs": songs.map { s -> [String: Any] in
+                var song: [String: Any] = ["title": s.title, "slides": s.slides.map { $0.map { String($0.prefix(Self.maxWord)) } }, "sections": s.sections]
+                if let chords = s.chords { song["chords"] = chords }
+                return song
             },
         ]
         return String(decoding: try JSONSerialization.data(withJSONObject: body), as: UTF8.self)
@@ -281,6 +326,7 @@ final class PracticeListener {
         var settle: Double?
         var limit: Double?
         var on: Bool?
+        var shift: Int32?
     }
 
     private func heard(_ text: String) {
@@ -293,6 +339,10 @@ final class PracticeListener {
             if let item = m.item, let slide = m.slide, item == place.item { place.slide = slide }
         case "words":
             words = m.on ?? false
+        case "key":
+            guard let item = m.item, songs.indices.contains(item), let shift = m.shift, let shown = shown?(songs[item]) else { return }
+            keys.hear(item: songs[item].itemId, shift: shift, shown: shown, chords: songs[item].chords)
+            keysChanged += 1
         case "track":
             guard let item = m.item, songs.indices.contains(item), let word = m.word, let rate = m.rate, let limit = m.limit else { return }
             if item != place.item {
