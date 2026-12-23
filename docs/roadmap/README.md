@@ -23,7 +23,7 @@ today.
 | **Local pilot** (continues) | 3–5 churches of different sizes run real services, one of them with nobody as the regular operator, and their pain points get fixed | This repo |
 | **Server** (live) | A church signs in, invites its team, and shares setlists across devices. The app still runs a whole service with the server unreachable | A separate server; the app gains optional sign-in |
 | **Paid tier** (hosted AI in pilot) | Hosted features worth paying for: team sync, sending a setlist to the whole team, a hosted band relay, hosted AI for slow computers, CCLI reporting | The server. Nothing in this app is locked |
-| **Public beta** | A few dozen churches we don't know, on a wide range of computers | Both |
+| **Public beta** | A few dozen churches we don't know, on a wide range of computers. First, [device](DEVICE_TESTING.md) and [stress](STRESS_TESTING.md) testing pass | Both |
 | **Full launch** | Promote widely once a stranger's church can rely on it every week: no open show-stoppers, 99%+ of services without a crash | Both |
 
 ## Next up (set 2026-12-16)
@@ -148,6 +148,19 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
 - **Install without warnings**: notarised Mac builds and signed Windows
   installers.
 - **Linux packages.** Linux builds from source today but isn't packaged.
+
+### Ready for churches we don't know
+
+Added 2026-12-23, for the bigger release and before the public beta.
+
+- **Testing on every kind of device.** The web pages in real browsers on
+  every change; simulators and virtual computers before each release; and a
+  short list for real devices. [DEVICE_TESTING](DEVICE_TESTING.md)
+- **Stress testing the whole system.** Many organizations, several services
+  in each, and every kind of device, all changing things at once. Several
+  services in one organization needs story 2 of
+  [DEPENDABLE_ROOM](DEPENDABLE_ROOM.md) first.
+  [STRESS_TESTING](STRESS_TESTING.md)
 
 ### Later, with the server
 
