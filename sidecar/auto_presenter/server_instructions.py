@@ -206,8 +206,9 @@ async def _decide_and_apply(
     if engine is None:
         return
     t_seconds = _state.voice_last_t
-    # Someone may tap while the model thinks: theirs is the newer wish.
-    after_move = _state.person_move
+    # Someone may tap while the model thinks: theirs is the newer wish. The
+    # spoken request before this one isn't.
+    after_move, hand_move = _state.person_move, _state.hand_move
     result = await asyncio.to_thread(
         engine.decide, utterance, setlist, matcher.current_item_idx, current_slide_idx,
         _state.library_index, scripture=_scripture_checker(),
@@ -230,7 +231,7 @@ async def _decide_and_apply(
         _state.utterance_buffer.keep_listening(t_seconds)
         log.info("spoken instruction «%s» -> waiting to hear the rest", utterance)
         return
-    if (_state.person_move or 0) > (after_move or 0) and not isinstance(result, ShowScripture):
+    if _state.hand_move != hand_move and not isinstance(result, ShowScripture):
         log.info("spoken instruction «%s»: someone moved the screen since; dropping it", utterance)
         return
     applied = False
@@ -252,7 +253,7 @@ async def _decide_and_apply(
                      result.translation)
         await _broadcast(ShowScriptureMessage(
             reference=result.reference, display=result.display,
-            translation=translation or "",
+            translation=translation or "", after_move=after_move,
         ))
         applied = True
         scripture_reference = result.reference

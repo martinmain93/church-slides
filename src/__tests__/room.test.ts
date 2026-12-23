@@ -14,6 +14,18 @@ describe("a person beats the AI", () => {
     expect(m.allowsAi(2, 1300)).toBe(true);
   });
 
+  it("asked for out loud, only a hand's move counts against it", () => {
+    const m = new Moves();
+    m.person(1000, "voice");
+    expect(m.allowsVoice(undefined, 1100)).toBe(true);
+    expect(m.allowsAi(undefined, 1100)).toBe(false);
+    m.person(1200);
+    m.person(1300, "voice");
+    expect(m.allowsVoice(1, 1400)).toBe(false);
+    expect(m.allowsVoice(2, 1400)).toBe(true);
+    expect(m.allowsVoice(1, 1200 + PERSON_HOLD_MS)).toBe(true);
+  });
+
   it("never silences the AI for longer than the hold, should the engine not hear of it", () => {
     const m = new Moves();
     m.person(1000);
@@ -41,18 +53,17 @@ describe("a leader's command", () => {
 });
 
 describe("the slides computer's clock", () => {
-  it("is the quickest answer's of the last minute", () => {
+  it("is never taken for later than it is, however slow the answers", () => {
     const c = new HostClock();
-    c.heard(0, 52_000, 4000);
-    expect(c.at(0)).toBe(50_000);
-    c.heard(1000, 51_100, 1200);
-    expect(c.at(2000)).toBe(52_000);
-    c.heard(3000, 53_900, 3900);
-    expect(c.at(2000)).toBe(52_000);
-    c.heard(5000, 55_010, 5020);
-    expect(c.at(5000)).toBe(55_000);
-    c.heard(70_000, 125_100, 70_200);
-    expect(c.at(70_000)).toBe(125_000);
+    expect(c.at(0)).toBeUndefined();
+    c.heard(50_000, 3000); // really 50 s ahead; the answer took 3 s to get here
+    expect(c.at(3000)).toBe(50_000);
+    c.heard(54_000, 4100);
+    expect(c.at(5000)).toBe(54_900);
+    c.heard(55_000, 8000);
+    expect(c.at(5000)).toBe(54_900);
+    c.heard(125_000, 75_200); // a minute on, it's learned afresh
+    expect(c.at(76_000)).toBe(125_800);
   });
 });
 

@@ -79,7 +79,7 @@ export function PresentationView({
   // Nobody at the laptop: an AI jump to another song waits for the leader's
   // OK on their screen, while one is unlocked (`useBandHost` says).
   const jumpHold = useJumpHold();
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "single",
     displayPref,
@@ -167,6 +167,7 @@ export function PresentationView({
     blankMode: state.blankMode,
     jumpTo: humanActions.jumpTo,
     addSong: addSongHere,
+    lastMove,
     toggleBlank: actions.toggleBlank,
     setKey: saveKey,
     jumpHold,
@@ -184,6 +185,7 @@ export function PresentationView({
     items: ctx.items,
     itemIdx: state.itemIdx,
     jumpTo: operatorActions.jumpTo,
+    lastMove,
     reload: async () => {
       const fresh = await getSetlist(detail.id);
       if (!fresh) return;
@@ -196,7 +198,7 @@ export function PresentationView({
     if (!at) return longPassageAsReading(passage);
     operatorActions.jumpTo(at.itemIdx, at.slideIdx);
     return true;
-  });
+  }, voiceStands);
   useReadingOnScreen(ctx.items, state.itemIdx, state.slideIdx, onScreen.passage !== null);
   usePresentationKeymap(operatorActions, {
     itemIdx: state.itemIdx,

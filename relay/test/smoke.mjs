@@ -4,7 +4,8 @@
  *
  *   node relay/test/smoke.mjs [base-url] [host-key]
  */
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
+import { request } from "node:http";
 
 const base = process.argv[2] ?? "http://127.0.0.1:8787";
 const hostKey = process.argv[3] ?? "local-dev-host-key";
@@ -109,10 +110,31 @@ check("library parts reach only the asking leader", p0.data[0].id === "a" && p1.
 check("other devices see neither", !late.got.some((m) => m.type === "jump_hold" || m.type === "answer"));
 
 // The slides computer reconnects: the old socket is replaced, state survives.
-const host2 = await open(`${ws}/r/${room}/host?hk=${hostKey}&pin=4321`);
+let host2 = await open(`${ws}/r/${room}/host?hk=${hostKey}&pin=4321`);
 await host2.next((m) => m.type === "clients");
 host2.send({ type: "position", data: { itemIdx: 0, slideIdx: 4, itemId: "i1", blankMode: "none" } });
 check("reconnected host keeps driving", (await late.next((m) => m.type === "position" && m.data.slideIdx === 4)).data.slideIdx === 4);
+
+// It drops off the internet: it never answers when its old connection is
+// closed, which stays in the room's list. Local, plain http only.
+if (base.startsWith("http://")) {
+  const gone = await new Promise((resolve, reject) => {
+    const req = request(`${base}/r/${room}/host?hk=${hostKey}&pin=4321`, {
+      headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": randomBytes(16).toString("base64") },
+    });
+    req.on("upgrade", (_res, socket) => resolve(socket)); // and nobody reads or writes it
+    req.on("error", reject);
+    req.end();
+  });
+  const back = await open(`${ws}/r/${room}/host?hk=${hostKey}&pin=4321`);
+  leader.send({ type: "command", command: { kind: "go_to_song", itemId: "back" } });
+  check("a tap reaches the slides computer once it's back", (await back.next((m) => m.type === "command").catch(() => null))?.command.itemId === "back");
+  const joins = await open(`${ws}/r/${room}/ws?k=${key}`).catch(() => null);
+  check("and a new device can join", joins !== null && (await joins.next((m) => m.type === "position")).data.slideIdx === 4);
+  joins?.s.close();
+  gone.destroy();
+  host2 = back;
+}
 
 // End of service.
 host2.send({ type: "close" });

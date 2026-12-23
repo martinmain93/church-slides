@@ -39,7 +39,8 @@ and on one online:
 - **Between people, the last tap wins.**
 - **A tap answers at once.** The leader's page marks the slide they tapped
   straight away. If the slides computer hasn't taken it within 3 seconds, the
-  mark goes and it says "Didn't go through. Tap again."
+  mark goes and it names what failed: "Slide didn't go through. Tap again."
+  (or "Reconnecting…" until the slides computer is heard from)
 - **A tap never lands late.** One held up by the connection for more than 3
   seconds is dropped. One sent twice counts once.
 - **An online leader gets "Go now" and "Stop"**, in the same cases as a leader

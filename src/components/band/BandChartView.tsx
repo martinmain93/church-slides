@@ -17,13 +17,14 @@ import { ChevronDown, Monitor, MonitorOff } from "lucide-react";
 
 import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
 import { KeyChip } from "@/components/band/KeyChip";
-import { useConfirmTap } from "@/components/band/LeaderSheets";
+import { DOUBLE_TAP_MS, useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
 import { glideScrollLeft } from "@/lib/band/glide";
 import type { BandSong } from "@/lib/band/protocol";
 import type { ConnectionStatus, Picked } from "@/lib/band/useBandConnection";
 import { chartHasChords, displayKey } from "@/lib/chords/chart";
 import { useGlide, type Glide } from "@/lib/practice/useGlide";
+import { steadyNow } from "@/lib/steadyNow";
 
 export interface BandChartProps {
   songs: BandSong[];
@@ -209,14 +210,14 @@ export function BandChartView({
   );
 }
 
-export function statusDot(status: ConnectionStatus) {
+export function statusDot(status: ConnectionStatus, tight = false) {
   const cls =
     status === "live" ? "bg-emerald-500" : status === "connecting" ? "bg-amber-400" : "bg-red-500 animate-pulse";
   const label = status === "live" ? "Connected" : status === "connecting" ? "Connecting" : "Reconnecting…";
   return (
     <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={label}>
       <span className={`inline-block h-2.5 w-2.5 rounded-full ${cls}`} />
-      {status !== "live" && label}
+      {status !== "live" && <span className={tight ? "max-sm:sr-only" : undefined}>{label}</span>}
     </span>
   );
 }
@@ -254,6 +255,8 @@ function Header({
   onBlank?: (on: boolean) => void;
   blanking: boolean;
 }) {
+  // A double tap is one: the second would undo the first.
+  const lastBlank = useRef(Number.NEGATIVE_INFINITY);
   const key = song ? displayKey(song.chart, song.transpose) : null;
   // One song on its own (practising it from the library) has no next.
   // Blanked, that's what matters: on a phone there's no room for both.
@@ -273,7 +276,7 @@ function Header({
           ) : (
             next
           )}
-          {blanked && <span className="rounded bg-muted px-1.5 py-0.5 text-foreground">Screen blanked</span>}
+          {blanked && <span className="rounded bg-muted px-1.5 py-0.5 text-foreground">Blanked</span>}
         </div>
       </div>
       {/* No chords, nothing to change key or capo for. */}
@@ -288,11 +291,17 @@ function Header({
           keyNote={keyNote}
         />
       )}
-      {status && statusDot(status)}
+      {/* The leader's phone has no room for the word beside Blank. */}
+      {status && statusDot(status, onBlank !== undefined)}
       {onBlank && (
         <button
           type="button"
-          onClick={() => onBlank(!blanked)}
+          onClick={() => {
+            const now = steadyNow();
+            if (now - lastBlank.current < DOUBLE_TAP_MS) return;
+            lastBlank.current = now;
+            onBlank(!blanked);
+          }}
           className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm ${
             blanked ? "bg-amber-400/20" : ""
           } ${blanking ? "border-emerald-500" : blanked ? "border-amber-400" : "border-border"}`}
@@ -353,6 +362,16 @@ function SongStrip({
     const left = btn.offsetLeft - (el.clientWidth - btn.offsetWidth) / 2;
     return glideScrollLeft(el, Math.max(0, Math.min(max, left)));
   }, [currentIdx]);
+  // Asking: only as far as it takes to read it, so it stays under the finger.
+  const { armed } = confirm;
+  useEffect(() => {
+    const el = strip.current;
+    const btn = armed && el?.querySelector<HTMLElement>("[data-armed]");
+    if (!el || !btn) return;
+    const right = btn.offsetLeft + btn.offsetWidth - el.clientWidth;
+    if (right > el.scrollLeft) return glideScrollLeft(el, right, 200);
+    if (btn.offsetLeft < el.scrollLeft) return glideScrollLeft(el, btn.offsetLeft, 200);
+  }, [armed]);
 
   return (
     <section className="border-b border-border px-3 pb-1 pt-2" aria-label="Service">
@@ -367,6 +386,7 @@ function SongStrip({
               type="button"
               data-testid="palette-song"
               aria-current={isCurrent ? "true" : undefined}
+              data-armed={asking || undefined}
               onClick={() => {
                 if (isCurrent && !midSong) return;
                 if (confirm.tap(s.itemId)) onGo(s.itemId);
@@ -374,12 +394,21 @@ function SongStrip({
               }}
               className={[
                 "min-w-[9em] shrink-0 rounded-lg border px-3 py-2 text-left text-[0.9em] leading-tight",
-                isCurrent ? "border-emerald-500 bg-emerald-500/15" : s.itemId === pickedId ? "border-emerald-500" : "border-border bg-muted/30",
-                asking ? "border-amber-400 bg-amber-400/20" : "",
+                asking
+                  ? "border-amber-400 bg-amber-400/20"
+                  : isCurrent
+                    ? "border-emerald-500 bg-emerald-500/15"
+                    : s.itemId === pickedId
+                      ? "border-emerald-500"
+                      : "border-border bg-muted/30",
               ].join(" ")}
             >
-              <div className="text-[0.75em] text-muted-foreground">{i + 1}</div>
-              <div className="font-medium">{asking ? `Tap again: go to ${s.title}` : s.title}</div>
+              {asking ? (
+                <div className="text-[0.75em] font-semibold text-amber-300">Tap again to go</div>
+              ) : (
+                <div className="text-[0.75em] text-muted-foreground">{i + 1}</div>
+              )}
+              <div className="font-medium">{s.title}</div>
               {displayKey(s.chart, s.transpose) && (
                 <div className="text-[0.75em] text-muted-foreground">{displayKey(s.chart, s.transpose)}</div>
               )}

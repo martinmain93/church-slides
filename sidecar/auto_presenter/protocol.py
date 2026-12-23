@@ -221,6 +221,9 @@ class ShowScriptureMessage(_Base):
     #: service to it.
     translation: str = ""
     source: Literal["voice"] = "voice"
+    #: The last person's move the engine had heard of when it was asked for
+    #: (see `SlideChangeMessage.after_move`).
+    after_move: int | None = None
 
 
 class LiveScriptureNotification(_Base):

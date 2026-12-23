@@ -20,6 +20,7 @@ let command: (c: unknown) => void = () => undefined;
 const jumpTo = vi.fn();
 const toggleBlank = vi.fn();
 let blankMode = "none";
+let extra: object = {};
 const tell = vi.spyOn(hostedRoom, "tell");
 beforeEach(() => {
   jumpTo.mockClear();
@@ -32,7 +33,7 @@ function host() {
   return renderHook(
     () => {
       const jumpHold = useJumpHold();
-      useBandHost({ ctx, itemIdx: 0, slideIdx: 0, blankMode, jumpTo, toggleBlank, jumpHold } as never);
+      useBandHost({ ctx, itemIdx: 0, slideIdx: 0, blankMode, jumpTo, toggleBlank, jumpHold, ...extra } as never);
       return jumpHold;
     },
     { wrapper: ToastProvider },
@@ -92,4 +93,20 @@ it("two taps on Show that come together show the words, not blank them again", (
   });
   expect(toggleBlank.mock.calls).toEqual([["black"]]);
   blankMode = "none";
+});
+
+it("a song added to go to now gives way to a tap made while it was added", async () => {
+  let move = 0;
+  let added: (id: string) => void = () => undefined;
+  extra = { lastMove: () => move, addSong: () => new Promise((r) => (added = r)) };
+  host();
+  const add = { kind: "add_song", songId: "s1", when: "now" };
+  act(() => command(add));
+  move = 1; // someone taps a slide
+  await act(async () => added("it1"));
+  expect(jumpTo).not.toHaveBeenCalled();
+  act(() => command(add));
+  await act(async () => added("it1"));
+  expect(jumpTo.mock.calls).toEqual([[0, 0]]);
+  extra = {};
 });

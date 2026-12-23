@@ -13,6 +13,8 @@ refuses to release a version that has no entry here.
 - Fixed: when you change the slide just as the AI does, yours stays. Before, a move the AI had already decided on could land on top of it.
 - New: on the leader's screen, a tapped slide or song is marked straight away, and it says so if the tap didn't go through. A tap held up by a bad connection no longer lands late.
 - Fixed: tapping "Show" twice on a slow connection could leave the screen blank.
+- Fixed: after the slides computer's internet dropped and came back, a leader following online could be left unable to move the slides, and new devices couldn't join.
+- Fixed: a quick double tap on a song or on Blank counted as two taps, and could leave a song half way through.
 - Fixed: picking another song while the AI had blanked the screen for one it didn't know shows it straight away.
 - New: a leader following online gets "Go now" and "Stop" when the AI wants to jump to another song, like one on the building's network.
 - New: while Listen follows you in the web app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.

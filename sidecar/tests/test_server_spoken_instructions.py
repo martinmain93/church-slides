@@ -143,7 +143,7 @@ async def test_a_tap_while_the_model_thinks_wins(broadcasts, monkeypatch):
     ))
     while not engine.started:
         await asyncio.sleep(0.01)
-    server_mod._state.person_move = 4
+    server_mod._state.hand_move = server_mod._state.person_move = 4
     engine.release("go to the chorus")
     await call
     assert director.overrides == []

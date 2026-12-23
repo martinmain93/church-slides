@@ -3,7 +3,8 @@
  * over the entire library for a song that isn't in the set.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { steadyNow } from "@/lib/steadyNow";
 import { flushSync } from "react-dom";
 import { ArrowLeft, Library, X } from "lucide-react";
 
@@ -19,17 +20,30 @@ import { fitsNext } from "@/lib/band/fitsNext";
 import { displayKey } from "@/lib/chords/chart";
 import { KeyBadge } from "@/components/KeyBadge";
 
+/** Two taps this close together are one, by accident. */
+export const DOUBLE_TAP_MS = 400;
+
 /**
  * Tap-to-go with a guard: leaving a song part-way through blanks the screen,
  * so mid-song the first tap only arms the button and the second one goes.
- * An armed button disarms itself after a few seconds.
+ * An armed button (mark it `data-armed`) disarms itself after a few seconds,
+ * or when anything else is tapped.
  */
 export function useConfirmTap(midSong: boolean) {
   const [armed, setArmed] = useState<string | null>(null);
+  const armedAt = useRef(0);
   useEffect(() => {
     if (!armed) return;
     const t = setTimeout(() => setArmed(null), 4000);
-    return () => clearTimeout(t);
+    // A tap on anything else is an answer too: no.
+    const elsewhere = (e: Event) => {
+      if (!(e.target as Element | null)?.closest?.("[data-armed]")) setArmed(null);
+    };
+    document.addEventListener("click", elsewhere, true);
+    return () => {
+      clearTimeout(t);
+      document.removeEventListener("click", elsewhere, true);
+    };
   }, [armed]);
   return {
     armed,
@@ -37,8 +51,11 @@ export function useConfirmTap(midSong: boolean) {
     tap(id: string): boolean {
       if (midSong && armed !== id) {
         setArmed(id);
+        armedAt.current = steadyNow();
         return false;
       }
+      // The second half of a double tap: nobody has read the question yet.
+      if (midSong && steadyNow() - armedAt.current < DOUBLE_TAP_MS) return false;
       setArmed(null);
       return true;
     },
@@ -131,6 +148,7 @@ export function SetSheet({
               <button
                 type="button"
                 aria-current={current ? "true" : undefined}
+                data-armed={armed || undefined}
                 onClick={() => {
                   if (current && !midSong) return onClose();
                   if (!confirm.tap(s.itemId)) return;
@@ -139,14 +157,19 @@ export function SetSheet({
                 }}
                 className={[
                   "flex w-full items-center gap-3 rounded-lg border px-3 py-3 text-left",
-                  current ? "border-emerald-500 bg-emerald-500/15" : "border-border bg-muted/30",
-                  armed ? "border-amber-400 bg-amber-400/20" : "",
+                  armed
+                    ? "border-amber-400 bg-amber-400/20"
+                    : current
+                      ? "border-emerald-500 bg-emerald-500/15"
+                      : "border-border bg-muted/30",
                 ].join(" ")}
               >
                 <span className="w-6 shrink-0 text-right text-sm text-muted-foreground">{i + 1}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{armed ? `Tap again: go to ${s.title}` : s.title}</span>
-                  {s.author && <span className="block truncate text-xs text-muted-foreground">{s.author}</span>}
+                  <span className="block truncate font-medium">{s.title}</span>
+                  {armed ? (
+                    <span className="block text-xs font-semibold text-amber-300">Tap again to go</span>
+                  ) : s.author && <span className="block truncate text-xs text-muted-foreground">{s.author}</span>}
                 </span>
                 {key && <KeyBadge songKey={key} />}
               </button>
@@ -334,6 +357,7 @@ function SongRow({
           {existing ? (
             <ActionButton
               label={confirm.armed === song.id ? "Tap again: go now" : "Go to it now"}
+              armed={confirm.armed === song.id}
               onClick={() => confirm.tap(song.id) && onGoExisting(existing)}
             />
           ) : (
@@ -341,6 +365,7 @@ function SongRow({
               <ActionButton label="Play next" onClick={() => onAdd(song.id, "next", moveKey)} />
               <ActionButton
                 label={confirm.armed === song.id ? "Tap again: go now" : "Go now"}
+                armed={confirm.armed === song.id}
                 primary
                 onClick={() => confirm.tap(song.id) && onAdd(song.id, "now", moveKey)}
               />
@@ -352,10 +377,11 @@ function SongRow({
   );
 }
 
-function ActionButton({ label, onClick, primary }: { label: string; onClick: () => void; primary?: boolean }) {
+function ActionButton({ label, onClick, primary, armed }: { label: string; onClick: () => void; primary?: boolean; armed?: boolean }) {
   return (
     <button
       type="button"
+      data-armed={armed || undefined}
       onClick={onClick}
       className={`flex-1 rounded-lg py-2.5 text-sm font-medium ${
         primary ? "bg-primary text-primary-foreground" : "border border-border bg-muted/40"

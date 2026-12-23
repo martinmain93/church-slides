@@ -1342,7 +1342,7 @@ async def _stop_audio_session() -> None:
     _state.audio_session = None
     _state.last_slide = None
     _state.last_slide_source = None
-    _state.person_move = None
+    _state.person_move = _state.hand_move = None
     # Matcher + director are scoped to a single session.
     _state.matcher = None
     _state.director = None
@@ -1399,6 +1399,8 @@ def _handle_slide_change(msg: RecordSlideChangeNotification) -> None:
     """
     if msg.move is not None:
         _state.person_move = msg.move
+        if msg.source == "manual":
+            _state.hand_move = msg.move
     # A person choosing the slide that's already up moves nothing, but the AI
     # is held like after any other choice.
     sink = _state.active_recording

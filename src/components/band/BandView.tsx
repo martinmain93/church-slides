@@ -319,8 +319,10 @@ export function BandView({ member, className }: { member?: MemberView; className
             <JumpHoldBar hold={conn.jumpHold} onAnswer={(go) => conn.send({ kind: "jump_answer", id: conn.jumpHold!.id, go })} />
           )}
           <div role="status">
-            {leaderReady && conn.tapFailed && (
-              <p className="border-t border-amber-500/50 bg-amber-500/15 px-4 py-3 text-[0.95em] font-medium">Didn&apos;t go through. Tap again.</p>
+            {leaderReady && conn.tapsFailed.length > 0 && (
+              <p className="border-t border-amber-500/50 bg-amber-500/15 px-4 py-2 text-[0.9em] font-medium">
+                {conn.tapsFailed.join(" and ")} didn&apos;t go through. {conn.status === "live" ? "Tap again." : "Reconnecting…"}
+              </p>
             )}
           </div>
           {conn.lastError && <div className="border-t border-destructive bg-destructive/20 px-4 py-2 text-sm">{conn.lastError}</div>}

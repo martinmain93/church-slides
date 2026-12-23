@@ -91,6 +91,8 @@ export interface BandHostOptions {
    * leader's screen, answered from it, and told how many leaders are on.
    */
   jumpHold?: JumpHoldApi;
+  /** The number of the last person's move (`usePresentationSession`). */
+  lastMove?: () => number;
 }
 
 export interface BandHostApi {
@@ -245,8 +247,10 @@ export function useBandServer(): BandHostApi {
   );
 }
 
+const noMoves = () => 0;
+
 export function useBandHost(opts: BandHostOptions): BandHostApi {
-  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, setKey, jumpHold } = opts;
+  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, setKey, jumpHold, lastMove = noMoves } = opts;
   const server = useBandServer();
   const { info } = server;
 
@@ -406,15 +410,16 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
 
   // "Go now" on a song the leader just added: the set has to be saved and
   // rebuilt before there's a slide to jump to (`jumpTo` clamps to the
-  // current context), so wait for the new item to show up.
-  const [pendingJumpItemId, setPendingJumpItemId] = useState<string | null>(null);
+  // current context), so wait for the new item to show up. Anyone moving the
+  // screen meanwhile is the newer wish: then it's only added.
+  const [pendingJump, setPendingJump] = useState<{ itemId: string; asked: number } | null>(null);
   useEffect(() => {
-    if (!pendingJumpItemId) return;
-    const idx = ctx.items.findIndex((it) => it.itemId === pendingJumpItemId);
+    if (!pendingJump) return;
+    const idx = ctx.items.findIndex((it) => it.itemId === pendingJump.itemId);
     if (idx < 0) return;
-    setPendingJumpItemId(null);
-    jumpToRef.current(idx, 0);
-  }, [ctx, pendingJumpItemId]);
+    setPendingJump(null);
+    if (lastMove() === pendingJump.asked) jumpToRef.current(idx, 0);
+  }, [ctx, pendingJump, lastMove]);
   const [commands] = useState(() => new Commands());
   applyCommandRef.current = (payload: unknown) => {
     if (!isBandCommand(payload)) return;
@@ -438,7 +443,6 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     if (action === null) return answer(false, "gone");
     if (action.type !== "add") answer(true);
     if (action?.type === "jump") {
-      setPendingJumpItemId(null); // a newer wish than "add it and go"
       jumpToRef.current(action.itemIdx, action.slideIdx);
     } else if (action?.type === "blank") {
       // "Blank" means black; "show" clears whichever blank is up (the
@@ -464,11 +468,12 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     } else if (action?.type === "add") {
       const add = addSongRef.current;
       if (!add) return answer(false, "gone");
+      const asked = lastMove();
       void add(action.songId).then((newItemId) => {
         answer(newItemId !== null, newItemId === null ? "gone" : undefined);
         // "Fits next" moved it: keep that key with the setlist, like a badge change.
         if (newItemId && action.key) setKeyRef.current?.(newItemId, action.key);
-        if (newItemId && action.goNow) setPendingJumpItemId(newItemId);
+        if (newItemId && action.goNow) setPendingJump({ itemId: newItemId, asked });
       });
     }
   };

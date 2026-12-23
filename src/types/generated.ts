@@ -1169,6 +1169,7 @@ export interface ShowScriptureMessage {
   display?: "full" | "beside" | "off";
   translation?: string;
   source?: "voice";
+  after_move?: number | null;
 }
 
 export interface SingingStateMessage {

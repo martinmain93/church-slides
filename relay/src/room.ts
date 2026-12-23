@@ -115,7 +115,7 @@ export class Room implements DurableObject {
       case "library": {
         // A reply to one device's library request, possibly in parts.
         const to = this.ctx.getWebSockets("device").find((d) => (d.deserializeAttachment() as Attachment).id === msg.to);
-        to?.send(JSON.stringify({ type: "library", data: msg.data, part: msg.part, parts: msg.parts }));
+        if (to) this.sendTo(to, JSON.stringify({ type: "library", data: msg.data, part: msg.part, parts: msg.parts }));
         return;
       }
       case "close": {
@@ -128,7 +128,7 @@ export class Room implements DurableObject {
   }
 
   private async fromDevice(ws: WebSocket, att: Attachment, msg: Record<string, unknown>): Promise<void> {
-    const host = this.ctx.getWebSockets("host")[0];
+    const host = this.hosts()[0];
     switch (msg.type) {
       case "hello": {
         if (msg.role !== "leader") {
@@ -166,7 +166,7 @@ export class Room implements DurableObject {
           ws.send(JSON.stringify({ type: "error", message: "The slides computer isn't connected right now" }));
           return;
         }
-        host.send(JSON.stringify(msg.type === "command" ? { type: "command", command: msg.command } : { type: "library_request", from: att.id }));
+        this.sendTo(host, JSON.stringify(msg.type === "command" ? { type: "command", command: msg.command } : { type: "library_request", from: att.id }));
         return;
       }
     }
@@ -189,12 +189,26 @@ export class Room implements DurableObject {
 
   /** Nobody came back: forget the room entirely. */
   async alarm(): Promise<void> {
-    if (this.ctx.getWebSockets().length === 0) await this.ctx.storage.deleteAll();
+    if (!this.ctx.getWebSockets().some((s) => s.readyState === WebSocket.OPEN)) await this.ctx.storage.deleteAll();
+  }
+
+  /** The slides computer's connection. One that lost its network never
+   * answers the close, and stays in the list long after it's been replaced. */
+  private hosts(): WebSocket[] {
+    return this.ctx.getWebSockets("host").filter((h) => h.readyState === WebSocket.OPEN);
+  }
+
+  private sendTo(ws: WebSocket, text: string): void {
+    try {
+      ws.send(text);
+    } catch {
+      // A socket closing under us; its close handler tidies up.
+    }
   }
 
   private tellHostCount(leaving?: WebSocket): void {
     const msg = this.clients(leaving);
-    for (const h of this.ctx.getWebSockets("host")) h.send(msg);
+    for (const h of this.hosts()) this.sendTo(h, msg);
   }
 
   private clients(leaving?: WebSocket): string {
@@ -211,12 +225,7 @@ export class Room implements DurableObject {
 
   private broadcast(text: string, to: (att: Attachment) => boolean = () => true): void {
     for (const d of this.ctx.getWebSockets("device")) {
-      if (!to(d.deserializeAttachment() as Attachment)) continue;
-      try {
-        d.send(text);
-      } catch {
-        // A socket closing under us; its close handler tidies up.
-      }
+      if (to(d.deserializeAttachment() as Attachment)) this.sendTo(d, text);
     }
   }
 

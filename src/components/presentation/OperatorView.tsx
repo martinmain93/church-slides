@@ -175,7 +175,7 @@ export function OperatorView({
 
   const itemKinds = useMemo(() => ctx.items.map((i) => i.kind), [ctx.items]);
   const displayPref = useDisplayPref();
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "operator",
     displayPref,
@@ -225,6 +225,7 @@ export function OperatorView({
     items: ctx.items,
     itemIdx: state.itemIdx,
     jumpTo: operatorActions.jumpTo,
+    lastMove,
     // Declared further down; only called later, from the handler.
     reload: () => applyMutation(),
   });
@@ -233,7 +234,7 @@ export function OperatorView({
     if (!at) return longPassageAsReading(passage);
     operatorActions.jumpTo(at.itemIdx, at.slideIdx);
     return true;
-  });
+  }, voiceStands);
   useReadingOnScreen(ctx.items, state.itemIdx, state.slideIdx, onScreen.passage !== null);
 
   // AI assist: the slide the AI hears the band on, when the screen isn't
@@ -384,6 +385,7 @@ export function OperatorView({
     blankMode: state.blankMode,
     jumpTo: humanActions.jumpTo,
     addSong: addSongHere,
+    lastMove,
     toggleBlank: actions.toggleBlank,
     setKey: handleKeyChange,
   });

@@ -182,6 +182,32 @@ describe.each(["slide", "continuous"] as const)("on a %s display", (display) => 
     expect(resync).toHaveBeenCalledTimes(1);
   });
 
+  it("the AI moving on in a song it's still adding doesn't put up the last song instead", async () => {
+    const { at, rerender } = await start();
+    let added = (_id: string) => {};
+    library.add = () => new Promise((r) => (added = r));
+    library.set = detail(3);
+    send("import_library_song", { song_id: "s3", title: "Song 3", item_idx: 3, slide_idx: 1, source: "ai" });
+    await wait(0);
+    send("slide_change", { item_idx: 3, slide_idx: 2, confidence: 1, source: "ai" });
+    expect(at()).toEqual([0, 0]);
+    library.set = detail(4);
+    added("it3");
+    await wait(0);
+    rerender({ ctx: buildContext(detail(4)) });
+    await wait(0);
+    // where it has got to; scrolling, its track says that instead
+    expect(at()).toEqual([3, display === "slide" ? 2 : 1]);
+  });
+
+  it("a second spoken request isn't refused for the first one's move", async () => {
+    const { at } = await start();
+    const voice = (slide_idx: number) => send("slide_change", { item_idx: 0, slide_idx, confidence: 1, source: "voice", after_move: null });
+    voice(1);
+    voice(3);
+    expect(at()).toEqual([0, 3]);
+  });
+
   it("a spoken request from before someone's tap doesn't land on it", async () => {
     const { result, at } = await start();
     act(() => result.current.person.jumpTo(0, 3));

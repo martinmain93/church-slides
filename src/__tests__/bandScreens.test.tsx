@@ -309,7 +309,7 @@ describe("band screen", () => {
     localStorage.removeItem("band_screen_prefs"); // don't leave a capo for later tests
   });
 
-  it("leader: palette sends the chosen song, after a confirm mid-song", () => {
+  it("leader: palette sends the chosen song, after a confirm mid-song", async () => {
     window.history.replaceState(null, "", "/leader?pin=1234");
     render(<BandView />);
     const sock = connect();
@@ -324,6 +324,12 @@ describe("band screen", () => {
     act(() => second.click());
     expect(commands()).toHaveLength(0); // mid-song: asks first
     expect(second.textContent).toContain("Tap again");
+    act(() => second.click());
+    expect(commands()).toHaveLength(0); // a double tap hasn't read it
+    act(() => document.querySelector("header")!.click());
+    expect(second.textContent).not.toContain("Tap again"); // nor does it wait past another tap
+    act(() => second.click());
+    await new Promise((r) => setTimeout(r, 450));
     act(() => second.click());
     expect(commands()).toMatchObject([{ type: "command", command: { kind: "go_to_song", itemId: "it2" } }]);
   });
@@ -350,7 +356,7 @@ describe("band screen", () => {
     expect(screen.getAllByTestId("palette-song")[1]).toHaveAttribute("aria-current", "true");
   });
 
-  it("leader: tapping a slide puts it on screen; the blank button toggles", () => {
+  it("leader: tapping a slide puts it on screen; the blank button toggles", async () => {
     window.history.replaceState(null, "", "/leader?pin=1234");
     render(<BandView />);
     const sock = connect();
@@ -372,6 +378,9 @@ describe("band screen", () => {
       sock.deliver({ type: "position", data: { itemIdx: 0, slideIdx: 2, itemId: "it1", blankMode: "black" } });
     });
     expect(screen.getByTestId("leader-blank")).toHaveTextContent("Show");
+    act(() => screen.getByTestId("leader-blank").click()); // the end of a double tap
+    expect(commands().at(-1).command.on).toBe(true);
+    await new Promise((r) => setTimeout(r, 450));
     act(() => screen.getByTestId("leader-blank").click());
     expect(commands().at(-1)).toMatchObject({ type: "command", command: { kind: "set_blank", on: false } });
   });
@@ -383,7 +392,7 @@ describe("band screen", () => {
       type: "position",
       data: { itemIdx: 0, slideIdx, itemId: "it1", blankMode: "none", service, n },
     });
-    const failed = () => screen.queryByText("Didn't go through. Tap again.");
+    const failed = () => screen.queryByText(/didn.t go through/);
     const marked = () => document.querySelector("[data-waiting]");
     const tap = (i: number) => act(() => (document.querySelectorAll("main section")[i] as HTMLElement).click());
 
@@ -474,12 +483,61 @@ describe("band screen", () => {
       expect(failed()).toBeNull();
     });
 
-    it("says so at once when the connection is down", () => {
-      const { sock } = lead();
+    it("waits its 3 seconds with the connection down, and goes if it comes back in time", () => {
+      const { sock, sent, answer } = lead();
+      answer(sent()[0]);
       act(() => sock.close());
       tap(2);
-      expect(failed()).not.toBeNull();
-      expect(marked()).toBeNull();
+      expect(marked()).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(500));
+      const again = connect();
+      const cmds = () => again.sent.filter((m) => m.startsWith("{")).map((m) => JSON.parse(m)).filter((m) => m.type === "command").map((m) => m.command);
+      expect(cmds().every((c) => c.kind === "clock")).toBe(true); // undated, it could land late
+      const made = steadyNow() - 500;
+      act(() => void vi.advanceTimersByTime(500));
+      act(() => again.deliver({ type: "answer", data: { id: cmds().at(-1).ask.id, ok: true, now: steadyNow() + 1000 } }));
+      expect(cmds().at(-1)).toMatchObject({ kind: "go_to_slide", slideIdx: 2, ask: { at: made + 1000 } });
+      act(() => void vi.advanceTimersByTime(3000));
+      expect(failed()?.textContent).toMatch(/^Slide didn/);
+    });
+
+    it("sends nothing it has already called failed", () => {
+      const { sock, sent, answer } = lead();
+      tap(2);
+      expect(sent().every((c) => c.kind === "clock")).toBe(true);
+      act(() => void vi.advanceTimersByTime(3100));
+      expect(failed()?.textContent).toMatch(/Reconnecting/);
+      answer(sent()[0]);
+      expect(failed()?.textContent).toMatch(/Tap again/);
+      expect(sent().every((c) => c.kind === "clock")).toBe(true);
+      void sock;
+    });
+
+    it("keeps a slide and Show apart: each is marked, and named when it fails", () => {
+      const { sent, answer } = lead();
+      answer(sent()[0]);
+      tap(2);
+      const slide = sent().at(-1);
+      act(() => void vi.advanceTimersByTime(1000));
+      act(() => screen.getByTestId("leader-blank").click());
+      expect(document.querySelectorAll("[data-waiting]")).toHaveLength(2);
+      act(() => void vi.advanceTimersByTime(2100));
+      expect(failed()?.textContent).toMatch(/^Slide didn/);
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(failed()?.textContent).toMatch(/^Slide and Blank didn/);
+      answer(slide); // it went through after all
+      expect(failed()?.textContent).toMatch(/^Blank didn/);
+    });
+
+    it("isn't Connected once the slides computer's ticks stop", () => {
+      const { sock } = lead();
+      act(() => sock.deliver({ type: "tick" }));
+      act(() => void vi.advanceTimersByTime(6000));
+      expect(screen.queryByTitle("Connected")).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(1500));
+      expect(screen.queryByTitle("Connected")).toBeNull();
+      act(() => sock.deliver({ type: "tick" }));
+      expect(screen.queryByTitle("Connected")).not.toBeNull();
     });
 
     it("says nothing with a slides computer too old to answer", () => {

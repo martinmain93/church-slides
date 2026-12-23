@@ -26,10 +26,22 @@ export class Moves {
   /** The number of the last person's move; 0 before the first. */
   last = 0;
   private at = Number.NEGATIVE_INFINITY;
+  /** The last one made by hand: a tap, a click or a key. */
+  private byHand = 0;
+  private handAt = Number.NEGATIVE_INFINITY;
 
-  person(now: number): number {
+  person(now: number, by: "manual" | "voice" = "manual"): number {
     this.at = now;
-    return ++this.last;
+    this.last++;
+    if (by === "manual") [this.byHand, this.handAt] = [this.last, now];
+    return this.last;
+  }
+
+  /** The same for a request made out loud. Only a hand's move beats one: the
+   * request before it mustn't. */
+  allowsVoice(heard: number | null | undefined, now: number): boolean {
+    if (now - this.handAt >= PERSON_HOLD_MS || this.byHand === 0) return true;
+    return (heard ?? 0) >= this.byHand;
   }
 
   /** Whether an AI suggestion made after move `heard` may move the screen.
@@ -74,24 +86,23 @@ export class Commands {
   }
 }
 
-/** The slides computer's clock, as seen from a device. */
+/** The slides computer's clock, as seen from a device. Never ahead of what it
+ * really is, so a tap is never taken for newer than it is: an answer's time
+ * was already past when it got here, and the least past is the best guess. */
 export class HostClock {
   private ahead: number | null = null;
-  private trip = Number.POSITIVE_INFINITY;
   private learned = Number.NEGATIVE_INFINITY;
 
   get known(): boolean {
     return this.ahead !== null;
   }
 
-  /** An answer said `hostNow` to something sent at `sent` and heard back at
-   * `now`. The quickest trip of the last minute is the best guess. */
-  heard(sent: number, hostNow: number, now: number): void {
-    const trip = now - sent;
-    if (trip < 0 || (trip > this.trip && now - this.learned < 60_000)) return;
-    this.trip = trip;
+  /** Something heard at `now` said the time was `hostNow`. The best of the last minute counts. */
+  heard(hostNow: number, now: number): void {
+    const ahead = hostNow - now;
+    if (this.ahead !== null && ahead < this.ahead && now - this.learned < 60_000) return;
     this.learned = now;
-    this.ahead = hostNow - (sent + now) / 2;
+    this.ahead = ahead;
   }
 
   /** `now` by the slides computer's clock, once known. */
