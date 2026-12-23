@@ -15,6 +15,13 @@ flag=$([[ "$profile" == release ]] && echo --release || true)
 out="../../build/mobile"
 lib="libchurch_slides_mobile"
 
+# Where Send feedback goes: from the environment or scripts/release.local.env
+# (git-ignored), as the web build does. Without it, the app offers email.
+if [[ -z "${CHURCH_SLIDES_SENTRY_DSN+set}" && -f ../../scripts/release.local.env ]]; then
+  CHURCH_SLIDES_SENTRY_DSN="$(sed -nE "s/^CHURCH_SLIDES_SENTRY_DSN=[\"']?([^\"'[:space:]#]*).*/\1/p" ../../scripts/release.local.env | head -1)"
+fi
+export CHURCH_SLIDES_SENTRY_DSN="${CHURCH_SLIDES_SENTRY_DSN:-}"
+
 # The app's minimum iOS (apps/ios/project.yml), so SQLite and the rest link
 # without "built for newer iOS" warnings.
 export IPHONEOS_DEPLOYMENT_TARGET=17.0

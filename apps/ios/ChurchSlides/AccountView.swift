@@ -8,6 +8,11 @@ struct AccountView: View {
     @Environment(\.webAuthenticationSession) private var webAuthenticationSession
     @State private var working = false
     @State private var error: String?
+    /// What an invite did, said once.
+    @State private var joined: String?
+    @State private var askingForInvite = false
+    @State private var invite = ""
+    @State private var showFeedback = false
 
     var body: some View {
         NavigationStack {
@@ -40,11 +45,12 @@ struct AccountView: View {
                         ForEach(state.organizations, id: \.id) { org in
                             LabeledContent(org.name, value: Self.roleName(org.role))
                         }
+                        joinWithInvite
                     } header: {
                         Text("Organizations")
                     } footer: {
                         if state.organizations.isEmpty {
-                            Text("You're not in an organization yet. Ask an owner or admin to add your email address to the team.")
+                            Text("You're not in an organization yet. Ask an owner or admin to add your email address to the team, or to send you an invite.")
                         } else {
                             Text("Choose which library you're looking at from the top of Services.")
                         }
@@ -60,6 +66,7 @@ struct AccountView: View {
                             }
                         }
                         .disabled(working)
+                        joinWithInvite
                     } footer: {
                         Text("Sign in to use your organization's songs and services on this device. Without signing in, it keeps its own.")
                     }
@@ -67,7 +74,11 @@ struct AccountView: View {
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }
                 }
+                if let joined {
+                    Section { Text(joined) }
+                }
                 Section {
+                    Button("Send feedback") { showFeedback = true }
                     Link("Privacy", destination: URL(string: "https://churchslides.app/privacy")!)
                     Link("Terms", destination: URL(string: "https://churchslides.app/terms")!)
                 } footer: {
@@ -77,15 +88,57 @@ struct AccountView: View {
                 if store.accountState.signedIn {
                     Section {
                         Button("Sign out", role: .destructive) {
+                            joined = nil
+                            error = nil
                             Task { await store.signOut() }
                         }
                     }
                 }
             }
             .navigationTitle("Account")
+            .alert("Join with an invite", isPresented: $askingForInvite) {
+                TextField("Paste the invite link", text: $invite)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                Button("Cancel", role: .cancel) {}
+                Button("Join") { Task { await join() } }
+            }
+            .sheet(isPresented: $showFeedback) {
+                FeedbackView(contact: store.accountState.email ?? "")
+            }
             .refreshable {
                 if store.waitingToJoin { await store.checkIfAdded { false } } else { await store.refreshAccount() }
             }
+        }
+    }
+
+    private var joinWithInvite: some View {
+        Button("Join with an invite") { askingForInvite = true }
+            .disabled(working)
+    }
+
+    /// Signed out, sign in through the invite: a new person needs nothing
+    /// else, and the server adds them as they sign in.
+    private func join() async {
+        let link = invite.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !link.isEmpty else { return }
+        if !store.accountState.signedIn {
+            await signIn(invite: link)
+            // Closed the sheet, or it failed (and says so).
+            guard store.accountState.signedIn else { return }
+        }
+        working = true
+        error = nil
+        joined = nil
+        defer { working = false }
+        do {
+            // After signing in too: it says which organization to show, and
+            // whether the invite still worked.
+            let result = try await store.join(invite: link)
+            joined = result.joined ? "You joined \(result.organization.name)." : "You're in \(result.organization.name)."
+            invite = ""
+        } catch {
+            self.error = LibraryStore.text(error)
         }
     }
 
@@ -102,12 +155,13 @@ struct AccountView: View {
         }
     }
 
-    private func signIn() async {
+    private func signIn(invite: String? = nil) async {
         working = true
         error = nil
+        joined = nil
         defer { working = false }
         do {
-            let start = try await store.beginSignIn()
+            let start = try await store.beginSignIn(invite: invite)
             guard let url = URL(string: start.url) else { return }
             let reply = try await webAuthenticationSession.authenticate(using: url, callbackURLScheme: start.callbackScheme)
             try await store.finishSignIn(reply: reply)

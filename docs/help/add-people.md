@@ -6,6 +6,8 @@ devices: [computer, web]
 covers:
   - src/components/settings/OrganizationTeam.tsx
   - src/core/roles.ts
+  - src/web/JoinWithInvite.tsx
+  - apps/ios/ChurchSlides/AccountView.swift
 ---
 
 You need to be an owner or admin.
@@ -29,7 +31,7 @@ Choose their role, press **Invite with a link**, and send it to them privately. 
 :::
 
 :::details[Someone sent me a link]
-Open it. Or press **Join with an invite** and paste it: on the slides computer, that's in **Settings**, then **Account**. In the web app, it's under **Account**, or on the first page if you haven't signed in.
+Open it. Or press **Join with an invite** and paste it: on the slides computer, that's in **Settings**, then **Account**. In the web app, it's under **Account**, or on the first page if you haven't signed in. In the iPhone app, it's in **Account**, signed in or not.
 :::
 
 :::details[I don't have an organization]

@@ -22,6 +22,7 @@ refuses to release a version that has no entry here.
 - Changed: it's **service** and **Bible** everywhere, in place of the last few "setlist"s and "Scripture"s.
 - Fixed: the web app's error reports now reach us. The browser was blocking them. You can turn them off under Account.
 - New: in the web app, **Send feedback** and **Join with an invite** are under Account. You can also join with an invite before signing in.
+- New: the iPhone app has them too, in **Account**.
 - New: **help on the website,** at churchslides.app/docs: a Quickstart and short step-by-step articles. Open it from the Help menu on a Mac, or from Settings → Other.
 
 ## 0.5.6 — 22 December 2026

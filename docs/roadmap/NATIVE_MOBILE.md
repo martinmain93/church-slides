@@ -501,6 +501,16 @@ of its own, so a shared PDF is left as a note rather than parsed. Deletes
 ask before they happen. The tab says so when the organization's plan doesn't
 include Ask.
 
+### Feedback and invites (2026-12-23)
+
+Account has **Send feedback** and **Join with an invite**, as the web app
+does. Signed out, the invite goes along with sign-in; signed in, the core
+calls `POST /invites/accept` (`account::accept_invite`). After either, the
+app shows that organization's library. Feedback goes to the same Sentry inbox
+from the core (`feedback.rs`), with email offered when it can't be sent.
+`scripts/build_mobile_core.sh` bakes in the address; a Debug build of the app
+never uses it (`feedbackAddress` points one at a local stand-in).
+
 ### Milestone 1, user story
 
 > As a worship leader with my church's organization, I open Church Slides on
