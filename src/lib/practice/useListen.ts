@@ -118,6 +118,7 @@ export function useListen({
       const now = Date.now();
       if (now - byHandAt.current < AFTER_HAND_MS || now - readAt.current < READING_MS) return;
       heardIn.current = t.itemIdx;
+      if (!latest.current.following) reachedAt.current = now;
       setFollowing(true);
       latest.current.onSong(t.itemIdx);
     }

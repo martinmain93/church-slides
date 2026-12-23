@@ -131,7 +131,8 @@ pub fn parse_chord(symbol: &str) -> Option<Chord> {
 }
 
 fn is_minor_suffix(suffix: &str) -> bool {
-    (suffix.starts_with('m') && !suffix.starts_with("maj"))
+    // "ma7" is a major; "madd9" isn't (as `isMinorSuffix` in chord.ts)
+    (suffix.starts_with('m') && (!suffix.starts_with("ma") || suffix.starts_with("madd")))
         || suffix.starts_with("min")
         || suffix.starts_with('-')
 }
@@ -654,6 +655,14 @@ pub fn chord_segments(line: &ChartLine) -> Vec<(Option<String>, String)> {
 mod tests {
     use super::*;
     use serde_json::Value;
+
+    #[test]
+    fn ma7_is_a_major_and_madd9_a_minor() {
+        assert!(!keys_transpose("Cma7", "Am"));
+        assert!(keys_transpose("Cma7", "C"));
+        assert!(keys_transpose("Am(add9)", "Amadd9"));
+        assert!(keys_transpose("Am7", "Am"));
+    }
 
     #[test]
     fn a_number_becomes_the_letter_in_the_key() {
