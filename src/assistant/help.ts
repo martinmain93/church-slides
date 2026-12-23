@@ -74,8 +74,8 @@ Macs with Apple silicon run it themselves; other computers can **Listen online**
   scripture: {
     title: "Bible passages and text slides",
     about: "bible verse reading translation niv esv announcement sermon points text slide",
-    text: `In a service, press **Add scripture** and type a reference such as John 3:16-17. **Text slides** hold announcements or sermon points. Settings, then **Scripture**, has the translations: download a public-domain one, or **Import a Bible file…** your church owns.`,
-    web: `In a service, press **Add scripture** and type a reference such as John 3:16-17: the slides computer fills in the verses. Or paste the text with its copyright line. **Text slides** hold announcements or sermon points. Translations are added on the slides computer.`,
+    text: `In a service, press **Add a Bible passage** and type a reference such as John 3:16-17. **Text slides** hold announcements or sermon points. Settings, then **Bible**, has the translations: download a public-domain one, or **Import a Bible file…** your church owns.`,
+    web: `In a service, press **Add a Bible passage** and type a reference such as John 3:16-17: the slides computer fills in the verses. Or paste the text with its copyright line. **Text slides** hold announcements or sermon points. Translations are added on the slides computer.`,
   },
   look: {
     title: "How the slides look",
@@ -97,7 +97,7 @@ Macs with Apple silicon run it themselves; other computers can **Listen online**
   other_computer: {
     title: "Moving a service or library to another computer",
     about: "sync send transfer usb copy laptop share second computer",
-    text: `Sign both computers in to the same organization: they share its library by themselves. Without an account, on the same network: "⋯", then **Send or get a setlist…** in a service. **Export library…** in the library saves everything to one file to carry across.`,
+    text: `Sign both computers in to the same organization: they share its library by themselves. Without an account, on the same network: "⋯", then **Send or get a service…** in a service. **Export library…** in the library saves everything to one file to carry across.`,
     web: `Sign the other computer in to the same organization: everything here shows up there by itself.`,
   },
   library_choice: {
