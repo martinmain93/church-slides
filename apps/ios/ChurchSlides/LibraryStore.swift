@@ -276,6 +276,18 @@ final class LibraryStore {
     func chart(_ id: String, item: String?, key: String?) -> SongChart? { _ = revision; return try? library?.songChart(id: id, itemId: item, key: key) ?? nil }
     func service(_ id: String) -> ServiceDetail? { _ = revision; return try? library?.service(id: id) ?? nil }
 
+    /// Songs that would follow this one well, or a service's last one. Looks
+    /// through the whole library, so not on the screen's own time.
+    func fits(afterSong id: String, key: String?) async -> [SongFit] {
+        guard let library else { return [] }
+        return await Task.detached { (try? library.fitsAfterSong(songId: id, key: key)) ?? [] }.value
+    }
+
+    func fits(afterService id: String) async -> [SongFit] {
+        guard let library else { return [] }
+        return await Task.detached { (try? library.fitsAfterService(serviceId: id)) ?? [] }.value
+    }
+
     /// Readings saved to the library whose title or words hold `query`.
     func readings(matching query: String, in serviceId: String) -> [Reading] {
         _ = revision

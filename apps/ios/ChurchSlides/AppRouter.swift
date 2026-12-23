@@ -14,7 +14,7 @@ final class AppRouter {
 
     var tab: Tab = .services
     var servicesPath: [ServiceRoute] = []
-    var songsPath: [String] = []
+    var songsPath: [SongRoute] = []
     /// Asked to follow whatever is live (the organization's service, or a band screen nearby).
     var followRequested = false
     /// The iPad keyboard (or menu bar) asked for a new song, or the song search.
@@ -90,7 +90,7 @@ final class AppRouter {
         case "song":
             guard let id else { return }
             tab = .songs
-            songsPath = [id]
+            songsPath = [SongRoute(id: id)]
         case "follow":
             tab = .services
             servicesPath = []
@@ -99,6 +99,13 @@ final class AppRouter {
             break
         }
     }
+}
+
+/// A song opened from the library, in `key` when it's suggested in another
+/// than its own ("Fits next").
+struct SongRoute: Hashable {
+    var id: String
+    var key: String? = nil
 }
 
 /// A service just created here, still empty, with the name and day it had.

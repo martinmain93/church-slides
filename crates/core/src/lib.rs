@@ -19,6 +19,8 @@ pub mod chord_edit;
 pub mod chord_palette;
 pub mod chords;
 pub mod db;
+pub mod fits_next;
+pub mod heard_keys;
 pub mod library_look;
 pub mod library_sync;
 pub mod live;

@@ -14,11 +14,13 @@ use church_slides_core::{
 uniffi::setup_scaffolding!();
 
 mod chord_edit;
+mod fits_next;
 mod nearby;
 mod planning;
 mod practice;
 mod song_edit;
 pub use chord_edit::*;
+pub use fits_next::*;
 pub use nearby::*;
 pub use planning::*;
 pub use song_edit::*;
@@ -129,6 +131,10 @@ pub struct SongChart {
     /// Keys to move to, lowest first; empty when the written key isn't known.
     pub key_choices: Vec<KeyChoice>,
     pub sections: Vec<ChartSectionRows>,
+    /// Semitones the chords are moved from the written key (-5 to 6).
+    pub shift: i32,
+    /// How often the stored chart writes each chord, as Listen is sent it.
+    pub chord_counts: Vec<u32>,
 }
 
 /// The colour family of a key (0 = C … 11 = B; a minor key takes its
@@ -766,6 +772,8 @@ impl Library {
             sections: chart_rows(&shown),
             shown_key: shown.key,
             key_choices,
+            shift: semitones,
+            chord_counts: practice::chord_counts(&row.chart_json).unwrap_or_default(),
         }))
     }
 

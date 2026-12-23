@@ -10,7 +10,9 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
-- New: while Listen follows you in the web app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
+- New: while Listen follows you in the web or iPhone app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
+- New: on the iPhone app, "Fits next" suggests songs that follow well, by key and tempo: under a song, and when adding to a service. One that's suggested in another key opens, or is added, in that key.
+- Improved: on the iPhone app, anyone can try a song from a service in another key, just for themselves. Before, the key button did nothing for people who can't change the service.
 - Improved: without a full band playing, Listen opens the next song of a service a little sooner. With or without one, the page keeps still until it does instead of jumping around the last song.
 - Fixed: tapping "Follow" just as the singing caught up could turn Listen off.
 - Fixed: on a Mac that was very busy, the AI could stop and restart in the middle of a song.

@@ -222,7 +222,7 @@ shown as a band chart. Nobody else is connected.
   a key change affects only that device; live, it goes to the leader. The
   follower already works out the key shift (`follower/live.py`).
 - **"Fits next" (item 5)** needs no audio and no room. The scoring exists
-  (`src/lib/band/fitsNext.ts`), so it can ship at any time.
+  (`src/lib/band/fitsNext.ts`). **Built** on the desktop, web and iPhone.
 
 | Practice on | Chart and "Fits next" | Listening and scrolling |
 | --- | --- | --- |
@@ -382,7 +382,7 @@ Each step ships something, and the desktop's Sunday is checked at each one.
 
 These need nothing above them and fit in between:
 
-- **"Fits next"** in planning and practice (item 5). Small.
+- **"Fits next"** in planning and practice (item 5). Built.
 - **Practice on the desktop** with its own model, free, once step 1's chart
   exists.
 - **Music director** on a spare channel of the computer's own audio interface.

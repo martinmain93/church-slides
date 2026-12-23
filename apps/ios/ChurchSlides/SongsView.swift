@@ -13,10 +13,10 @@ struct SongsView: View {
         NavigationStack(path: $router.songsPath) {
             let songs = store.songs(matching: query)
             List(songs, id: \.id) { song in
-                NavigationLink(value: song.id) { SongRow(song: song) }
+                NavigationLink(value: SongRoute(id: song.id)) { SongRow(song: song) }
                     // The same as opening it and pressing its buttons.
                     .contextMenu {
-                        Button("Open", systemImage: "music.note") { router.songsPath.append(song.id) }
+                        Button("Open", systemImage: "music.note") { router.songsPath.append(SongRoute(id: song.id)) }
                         if store.permissions.editSongs {
                             Button("Edit song", systemImage: "pencil") {
                                 do {
@@ -58,10 +58,10 @@ struct SongsView: View {
                     // A new song opens once saved; an edit (from a long press) leaves the list as it was.
                     guard request.start == nil else { return }
                     query = ""
-                    router.songsPath.append(id)
+                    router.songsPath.append(SongRoute(id: id))
                 }
             }
-            .navigationDestination(for: String.self) { SongView(id: $0) }
+            .navigationDestination(for: SongRoute.self) { SongView(id: $0.id, key: $0.key) }
             .onChange(of: router.newSongRequested, initial: true) { _, asked in
                 guard asked else { return }
                 router.newSongRequested = false
@@ -84,6 +84,8 @@ struct SongsView: View {
 /// the web and the slides computer).
 struct SongRow: View {
     let song: SongSummary
+    /// Under "Fits next": why, in place of its first line.
+    var reason: String? = nil
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
@@ -94,7 +96,7 @@ struct SongRow: View {
                     Text(song.title)
                 }
                 // From a search: the line that matched; else its first line, unless that's the title again.
-                if let line = song.matchedLine ?? SongRow.subtitle(song.firstLine, title: song.title) ?? song.author, !line.isEmpty {
+                if let line = reason ?? song.matchedLine ?? SongRow.subtitle(song.firstLine, title: song.title) ?? song.author, !line.isEmpty {
                     Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -125,8 +127,9 @@ struct SongView: View {
     private var itemId: String? { heard?.itemId ?? openedItemId }
     private let openedItemId: String?
 
-    init(id: String, serviceId: String? = nil, itemId: String? = nil) {
+    init(id: String, key: String? = nil, serviceId: String? = nil, itemId: String? = nil) {
         openedId = id
+        _tried = State(initialValue: key.map { [itemId ?? id: $0] } ?? [:])
         openedItemId = itemId
         self.serviceId = serviceId
     }
@@ -136,7 +139,9 @@ struct SongView: View {
     @State private var listener = PracticeListener()
     @State private var frames = LineFrames()
     @State private var sung: [SungLine] = []
-    @State private var pickedKey: String? = nil
+    /// Keys tried while practising, by place in the service (or song): just
+    /// for this person, and gone when the song is closed.
+    @State private var tried: [String: String]
     @State private var editor: SongEditorRequest?
     @State private var openProblem: String?
     /// Words only, chosen once for this device (as the web keeps it).
@@ -152,10 +157,14 @@ struct SongView: View {
         return "Played in " + played.map { "\($0.key) ×\($0.count)" }.joined(separator: " · ") + " · last \(day)"
     }
 
+    /// The place in the service, or the song on its own.
+    private var place: String { itemId ?? id }
+    private var pickedKey: String? { tried[place] }
+
     var body: some View {
         let song = store.song(id)
         let serviceItem = serviceId.flatMap { sid in store.service(sid)?.items.first { $0.id == itemId } }
-        let chart = store.chart(id, item: itemId, key: serviceItem?.key ?? pickedKey)
+        let chart = store.chart(id, item: itemId, key: pickedKey ?? serviceItem?.key)
         let partStarts = store.slides(id, item: itemId).enumerated().filter(\.element.startsSection).map(\.offset)
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -195,6 +204,10 @@ struct SongView: View {
                     }
                     WordsView(slides: store.slides(id, item: itemId))
                 }
+                // In a service the next song is already decided.
+                if serviceId == nil, song != nil {
+                    FitsNextSection(songId: id, key: chart?.shownKey)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
@@ -207,7 +220,17 @@ struct SongView: View {
             .coordinateSpace(.named(LineFrames.space))
         }
         // Another song starts from its top.
-        .id(itemId ?? id)
+        .id(place)
+        // Over the chart's end, not below it: the line being sung doesn't move.
+        .overlay(alignment: .bottom) {
+            if let chart, !showWords, let offer = listener.offer(place, chart) {
+                KeyChip(key: offer.key) { take in
+                    listener.answer(place, offer)
+                    if take { tryKey(offer.key, opened: serviceItem?.key ?? chart.writtenKey) }
+                }
+                .id(offer.key)
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if listens || listener.on, song != nil { ListenBar(listener: listener, start: listen) }
         }
@@ -215,7 +238,7 @@ struct SongView: View {
         .onChange(of: store.revision) {
             guard listener.on else { return }
             readSung()
-            listener.replace(songs: store.practiceSongs(id, in: serviceId), itemId: itemId ?? id)
+            listener.replace(songs: store.practiceSongs(id, in: serviceId), itemId: place)
         }
         .onChange(of: phase) { _, now in
             if now == .background { listener.rest(true) } else if now == .active { listener.rest(false) }
@@ -232,13 +255,14 @@ struct SongView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
-            if let serviceItem, let serviceId, let itemId {
+            if let serviceItem, let serviceId, let itemId, store.permissions.editServices, pickedKey == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     KeyMenuButton(songId: id, written: serviceItem.writtenKey, key: serviceItem.key, large: true) { chosen in
+                        listener.picking(itemId, chart)
                         _ = store.change { try $0.setServiceKey(serviceId: serviceId, itemId: itemId, key: chosen) }
                     }
                 }
-            } else if let chart, !showWords, chart.shownKey != nil {
+            } else if let chart, !showWords || serviceItem != nil, chart.shownKey != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     // Over the song, not in place of it: Listen carries on.
                     Button { choosingKey = true } label: {
@@ -250,9 +274,13 @@ struct SongView: View {
                         }
                     }
                     .accessibilityLabel(pickedKey == nil
-                        ? "Chords in \(chart.writtenKey ?? "no key"). Preview in another key"
+                        ? "Chords in \(chart.shownKey ?? "no key"). Preview in another key"
                         : "Previewing in \(pickedKey ?? ""). Chords written in \(chart.writtenKey ?? "no key")")
                 }
+            }
+            // No chords to try in another key, and not theirs to set.
+            else if let key = serviceItem?.key ?? serviceItem?.writtenKey {
+                ToolbarItem(placement: .topBarTrailing) { KeyBadge(key: key, large: true) }
             }
             if song != nil, store.permissions.editSongs {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -268,18 +296,20 @@ struct SongView: View {
         .sheet(isPresented: $choosingKey) {
             NavigationStack {
                 // A preview: it leaves nothing behind.
-                KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? chart?.writtenKey, written: chart?.writtenKey) { key in
-                    pickedKey = key
+                let opened = serviceItem?.key ?? chart?.writtenKey
+                KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? opened, written: opened) { key in
+                    listener.picking(place, chart)
+                    tried[place] = key
                     choosingKey = false
                 }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosingKey = false } } }
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $editor, onDismiss: { pickedKey = nil }) { request in
+        .sheet(item: $editor, onDismiss: { tried[place] = nil }) { request in
             SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords, fromService: request.fromService) { _ in
                 showWords = false
-                pickedKey = nil
+                tried[place] = nil
             }
         }
         .alert("Couldn’t open the song", isPresented: Binding(get: { openProblem != nil }, set: { if !$0 { openProblem = nil } })) {
@@ -294,6 +324,19 @@ struct SongView: View {
     /// Listen is offered here: an organization's, when its plan has it.
     private var listens: Bool { store.practiceAvailable }
 
+    /// Show the chords in another key, just for this person.
+    private func tryKey(_ key: String, opened: String?) {
+        let back = opened.map { keyFamily(key: $0) == keyFamily(key: key) } ?? false
+        tried[place] = back ? nil : key
+    }
+
+    /// How far a song's chords are moved on this screen now.
+    private func shownShift(_ song: PracticeSong) -> Int32? {
+        let item = serviceId == nil ? nil : song.itemId
+        let set = serviceId.flatMap { store.service($0)?.items.first { $0.id == song.itemId }?.key }
+        return store.chart(song.songId, item: item, key: tried[song.itemId] ?? set)?.shift
+    }
+
     private func readSung() { sung = store.sungLines(id, item: itemId) }
 
     private func listen() {
@@ -302,12 +345,89 @@ struct SongView: View {
         let account = store.account
         let songs = store.practiceSongs(id, in: serviceId)
         Task {
-            await listener.start(songs: songs, itemId: itemId ?? id, ticket: { try await account.practiceTicket(orgId: org) }) { song in
+            await listener.start(
+                songs: songs, itemId: place,
+                ticket: { try await account.practiceTicket(orgId: org) },
+                shown: shownShift
+            ) { song in
                 frames.frames = [:]
-                pickedKey = nil
                 heard = song
                 sung = store.sungLines(song.songId, item: song.itemId)
             }
+        }
+    }
+}
+
+/// "Sounds like you're in C": the player isn't in the key on the page, so one
+/// tap moves the chords there, just for them. It waits to be answered: both
+/// hands are on the instrument.
+private struct KeyChip: View {
+    let key: String
+    /// True: change to it. False: keep the key on the page.
+    let answer: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("Sounds like you\u{2019}re in \(key)")
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Change key") { answer(true) }
+                .fontWeight(.medium)
+                .foregroundStyle(.tint)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            Button { answer(false) } label: {
+                Image(systemName: "xmark").foregroundStyle(.secondary).frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("Keep this key")
+        }
+        .font(.subheadline)
+        .buttonStyle(.plain)
+        .padding(.leading, 16)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+        .overlay(RoundedRectangle(cornerRadius: 22).strokeBorder(.separator))
+        .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+        .padding(.horizontal)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape) { answer(false) }
+        .onAppear { AccessibilityNotification.Announcement("Sounds like you\u{2019}re in \(key)").post() }
+    }
+}
+
+/// After a song practised on its own: up to three from the library that would
+/// follow it well, in the key that suits.
+private struct FitsNextSection: View {
+    @Environment(LibraryStore.self) private var store
+    let songId: String
+    /// The key it's shown in; nil without chords.
+    let key: String?
+    @State private var fits: [SongFit] = []
+
+    private struct Question: Equatable { var key: String?; var revision: Int }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !fits.isEmpty {
+                Divider().padding(.vertical, 12)
+                Text("Fits next").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(fits, id: \.song.id) { fit in
+                    NavigationLink(value: SongRoute(id: fit.song.id, key: fit.moved ? fit.song.key : nil)) {
+                        HStack {
+                            SongRow(song: fit.song, reason: fit.reason)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }
+                        .frame(minHeight: 52)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .task(id: Question(key: key, revision: store.revision)) {
+            let found = await store.fits(afterSong: songId, key: key)
+            if !Task.isCancelled { fits = found }
         }
     }
 }
