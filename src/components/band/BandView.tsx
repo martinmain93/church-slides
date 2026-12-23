@@ -82,7 +82,7 @@ const FALLBACK_AFTER_MS = 10_000;
  */
 function NetworkFallback({ conn, hosted }: { conn: BandConnection; hosted: boolean }) {
   const [offer, setOffer] = useState(false);
-  const { status, lanUrl, hostedLive } = conn;
+  const { status, lanUrl, hostedLive, unanswered } = conn;
 
   useEffect(() => {
     if (!hosted || status === "live" || !lanUrl) {
@@ -101,7 +101,7 @@ function NetworkFallback({ conn, hosted }: { conn: BandConnection; hosted: boole
   if (!offer || !lanUrl) return null;
   return (
     <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2 text-sm">
-      <span>Can&apos;t reach the internet. On the church&apos;s Wi-Fi?</span>
+      <span>Can&apos;t reach the {unanswered ? "slides computer" : "internet"}. On the church&apos;s Wi-Fi?</span>
       <button
         type="button"
         className="shrink-0 rounded-md border border-border px-3 py-1"
@@ -134,6 +134,7 @@ export function BandView({ member, className }: { member?: MemberView; className
   const hosted = useMemo(() => member !== undefined || hostedLink() !== null, [member]);
   const requestedRole = useMemo(initialRole, []);
   const [pin, setPin] = useState<string | null>(() => (!hosted && requestedRole === "leader" ? initialPin() : null));
+  const [tried, setTried] = useState(false);
   const conn = useBandConnection(hosted ? "leader" : requestedRole, pin, member?.source);
   const role: "band" | "leader" = hosted ? (conn.isLeader ? "leader" : "band") : requestedRole;
   const [sheet, setSheet] = useState<"set" | "library" | null>(null);
@@ -172,6 +173,14 @@ export function BandView({ member, className }: { member?: MemberView; className
   useEffect(() => {
     if (isLeader && !library) requestLibrary();
   }, [isLeader, library, requestLibrary]);
+
+  // The library stays open on a song until it's in: that's where to tap again.
+  const { adding } = conn;
+  const wasAdding = useRef(false);
+  useEffect(() => {
+    if (wasAdding.current && adding === null) setSheet((s) => (s === "library" ? null : s));
+    wasAdding.current = adding !== null && !adding.failed;
+  }, [adding]);
 
   const { setlist, position } = conn;
   const song: BandSong | undefined =
@@ -218,6 +227,7 @@ export function BandView({ member, className }: { member?: MemberView; className
     );
   }
 
+  const notAdded = adding?.failed && sheet !== "library" ? library?.find((s) => s.id === adding.songId)?.title : undefined;
   const waiting = conn.idle || !setlist || !(song && position);
   return (
     <BandChartView
@@ -228,14 +238,16 @@ export function BandView({ member, className }: { member?: MemberView; className
       status={conn.status}
       blanked={position?.blankMode !== undefined && position.blankMode !== "none"}
       onBlank={leaderReady ? (on) => conn.send({ kind: "set_blank", on }) : undefined}
+      blanking={leaderReady && conn.blanking !== null}
       onTranspose={
         leaderReady && song ? (semitones) => conn.send({ kind: "set_transpose", itemId: song.itemId, semitones }) : undefined
       }
       keyNote={leaderReady ? undefined : "set by the worship leader"}
       onPickSlide={leaderReady && song ? (slideIdx) => conn.send({ kind: "go_to_slide", itemId: song.itemId, slideIdx }) : undefined}
+      picked={leaderReady ? conn.picked : null}
       strip={
         role === "leader" && conn.isLeader && setlist
-          ? { onGo: (itemId) => conn.send({ kind: "go_to_song", itemId }), confirmMidSong: true, onAllSongs: () => setSheet("set") }
+          ? { onGo: (itemId) => conn.send({ kind: "go_to_song", itemId }), onAsk: conn.dismissTapFailed, failed: conn.tapsFailed.length > 0, confirmMidSong: true, onAllSongs: () => setSheet("set") }
           : undefined
       }
       className={className}
@@ -275,10 +287,13 @@ export function BandView({ member, className }: { member?: MemberView; className
               current={song}
               inSet={inSet}
               midSong={midSong}
+              adding={adding}
+              reachable={conn.status === "live"}
               inputRef={searchRef}
               onAdd={(songId, when, key) => {
                 conn.send(key ? { kind: "add_song", songId, when, key } : { kind: "add_song", songId, when });
-                setSheet(null);
+                // One too old to answer: nothing to wait for.
+                if (setlist.service === undefined) setSheet(null);
               }}
               onGoExisting={(itemId) => {
                 conn.send({ kind: "go_to_song", itemId });
@@ -292,8 +307,10 @@ export function BandView({ member, className }: { member?: MemberView; className
       }
       settingsExtra={<SettingsExtras wakeLock={wakeLock} role={role} isLeader={conn.isLeader} hosted={hosted} member={member} />}
       beforeStrip={
-        role === "leader" &&
-        !conn.isLeader && (
+        (role === "leader" &&
+        !conn.isLeader &&
+        // One that's on its way to being checked isn't asked for again.
+        (!pin || conn.pinRejected) && (
           <PinPrompt
             rejected={conn.pinRejected}
             tooManyTries={conn.tooManyTries}
@@ -304,9 +321,11 @@ export function BandView({ member, className }: { member?: MemberView; className
                 /* ignore */
               }
               setPin(p);
+              setTried(true);
             }}
           />
-        )
+        )) ||
+        (role === "leader" && !conn.isLeader && tried && <p className="border-b border-border px-4 py-2 text-sm">Checking the PIN…</p>)
       }
       empty={waiting ? <Waiting status={conn.status} idle={conn.idle || !setlist} hosted={hosted} /> : undefined}
       footer={
@@ -314,6 +333,15 @@ export function BandView({ member, className }: { member?: MemberView; className
           {leaderReady && conn.jumpHold && (
             <JumpHoldBar hold={conn.jumpHold} onAnswer={(go) => conn.send({ kind: "jump_answer", id: conn.jumpHold!.id, go })} />
           )}
+          <div role="status">
+            {leaderReady && (conn.tapsFailed.length > 0 || notAdded) && (
+              <p className="border-t border-amber-500/50 bg-amber-500/15 px-4 py-2 text-[0.9em] font-medium">
+                {notAdded && `${notAdded} wasn't added. `}
+                {conn.tapsFailed.length > 0 && `${conn.tapsFailed.join(" and ")} didn't go through. `}
+                {conn.status !== "live" ? "Reconnecting…" : conn.tapsFailed.length > 0 && "Tap again."}
+              </p>
+            )}
+          </div>
           {conn.lastError && <div className="border-t border-destructive bg-destructive/20 px-4 py-2 text-sm">{conn.lastError}</div>}
         </>
       }

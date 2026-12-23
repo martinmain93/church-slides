@@ -248,9 +248,34 @@ class _ServerState:
         #: operator window's idea of what is on screen.
         self.last_slide: tuple[int, int] | None = None
         self.last_slide_source: str | None = None
+        #: The last person's move the app has told us of (`protocol.after_move`).
+        self.person_move: int | None = None
+        #: The last of them made by hand rather than asked for out loud.
+        self.hand_move: int | None = None
+        #: When it was made, on the audio clock: a spoken request is compared
+        #: with it by when it was said, seconds before its words get here.
+        self.hand_move_t: float | None = None
+        #: When the request being listened to was last asked for.
+        self.voice_asked_t: float | None = None
         #: Set by `serve(dev_tools=True)`. Production spawn never passes
         #: that flag, so the `auto_presenter.dev` handlers stay unloaded.
         self.dev_tools: bool = False
+
+    def note_hand_move(self, move: int) -> None:
+        self.hand_move = move
+        now = self.audio_now()
+        # No clock yet: after everything heard so far.
+        self.hand_move_t = now if now is not None else self.voice_last_t + 0.001
+
+    def restart_audio_clock(self) -> None:
+        """Each session's clock starts at zero: nothing dated by the last one's
+        may be compared with this one's, nor its words be heard again."""
+        self.audio_clock = None
+        self.voice_last_t = 0.0
+        self.hand_move_t = self.voice_asked_t = None
+        self.utterance_buffer.reset()
+        self.sentence_gate.reset()
+        self.voice_next = None
 
     def audio_now(self) -> float | None:
         """The session's audio clock now: the last health report's reading

@@ -94,6 +94,19 @@ describe("useJumpHold", () => {
     expect(result.current.notice).toBeNull();
   });
 
+  it("forgotten or replaced by another song, it's told so, once", () => {
+    const { result } = renderHook(() => useJumpHold());
+    act(() => result.current.setLeaders(1));
+    const [first, second] = [req({ key: "song:a", dropped: vi.fn() }), req({ key: "song:b", dropped: vi.fn() })];
+    act(() => void result.current.offer(first));
+    act(() => void result.current.offer(second));
+    expect(first.dropped).toHaveBeenCalledTimes(1);
+    act(() => result.current.drop());
+    act(() => result.current.drop());
+    expect(second.dropped).toHaveBeenCalledTimes(1);
+    expect(second.stop).not.toHaveBeenCalled();
+  });
+
   it("goes when the countdown ends", () => {
     const { result } = renderHook(() => useJumpHold());
     act(() => result.current.setLeaders(1));
@@ -219,7 +232,7 @@ describe("the session holds AI jumps to another song", () => {
     act(() => result.current.answer(result.current.notice!.id, false));
     act(() => vi.advanceTimersByTime(JUMP_HOLD_MS * 2));
     expect(jumpTo).not.toHaveBeenCalled();
-    expect(notifySlideChange).toHaveBeenCalledWith({ itemIdx: 0, slideIdx: 2, source: "manual" });
+    expect(notifySlideChange).toHaveBeenCalledWith({ itemIdx: 0, slideIdx: 2, source: "manual", move: 1 });
   });
 
   it("the next song from the last slide goes straight away", async () => {
@@ -349,7 +362,7 @@ describe("in continuous mode (the default with the AI on)", () => {
     act(() => result.current.jumpHold.answer(result.current.jumpHold.notice!.id, false));
     act(() => vi.advanceTimersByTime(JUMP_HOLD_MS * 2));
     expect(jumpTo).not.toHaveBeenCalled();
-    expect(notifySlideChange).toHaveBeenLastCalledWith({ itemIdx: 0, slideIdx: 1, source: "manual" });
+    expect(notifySlideChange).toHaveBeenLastCalledWith({ itemIdx: 0, slideIdx: 1, source: "manual", move: 1 });
   });
 });
 

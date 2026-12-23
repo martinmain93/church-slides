@@ -10,6 +10,15 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Fixed: when you change the slide just as the AI does, yours stays. Before, a move the AI had already decided on could land on top of it.
+- New: on the leader's screen, a tapped slide or song is marked straight away, and it says so if the tap didn't go through. A tap held up by a bad connection no longer lands late.
+- Fixed: changing the slide by hand just after someone asks for one out loud keeps yours. The spoken request could come back a few seconds later and move the screen.
+- Fixed: tapping "Show" twice on a slow connection could leave the screen blank.
+- Fixed: after the slides computer's internet dropped and came back, a leader following online could be left unable to move the slides, and new devices couldn't join.
+- Fixed: a quick double tap on the leader's screen counted as two taps. It could skip a slide, leave a song half way through, or undo Blank.
+- Improved: adding a song from the leader's screen shows "Adding…" until it's in the service, and says there if it didn't go through.
+- Fixed: picking another song while the AI had blanked the screen for one it didn't know shows it straight away.
+- New: a leader following online gets "Go now" and "Stop" when the AI wants to jump to another song, like one on the building's network.
 - New: while Listen follows you in the web app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
 - Improved: without a full band playing, Listen opens the next song of a service a little sooner. With or without one, the page keeps still until it does instead of jumping around the last song.
 - Fixed: tapping "Follow" just as the singing caught up could turn Listen off.

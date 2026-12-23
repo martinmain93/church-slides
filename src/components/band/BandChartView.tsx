@@ -17,13 +17,14 @@ import { ChevronDown, Monitor, MonitorOff } from "lucide-react";
 
 import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
 import { KeyChip } from "@/components/band/KeyChip";
-import { useConfirmTap } from "@/components/band/LeaderSheets";
+import { DOUBLE_TAP_MS, useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
 import { glideScrollLeft } from "@/lib/band/glide";
 import type { BandSong } from "@/lib/band/protocol";
-import type { ConnectionStatus } from "@/lib/band/useBandConnection";
+import type { ConnectionStatus, Picked } from "@/lib/band/useBandConnection";
 import { chartHasChords, displayKey } from "@/lib/chords/chart";
 import { useGlide, type Glide } from "@/lib/practice/useGlide";
+import { steadyNow } from "@/lib/steadyNow";
 
 export interface BandChartProps {
   songs: BandSong[];
@@ -39,15 +40,19 @@ export interface BandChartProps {
   blanked?: boolean;
   /** Leader, live: blank the projector, or bring the lyrics back. */
   onBlank?: (on: boolean) => void;
+  /** Leader, live: the blank button was just tapped, and it isn't done yet. */
+  blanking?: boolean;
   /** Move the song to another key: the leader's for everyone, or yours in practice. */
   onTranspose?: (semitones: number) => void;
   /** Said beside the keys: who sets them. */
   keyNote?: string;
   /** Leader, live: put this slide on the projector. */
   onPickSlide?: (slideIdx: number) => void;
+  /** Leader, live: what was just tapped, until it's on the projector. */
+  picked?: Picked | null;
   /** The strip of the service's songs, to move between them. Live, the
    * leader's: a tap mid-song asks again before leaving. */
-  strip?: { onGo: (itemId: string) => void; confirmMidSong?: boolean; onAllSongs?: () => void };
+  strip?: { onGo: (itemId: string) => void; onAsk?: () => void; failed?: boolean; confirmMidSong?: boolean; onAllSongs?: () => void };
   /** Above the header (a connection notice, Follow live). */
   above?: ReactNode;
   /** Under the header (the leader's set and library sheets). */
@@ -80,9 +85,11 @@ export function BandChartView({
   status,
   blanked = false,
   onBlank,
+  blanking = false,
   onTranspose,
   keyNote,
   onPickSlide,
+  picked = null,
   strip,
   above,
   afterHeader,
@@ -113,8 +120,14 @@ export function BandChartView({
   }, [songKey]);
   const midSong = Boolean(song && live && slideIdx > 0 && slideIdx < song.slides.length - 1);
 
+  const ignoreSlip = useSlipGuard(live);
+
   return (
-    <div className={`flex flex-col bg-background text-foreground ${className}`} style={{ fontSize: `${16 * prefs.scale}px` }}>
+    <div
+      className={`flex flex-col bg-background text-foreground ${className}`}
+      onClickCapture={ignoreSlip}
+      style={{ fontSize: `${16 * prefs.scale}px` }}
+    >
       {above}
       <Header
         song={song}
@@ -136,6 +149,7 @@ export function BandChartView({
         blanked={blanked}
         onSettings={() => setShowSettings((v) => !v)}
         onBlank={onBlank}
+        blanking={blanking}
       />
       {afterHeader}
       {showSettings && (
@@ -151,8 +165,11 @@ export function BandChartView({
         <SongStrip
           songs={songs}
           currentIdx={songIdx}
+          pickedId={picked && picked.itemId !== song?.itemId ? picked.itemId : undefined}
           midSong={(strip.confirmMidSong ?? false) && midSong}
           onGo={strip.onGo}
+          onAsk={strip.onAsk}
+          failed={strip.failed}
           onAllSongs={strip.onAllSongs}
         />
       )}
@@ -183,6 +200,7 @@ export function BandChartView({
               shift={song.transpose - prefs.capo}
               showChords={prefs.showChords}
               currentSlide={slideIdx}
+              pickedSlide={picked && picked.itemId === song.itemId ? (picked.slideIdx ?? 0) : undefined}
               onPick={onPickSlide}
             />
           ) : (
@@ -199,14 +217,40 @@ export function BandChartView({
   );
 }
 
-export function statusDot(status: ConnectionStatus) {
+/** A tapped slide scrolls to the top, and a sheet closes, within this long. */
+const PAGE_MOVES_MS = 700;
+/** Fingers don't land twice on the very same point. */
+const SAME_SPOT_PX = 30;
+
+/**
+ * Live: the second tap of a double tap, when the page has moved under the
+ * finger and it would land on something else (the slide after the one tapped,
+ * or the page behind a sheet that just closed). For `onClickCapture`.
+ */
+function useSlipGuard(live: boolean) {
+  const last = useRef<{ at: number; x: number; y: number; on: Element | null } | null>(null);
+  return (e: React.MouseEvent) => {
+    if (!live || e.detail === 0) return; // from the keyboard
+    const now = steadyNow();
+    const on = (e.target as Element).closest("button, [role=button]");
+    const l = last.current;
+    if (l && l.on && on !== l.on && now - l.at < PAGE_MOVES_MS && Math.hypot(e.clientX - l.x, e.clientY - l.y) < SAME_SPOT_PX) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    last.current = { at: now, x: e.clientX, y: e.clientY, on };
+  };
+}
+
+export function statusDot(status: ConnectionStatus, tight = false) {
   const cls =
     status === "live" ? "bg-emerald-500" : status === "connecting" ? "bg-amber-400" : "bg-red-500 animate-pulse";
   const label = status === "live" ? "Connected" : status === "connecting" ? "Connecting" : "Reconnecting…";
   return (
     <span className="flex items-center gap-1.5 text-xs text-muted-foreground" title={label}>
       <span className={`inline-block h-2.5 w-2.5 rounded-full ${cls}`} />
-      {status !== "live" && label}
+      {status !== "live" && <span className={tight ? "max-sm:sr-only" : undefined}>{label}</span>}
     </span>
   );
 }
@@ -224,6 +268,7 @@ function Header({
   blanked,
   onSettings,
   onBlank,
+  blanking,
 }: {
   song: BandSong | undefined;
   nextSong: BandSong | undefined;
@@ -241,10 +286,14 @@ function Header({
   onSettings: () => void;
   /** Leader only: blank the projector, or bring the lyrics back. */
   onBlank?: (on: boolean) => void;
+  blanking: boolean;
 }) {
+  // A double tap is one: the second would undo the first.
+  const lastBlank = useRef(Number.NEGATIVE_INFINITY);
   const key = song ? displayKey(song.chart, song.transpose) : null;
   // One song on its own (practising it from the library) has no next.
-  const next = nextSong ? `Next: ${nextSong.title}` : song && !alone ? "Last song" : "";
+  // Blanked, that's what matters: on a phone there's no room for both.
+  const next = blanked ? "" : nextSong ? `Next: ${nextSong.title}` : song && !alone ? "Last song" : "";
   return (
     // `relative`: the key menu hangs from the header's right edge, not the
     // key's — on a phone the key sits mid-header and a menu aligned to it
@@ -260,7 +309,7 @@ function Header({
           ) : (
             next
           )}
-          {blanked && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-foreground">Screen blanked</span>}
+          {blanked && <span className="rounded bg-muted px-1.5 py-0.5 text-foreground">Blanked</span>}
         </div>
       </div>
       {/* No chords, nothing to change key or capo for. */}
@@ -275,15 +324,22 @@ function Header({
           keyNote={keyNote}
         />
       )}
-      {status && statusDot(status)}
+      {/* The leader's phone has no room for the word beside Blank. */}
+      {status && statusDot(status, onBlank !== undefined)}
       {onBlank && (
         <button
           type="button"
-          onClick={() => onBlank(!blanked)}
-          className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm ${
-            blanked ? "border-amber-400 bg-amber-400/20" : "border-border"
-          }`}
+          onClick={() => {
+            const now = steadyNow();
+            if (now - lastBlank.current < DOUBLE_TAP_MS) return;
+            lastBlank.current = now;
+            onBlank(!blanked);
+          }}
+          className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm ${
+            blanked ? "bg-amber-400/20" : ""
+          } ${blanking ? "border-emerald-500" : blanked ? "border-amber-400" : "border-border"}`}
           aria-pressed={blanked}
+          data-waiting={blanking || undefined}
           title={blanked ? "Put the lyrics back on the screen" : "Blank the screen"}
           data-testid="leader-blank"
         >
@@ -307,14 +363,23 @@ function Header({
 function SongStrip({
   songs,
   currentIdx,
+  pickedId,
   midSong,
   onGo,
+  onAsk,
+  failed,
   onAllSongs,
 }: {
   songs: BandSong[];
   currentIdx: number;
+  /** Live: the song just tapped, until it's on the projector. */
+  pickedId?: string;
   /** Live, mid-song: a tap asks again before leaving. */
   midSong: boolean;
+  /** It asked. */
+  onAsk?: () => void;
+  /** A tap didn't go through: leave the song to tap again where it is. */
+  failed?: boolean;
   onGo: (itemId: string) => void;
   /** Open the whole set (and from there, the library). */
   onAllSongs?: () => void;
@@ -325,14 +390,33 @@ function SongStrip({
   // it stays in view while moving through the set. Between changes the
   // strip is the reader's to scroll.
   const strip = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
+  const toCurrent = () => {
     const el = strip.current;
     const btn = el?.querySelector<HTMLElement>("[aria-current]");
     if (!el || !btn) return;
     const max = el.scrollWidth - el.clientWidth;
     const left = btn.offsetLeft - (el.clientWidth - btn.offsetWidth) / 2;
     return glideScrollLeft(el, Math.max(0, Math.min(max, left)));
-  }, [currentIdx]);
+  };
+  useEffect(toCurrent, [currentIdx]);
+  // Asking, or waiting to go (maybe tapped in All songs): only as far as it
+  // takes to see it, so it stays under the finger. And back, once that's over.
+  const { armed } = confirm;
+  const away = useRef(false);
+  useEffect(() => {
+    const el = strip.current;
+    if (!armed && !pickedId) {
+      if (!away.current || failed) return;
+      away.current = false;
+      return toCurrent();
+    }
+    away.current = true;
+    const btn = el?.querySelector<HTMLElement>(armed ? "[data-armed]" : "[data-waiting]");
+    if (!el || !btn) return;
+    const right = btn.offsetLeft + btn.offsetWidth - el.clientWidth;
+    if (right > el.scrollLeft) return glideScrollLeft(el, right, 200);
+    if (btn.offsetLeft < el.scrollLeft) return glideScrollLeft(el, btn.offsetLeft, 200);
+  }, [armed, pickedId, failed]);
 
   return (
     <section className="border-b border-border px-3 pb-1 pt-2" aria-label="Service">
@@ -347,18 +431,31 @@ function SongStrip({
               type="button"
               data-testid="palette-song"
               aria-current={isCurrent ? "true" : undefined}
+              data-armed={asking || undefined}
+              data-waiting={(s.itemId === pickedId && !asking) || undefined}
               onClick={() => {
-                if (isCurrent && !midSong) return;
+                // Only to take back a tap on another one.
+                if (isCurrent && !midSong && !pickedId) return;
                 if (confirm.tap(s.itemId)) onGo(s.itemId);
+                else onAsk?.();
               }}
               className={[
                 "min-w-[9em] shrink-0 rounded-lg border px-3 py-2 text-left text-[0.9em] leading-tight",
-                isCurrent ? "border-emerald-500 bg-emerald-500/15" : "border-border bg-muted/30",
-                asking ? "border-amber-400 bg-amber-400/20" : "",
+                asking
+                  ? "border-amber-400 bg-amber-400/20"
+                  : isCurrent
+                    ? "border-emerald-500 bg-emerald-500/15"
+                    : s.itemId === pickedId
+                      ? "border-emerald-500"
+                      : "border-border bg-muted/30",
               ].join(" ")}
             >
-              <div className="text-[0.75em] text-muted-foreground">{i + 1}</div>
-              <div className="font-medium">{asking ? `Tap again: go to ${s.title}` : s.title}</div>
+              {asking ? (
+                <div className="text-[0.75em] font-semibold text-amber-300">Tap again to go</div>
+              ) : (
+                <div className="text-[0.75em] text-muted-foreground">{i + 1}</div>
+              )}
+              <div className="font-medium">{s.title}</div>
               {displayKey(s.chart, s.transpose) && (
                 <div className="text-[0.75em] text-muted-foreground">{displayKey(s.chart, s.transpose)}</div>
               )}

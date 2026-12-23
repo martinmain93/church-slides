@@ -8,17 +8,22 @@ from __future__ import annotations
 
 import asyncio
 import threading
+import time
+from unittest.mock import MagicMock
 
 import pytest
 
+from auto_presenter import server as server_mod_main
 from auto_presenter import server_instructions as server_mod
 from auto_presenter.asr.types import TranscriptEvent, Word
-from auto_presenter.decision.instructions import GoToSlide, ShowScripture
+from auto_presenter.decision.instructions import GoToSlide, ShowScripture, UtteranceBuffer
 
 
 class _FakeUtteranceBuffer:
     """Flushes a scripted utterance on every call — the lexical trigger isn't
     what's under test here (see `decision/test_instructions.py` for that)."""
+
+    context_seconds = 8.0
 
     def __init__(self, utterances: list[str | None]):
         self._utterances = iter(utterances)
@@ -92,7 +97,12 @@ def _reset_state():
     server_mod._state.sentence_gate.reset()
     server_mod._state.voice_busy = False
     server_mod._state.voice_next = None
+    state = server_mod._state
+    state.hand_move = state.hand_move_t = state.voice_asked_t = state.person_move = None
+    state.audio_clock = None
     yield
+    state.hand_move = state.hand_move_t = state.voice_asked_t = state.person_move = None
+    state.audio_clock = None
     (
         server_mod._state.spoken_instructions_enabled,
         server_mod._state.instruction_engine,
@@ -131,7 +141,136 @@ async def test_a_resolved_utterance_overrides_the_director_and_broadcasts(broadc
     assert slide_changes[0].slide_idx == 3
 
 
+async def test_a_tap_while_the_model_thinks_wins(broadcasts, monkeypatch):
+    monkeypatch.setattr(server_mod._state, "person_move", 3)
+    engine = _ControllableEngine({"go to the chorus": GoToSlide(0, 3, None, "chorus:1")})
+    server_mod._state.spoken_instructions_enabled = True
+    server_mod._state.instruction_engine = engine
+    server_mod._state.utterance_buffer = _FakeUtteranceBuffer(["go to the chorus"])
+    director = _RecordingDirector()
+    call = asyncio.create_task(server_mod._observe_spoken_instructions(
+        _FakeMatcher(), director, _event("go to the chorus", 10.0)
+    ))
+    while not engine.started:
+        await asyncio.sleep(0.01)
+    server_mod._state.person_move = 4
+    server_mod._state.note_hand_move(4)
+    engine.release("go to the chorus")
+    await call
+    assert director.overrides == []
+    assert not [m for m in broadcasts if m.kind == "slide_change"]
+
+
 @pytest.mark.asyncio
+class _AlwaysChorus:
+    """Answers any utterance that still has the request in it."""
+
+    def __init__(self):
+        self.asked = []
+
+    def decide(self, utterance, *_a, **_k):
+        self.asked.append(utterance)
+        return GoToSlide(0, 3, None, "chorus:1") if "chorus" in utterance else None
+
+
+async def _hear(director, text, t_end, **kw):
+    await server_mod._observe_spoken_instructions(_FakeMatcher(), director, _event(text, t_end, **kw))
+
+
+def _tap(move, t):
+    """A tap `t` seconds into the session."""
+    server_mod._state.audio_clock = (t, time.monotonic())
+    server_mod._state.person_move = move
+    server_mod._state.note_hand_move(move)
+
+
+def _listen(engine):
+    server_mod._state.spoken_instructions_enabled = True
+    server_mod._state.instruction_engine = engine
+    server_mod._state.utterance_buffer = UtteranceBuffer()
+
+
+async def test_a_request_a_tap_beat_does_not_come_back_with_the_singing(broadcasts):
+    engine = _AlwaysChorus()
+    _listen(engine)
+    director = _RecordingDirector()
+    _tap(4, 11.0)  # made after it was said, before its words got here
+    await _hear(director, "go to the chorus", 10.0, ends_segment=True)
+    await _hear(director, "holy holy holy", 13.0, ends_segment=True)
+    assert director.overrides == []
+    assert not [m for m in broadcasts if m.kind == "slide_change"]
+    # and the next request is a new one
+    await _hear(director, "go to the chorus", 20.0, ends_segment=True)
+    assert director.overrides == [(0, 3)]
+    assert [m.after_move for m in broadcasts if m.kind == "slide_change"] == [4]
+
+
+async def test_a_tap_while_the_sentence_is_held_wins(broadcasts):
+    engine = _AlwaysChorus()
+    _listen(engine)
+    director = _RecordingDirector()
+    server_mod._state.matcher, server_mod._state.director = _FakeMatcher(), director
+    try:
+        await _hear(director, "go to the chorus", 10.0, ends_segment=False)
+        assert engine.asked == []
+        _tap(4, 10.6)
+        await asyncio.wait_for(server_mod._state.voice_gate_ticker, 5)
+    finally:
+        server_mod._state.matcher = server_mod._state.director = None
+    assert engine.asked == ["go to the chorus"]
+    assert director.overrides == []
+
+
+async def test_a_request_said_after_the_tap_counts(broadcasts):
+    _listen(_AlwaysChorus())
+    director = _RecordingDirector()
+    _tap(4, 9.0)
+    await _hear(director, "go to the chorus", 10.0, ends_segment=True)
+    assert director.overrides == [(0, 3)]
+
+
+async def test_a_beaten_request_is_not_carried_along_by_the_next_ones_words(broadcasts):
+    engine = _AlwaysChorus()
+    _listen(engine)
+    director = _RecordingDirector()
+    server_mod._state.matcher, server_mod._state.director = _FakeMatcher(), director
+    try:
+        await _hear(director, "go to the chorus", 10.0, ends_segment=False)
+        _tap(4, 10.6)
+        await _hear(director, "let's sing it out", 11.5, ends_segment=True)
+    finally:
+        server_mod._state.matcher = server_mod._state.director = None
+    assert engine.asked == ["let's sing it out"]
+    assert director.overrides == []
+
+
+@pytest.mark.parametrize("display, sent", [("full", 0), ("beside", 1)])
+async def test_a_passage_a_tap_beat_does_not_cover_the_slide(broadcasts, display, sent):
+    class Passage:
+        def decide(self, *_a, **_k):
+            return ShowScripture("Psalm 23", display)
+
+    _listen(Passage())
+    _tap(4, 11.0)
+    await _hear(_RecordingDirector(), "go to Psalm 23", 10.0, ends_segment=True)
+    shown = [m for m in broadcasts if m.kind == "show_scripture"]
+    assert [m.after_move for m in shown] == [3] * sent
+
+
+async def test_a_second_services_requests_are_not_dated_by_the_first(broadcasts):
+    _listen(_AlwaysChorus())
+    first, second = _RecordingDirector(), _RecordingDirector()
+    await _hear(first, "go to the chorus", 3000.0, ends_segment=True)
+    await _hear(first, "go to", 3001.0, ends_segment=False)
+    server_mod._state.audio_session = MagicMock()
+    await server_mod_main._stop_audio_session()
+    # tapped before the new session's first health report
+    server_mod._state.person_move = 1
+    server_mod._state.note_hand_move(1)
+    await _hear(second, "go to the chorus", 10.0, ends_segment=True)
+    assert second.overrides == [(0, 3)]
+
+
 async def test_no_action_overrides_nothing_but_still_reports_the_utterance(broadcasts):
     server_mod._state.spoken_instructions_enabled = True
     server_mod._state.utterance_buffer = _FakeUtteranceBuffer(["amen"])

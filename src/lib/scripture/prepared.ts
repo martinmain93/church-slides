@@ -156,24 +156,28 @@ export function useLongPassageAsReading(opts: {
   jumpTo: (itemIdx: number, slideIdx: number) => void;
   /** Reload the setlist and re-sync the AI, as adding a song mid-service does. */
   reload: () => Promise<void>;
+  /** The number of the last person's move: someone moving the screen while
+   * it's added is the newer wish, and it's only added. */
+  lastMove?: () => number;
 }): (passage: ScripturePassage) => boolean {
   const latest = useRef(opts);
   latest.current = opts;
-  const pending = useRef<string | null>(null);
+  const pending = useRef<{ reference: string; asked: number | undefined } | null>(null);
 
   // Go to it once the reloaded setlist has it.
   useEffect(() => {
     if (!pending.current) return;
-    const at = preparedSlideFor(opts.items, pending.current);
+    const at = preparedSlideFor(opts.items, pending.current.reference);
     if (!at) return;
+    const { asked } = pending.current;
     pending.current = null;
-    latest.current.jumpTo(at.itemIdx, at.slideIdx);
+    if (latest.current.lastMove?.() === asked) latest.current.jumpTo(at.itemIdx, at.slideIdx);
   }, [opts.items]);
 
   return (passage) => {
     if (!longerThanOneScreen(passage)) return false;
     const { setlistId, items, itemIdx, reload } = latest.current;
-    pending.current = passage.reference;
+    pending.current = { reference: passage.reference, asked: latest.current.lastMove?.() };
     void (async () => {
       try {
         await addServiceItem(setlistId, "scripture", scriptureFromPassage(passage), {
