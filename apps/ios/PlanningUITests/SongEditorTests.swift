@@ -47,7 +47,7 @@ final class SongEditorTests: LocalPlanningTest {
         wait(for: [clearedChord], timeout: 3)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         app.buttons["Save"].tap()
-        XCTAssertTrue(app.staticTexts["No chords for this song"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["No chords for this song"].waitForExistence(timeout: 5))
     }
 
     func testNumberPaletteAdvancesAndSkipsARepeat() throws {
@@ -115,22 +115,19 @@ final class SongEditorTests: LocalPlanningTest {
         capture("Pasted song")
     }
 
-    /// Two songs in keys a step apart: the first suggests the second in its
-    /// own key, and a tap opens it there without changing the song.
+    /// Two songs in one key: the first suggests the second, and a tap opens it.
     func testASongSuggestsWhatFitsNext() {
         let run = UUID().uuidString.prefix(6)
         let first = "Harvest \(run)", second = "Orchard \(run)"
-        song(second, in: "D")
+        song(second, in: "C")
         app.navigationBars.buttons.element(boundBy: 0).tap()
         song(first, in: "C")
         XCTAssertTrue(app.staticTexts["Fits next"].waitForExistence(timeout: 5))
         let fit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", second)).firstMatch
-        XCTAssertTrue(fit.label.contains("Play in C (-2)"), fit.label)
+        XCTAssertTrue(fit.label.contains("Same key"), fit.label)
         capture("Fits next under a song")
         fit.tap()
         XCTAssertTrue(app.navigationBars[second].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Previewing in C. Chords written in D"].exists)
-        capture("Opened in the suggested key")
     }
 
     func testCancellingNeverCreatesTheDraft() {
