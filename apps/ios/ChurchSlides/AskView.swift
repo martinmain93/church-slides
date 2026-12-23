@@ -156,7 +156,7 @@ struct AskView: View {
     private func send() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         draft = ""
-        let whereAt = WhereAsk(serviceId: router.openServiceId, songId: router.songsPath.last)
+        let whereAt = WhereAsk(serviceId: router.openServiceId, songId: router.songsPath.last?.id)
         Task { await session.send(text, where: whereAt, store: store) }
     }
 }

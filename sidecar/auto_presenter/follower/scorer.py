@@ -262,7 +262,6 @@ class MLXSpanScorer:
         to ~30 s; the encoder runs at this audio's length (a sibling scorer
         per length, sharing the model)."""
         import mlx.core as mx
-        from mlx_whisper.timing import dtw, median_filter
 
         if not words or len(audio_16k) < 16000:
             return None
@@ -273,6 +272,9 @@ class MLXSpanScorer:
             else self._siblings.setdefault(ctx, MLXSpanScorer(self.repo, audio_ctx=ctx))
         )
         model = sib._load()
+        # after the model, whose loading puts the lock round `dtw`
+        from mlx_whisper.timing import dtw, median_filter
+
         xa = sib._encode(audio_16k)
         per = [sib._tok.encode(" " + w) for w in words]
         toks = [t for p in per for t in p]

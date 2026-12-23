@@ -107,7 +107,7 @@ followed well. Left: several at once on a real GPU, and the cost.
 ## "Sounds like you're in C"
 
 Item 4 of [FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), built
-2026-12-22 for the web app, not released.
+2026-12-22 for the web app and 2026-12-23 for the iPhone app, not released.
 
 > As a musician practising in another key than the chart's, I'm offered the
 > chords in the key I'm playing, so I don't have to work them out or stop to
@@ -140,7 +140,14 @@ restart costs practice time. So going over a song again a step or two higher isn
 either: the key button is there for that. Someone who starts Listen in a
 lifted last chorus and stays there 40 seconds is offered its key, wrongly.
 
-**Left:** the iPhone app; the same chip for the leader in a live service;
+**On the iPhone** the rules are in the shared core: how often a chart writes
+each chord (`chord_counts`, held to the web's answers in
+`data/fixtures/chords.json`) and which heard keys are worth offering
+(`crates/core/src/heard_keys.rs`). It has no capo, so that rule isn't there. In
+a service, **Change key** never touches the service's own key. Tried in the
+iOS simulator with a recording in place of the microphone.
+
+**Left:** the same chip for the leader in a live service;
 "Sounds like *Amazing Grace*" for songs outside the set.
 
 ## The next song of a service

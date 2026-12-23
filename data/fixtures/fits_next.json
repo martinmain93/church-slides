@@ -1,0 +1,3909 @@
+{
+ "library": [
+  {
+   "id": "g-slow",
+   "title": "g-slow",
+   "key": "G",
+   "tempo": 72,
+   "time": "4/4",
+   "hasChart": true
+  },
+  {
+   "id": "em",
+   "title": "em",
+   "key": "Em",
+   "tempo": 75,
+   "time": "4/4",
+   "hasChart": true
+  },
+  {
+   "id": "d-fast",
+   "title": "d-fast",
+   "key": "D",
+   "tempo": 140,
+   "time": "4/4",
+   "hasChart": true
+  },
+  {
+   "id": "a",
+   "title": "a",
+   "key": "A",
+   "tempo": 70,
+   "time": "4/4",
+   "hasChart": true
+  },
+  {
+   "id": "a-words",
+   "title": "a-words",
+   "key": "A",
+   "tempo": 70,
+   "time": "4/4",
+   "hasChart": false
+  },
+  {
+   "id": "bb-waltz",
+   "title": "bb-waltz",
+   "key": "Bb",
+   "tempo": 90,
+   "time": "3/4",
+   "hasChart": true
+  },
+  {
+   "id": "f-six",
+   "title": "f-six",
+   "key": "F",
+   "tempo": 88,
+   "time": "6/8",
+   "hasChart": true
+  },
+  {
+   "id": "f#",
+   "title": "f#",
+   "key": "F#",
+   "tempo": 72,
+   "time": "C",
+   "hasChart": true
+  },
+  {
+   "id": "tempo-only",
+   "title": "tempo-only",
+   "key": null,
+   "tempo": 74,
+   "time": null,
+   "hasChart": true
+  },
+  {
+   "id": "time-only",
+   "title": "time-only",
+   "key": null,
+   "tempo": null,
+   "time": "4 / 4",
+   "hasChart": true
+  },
+  {
+   "id": "key-only",
+   "title": "key-only",
+   "key": "C",
+   "tempo": null,
+   "time": null,
+   "hasChart": true
+  },
+  {
+   "id": "nothing",
+   "title": "nothing",
+   "key": null,
+   "tempo": null,
+   "time": null,
+   "hasChart": true
+  },
+  {
+   "id": "odd-key",
+   "title": "odd-key",
+   "key": "nope",
+   "tempo": 73,
+   "time": "common",
+   "hasChart": true
+  },
+  {
+   "id": "cut",
+   "title": "cut",
+   "key": "E",
+   "tempo": 100,
+   "time": "cut",
+   "hasChart": true
+  },
+  {
+   "id": "g-again",
+   "title": "g-again",
+   "key": "G",
+   "tempo": 72,
+   "time": "4/4",
+   "hasChart": true
+  },
+  {
+   "id": "c#m",
+   "title": "c#m",
+   "key": "C#m",
+   "tempo": 68.5,
+   "time": "4/4",
+   "hasChart": true
+  },
+  {
+   "id": "f♯m",
+   "title": "f♯m",
+   "key": "F♯m",
+   "tempo": 73,
+   "time": "4/4",
+   "hasChart": true
+  },
+  {
+   "id": "e♭m",
+   "title": "e♭m",
+   "key": "E♭m",
+   "tempo": 72,
+   "time": "4/4",
+   "hasChart": true
+  }
+ ],
+ "cases": [
+  {
+   "now": {
+    "key": "G",
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Same key, same tempo, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Relative key, same tempo, also 4/4",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo, also 4/4",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo, also 4/4",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo, also 4/4",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), same tempo, also 4/4",
+     "key": "G",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Same key, same tempo",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Relative key, same tempo",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), also 6/8",
+     "key": "G",
+     "semitones": 2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Same key, same tempo",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Relative key, same tempo",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), same tempo",
+     "key": "G",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Same key, same tempo",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Relative key, same tempo",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), same tempo",
+     "key": "G",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "em",
+     "reason": "Relative key, also 4/4",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), also 4/4",
+     "key": "Em",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo, also 6/8",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "em",
+     "reason": "Relative key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo, also 2/2",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "em",
+     "reason": "Relative key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2)",
+     "key": "Em",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "em",
+     "reason": "Relative key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Relative key, also 4/4",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), also 4/4",
+     "key": "G",
+     "semitones": -2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), also 4/4",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Em (+3), also 4/4",
+     "key": "Em",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), also 4/4",
+     "key": "Em",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), also 6/8",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3)",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "em",
+     "reason": "Relative key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Relative key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), also 2/2",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2)",
+     "key": "G",
+     "semitones": -2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1)",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Em (+3)",
+     "key": "Em",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "G",
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Relative key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "c#m",
+     "reason": "Relative key, same tempo, also 4/4",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2), same tempo, also 4/4",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3), same tempo, also 4/4",
+     "key": "E",
+     "semitones": -3
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in C#m (-2), same tempo, also 4/4",
+     "key": "C#m",
+     "semitones": -2
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3), same tempo, also 4/4",
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Close key, same tempo, also 4/4",
+     "key": "F♯m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "c#m",
+     "reason": "Relative key, same tempo",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2), same tempo",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3), same tempo",
+     "key": "E",
+     "semitones": -3
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in C#m (-2), same tempo",
+     "key": "C#m",
+     "semitones": -2
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in E (-1), also 6/8",
+     "key": "E",
+     "semitones": -1
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3), same tempo",
+     "key": "C#m",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "c#m",
+     "reason": "Relative key, same tempo",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2), same tempo",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3), same tempo",
+     "key": "E",
+     "semitones": -3
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in C#m (-2), same tempo",
+     "key": "C#m",
+     "semitones": -2
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3), same tempo",
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Close key, same tempo",
+     "key": "F♯m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "c#m",
+     "reason": "Relative key, same tempo",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2), same tempo",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3), same tempo",
+     "key": "E",
+     "semitones": -3
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in C#m (-2), same tempo",
+     "key": "C#m",
+     "semitones": -2
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3), same tempo",
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Close key, same tempo",
+     "key": "F♯m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Same key, same tempo",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Relative key, also 4/4",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3), also 4/4",
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in E (-1), similar tempo",
+     "key": "E",
+     "semitones": -1
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2), also 4/4",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3), also 4/4",
+     "key": "E",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in E (-1), similar tempo, also 6/8",
+     "key": "E",
+     "semitones": -1
+    },
+    {
+     "id": "cut",
+     "reason": "Same key, same tempo",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Relative key",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3)",
+     "key": "C#m",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Same key, same tempo, also 2/2",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in E (-1), similar tempo",
+     "key": "E",
+     "semitones": -1
+    },
+    {
+     "id": "c#m",
+     "reason": "Relative key",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3)",
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2)",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3)",
+     "key": "E",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Same key, same tempo",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in E (-1), similar tempo",
+     "key": "E",
+     "semitones": -1
+    },
+    {
+     "id": "c#m",
+     "reason": "Relative key",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3)",
+     "key": "C#m",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "c#m",
+     "reason": "Relative key, also 4/4",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3), also 4/4",
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "id": "d-fast",
+     "reason": "Play in E (+2), also 4/4",
+     "key": "E",
+     "semitones": 2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2), also 4/4",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "cut",
+     "reason": "Same key",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3), also 4/4",
+     "key": "E",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in E (-1), also 6/8",
+     "key": "E",
+     "semitones": -1
+    },
+    {
+     "id": "cut",
+     "reason": "Same key",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Relative key",
+     "key": "C#m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Same key, also 2/2",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Relative key",
+     "key": "C#m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in C#m (-3)",
+     "key": "C#m",
+     "semitones": -3
+    },
+    {
+     "id": "d-fast",
+     "reason": "Play in E (+2)",
+     "key": "E",
+     "semitones": 2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in E (-2)",
+     "key": "E",
+     "semitones": -2
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in E (-3)",
+     "key": "E",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E",
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Same key",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Relative key",
+     "key": "C#m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Relative key, same tempo, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Same key, same tempo, also 4/4",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo, also 4/4",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo, also 4/4",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo, also 4/4",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), same tempo, also 4/4",
+     "key": "G",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Relative key, same tempo",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Same key, same tempo",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), also 6/8",
+     "key": "G",
+     "semitones": 2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Relative key, same tempo",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Same key, same tempo",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), same tempo",
+     "key": "G",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Relative key, same tempo",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Same key, same tempo",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), same tempo",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in Em (+1), same tempo",
+     "key": "Em",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), same tempo",
+     "key": "Em",
+     "semitones": -2
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), same tempo",
+     "key": "G",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "em",
+     "reason": "Same key, also 4/4",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), also 4/4",
+     "key": "Em",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo, also 6/8",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "em",
+     "reason": "Same key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo, also 2/2",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "em",
+     "reason": "Same key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2)",
+     "key": "Em",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3), same tempo",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), same tempo",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), similar tempo",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "em",
+     "reason": "Same key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Same key, also 4/4",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2), also 4/4",
+     "key": "G",
+     "semitones": -2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1), also 4/4",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Em (+3), also 4/4",
+     "key": "Em",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Em (-2), also 4/4",
+     "key": "Em",
+     "semitones": -2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in G (+2), also 6/8",
+     "key": "G",
+     "semitones": 2
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in G (-3)",
+     "key": "G",
+     "semitones": -3
+    },
+    {
+     "id": "em",
+     "reason": "Same key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Same key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "cut",
+     "reason": "Play in G (+3), also 2/2",
+     "key": "G",
+     "semitones": 3
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Play in G (-2)",
+     "key": "G",
+     "semitones": -2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in G (+1)",
+     "key": "G",
+     "semitones": 1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Em (+3)",
+     "key": "Em",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Em",
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Same key",
+     "key": "Em",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Relative key",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3), same tempo, also 4/4",
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1), same tempo, also 4/4",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "a",
+     "reason": "Play in Bb (+1), same tempo, also 4/4",
+     "key": "Bb",
+     "semitones": 1
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3), same tempo, also 4/4",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "f#",
+     "reason": "Same tempo, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same tempo, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3), same tempo",
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1), same tempo",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "a",
+     "reason": "Play in Bb (+1), same tempo",
+     "key": "Bb",
+     "semitones": 1
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3), same tempo",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Same key",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Close key, also 6/8",
+     "key": "F",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3), same tempo",
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1), same tempo",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "a",
+     "reason": "Play in Bb (+1), same tempo",
+     "key": "Bb",
+     "semitones": 1
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3), same tempo",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Same key",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Same tempo",
+     "key": "F#",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3), same tempo",
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1), same tempo",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "a",
+     "reason": "Play in Bb (+1), same tempo",
+     "key": "Bb",
+     "semitones": 1
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3), same tempo",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Same key",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Close key",
+     "key": "F",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Same key, same tempo",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3), also 4/4",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1), also 4/4",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3), also 4/4",
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "id": "f-six",
+     "reason": "Close key, similar tempo",
+     "key": "F",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Play in Bb (+1), also 4/4",
+     "key": "Bb",
+     "semitones": 1
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Same key, same tempo",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Close key, similar tempo, also 6/8",
+     "key": "F",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3)",
+     "key": "Gm",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Same key, same tempo",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Close key, similar tempo",
+     "key": "F",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3)",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1)",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "cut",
+     "reason": "Same tempo, also 2/2",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3)",
+     "key": "Bb",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Same key, same tempo",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Close key, similar tempo",
+     "key": "F",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3)",
+     "key": "Gm",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3), also 4/4",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "a",
+     "reason": "Play in Bb (+1), also 4/4",
+     "key": "Bb",
+     "semitones": 1
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3), also 4/4",
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1), also 4/4",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Same key",
+     "key": "Bb",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Same key",
+     "key": "Bb",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Close key, also 6/8",
+     "key": "F",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "em",
+     "reason": "Play in Gm (+3)",
+     "key": "Gm",
+     "semitones": 3
+    },
+    {
+     "id": "a",
+     "reason": "Play in Bb (+1)",
+     "key": "Bb",
+     "semitones": 1
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in Bb (+3)",
+     "key": "Bb",
+     "semitones": 3
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Gm (+1)",
+     "key": "Gm",
+     "semitones": 1
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Same key",
+     "key": "Bb",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Bb",
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Same key",
+     "key": "Bb",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f♯m",
+     "reason": "Same key, same tempo, also 4/4",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key, same tempo, also 4/4",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key, same tempo, also 4/4",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in A (+3), same tempo, also 4/4",
+     "key": "A",
+     "semitones": 3
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in A (+2), same tempo, also 4/4",
+     "key": "A",
+     "semitones": 2
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in F#m (+3), same tempo, also 4/4",
+     "key": "F#m",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f♯m",
+     "reason": "Same key, same tempo",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key, same tempo",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key, same tempo",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in A (+3), same tempo",
+     "key": "A",
+     "semitones": 3
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in A (+2), same tempo",
+     "key": "A",
+     "semitones": 2
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in F#m (+3), same tempo",
+     "key": "F#m",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f♯m",
+     "reason": "Same key, same tempo",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key, same tempo",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key, same tempo",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in A (+3), same tempo",
+     "key": "A",
+     "semitones": 3
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in A (+2), same tempo",
+     "key": "A",
+     "semitones": 2
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in F#m (+3), same tempo",
+     "key": "F#m",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f♯m",
+     "reason": "Same key, same tempo",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key, same tempo",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key, same tempo",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f#",
+     "reason": "Play in A (+3), same tempo",
+     "key": "A",
+     "semitones": 3
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in A (+2), same tempo",
+     "key": "A",
+     "semitones": 2
+    },
+    {
+     "id": "e♭m",
+     "reason": "Play in F#m (+3), same tempo",
+     "key": "F#m",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Close key, same tempo",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key, also 4/4",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key, also 4/4",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key, also 4/4",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in A (-1), same tempo",
+     "key": "A",
+     "semitones": -1
+    },
+    {
+     "id": "em",
+     "reason": "Play in F#m (+2), also 4/4",
+     "key": "F#m",
+     "semitones": 2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in A (-1), same tempo",
+     "key": "A",
+     "semitones": -1
+    },
+    {
+     "id": "cut",
+     "reason": "Close key, same tempo",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "f-six",
+     "reason": "Similar tempo, also 6/8",
+     "key": "F",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Close key, same tempo, also 2/2",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in A (-1), same tempo",
+     "key": "A",
+     "semitones": -1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in F#m (+2)",
+     "key": "F#m",
+     "semitones": 2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in A (-1), same tempo",
+     "key": "A",
+     "semitones": -1
+    },
+    {
+     "id": "cut",
+     "reason": "Close key, same tempo",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in F#m (+2)",
+     "key": "F#m",
+     "semitones": 2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "a",
+     "reason": "Relative key, also 4/4",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key, also 4/4",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key, also 4/4",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in F#m (+2), also 4/4",
+     "key": "F#m",
+     "semitones": 2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in A (+3), also 4/4",
+     "key": "A",
+     "semitones": 3
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in A (+2), also 4/4",
+     "key": "A",
+     "semitones": 2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in A (-1)",
+     "key": "A",
+     "semitones": -1
+    },
+    {
+     "id": "a",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key",
+     "key": "F♯m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "a",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "cut",
+     "reason": "Close key, also 2/2",
+     "key": "E",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in F#m (+2)",
+     "key": "F#m",
+     "semitones": 2
+    },
+    {
+     "id": "f#",
+     "reason": "Play in A (+3)",
+     "key": "A",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "F#m",
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "a",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "a-words",
+     "reason": "Relative key",
+     "key": "A",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same key",
+     "key": "F♯m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Close key, same tempo, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key, same tempo, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3), same tempo, also 4/4",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "d-fast",
+     "reason": "Play in Db (-1), also 4/4",
+     "key": "Db",
+     "semitones": -1
+    },
+    {
+     "id": "g-again",
+     "reason": "Same tempo, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "odd-key",
+     "reason": "Same tempo, also 4/4",
+     "key": "nope",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Close key, same tempo",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key, same tempo",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3), same tempo",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in Db (+3)",
+     "key": "Db",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Close key, same tempo",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key, same tempo",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3), same tempo",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "cut",
+     "reason": "Play in Db (-3), also 2/2",
+     "key": "Db",
+     "semitones": -3
+    },
+    {
+     "id": "d-fast",
+     "reason": "Play in Db (-1)",
+     "key": "Db",
+     "semitones": -1
+    },
+    {
+     "id": "g-again",
+     "reason": "Same tempo",
+     "key": "G",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Close key, same tempo",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key, same tempo",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3), same tempo",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in Db (+3)",
+     "key": "Db",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in Db (-3), same tempo",
+     "key": "Db",
+     "semitones": -3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in Db (+3), same tempo",
+     "key": "Db",
+     "semitones": 3
+    },
+    {
+     "id": "d-fast",
+     "reason": "Play in Db (-1), also 4/4",
+     "key": "Db",
+     "semitones": -1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3), also 4/4",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "f#",
+     "reason": "Close key, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in Db (+3), same tempo",
+     "key": "Db",
+     "semitones": 3
+    },
+    {
+     "id": "cut",
+     "reason": "Play in Db (-3), same tempo",
+     "key": "Db",
+     "semitones": -3
+    },
+    {
+     "id": "f-six",
+     "reason": "Similar tempo, also 6/8",
+     "key": "F",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in Db (-3), same tempo, also 2/2",
+     "key": "Db",
+     "semitones": -3
+    },
+    {
+     "id": "bb-waltz",
+     "reason": "Play in Db (+3), same tempo",
+     "key": "Db",
+     "semitones": 3
+    },
+    {
+     "id": "d-fast",
+     "reason": "Play in Db (-1)",
+     "key": "Db",
+     "semitones": -1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3)",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "f#",
+     "reason": "Close key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key",
+     "key": "E♭m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in Db (+3), same tempo",
+     "key": "Db",
+     "semitones": 3
+    },
+    {
+     "id": "cut",
+     "reason": "Play in Db (-3), same tempo",
+     "key": "Db",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "d-fast",
+     "reason": "Play in Db (-1), also 4/4",
+     "key": "Db",
+     "semitones": -1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3), also 4/4",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "f#",
+     "reason": "Close key, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "cut",
+     "reason": "Play in Db (-3)",
+     "key": "Db",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "bb-waltz",
+     "reason": "Play in Db (+3)",
+     "key": "Db",
+     "semitones": 3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in Db (-3), also 2/2",
+     "key": "Db",
+     "semitones": -3
+    },
+    {
+     "id": "d-fast",
+     "reason": "Play in Db (-1)",
+     "key": "Db",
+     "semitones": -1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Bbm (-3)",
+     "key": "Bbm",
+     "semitones": -3
+    },
+    {
+     "id": "f#",
+     "reason": "Close key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Close key",
+     "key": "E♭m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "Db",
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Relative key, same tempo, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key, same tempo, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in F# (-1), same tempo, also 4/4",
+     "key": "F#",
+     "semitones": -1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Ebm (-3), same tempo, also 4/4",
+     "key": "Ebm",
+     "semitones": -3
+    },
+    {
+     "id": "a",
+     "reason": "Play in F# (-3), same tempo, also 4/4",
+     "key": "F#",
+     "semitones": -3
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1), same tempo, also 4/4",
+     "key": "Ebm",
+     "semitones": -1
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Relative key, same tempo",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key, same tempo",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in F# (-1), same tempo",
+     "key": "F#",
+     "semitones": -1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Ebm (-3), same tempo",
+     "key": "Ebm",
+     "semitones": -3
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in F# (+1), also 6/8",
+     "key": "F#",
+     "semitones": 1
+    },
+    {
+     "id": "a",
+     "reason": "Play in F# (-3), same tempo",
+     "key": "F#",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Relative key, same tempo",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key, same tempo",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in F# (-1), same tempo",
+     "key": "F#",
+     "semitones": -1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Ebm (-3), same tempo",
+     "key": "Ebm",
+     "semitones": -3
+    },
+    {
+     "id": "a",
+     "reason": "Play in F# (-3), same tempo",
+     "key": "F#",
+     "semitones": -3
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1), same tempo",
+     "key": "Ebm",
+     "semitones": -1
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Relative key, same tempo",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key, same tempo",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in F# (-1), same tempo",
+     "key": "F#",
+     "semitones": -1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Ebm (-3), same tempo",
+     "key": "Ebm",
+     "semitones": -3
+    },
+    {
+     "id": "a",
+     "reason": "Play in F# (-3), same tempo",
+     "key": "F#",
+     "semitones": -3
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1), same tempo",
+     "key": "Ebm",
+     "semitones": -1
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in F# (+2), same tempo",
+     "key": "F#",
+     "semitones": 2
+    },
+    {
+     "id": "f#",
+     "reason": "Relative key, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1), also 4/4",
+     "key": "Ebm",
+     "semitones": -1
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in F# (+1), similar tempo",
+     "key": "F#",
+     "semitones": 1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Ebm (-3), also 4/4",
+     "key": "Ebm",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in F# (+1), similar tempo, also 6/8",
+     "key": "F#",
+     "semitones": 1
+    },
+    {
+     "id": "cut",
+     "reason": "Play in F# (+2), same tempo",
+     "key": "F#",
+     "semitones": 2
+    },
+    {
+     "id": "f#",
+     "reason": "Relative key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1)",
+     "key": "Ebm",
+     "semitones": -1
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in F# (+2), same tempo, also 2/2",
+     "key": "F#",
+     "semitones": 2
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in F# (+1), similar tempo",
+     "key": "F#",
+     "semitones": 1
+    },
+    {
+     "id": "f#",
+     "reason": "Relative key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1)",
+     "key": "Ebm",
+     "semitones": -1
+    },
+    {
+     "id": "f♯m",
+     "reason": "Play in Ebm (-3)",
+     "key": "Ebm",
+     "semitones": -3
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Play in F# (+2), same tempo",
+     "key": "F#",
+     "semitones": 2
+    },
+    {
+     "id": "f-six",
+     "reason": "Play in F# (+1), similar tempo",
+     "key": "F#",
+     "semitones": 1
+    },
+    {
+     "id": "f#",
+     "reason": "Relative key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1)",
+     "key": "Ebm",
+     "semitones": -1
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Relative key, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1), also 4/4",
+     "key": "Ebm",
+     "semitones": -1
+    },
+    {
+     "id": "a",
+     "reason": "Play in F# (-3), also 4/4",
+     "key": "F#",
+     "semitones": -3
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in F# (-1), also 4/4",
+     "key": "F#",
+     "semitones": -1
+    },
+    {
+     "id": "c#m",
+     "reason": "Play in Ebm (+2), also 4/4",
+     "key": "Ebm",
+     "semitones": 2
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Play in F# (+1), also 6/8",
+     "key": "F#",
+     "semitones": 1
+    },
+    {
+     "id": "f#",
+     "reason": "Relative key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key",
+     "key": "E♭m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Relative key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "cut",
+     "reason": "Play in F# (+2), also 2/2",
+     "key": "F#",
+     "semitones": 2
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "em",
+     "reason": "Play in Ebm (-1)",
+     "key": "Ebm",
+     "semitones": -1
+    },
+    {
+     "id": "a",
+     "reason": "Play in F# (-3)",
+     "key": "F#",
+     "semitones": -3
+    },
+    {
+     "id": "g-again",
+     "reason": "Play in F# (-1)",
+     "key": "F#",
+     "semitones": -1
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": "E♭m",
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Relative key",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same key",
+     "key": "E♭m",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 72,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Same tempo, also 4/4",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same tempo, also 4/4",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same tempo, also 4/4",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "odd-key",
+     "reason": "Same tempo, also 4/4",
+     "key": "nope",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same tempo, also 4/4",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Same tempo, also 4/4",
+     "key": "A",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 72,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 72,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f#",
+     "reason": "Same tempo",
+     "key": "F#",
+     "semitones": 0
+    },
+    {
+     "id": "g-again",
+     "reason": "Same tempo",
+     "key": "G",
+     "semitones": 0
+    },
+    {
+     "id": "e♭m",
+     "reason": "Same tempo",
+     "key": "E♭m",
+     "semitones": 0
+    },
+    {
+     "id": "odd-key",
+     "reason": "Same tempo",
+     "key": "nope",
+     "semitones": 0
+    },
+    {
+     "id": "f♯m",
+     "reason": "Same tempo",
+     "key": "F♯m",
+     "semitones": 0
+    },
+    {
+     "id": "a",
+     "reason": "Same tempo",
+     "key": "A",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 72,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 95,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 95,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "f-six",
+     "reason": "Similar tempo, also 6/8",
+     "key": "F",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 95,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": [
+    {
+     "id": "cut",
+     "reason": "Same tempo, also 2/2",
+     "key": "E",
+     "semitones": 0
+    }
+   ]
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": 95,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": null,
+    "time": "4/4"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": null,
+    "time": "6/8"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": null,
+    "time": "2/2"
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  },
+  {
+   "now": {
+    "key": null,
+    "tempo": null,
+    "time": null
+   },
+   "leaveOut": [
+    "g-slow"
+   ],
+   "fits": []
+  }
+ ]
+}
