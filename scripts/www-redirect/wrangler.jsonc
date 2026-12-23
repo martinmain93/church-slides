@@ -1,0 +1,9 @@
+// www.churchslides.app sends people to churchslides.app. Deployed once by hand:
+//   pnpm --package=wrangler@4.157.0 dlx wrangler deploy --config scripts/www-redirect/wrangler.jsonc
+{
+  "name": "church-slides-www",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-10",
+  "routes": [{ "pattern": "www.churchslides.app", "custom_domain": true }],
+  "workers_dev": false
+}

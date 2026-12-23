@@ -36,6 +36,8 @@ export interface JumpHoldRequest {
   go: () => void;
   /** Called when the leader says no: put the AI back where the screen is. */
   stop: () => void;
+  /** Called when it's forgotten with no answer: something else moved the screen. */
+  dropped?: () => void;
 }
 
 export interface JumpHoldApi {
@@ -115,7 +117,7 @@ export function useJumpHold(holdMs = JUMP_HOLD_MS): JumpHoldApi {
         return true;
       }
       // A different song (or the first): a fresh countdown for this one.
-      clear();
+      clear()?.dropped?.();
       const id = nextId.current++;
       pending.current = { ...req, id };
       setNotice({ id, title: req.title, words: req.words, durationMs: holdMs });
@@ -142,7 +144,7 @@ export function useJumpHold(holdMs = JUMP_HOLD_MS): JumpHoldApi {
   );
 
   const drop = useCallback(() => {
-    clear();
+    clear()?.dropped?.();
   }, [clear]);
 
   useEffect(() => () => {

@@ -80,7 +80,7 @@ describe("the band page in a hosted room", () => {
     expect(sock.url).toBe("wss://api.churchslides.app/band/v1/live");
     expect(sock.protocols).toEqual(["csb", "csb_secret"]);
     act(() => sock.open());
-    expect(JSON.parse(sock.sent[0]!)).toEqual({ type: "hello", role: "leader" });
+    expect(JSON.parse(sock.sent[0]!)).toEqual({ type: "hello", role: "leader", jumps: true });
 
     act(() => sock.deliver({ type: "welcome", role: "band" }));
     expect(result.current.isLeader).toBe(false);
@@ -136,7 +136,7 @@ describe("a signed-in member on the band page", () => {
     const first = FakeSocket.all[0]!;
     expect(first.url).toBe("wss://api.churchslides.app/live/member?ticket=1");
     act(() => first.open());
-    expect(JSON.parse(first.sent[0]!)).toEqual({ type: "hello", role: "leader" });
+    expect(JSON.parse(first.sent[0]!)).toEqual({ type: "hello", role: "leader", jumps: true });
     vi.useFakeTimers();
     try {
       await act(async () => first.close(4001));

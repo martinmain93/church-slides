@@ -45,6 +45,11 @@ In this order:
 3. **Ask, the rest**: long tasks, help from the docs, fixing lyrics from a
    source, and the smaller agreed points (sections 4–7 of
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
+4. **Help docs**: one set of plain articles behind a help site, its search
+   and Ask's answers, versioned with the app and kept current with each
+   change. Planned 2026-12-22; the site moved to Cloudflare first,
+   the same day. Starts once Ask's help tool lands.
+   [HELP_DOCS](HELP_DOCS.md)
 
 In 0.5.5 (2026-12-22): signing in opens the organization's
 library, and adding people by email.

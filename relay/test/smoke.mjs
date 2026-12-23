@@ -4,7 +4,8 @@
  *
  *   node relay/test/smoke.mjs [base-url] [host-key]
  */
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
+import { request } from "node:http";
 
 const base = process.argv[2] ?? "http://127.0.0.1:8787";
 const hostKey = process.argv[3] ?? "local-dev-host-key";
@@ -91,10 +92,14 @@ leader.send({ type: "hello", role: "leader", pin: "0000" });
 check("wrong PIN refused", (await leader.next((m) => m.type === "welcome")).pinRejected === true);
 leader.send({ type: "command", command: { kind: "go_to_song", itemId: "i1" } });
 check("command without PIN refused", (await leader.next((m) => m.type === "error")).message.includes("PIN"));
-leader.send({ type: "hello", role: "leader", pin: "4321" });
+leader.send({ type: "hello", role: "leader", pin: "4321", jumps: true });
 check("right PIN unlocks the leader", (await leader.next((m) => m.type === "welcome")).role === "leader");
 leader.send({ type: "command", command: { kind: "go_to_song", itemId: "i1" } });
 check("leader command reaches the slides computer", (await host.next((m) => m.type === "command")).command.itemId === "i1");
+check("host told a leader can be asked about a jump", (await host.next((m) => m.type === "clients" && m.leaders === 1)).count === 3);
+host.send({ type: "jump_hold", data: { id: 1 } });
+host.send({ type: "answer", data: { id: "x", ok: true, now: 1 } });
+check("a waiting jump and an answer reach the leader", (await leader.next((m) => m.type === "jump_hold")).data.id === 1 && (await leader.next((m) => m.type === "answer")).data.id === "x");
 leader.send({ type: "library_request" });
 const req = await host.next((m) => m.type === "library_request");
 host.send({ type: "library", to: req.from, data: [{ id: "a" }], part: 0, parts: 2 });
@@ -102,12 +107,34 @@ host.send({ type: "library", to: req.from, data: [{ id: "b" }], part: 1, parts: 
 const p0 = await leader.next((m) => m.type === "library" && m.part === 0);
 const p1 = await leader.next((m) => m.type === "library" && m.part === 1);
 check("library parts reach only the asking leader", p0.data[0].id === "a" && p1.data[0].id === "b" && !late.got.some((m) => m.type === "library"));
+check("other devices see neither", !late.got.some((m) => m.type === "jump_hold" || m.type === "answer"));
 
 // The slides computer reconnects: the old socket is replaced, state survives.
-const host2 = await open(`${ws}/r/${room}/host?hk=${hostKey}&pin=4321`);
+let host2 = await open(`${ws}/r/${room}/host?hk=${hostKey}&pin=4321`);
 await host2.next((m) => m.type === "clients");
 host2.send({ type: "position", data: { itemIdx: 0, slideIdx: 4, itemId: "i1", blankMode: "none" } });
 check("reconnected host keeps driving", (await late.next((m) => m.type === "position" && m.data.slideIdx === 4)).data.slideIdx === 4);
+
+// It drops off the internet: it never answers when its old connection is
+// closed, which stays in the room's list. Local, plain http only.
+if (base.startsWith("http://")) {
+  const gone = await new Promise((resolve, reject) => {
+    const req = request(`${base}/r/${room}/host?hk=${hostKey}&pin=4321`, {
+      headers: { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": randomBytes(16).toString("base64") },
+    });
+    req.on("upgrade", (_res, socket) => resolve(socket)); // and nobody reads or writes it
+    req.on("error", reject);
+    req.end();
+  });
+  const back = await open(`${ws}/r/${room}/host?hk=${hostKey}&pin=4321`);
+  leader.send({ type: "command", command: { kind: "go_to_song", itemId: "back" } });
+  check("a tap reaches the slides computer once it's back", (await back.next((m) => m.type === "command").catch(() => null))?.command.itemId === "back");
+  const joins = await open(`${ws}/r/${room}/ws?k=${key}`).catch(() => null);
+  check("and a new device can join", joins !== null && (await joins.next((m) => m.type === "position")).data.slideIdx === 4);
+  joins?.s.close();
+  gone.destroy();
+  host2 = back;
+}
 
 // End of service.
 host2.send({ type: "close" });

@@ -113,6 +113,8 @@ export interface RecordingSessionApi {
      * question when a spoken request appears not to have been followed.
      */
     source?: "manual" | "override" | "ai" | "voice";
+    /** The number of the last person's move (`core/room.ts`). */
+    move?: number;
   }): void;
   /**
    * Re-sync the matcher's indexed setlist after the operator edits the
@@ -295,7 +297,7 @@ export function useRecordingSession(
   }, [enabled, setlistId]);
 
   const notifySlideChange = useCallback<RecordingSessionApi["notifySlideChange"]>(
-    ({ itemIdx, slideIdx, source = "manual" }) => {
+    ({ itemIdx, slideIdx, source = "manual", move }) => {
       const conn = connRef.current;
       if (!conn) return;
       // A notification: the sidecar records it and returns without replying.
@@ -308,6 +310,7 @@ export function useRecordingSession(
         item_idx: itemIdx,
         slide_idx: slideIdx,
         source,
+        ...(move === undefined ? {} : { move }),
       });
     },
     [],

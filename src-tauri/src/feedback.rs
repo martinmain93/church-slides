@@ -59,7 +59,7 @@ pub fn app_identity() -> AppIdentity {
 
 /// Where the privacy policy lives, and who to email when feedback can't be
 /// sent. The UI opens only these (`open_link`).
-const SITE: &str = "https://church-slides.netlify.app/";
+const SITE: &str = "https://churchslides.app/";
 const FEEDBACK_EMAIL: &str = "martinmain93@gmail.com";
 
 /// Open a page of the app's website, or an email to the developers, in the
@@ -279,10 +279,10 @@ mod tests {
 
     #[test]
     fn opens_only_the_site_and_the_feedback_email() {
-        assert!(link_allowed("https://church-slides.netlify.app/privacy.html"));
+        assert!(link_allowed("https://churchslides.app/privacy"));
         assert!(link_allowed("mailto:martinmain93@gmail.com?body=hello%20there"));
         assert!(!link_allowed("mailto:martinmain93@gmail.com.evil.com"));
-        assert!(!link_allowed("https://church-slides.netlify.app.evil.com/"));
+        assert!(!link_allowed("https://churchslides.app.evil.com/"));
         assert!(!link_allowed("file:///etc/passwd"));
         assert!(link_allowed("http://openhymnal.org/Lyrics/Amazing_Grace-New_Britain.html"));
         assert!(!link_allowed("http://openhymnal.org.evil.com/"));

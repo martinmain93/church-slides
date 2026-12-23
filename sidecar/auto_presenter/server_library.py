@@ -105,11 +105,16 @@ async def apply_imported_song(
     imported: ImportSong,
     *,
     t_seconds: float,
+    after_move: int | None = None,
 ) -> int | None:
     """Append (if needed), re-anchor, and tell the UI.
 
     Returns the item index landed on, or None if the matcher has no setlist.
     """
+    if after_move is None:
+        # Taken now: adding the song takes a moment, and someone may move the
+        # screen meanwhile.
+        after_move = _state.person_move
     setlist = _indexed_setlist(matcher)
     if setlist is None:
         return None
@@ -136,6 +141,7 @@ async def apply_imported_song(
         query=imported.query,
         reason=imported.reason,
         source=source,
+        after_move=after_move,
         replaces_song_id=imported.replaces_song_id,
         maybe=[MaybeSong(song_id=s, title=t) for s, t in imported.maybe],
     ))
@@ -222,6 +228,8 @@ async def observe_off_setlist(
         if screen is not None and 0 <= screen < len(setlist.items)
         else None
     )
+    if getattr(director, "state", None) == "following_human":
+        return  # someone just chose the screen: no new song on top of it
     imported = watcher.observe(
         words=[w.text for w in event.words],
         t_seconds=event.t_end,

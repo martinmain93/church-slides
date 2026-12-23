@@ -12,8 +12,9 @@
  * them.
  */
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { Moves } from "@/core/room";
 import { shouldApplyDecision, useAiDecisions, useLiveAiMode } from "@/lib/aiDecisions";
 import { aiOnMode, type AIMode } from "@/lib/aiPrefs";
 import {
@@ -56,6 +57,7 @@ import {
 import { aiAnchor, aiKinds, aiMayLeave, type ItemKind } from "@/lib/serviceItems";
 import { buildSetlistContent } from "@/lib/setlistContent";
 import { getSharedConnection } from "@/lib/sidecarConnection";
+import { steadyNow } from "@/lib/steadyNow";
 import { recordUsage, ServiceTally } from "@/lib/usage";
 import {
   addSetlistItem,
@@ -68,6 +70,17 @@ import {
 import type { MaybeSong, SetlistContent } from "@/types/generated";
 
 const NO_KINDS: readonly ItemKind[] = [];
+
+/** The way back, for one release: "old" in local storage, and an AI move from
+ * before a person's lands as it did up to 0.5.6. */
+export const SERVICE_RULES_KEY = "service-rules";
+const oldRules = () => {
+  try {
+    return localStorage.getItem(SERVICE_RULES_KEY) === "old";
+  } catch {
+    return false;
+  }
+};
 
 export interface PresentationSessionOptions {
   setlistId: string;
@@ -122,6 +135,16 @@ export interface PresentationSessionApi {
   flowAnchor: FlowAnchor;
   /** By song id: songs the AI may have meant instead of the one it imported. */
   maybeBySong: Record<string, MaybeSong[]>;
+  /** Call as a person moves the screen, before moving it. */
+  personMoved: () => void;
+  /** The number of the last person's move: something they asked for that takes
+   * a while goes ahead only if nobody has moved the screen since. */
+  lastMove: () => number;
+  /** When one was last made by hand (`steadyNow`). */
+  lastMoveAt: () => number;
+  /** Whether a request made out loud may still move the screen: false once a
+   * hand has, after the move it was told of. */
+  voiceStands: (afterMove: number | null | undefined) => boolean;
 }
 
 /**
@@ -169,6 +192,38 @@ export function usePresentationSession(
   const recordingRef = useRef(recording);
   recordingRef.current = recording;
 
+  const [moves] = useState(() => new Moves());
+  const [asBefore] = useState(oldRules);
+  const lastMove = useCallback(() => (asBefore ? 0 : moves.last), [asBefore, moves]);
+  const lastMoveAt = useCallback(() => (asBefore ? Number.NEGATIVE_INFINITY : moves.handAt), [asBefore, moves]);
+  const voiceStands = useCallback(
+    (heard: number | null | undefined) => asBefore || moves.allowsVoice(heard, steadyNow()),
+    [asBefore, moves],
+  );
+  /** Decided, or asked for out loud, since any newer move of a person's. */
+  const stands = (source: "ai" | "voice", heard: number | null | undefined) =>
+    source === "voice" ? voiceStands(heard) : asBefore || moves.allowsAi(heard, steadyNow());
+  const standsRef = useRef(stands);
+  standsRef.current = stands;
+  /** Where the AI has got to in a song it added that isn't in the set yet. */
+  const ahead = useRef<{ itemIdx: number; slideIdx: number } | null>(null);
+  /** The last person's move when the track now followed arrived. */
+  const trackMove = useRef(0);
+  /** Goes up with each `personMoved`, also when they pick the slide that's up. */
+  const [picks, setPicks] = useState(0);
+  const reportedPicks = useRef(0);
+  const pickedBy = useRef<"manual" | "voice">("manual");
+  const picked = useCallback((by: "manual" | "voice") => {
+    moves.person(steadyNow(), by);
+    if (asBefore) return;
+    pickedBy.current = by;
+    jumpHoldRef.current?.drop();
+    pendingImport.current = null;
+    lastFlowPosition.current = null;
+    setPicks((n) => n + 1);
+  }, [asBefore, moves]);
+  const personMoved = useCallback(() => picked("manual"), [picked]);
+
   const lastReportedPosition = useRef<{ itemIdx: number; slideIdx: number } | null>(null);
   //: Tracks the most recent position applied from an AI decision so the
   //: recording-notify effect below can tag it `source="ai"` (and not
@@ -187,11 +242,18 @@ export function usePresentationSession(
   useAiDecisions({
     onDecision: (decision) => {
       if (!shouldApplyDecision(decision, liveAiMode)) return;
+      if (!stands(decision.source, decision.afterMove)) return;
       // In continuous mode the AI moves the column through its word track;
       // the slide engine's switches would fight it. Voice still applies —
       // it is a human asking for a place.
       if (decision.source === "ai" && displayMode === "continuous") return;
       const pos = { itemIdx: decision.itemIdx, slideIdx: decision.slideIdx };
+      // A song the AI has added to its own set, still being added here or
+      // waiting for the leader. Going there now would land on the last song.
+      if (itemCount > 0 && pos.itemIdx >= itemCount) {
+        ahead.current = pos;
+        return;
+      }
       if (
         decision.source === "ai" &&
         !aiMayLeave(itemKindsRef.current, positionRef.current.itemIdx, pos)
@@ -214,7 +276,10 @@ export function usePresentationSession(
       // A spoken move used to be left unclaimed and saved as "manual",
       // which hid every voice request among the operator's clicks.
       if (decision.source === "ai") lastAiPosition.current = pos;
-      else lastVoicePosition.current = pos;
+      else {
+        lastVoicePosition.current = pos;
+        picked("voice");
+      }
       jumpTo(decision.itemIdx, decision.slideIdx);
     },
   });
@@ -223,7 +288,9 @@ export function usePresentationSession(
   // a hand on the keyboard would, so it re-anchors here.
   const stayHere = () => {
     const anchor = aiAnchor(itemKindsRef.current, positionRef.current);
-    if (anchor) recordingRef.current.notifySlideChange({ ...anchor, source: "manual" });
+    // Their answer, though the song on screen carries on.
+    trackMove.current = moves.person(steadyNow());
+    if (anchor) recordingRef.current.notifySlideChange({ ...anchor, source: "manual", move: asBefore ? undefined : moves.last });
   };
   /** Offer a jump to another song to the leader; true when it now waits. */
   const heldSongJump = (
@@ -234,11 +301,12 @@ export function usePresentationSession(
     heard: readonly string[],
     go: () => void,
     stop: () => void = stayHere,
+    dropped?: () => void,
   ): boolean => {
     const from = positionRef.current;
     const here = songForRef.current?.(from.itemIdx);
     if (!isSurprisingSongJump(from, toItemIdx, here?.slideCount ?? 0)) return false;
-    return hold.offer({ key, title, words: heardLine(heard), go, stop });
+    return hold.offer({ key, title, words: heardLine(heard), go, stop, dropped });
   };
   // The last few words heard, for the leader to see why a jump waits.
   const heardWords = useRef<string[]>([]);
@@ -274,7 +342,7 @@ export function usePresentationSession(
   }, [itemIdx, slideIdx]);
 
   // Off-setlist import: persist first, jump once the context has the new item.
-  const pendingImport = useRef<{ itemIdx: number; slideIdx: number; source: "ai" | "voice" } | null>(null);
+  const pendingImport = useRef<{ itemIdx: number; slideIdx: number; asked: number; source: "ai" | "voice" } | null>(null);
   // Bumped when an import has been persisted: a swap keeps the song count,
   // so the jump below can't wait on `itemCount` alone.
   const [importsApplied, setImportsApplied] = useState(0);
@@ -311,6 +379,8 @@ export function usePresentationSession(
   const lastFlowPosition = useRef<{ itemIdx: number; slideIdx: number } | null>(null);
 
   const syncSlideToTrack = (track: FlowTrack) => {
+    // Someone has moved the screen since this track came.
+    if (!asBefore && trackMove.current !== moves.last) return;
     const slides = slidesForRef.current?.(track.itemIdx);
     if (!slides) return;
     const pos = {
@@ -334,9 +404,11 @@ export function usePresentationSession(
       unsub = conn.onMessage("flow_position", (msg) => {
         if (displayModeRef.current !== "continuous") return;
         if (liveAiModeRef.current !== "active") return;
+        if (!standsRef.current("ai", msg.after_move)) return;
         const track = trackFromMessage(msg, Date.now());
         if (!slidesForRef.current?.(track.itemIdx)) return;
         const follow = () => {
+          trackMove.current = moves.last;
           setFlowAnchor({ kind: "track", track });
           syncRef.current(track);
         };
@@ -364,7 +436,7 @@ export function usePresentationSession(
       cancelled = true;
       unsub();
     };
-  }, []);
+  }, [moves]);
 
   // Between updates the track keeps moving, and can carry the column onto
   // the next slide; keep the slide position in step with it.
@@ -391,7 +463,7 @@ export function usePresentationSession(
     // read as the track's doing and leave the column where it was.
     lastFlowPosition.current = null;
     setFlowAnchor({ kind: "slide", itemIdx, slideIdx });
-  }, [itemIdx, slideIdx]);
+  }, [itemIdx, slideIdx, picks]);
 
   useEffect(() => {
     let cancelled = false;
@@ -400,10 +472,21 @@ export function usePresentationSession(
       if (cancelled) return;
       unsub = conn.onMessage("import_library_song", (msg) => {
         if (msg.source !== "voice" && liveAiModeRef.current !== "active") return;
+        // The AI has the song in its own copy of the set already: when it
+        // isn't added after all, send the real one.
+        const notAdded = () =>
+          void getSetlist(setlistId)
+            .then((now) => now && recordingRef.current.updateSetlistContent(buildSetlistContent(now), positionRef.current.itemIdx))
+            .catch(() => undefined);
+        if (!standsRef.current(msg.source ?? "ai", msg.after_move)) return notAdded();
+        if (msg.source === "voice") moves.person(steadyNow(), "voice");
+        ahead.current = null;
         const runImport = () => void (async () => {
+          const asked = moves.last;
           const pending = {
             itemIdx: msg.item_idx,
             slideIdx: msg.slide_idx,
+            asked: msg.item_idx,
             // `source` carries a default on the wire, so codegen types it
             // optional; fall back to the same default the Pydantic model
             // declares rather than widening this ref's type.
@@ -436,7 +519,14 @@ export function usePresentationSession(
             });
             const next = await getSetlist(setlistId);
             if (next) {
-              pendingImport.current = pending;
+              // Someone moved the screen while it was added: it stays there.
+              const going = asBefore || moves.last === asked;
+              // An earlier song the AI had counted may not have been added.
+              if (next.items[pending.itemIdx]?.song?.id !== msg.song_id) {
+                const at = next.items.map((i) => i.song?.id).lastIndexOf(msg.song_id);
+                if (at >= 0) pending.itemIdx = at;
+              }
+              pendingImport.current = going ? pending : null;
               onSetlistMutatedRef.current?.(next);
               setImportsApplied((n) => n + 1);
               // The sidecar appended the song to its own index, but its song
@@ -445,7 +535,10 @@ export function usePresentationSession(
               // the new song, and on it "the name of Jesus" switched the
               // screen to another song's "Jesus the name above" (2026-10-17).
               if (!already) {
-                recordingRef.current.updateSetlistContent(buildSetlistContent(next), msg.item_idx);
+                recordingRef.current.updateSetlistContent(
+                  buildSetlistContent(next),
+                  going ? pending.itemIdx : positionRef.current.itemIdx,
+                );
               }
             }
           } catch (err) {
@@ -468,6 +561,7 @@ export function usePresentationSession(
               if (content) recordingRef.current.updateSetlistContent(content, positionRef.current.itemIdx);
               stayHere();
             },
+            notAdded,
           );
           if (held) return;
         }
@@ -482,7 +576,7 @@ export function usePresentationSession(
       cancelled = true;
       unsub();
     };
-  }, [setlistId]);
+  }, [setlistId, asBefore, moves]);
 
   useEffect(() => {
     let cancelled = false;
@@ -509,12 +603,15 @@ export function usePresentationSession(
     if (!pending) return;
     if (itemCount <= pending.itemIdx) return;
     pendingImport.current = null;
+    if (ahead.current?.itemIdx === pending.asked) pending.slideIdx = ahead.current.slideIdx;
+    ahead.current = null;
     if (pending.source === "ai") {
       lastAiPosition.current = { itemIdx: pending.itemIdx, slideIdx: pending.slideIdx };
     } else {
       // A spoken request is human intent that did not come from the keyboard.
       // Tagging it keeps the display log able to answer "what moved the
       // screen?", which is the first question of every live diagnosis.
+      lastAiPosition.current = null;
       lastVoicePosition.current = {
         itemIdx: pending.itemIdx,
         slideIdx: pending.slideIdx,
@@ -565,9 +662,10 @@ export function usePresentationSession(
   // `following_human`.
   useEffect(() => {
     const last = lastReportedPosition.current;
-    if (last !== null && last.itemIdx === itemIdx && last.slideIdx === slideIdx) {
-      return;
-    }
+    const chosen = picks !== reportedPicks.current;
+    reportedPicks.current = picks;
+    const changed = last === null || last.itemIdx !== itemIdx || last.slideIdx !== slideIdx;
+    if (!changed && !chosen) return;
     const first = last === null;
     lastReportedPosition.current = { itemIdx, slideIdx };
     const at = (r: { itemIdx: number; slideIdx: number } | null) =>
@@ -575,20 +673,24 @@ export function usePresentationSession(
     // "manual" is the fallback, so anything not claimed by the AI or by a
     // spoken request reads as a hand on the keyboard. Claiming precisely is
     // what lets a display log answer "what moved the screen?".
-    const source = at(lastAiPosition.current)
-      ? "ai"
-      : at(lastVoicePosition.current)
-        ? "voice"
-        : "manual";
+    const source = chosen
+      ? pickedBy.current
+      : at(lastAiPosition.current)
+        ? "ai"
+        : at(lastVoicePosition.current)
+          ? "voice"
+          : "manual";
+    // Moved by an edit to the set, say, with nobody having called `personMoved`.
+    if (source === "manual" && !chosen && !first) moves.person(steadyNow());
     // Over a passage or text item the AI is told the next song's start, so
     // it waits there; the recording's display log therefore shows that too.
     const anchor = aiAnchor(itemKindsRef.current, { itemIdx, slideIdx });
-    if (anchor) recording.notifySlideChange({ ...anchor, source });
+    if (anchor) recording.notifySlideChange({ ...anchor, source, move: asBefore ? undefined : moves.last || undefined });
     // The opening slide isn't a change anyone made.
-    tally.slideShown(itemIdx, first ? null : source);
-  }, [recording, itemIdx, slideIdx, tally]);
+    if (changed) tally.slideShown(itemIdx, first ? null : source);
+  }, [recording, itemIdx, slideIdx, picks, moves, tally, asBefore]);
 
-  return { recording, liveAiMode, displayMode, flowAnchor, maybeBySong };
+  return { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands };
 }
 
 /**
