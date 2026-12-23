@@ -6,7 +6,7 @@
 
 import { NoAnswerError, within, type AssistantBackend, type ToolAnswer, type ToolList, type UndoResult } from "@/assistant/backend";
 import { keyCache } from "@/assistant/keyCache";
-import { ApiError, OfflineError, type BrowserSession } from "@/lib/account/browserSignIn";
+import { ApiError, NotMemberError, OfflineError, SignedOutError, type BrowserSession } from "@/lib/account/browserSignIn";
 
 /** A tool answers in a second or two; past this the connection has stalled. */
 const ANSWER_MS = 30_000;
@@ -37,9 +37,9 @@ export function webAssistant(session: BrowserSession, orgId: string, settle?: ()
     call: (name, args, id) =>
       reach(session.api<ToolAnswer>("POST", `${base}/assistant/call`, { name, arguments: args, ...(id ? { call: id } : {}) })).catch((err: unknown) => {
         // Turned away (signed out, not a member, not allowed): nothing was done.
-        // Anything else may have got through first.
-        if (err instanceof NoAnswerError || (err instanceof ApiError && err.status >= 500)) throw err;
-        return { text: err instanceof Error ? err.message : String(err), isError: true };
+        // Anything else (no answer, one cut off part way) may have got through first.
+        if (err instanceof SignedOutError || err instanceof NotMemberError || (err instanceof ApiError && err.status < 500)) return { text: err.message, isError: true };
+        throw err;
       }),
     undo: (records) => reach(session.api<UndoResult>("POST", `${base}/assistant/undo`, { records })),
     ...(settle ? { settle } : {}),

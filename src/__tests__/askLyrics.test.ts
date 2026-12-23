@@ -1,8 +1,19 @@
 import { describe, expect, it } from "vitest";
 
-import { applyEdits, lineChanges, unfoundLines } from "@/assistant/lyrics";
+import { applyEdits, lineChanges, sectionsGone, unfoundLines } from "@/assistant/lyrics";
 
 const SONG = "[Verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n[Chorus]\nI once was lost but now am found\nWas blind but now I see";
+
+describe("sections a change leaves out", () => {
+  it("sees a verse of one-line slides go, and blank lines when there are no labels", () => {
+    const one = "Morning rises over water\n\nSilver branches gently bending";
+    const two = "Evening settles across valleys\n\nQuiet voices softly ending";
+    expect(sectionsGone(`[Verse 1]\n${one}\n\n[Verse 2]\n${two}`, `[Verse 1]\n${one}`)).toEqual([two]);
+    const plain = two.replace("\n\n", "\n");
+    expect(sectionsGone(`${one}\n\n${plain}`, one)).toEqual([plain]);
+    expect(sectionsGone(`[Verse 1]\n${one}`, `[Chorus]\n${one}`)).toEqual([]);
+  });
+});
 
 describe("small edits to a song's words", () => {
   it("makes them all, or none", () => {

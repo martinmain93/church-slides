@@ -887,7 +887,7 @@ function Panel({
                     {pending.title}
                     {pending.name ? ` “${pending.name}”` : ""}?{pending.undoable ? "" : " This can't be undone."}
                   </p>
-                  {pending.detail && <p className="mt-0.5 whitespace-pre-line text-xs text-muted-foreground">{pending.detail}</p>}
+                  {pending.detail && <p className="mt-0.5 max-h-60 overflow-y-auto whitespace-pre-line text-xs text-muted-foreground">{pending.detail}</p>}
                   <div className="mt-2 flex gap-2">
                     <Button variant={pending.undoable ? "default" : "destructive"} size="sm" className="h-auto min-h-11 whitespace-normal text-left [overflow-wrap:anywhere] lg:min-h-8" onClick={() => tapped(pending, true)}>
                       {pending.yes ?? pending.title.split(" ")[0]}

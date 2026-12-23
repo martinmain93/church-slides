@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AskButton, AssistantProvider } from "@/assistant/Assistant";
 import { importForAsk, isDocument, undoCharts } from "@/assistant/attachments";
-import { ApiError, type BrowserSession } from "@/lib/account/browserSignIn";
+import { ApiError, NotMemberError, SignedOutError, type BrowserSession } from "@/lib/account/browserSignIn";
 import { webAssistant } from "@/web/assistant";
 import { Tally } from "@/assistant/localTools";
 import { NoAnswerError, settleSoon, type AssistantBackend, type ToolSpec } from "@/assistant/backend";
@@ -1710,6 +1710,38 @@ describe("when the connection drops", () => {
     expect(b.call.mock.calls[0]).toHaveLength(2);
   });
 
+  it("doesn't say nothing was changed when a change got no answer", async () => {
+    const b = backend();
+    b.call.mockRejectedValueOnce(new Error("lost")).mockResolvedValue({ text: '{"id":"setlist_1","name":"Sunday"}', isError: false });
+    replies = [use("create_setlist", { name: "Sunday" }), use("get_setlist", { id: "setlist_1" }), said("I made Sunday.")];
+    expect((await ask(b, "make a service called Sunday")).text).toBe("I made Sunday.");
+    expect(b.call.mock.calls.map((c) => c[0])).toEqual(["create_setlist", "get_setlist"]);
+  });
+
+  it("Stop while the server says it's busy sends nothing more, and says only that", async () => {
+    const stop = new AbortController();
+    const b = backend();
+    b.call.mockResolvedValue({ text: "Too many requests. Wait a minute and try again.", isError: true });
+    replies = [use("create_setlist", { name: "Sunday" })];
+    const sent = ask(b, "make it", hooks({ signal: stop.signal }));
+    await waitFor(() => expect(b.call).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 20));
+    stop.abort();
+    await expect(sent).rejects.toThrow(/^Stopped\.$/);
+    expect(b.call).toHaveBeenCalledTimes(1);
+  });
+
+  it("an answer cut off part way may have been made", async () => {
+    for (const err of [new SyntaxError("Unexpected end of JSON input"), new TypeError("network error")]) {
+      const b = webAssistant({ api: async () => Promise.reject(err) } as unknown as BrowserSession, "org");
+      await expect(b.call("create_song", {})).rejects.toBe(err);
+    }
+    for (const err of [new SignedOutError("Signed out."), new NotMemberError("Not a member.")]) {
+      const b = webAssistant({ api: async () => Promise.reject(err) } as unknown as BrowserSession, "org");
+      expect(await b.call("create_song", {})).toEqual({ text: err.message, isError: true });
+    }
+  });
+
   it("the web app gives up on an answer that never comes, and passes on a refusal", async () => {
     vi.useFakeTimers();
     const api = vi.fn<(...a: unknown[]) => Promise<unknown>>(never);
@@ -1758,7 +1790,7 @@ describe("what's asked and counted", () => {
     expect(songs.song_a!.body_text).toBe(verses(2));
     confirm.mockClear();
     replies = [cut(), said("Done.")];
-    await ask(backend(), "remove verse 2", hooks({ confirm }));
+    await ask(backend(), "Cut verse 2", hooks({ confirm }));
     expect(confirm).not.toHaveBeenCalled();
     expect(songs.song_a!.body_text).toBe(verses(1));
   });

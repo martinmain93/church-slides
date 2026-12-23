@@ -133,7 +133,7 @@ const WORKING_HERE: Record<string, string> = {
 };
 
 /** The person's own words asking for something to go. */
-const DELETING = /\b(?:delet|remov|merg|eras|clear|get rid|throw|duplicat|combin|bin\b|trash|cancel|scrap|drop|wipe|tak(?:e|ing)\b[^.\n]*\b(?:down|out|off|away)\b)/i;
+const DELETING = /\b(?:delet|remov|merg|eras|clear|get rid|throw|duplicat|combin|cut(?:ting)?\b|bin\b|trash|cancel|scrap|drop|wipe|tak(?:e|ing)\b[^.\n]*\b(?:down|out|off|away)\b)/i;
 
 /** A reply that says a change was made. */
 const CLAIMED = /(?:^|\n)\s*done\s*[.:,–—-]\s*\S|\bI(?:[’']ve| have)?(?: just| now| also)? (?:removed|added|changed|updated|created|deleted|set|moved|fixed|merged|made(?! sure\b)|relabell?ed|renamed|replaced|saved|imported|remembered)\b(?! (?:nothing|no|none|out|aside)\b)/i;
@@ -493,7 +493,7 @@ export class Conversation {
             return { text: said ? `${said}…` : "That was too much to work through at once. Try again, or ask for part of it.", undo, plan: ctx.plan, cut: true };
           }
           // Never "I removed it" when nothing was: once more, then say so.
-          if (!did && !lookedBack && !ABOUT_BEFORE.test(text) && claims(said, text)) {
+          if (!did && !ctx.lost && !lookedBack && !ABOUT_BEFORE.test(text) && claims(said, text)) {
             // (Told to say when, it may have: "On 14 December I made…".)
             if (doubted && EARLIER.test(said)) return { text: said, undo, plan: ctx.plan };
             if (doubted) return { text: `${said}\n\nNothing was changed in the app, though. Try asking again.`, undo, plan: ctx.plan };
@@ -692,7 +692,7 @@ export class Conversation {
       stopIfAsked(hooks.signal);
       if (found.length) {
         const heading = typeof args.title === "string" ? args.title.trim() : "";
-        const yes = await hooks.confirm({ title: `Add these words${heading ? ` as “${heading}”` : ""}`, name: null, detail: words.length > 1200 ? `${words.slice(0, 1200)}…` : words, undoable: true, yes: "Add them" });
+        const yes = await hooks.confirm({ title: `Add these words${heading ? ` as “${heading}”` : ""}`, name: null, detail: words, undoable: true, yes: "Add them" });
         stopIfAsked(hooks.signal);
         if (!yes) return done("Error: the person said no. Nothing was added. Ask them for the words if they want this.");
       }
@@ -753,9 +753,10 @@ export class Conversation {
   }
 
   /** Call a library tool that only reads. The server counts calls by the
-   * minute: over that, wait rather than lose the rest of a long job. */
-  private async call(name: string, args: Record<string, unknown>, signal = this.signal, id?: string): Promise<ToolAnswer> {
-    const once = () => giveUp(id ? this.backend.call(name, args, id) : this.backend.call(name, args), signal);
+   * minute: over that, wait rather than lose the rest of a long job.
+   * `answered`: what stops waiting for an answer, when that isn't Stop itself. */
+  private async call(name: string, args: Record<string, unknown>, signal = this.signal, id?: string, answered = signal): Promise<ToolAnswer> {
+    const once = () => giveUp(id ? this.backend.call(name, args, id) : this.backend.call(name, args), answered);
     for (const wait of [10_000, 25_000, 40_000]) {
       const answer = await once();
       if (!answer.isError || !/^too many requests/i.test(answer.text)) return answer;
@@ -778,23 +779,28 @@ export class Conversation {
     if (signal?.aborted) stop();
     signal?.addEventListener("abort", stop, { once: true });
     let answer: ToolAnswer | undefined;
+    /** Sent, and no answer: it may have been made. */
+    let lost = false;
     try {
       for (let attempt = 0; attempt < (id ? 2 : 1); attempt++) {
-        if (attempt) await pause(1500, grace.signal);
-        answer = await this.call(name, args, grace.signal, id).catch((err: unknown) => {
+        if (attempt) await pause(1500, signal);
+        answer = await this.call(name, args, signal, id, grace.signal).catch((err: unknown) => {
           if (err instanceof StoppedError) throw err;
           return undefined;
         });
-        if ((answer && !answer.unsure) || signal?.aborted) break;
+        if (answer && !answer.unsure) break;
+        lost = true;
+        if (signal?.aborted) break;
       }
     } catch (err) {
-      throw err instanceof StoppedError ? new StoppedError("Stopped. The last change was still on its way, so it may have been made: check it.") : err;
+      throw err instanceof StoppedError && (lost || grace.signal.aborted) ? new StoppedError("Stopped. The last change was still on its way, so it may have been made: check it.") : err;
     } finally {
       clearTimeout(timer);
       signal?.removeEventListener("abort", stop);
     }
     if (answer && !answer.unsure) return answer;
     ctx.unsure = UNSURE[name] ?? "change";
+    ctx.lost = true;
     return { text: "No answer came back, so this may or may not have been done. Look at what's there now (list_setlists, get_setlist, get_song or find_songs) before trying again, and tell the person if you can't be sure.", isError: true };
   }
 
@@ -809,7 +815,7 @@ export class Conversation {
       // A whole verse gone is worth asking about too, unless they said to.
       const gone = sectionsGone(before, next);
       if (!gone.length || (!ctx.filed && DELETING.test(ctx.wanted))) return null;
-      const yes = await ctx.hooks.confirm({ title: `Take ${gone.length === 1 ? "a whole part" : `${gone.length} whole parts`} out of ${title ? `“${title}”` : "the song"}`, name: null, detail: gone.join("\n\n").slice(0, 1200), undoable: true, yes: "Take out" });
+      const yes = await ctx.hooks.confirm({ title: `Take ${gone.length === 1 ? "a whole part" : `${gone.length} whole parts`} out of ${title ? `“${title}”` : "the song"}`, name: null, detail: gone.join("\n\n"), undoable: true, yes: "Take out" });
       stopIfAsked(ctx.hooks.signal);
       if (yes) ctx.original.set(id, next);
       return yes ? null : "Error: the person said no. Nothing was changed. Keep every section, and make only the changes they asked for.";
@@ -1007,6 +1013,7 @@ function soFar(ctx: RunContext): string {
 }
 
 function pause(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new StoppedError());
   return new Promise((resolve, reject) => {
     const stop = () => {
       clearTimeout(timer);

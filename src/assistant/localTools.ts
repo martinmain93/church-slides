@@ -227,6 +227,8 @@ export interface LocalContext {
   made: Map<string, { name: string; date: string | null }>;
   /** What was being made when no answer came: it may be there already. */
   unsure?: string;
+  /** Some change in this request got no answer: "I made it" may well be true. */
+  lost?: boolean;
   /** Which app this is: what the help says depends on it. */
   app: "desktop" | "web";
   /** This device's library made the same as the tools'. */
