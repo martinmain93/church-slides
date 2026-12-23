@@ -21,7 +21,7 @@ import { useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
 import { glideScrollLeft } from "@/lib/band/glide";
 import type { BandSong } from "@/lib/band/protocol";
-import type { ConnectionStatus } from "@/lib/band/useBandConnection";
+import type { ConnectionStatus, Picked } from "@/lib/band/useBandConnection";
 import { chartHasChords, displayKey } from "@/lib/chords/chart";
 import { useGlide, type Glide } from "@/lib/practice/useGlide";
 
@@ -45,6 +45,8 @@ export interface BandChartProps {
   keyNote?: string;
   /** Leader, live: put this slide on the projector. */
   onPickSlide?: (slideIdx: number) => void;
+  /** Leader, live: what was just tapped, until it's on the projector. */
+  picked?: Picked | null;
   /** The strip of the service's songs, to move between them. Live, the
    * leader's: a tap mid-song asks again before leaving. */
   strip?: { onGo: (itemId: string) => void; confirmMidSong?: boolean; onAllSongs?: () => void };
@@ -83,6 +85,7 @@ export function BandChartView({
   onTranspose,
   keyNote,
   onPickSlide,
+  picked = null,
   strip,
   above,
   afterHeader,
@@ -151,6 +154,7 @@ export function BandChartView({
         <SongStrip
           songs={songs}
           currentIdx={songIdx}
+          pickedId={picked && picked.itemId !== song?.itemId ? picked.itemId : undefined}
           midSong={(strip.confirmMidSong ?? false) && midSong}
           onGo={strip.onGo}
           onAllSongs={strip.onAllSongs}
@@ -183,6 +187,7 @@ export function BandChartView({
               shift={song.transpose - prefs.capo}
               showChords={prefs.showChords}
               currentSlide={slideIdx}
+              pickedSlide={picked && picked.itemId === song.itemId ? (picked.slideIdx ?? 0) : undefined}
               onPick={onPickSlide}
             />
           ) : (
@@ -307,12 +312,15 @@ function Header({
 function SongStrip({
   songs,
   currentIdx,
+  pickedId,
   midSong,
   onGo,
   onAllSongs,
 }: {
   songs: BandSong[];
   currentIdx: number;
+  /** Live: the song just tapped, until it's on the projector. */
+  pickedId?: string;
   /** Live, mid-song: a tap asks again before leaving. */
   midSong: boolean;
   onGo: (itemId: string) => void;
@@ -353,7 +361,7 @@ function SongStrip({
               }}
               className={[
                 "min-w-[9em] shrink-0 rounded-lg border px-3 py-2 text-left text-[0.9em] leading-tight",
-                isCurrent ? "border-emerald-500 bg-emerald-500/15" : "border-border bg-muted/30",
+                isCurrent ? "border-emerald-500 bg-emerald-500/15" : s.itemId === pickedId ? "border-emerald-500" : "border-border bg-muted/30",
                 asking ? "border-amber-400 bg-amber-400/20" : "",
               ].join(" ")}
             >

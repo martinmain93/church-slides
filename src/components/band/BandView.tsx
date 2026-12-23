@@ -233,6 +233,7 @@ export function BandView({ member, className }: { member?: MemberView; className
       }
       keyNote={leaderReady ? undefined : "set by the worship leader"}
       onPickSlide={leaderReady && song ? (slideIdx) => conn.send({ kind: "go_to_slide", itemId: song.itemId, slideIdx }) : undefined}
+      picked={leaderReady ? conn.picked : null}
       strip={
         role === "leader" && conn.isLeader && setlist
           ? { onGo: (itemId) => conn.send({ kind: "go_to_song", itemId }), confirmMidSong: true, onAllSongs: () => setSheet("set") }
@@ -314,6 +315,11 @@ export function BandView({ member, className }: { member?: MemberView; className
           {leaderReady && conn.jumpHold && (
             <JumpHoldBar hold={conn.jumpHold} onAnswer={(go) => conn.send({ kind: "jump_answer", id: conn.jumpHold!.id, go })} />
           )}
+          <div role="status">
+            {leaderReady && conn.tapFailed && (
+              <p className="border-t border-amber-500/50 bg-amber-500/15 px-4 py-3 text-[0.95em] font-medium">Didn&apos;t go through. Tap again.</p>
+            )}
+          </div>
           {conn.lastError && <div className="border-t border-destructive bg-destructive/20 px-4 py-2 text-sm">{conn.lastError}</div>}
         </>
       }

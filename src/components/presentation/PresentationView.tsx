@@ -79,7 +79,7 @@ export function PresentationView({
   // Nobody at the laptop: an AI jump to another song waits for the leader's
   // OK on their screen, while one is unlocked (`useBandHost` says).
   const jumpHold = useJumpHold();
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved } = usePresentationSession({
     itemKinds,
     screen: "single",
     displayPref,
@@ -114,7 +114,7 @@ export function PresentationView({
   const look = useScreenLook(ctx.items[state.itemIdx], onScreen.fullscreen && onScreen.passage !== null);
   // What the keyboard and the band leader drive: a person moving the slide
   // takes a full-screen passage down. The AI, fed `actions`, does not.
-  const humanActions = useHumanActions(actions);
+  const humanActions = useHumanActions(actions, personMoved);
   // The screen blanks while nobody is singing, as well as when asked to.
   const screen = useAutoBlank(state.blankMode, liveAiMode === "active", useLiveScripture() !== null);
 

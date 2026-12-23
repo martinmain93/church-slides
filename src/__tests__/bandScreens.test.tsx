@@ -155,7 +155,7 @@ describe("band screen", () => {
   it("follows the operator with chords over lyrics", () => {
     render(<BandView />);
     const sock = connect();
-    expect(JSON.parse(sock.sent[0]!)).toEqual({ type: "hello", role: "band" });
+    expect(JSON.parse(sock.sent[0]!)).toMatchObject({ type: "hello", role: "band" });
     const position: BandPosition = { itemIdx: 0, slideIdx: 1, itemId: "it1", blankMode: "none" };
     act(() => {
       sock.deliver({ type: "setlist", data: setlist });
@@ -259,7 +259,7 @@ describe("band screen", () => {
     expect(results.textContent).toContain("Lantern bright and morning star"); // the matching lyric
     act(() => screen.getByText("Wayfarer's Song").click());
     act(() => screen.getByText("Play next").click());
-    expect(JSON.parse(sock.sent.at(-1)!)).toEqual({ type: "command", command: { kind: "add_song", songId: "s9", when: "next" } });
+    expect(JSON.parse(sock.sent.at(-1)!)).toMatchObject({ type: "command", command: { kind: "add_song", songId: "s9", when: "next" } });
     expect(screen.queryByLabelText("Search the library")).toBeNull();
   });
 
@@ -284,7 +284,7 @@ describe("band screen", () => {
     expect(screen.getAllByTestId("key-choice").find((c) => c.getAttribute("aria-pressed") === "true")!.textContent).toContain("G");
     act(() => choices.find((c) => c.textContent === "Bb")!.click());
     const commands = sock.sent.map((m) => JSON.parse(m)).filter((m) => m.type === "command");
-    expect(commands.at(-1)).toEqual({ type: "command", command: { kind: "set_transpose", itemId: "it1", semitones: 3 } });
+    expect(commands.at(-1)).toMatchObject({ type: "command", command: { kind: "set_transpose", itemId: "it1", semitones: 3 } });
     expect(screen.queryByTestId("key-menu")).toBeNull(); // closes after a pick
   });
 
@@ -312,7 +312,7 @@ describe("band screen", () => {
     window.history.replaceState(null, "", "/leader?pin=1234");
     render(<BandView />);
     const sock = connect();
-    expect(JSON.parse(sock.sent[0]!)).toEqual({ type: "hello", role: "leader", pin: "1234" });
+    expect(JSON.parse(sock.sent[0]!)).toMatchObject({ type: "hello", role: "leader", pin: "1234" });
     act(() => {
       sock.deliver({ type: "welcome", role: "leader" });
       sock.deliver({ type: "setlist", data: setlist });
@@ -324,7 +324,7 @@ describe("band screen", () => {
     expect(commands()).toHaveLength(0); // mid-song: asks first
     expect(second.textContent).toContain("Tap again");
     act(() => second.click());
-    expect(commands()).toEqual([{ type: "command", command: { kind: "go_to_song", itemId: "it2" } }]);
+    expect(commands()).toMatchObject([{ type: "command", command: { kind: "go_to_song", itemId: "it2" } }]);
   });
 
   it("leader: the song strip recenters on the current song at each song change, not each slide", () => {
@@ -363,16 +363,105 @@ describe("band screen", () => {
     expect(document.querySelector("[data-active]")!.getAttribute("role")).toBeNull();
     const sections = document.querySelectorAll("main section");
     act(() => (sections[2] as HTMLElement).click());
-    expect(commands().at(-1)).toEqual({ type: "command", command: { kind: "go_to_slide", itemId: "it1", slideIdx: 2 } });
+    expect(commands().at(-1)).toMatchObject({ type: "command", command: { kind: "go_to_slide", itemId: "it1", slideIdx: 2 } });
 
     act(() => screen.getByTestId("leader-blank").click());
-    expect(commands().at(-1)).toEqual({ type: "command", command: { kind: "set_blank", on: true } });
+    expect(commands().at(-1)).toMatchObject({ type: "command", command: { kind: "set_blank", on: true } });
     act(() => {
       sock.deliver({ type: "position", data: { itemIdx: 0, slideIdx: 2, itemId: "it1", blankMode: "black" } });
     });
     expect(screen.getByTestId("leader-blank")).toHaveTextContent("Show");
     act(() => screen.getByTestId("leader-blank").click());
-    expect(commands().at(-1)).toEqual({ type: "command", command: { kind: "set_blank", on: false } });
+    expect(commands().at(-1)).toMatchObject({ type: "command", command: { kind: "set_blank", on: false } });
+  });
+
+  describe("a leader's tap", () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    const at = (slideIdx: number, n: number, service = "a") => ({
+      type: "position",
+      data: { itemIdx: 0, slideIdx, itemId: "it1", blankMode: "none", service, n },
+    });
+    const failed = () => screen.queryByText("Didn't go through. Tap again.");
+    const marked = () => document.querySelector("[data-waiting]");
+    const tap = (i: number) => act(() => (document.querySelectorAll("main section")[i] as HTMLElement).click());
+
+    function lead(stamped = true) {
+      window.history.replaceState(null, "", "/leader?pin=1234");
+      render(<BandView />);
+      const sock = connect();
+      const sent = () => sock.sent.filter((m) => m !== "ping").map((m) => JSON.parse(m)).filter((m) => m.type === "command").map((m) => m.command);
+      const answer = (cmd: { ask: { id: string } }, ok = true, now = Date.now()) =>
+        act(() => sock.deliver({ type: "answer", data: { id: cmd.ask.id, ok, now } }));
+      act(() => {
+        sock.deliver({ type: "welcome", role: "leader" });
+        sock.deliver({ type: "setlist", data: stamped ? { ...setlist, service: "a", n: 1 } : setlist });
+        sock.deliver(stamped ? at(1, 2) : { type: "position", data: { itemIdx: 0, slideIdx: 1, itemId: "it1", blankMode: "none" } });
+      });
+      return { sock, sent, answer };
+    }
+
+    it("is marked at once, until its slide shows", () => {
+      const { sock, sent, answer } = lead();
+      const [clock] = sent();
+      expect(clock).toMatchObject({ kind: "clock" });
+      answer(clock, true, Date.now() + 90_000);
+      tap(2);
+      expect(marked()).toBe(document.querySelectorAll("main section")[2]);
+      const cmd = sent().at(-1);
+      // dated by the slides computer's clock, a minute and a half ahead
+      expect(cmd).toMatchObject({ kind: "go_to_slide", slideIdx: 2, ask: { at: Date.now() + 90_000 } });
+      answer(cmd);
+      expect(marked()).not.toBeNull();
+      act(() => sock.deliver(at(2, 3)));
+      expect(marked()).toBeNull();
+      act(() => void vi.advanceTimersByTime(5000));
+      expect(failed()).toBeNull();
+    });
+
+    it("says so when it isn't answered in 3 seconds, or is refused", () => {
+      const { sent, answer } = lead();
+      answer(sent()[0]);
+      tap(2);
+      act(() => void vi.advanceTimersByTime(2900));
+      expect(failed()).toBeNull();
+      act(() => void vi.advanceTimersByTime(200));
+      expect(failed()).not.toBeNull();
+      expect(marked()).toBeNull();
+      tap(2);
+      expect(failed()).toBeNull();
+      answer(sent().at(-1), false);
+      expect(failed()).not.toBeNull();
+      act(() => void vi.advanceTimersByTime(7000));
+      expect(failed()).toBeNull();
+    });
+
+    it("says so at once when the connection is down", () => {
+      const { sock } = lead();
+      act(() => sock.close());
+      tap(2);
+      expect(failed()).not.toBeNull();
+      expect(marked()).toBeNull();
+    });
+
+    it("says nothing with a slides computer too old to answer", () => {
+      const { sent } = lead(false);
+      expect(sent()).toEqual([]);
+      tap(2);
+      act(() => void vi.advanceTimersByTime(3100));
+      expect(marked()).toBeNull();
+      expect(failed()).toBeNull();
+    });
+
+    it("drops a slide older than the one shown, but not another service's", () => {
+      const { sock } = lead();
+      const shown = () => [...document.querySelectorAll("main section")].indexOf(document.querySelector("[data-active]")!);
+      act(() => sock.deliver(at(2, 9)));
+      act(() => sock.deliver(at(0, 5)));
+      expect(shown()).toBe(2);
+      act(() => sock.deliver(at(0, 1, "b")));
+      expect(shown()).toBe(0);
+    });
   });
 
   it("band (not leader): slides aren't tappable and there's no blank button", () => {

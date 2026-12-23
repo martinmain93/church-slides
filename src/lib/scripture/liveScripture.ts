@@ -151,14 +151,16 @@ export function useScriptureOnScreen(
  * The presenter actions, as driven by a person: each slide move also takes
  * down a full-screen passage. Give these to the keyboard, the slide grid and
  * the band leader — never to the AI, which follows the song underneath a
- * passage without knowing one is up.
+ * passage without knowing one is up. `moved` is told first (the session's
+ * `personMoved`), so no AI move from before lands on top.
  */
-export function useHumanActions(actions: PresentationActions): PresentationActions {
+export function useHumanActions(actions: PresentationActions, moved?: () => void): PresentationActions {
   return useMemo(() => {
     const human =
       <A extends unknown[]>(move: (...args: A) => void) =>
       (...args: A) => {
         onHumanSlideChange();
+        moved?.();
         move(...args);
       };
     return {
@@ -169,7 +171,7 @@ export function useHumanActions(actions: PresentationActions): PresentationActio
       prevSong: human(actions.prevSong),
       jumpTo: human(actions.jumpTo),
     };
-  }, [actions]);
+  }, [actions, moved]);
 }
 
 /** The translation in use: this service's pick, else the Settings default,

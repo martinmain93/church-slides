@@ -66,6 +66,10 @@ class SlideChangeMessage(_Base):
     #: tracking) because it carries explicit human intent and is worth
     #: telling apart in the UI and the debug panel.
     source: Literal["ai", "override", "manual", "voice"] = "manual"
+    #: The last person's move the engine had heard of when it decided this
+    #: (`RecordSlideChangeNotification.move`). The app refuses one decided
+    #: before a person moved (`src/core/room.ts`).
+    after_move: int | None = None
 
 
 class Word(BaseModel):
@@ -178,6 +182,10 @@ class ImportLibrarySongMessage(_Base):
     query: str = ""
     reason: Literal["spoken", "spontaneous"] = "spontaneous"
     source: Literal["ai", "voice"] = "ai"
+    #: The last person's move the engine had heard of when it decided this
+    #: (`RecordSlideChangeNotification.move`). The app refuses one decided
+    #: before a person moved (`src/core/room.ts`).
+    after_move: int | None = None
     #: Put the song in place of this earlier import (at `item_idx`), not
     #: after the set: the words went against it.
     replaces_song_id: str | None = None
@@ -383,6 +391,10 @@ class FlowPositionMessage(_Base):
     settle_seconds: float = 2.0
     limit: float
     jump: bool = False
+    #: The last person's move the engine had heard of when it decided this
+    #: (`RecordSlideChangeNotification.move`). The app refuses one decided
+    #: before a person moved (`src/core/room.ts`).
+    after_move: int | None = None
     confidence: float = 0.0
 
 
@@ -1053,6 +1065,9 @@ class RecordSlideChangeNotification(_Base):
     #: the keyboard, and telling them apart is the whole question when a
     #: spoken request appears not to have been followed.
     source: Literal["manual", "override", "ai", "voice"] = "manual"
+    #: The number of the last person's move, this one included; the app counts
+    #: them from 1 for each service.
+    move: int | None = None
 
 
 class RecordingSummary(BaseModel):

@@ -219,7 +219,7 @@ describe("the session holds AI jumps to another song", () => {
     act(() => result.current.answer(result.current.notice!.id, false));
     act(() => vi.advanceTimersByTime(JUMP_HOLD_MS * 2));
     expect(jumpTo).not.toHaveBeenCalled();
-    expect(notifySlideChange).toHaveBeenCalledWith({ itemIdx: 0, slideIdx: 2, source: "manual" });
+    expect(notifySlideChange).toHaveBeenCalledWith({ itemIdx: 0, slideIdx: 2, source: "manual", move: 1 });
   });
 
   it("the next song from the last slide goes straight away", async () => {
@@ -349,7 +349,7 @@ describe("in continuous mode (the default with the AI on)", () => {
     act(() => result.current.jumpHold.answer(result.current.jumpHold.notice!.id, false));
     act(() => vi.advanceTimersByTime(JUMP_HOLD_MS * 2));
     expect(jumpTo).not.toHaveBeenCalled();
-    expect(notifySlideChange).toHaveBeenLastCalledWith({ itemIdx: 0, slideIdx: 1, source: "manual" });
+    expect(notifySlideChange).toHaveBeenLastCalledWith({ itemIdx: 0, slideIdx: 1, source: "manual", move: 1 });
   });
 });
 

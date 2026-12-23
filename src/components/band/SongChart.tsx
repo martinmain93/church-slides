@@ -46,6 +46,7 @@ export function SongChart({
   shift = 0,
   showChords,
   currentSlide,
+  pickedSlide,
   onPick,
 }: {
   /** The slides in the order they're sung. */
@@ -56,6 +57,8 @@ export function SongChart({
   showChords: boolean;
   /** Live: the slide on screen, highlighted and kept in view. */
   currentSlide?: number;
+  /** Leader only: the slide just tapped, until it's on the projector. */
+  pickedSlide?: number;
   /** Leader only: put this slide on the projector. */
   onPick?: (slideIdx: number) => void;
 }) {
@@ -89,6 +92,7 @@ export function SongChart({
       {slides.map((slide, i) => {
         const a = aligned[i]!;
         const active = i === currentSlide;
+        const waiting = i === pickedSlide && !active;
         // A plain click, not a pointer-down: a click doesn't fire when the
         // finger was scrolling, so reading down the chart can't move slides.
         const pick =
@@ -106,7 +110,7 @@ export function SongChart({
                 },
               }
             : {};
-        const pickable = onPick && !active ? "cursor-pointer hover:border-border active:bg-muted/50" : "";
+        const pickable = onPick && !active ? `cursor-pointer active:bg-muted/50 ${waiting ? "" : "hover:border-border"}` : "";
         const lines = transposeLines(a.lines, shift, shownKey);
         const blank = isBlankSlide(slide);
         if (blank && a.after.length === 0) {
@@ -120,7 +124,8 @@ export function SongChart({
               }}
               data-active={active || undefined}
               {...pick}
-              className={`scroll-mt-2 rounded-lg border px-3 py-2 text-sm ${active ? "border-emerald-500 bg-emerald-500/10" : "border-dashed border-border text-muted-foreground"} ${pickable}`}
+              className={`scroll-mt-2 rounded-lg border px-3 py-2 text-sm ${active ? "border-emerald-500 bg-emerald-500/10" : waiting ? "border-emerald-500" : "border-dashed border-border text-muted-foreground"} ${pickable}`}
+              data-waiting={waiting || undefined}
             >
               Song start
             </section>
@@ -133,10 +138,11 @@ export function SongChart({
               refs.current[i] = el;
             }}
             data-active={active || undefined}
+            data-waiting={waiting || undefined}
             aria-label={blank ? undefined : sectionLabel(slide.section)}
             {...pick}
             className={`scroll-mt-2 rounded-lg border px-3 py-2 transition-colors ${
-              active ? "border-emerald-500 bg-emerald-500/10" : live ? "border-transparent opacity-80" : "border-transparent"
+              active ? "border-emerald-500 bg-emerald-500/10" : waiting ? "border-emerald-500" : live ? "border-transparent opacity-80" : "border-transparent"
             } ${pickable}`}
           >
             {!blank && (

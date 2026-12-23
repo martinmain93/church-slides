@@ -14,6 +14,7 @@
 
 import type { LibrarySong } from "@/lib/band/librarySearch";
 import type { ChordChart } from "@/lib/chords/chart";
+import type { Answer, Asked, Stamp } from "@/core/room";
 import type { ParsedSection } from "@/lib/parseSong";
 import type { JumpHoldNotice } from "@/lib/presentation/jumpHold";
 import type { BlankMode } from "@/lib/presentation/state";
@@ -33,7 +34,7 @@ export interface BandSong {
   credits?: { ccli: string | null; copyright: string | null };
 }
 
-export interface BandSetlist {
+export interface BandSetlist extends Stamp {
   setlistId: string;
   name: string;
   songs: BandSong[];
@@ -41,7 +42,7 @@ export interface BandSetlist {
   canAddSongs: boolean;
 }
 
-export interface BandPosition {
+export interface BandPosition extends Stamp {
   itemIdx: number;
   slideIdx: number;
   /** Anchors the position to a song even if the setlist was just reordered. */
@@ -62,7 +63,13 @@ export type BandCommand =
    *  `key`: play it in this key in this service ("fits next" moved it). */
   | { kind: "add_song"; songId: string; when: "next" | "now"; key?: string }
   /** The leader's answer to an AI jump that waits for them: go now, or stop. */
-  | { kind: "jump_answer"; id: number; go: boolean };
+  | { kind: "jump_answer"; id: number; go: boolean }
+  /** Nothing to do but answer: tells a leader's page the slides computer's clock. */
+  | { kind: "clock" };
+
+/** A command as it's sent. `ask`: how to answer it, from a page that can show
+ * the answer; the servers in between pass it through. */
+export type AskedCommand = BandCommand & { ask?: Asked };
 
 /** Messages a device receives. */
 export type ServerMessage =
@@ -79,27 +86,42 @@ export type ServerMessage =
   | { type: "hosted"; live: boolean }
   /** An AI jump to another song waiting for the leader; null once it's settled. */
   | { type: "jump_hold"; data: JumpHoldNotice | null }
+  /** The slides computer's answer to a command, to every leader's page: each knows its own by id. */
+  | { type: "answer"; data: Answer }
   /** The library, whole or (through the online relay) in parts 0…parts-1. */
   | { type: "library"; data: LibrarySong[]; part?: number; parts?: number };
 
 /** Messages a device sends. */
 export type ClientMessage =
-  | { type: "hello"; role: "band" | "leader"; pin?: string }
+  /** `jumps`: this page shows "Go now" and "Stop", so an AI jump may wait for it. */
+  | { type: "hello"; role: "band" | "leader"; pin?: string; jumps?: true }
   | { type: "library_request" }
-  | { type: "command"; command: BandCommand };
+  | { type: "command"; command: AskedCommand };
 
 /** Event names the desktop app emits (must match `band.rs`). */
 export const BAND_COMMAND_EVENT = "band://command";
 export const BAND_CLIENTS_EVENT = "band://clients";
 export const BAND_LEADERS_EVENT = "band://leaders";
 
-export function isBandCommand(v: unknown): v is BandCommand {
+/** A command's `ask`, or nothing usable. */
+export function askOf(v: unknown): Asked {
+  const ask = (v as { ask?: unknown } | null)?.ask;
+  if (!ask || typeof ask !== "object") return {};
+  const { id, at } = ask as Record<string, unknown>;
+  return {
+    ...(typeof id === "string" && id.length > 0 && id.length <= 64 ? { id } : {}),
+    ...(typeof at === "number" && Number.isFinite(at) ? { at } : {}),
+  };
+}
+
+export function isBandCommand(v: unknown): v is AskedCommand {
   if (!v || typeof v !== "object") return false;
   const c = v as Record<string, unknown>;
   if (c.kind === "go_to_song") return typeof c.itemId === "string";
   if (c.kind === "go_to_slide") {
     return typeof c.itemId === "string" && Number.isInteger(c.slideIdx) && (c.slideIdx as number) >= 0;
   }
+  if (c.kind === "clock") return true;
   if (c.kind === "set_blank") return typeof c.on === "boolean";
   if (c.kind === "jump_answer") return Number.isInteger(c.id) && typeof c.go === "boolean";
   if (c.kind === "add_song") {

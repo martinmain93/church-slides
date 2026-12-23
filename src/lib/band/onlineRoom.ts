@@ -41,10 +41,12 @@ export interface OnlineRoomState {
   room: { bandUrl: string; leaderUrl: string } | null;
   connection: CloudConnection | "off";
   clients: number;
+  /** Leaders' pages that can show a waiting jump. */
+  leaders: number;
   error: string | null;
 }
 
-let state: OnlineRoomState = { room: null, connection: "off", clients: 0, error: null };
+let state: OnlineRoomState = { room: null, connection: "off", clients: 0, leaders: 0, error: null };
 const listeners = new Set<() => void>();
 let host: CloudHost | null = null;
 let starting: Promise<void> | null = null;
@@ -75,7 +77,7 @@ export const onlineRoom = {
         const r = await cloudRelayNewRoom(pin);
         host = new CloudHost(r.host_socket, {
           onCommand: (c) => commandHandler?.(c),
-          onClients: (clients) => set({ clients }),
+          onClients: (clients, leaders) => set({ clients, leaders }),
           onConnection: (connection) => set({ connection }),
           libraryIndex: bandLibraryIndex,
         });
@@ -95,7 +97,7 @@ export const onlineRoom = {
   stop(): void {
     host?.close(true);
     host = null;
-    set({ room: null, connection: "off", clients: 0 });
+    set({ room: null, connection: "off", clients: 0, leaders: 0 });
   },
 
   /** Replace this computer's room (old links stop working), reopening it if it was open. */
@@ -115,6 +117,10 @@ export const onlineRoom = {
     host?.publish(kind, data);
   },
 
+  tell(kind: "jump_hold" | "answer", data: unknown): void {
+    host?.tell(kind, data);
+  },
+
   /** The service ended; the room stays open for the next one. */
   idle(): void {
     host?.idle();
@@ -130,5 +136,5 @@ export function resetOnlineRoomForTests(): void {
   host = null;
   starting = null;
   commandHandler = null;
-  state = { room: null, connection: "off", clients: 0, error: null };
+  state = { room: null, connection: "off", clients: 0, leaders: 0, error: null };
 }

@@ -535,6 +535,7 @@ async def observe_follower_flow(flow: FlowEvidence) -> None:
             settle_seconds=track.settle_seconds,
             limit=track.limit,
             jump=track.jump,
+            after_move=_state.person_move,
             confidence=track.confidence,
         )
     )

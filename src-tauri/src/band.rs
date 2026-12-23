@@ -286,6 +286,11 @@ impl BandServer {
                 let _ = shared.tx.send(msg.to_string());
                 return Ok(());
             }
+            // An answer to one leader's command: each page knows its own by id.
+            "answer" => {
+                let _ = shared.tx.send(json!({ "type": "answer", "data": payload }).to_string());
+                return Ok(());
+            }
             other => return Err(format!("unknown band snapshot kind {other:?}")),
         };
         let msg = json!({ "type": kind, "data": payload });

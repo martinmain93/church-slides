@@ -130,7 +130,7 @@ describe("usePresentationSession recording notifications", () => {
     notifySlideChange.mockClear();
     rerender({ itemIdx: 0, slideIdx: 2 });
     expect(notifySlideChange).toHaveBeenCalledWith({
-      itemIdx: 0, slideIdx: 2, source: "manual",
+      itemIdx: 0, slideIdx: 2, source: "manual", move: 1,
     });
   });
 
@@ -177,7 +177,7 @@ describe("usePresentationSession recording notifications", () => {
 
     rerender({ itemIdx: 0, slideIdx: 5 });
     expect(notifySlideChange).toHaveBeenCalledWith({
-      itemIdx: 0, slideIdx: 5, source: "voice",
+      itemIdx: 0, slideIdx: 5, source: "voice", move: 1,
     });
   });
 });

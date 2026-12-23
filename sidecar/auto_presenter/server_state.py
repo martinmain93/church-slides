@@ -248,6 +248,8 @@ class _ServerState:
         #: operator window's idea of what is on screen.
         self.last_slide: tuple[int, int] | None = None
         self.last_slide_source: str | None = None
+        #: The last person's move the app has told us of (`protocol.after_move`).
+        self.person_move: int | None = None
         #: Set by `serve(dev_tools=True)`. Production spawn never passes
         #: that flag, so the `auto_presenter.dev` handlers stay unloaded.
         self.dev_tools: bool = False

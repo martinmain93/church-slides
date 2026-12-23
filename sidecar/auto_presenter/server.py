@@ -1341,6 +1341,7 @@ async def _stop_audio_session() -> None:
     _state.audio_session = None
     _state.last_slide = None
     _state.last_slide_source = None
+    _state.person_move = None
     # Matcher + director are scoped to a single session.
     _state.matcher = None
     _state.director = None
@@ -1395,8 +1396,13 @@ def _handle_slide_change(msg: RecordSlideChangeNotification) -> None:
     informational only (they originate from the director itself and
     shouldn't trigger another transition).
     """
+    if msg.move is not None:
+        _state.person_move = msg.move
+    # A person choosing the slide that's already up moves nothing, but the AI
+    # is held like after any other choice.
+    same = (msg.item_idx, msg.slide_idx) == _state.last_slide
     sink = _state.active_recording
-    if sink is not None:
+    if sink is not None and not same:
         sink.record_slide_change(
             item_idx=msg.item_idx, slide_idx=msg.slide_idx, source=msg.source
         )
@@ -1712,6 +1718,7 @@ async def _broadcast_ai_decision(decision: MatcherDecision) -> None:
         slide_idx=decision.slide_idx,
         confidence=decision.confidence,
         source="ai",
+        after_move=_state.person_move,
     )
     await _broadcast(msg)
     if note_ai_move(decision.item_idx, decision.t_seconds):
@@ -2144,6 +2151,7 @@ async def _observe_flow(
             settle_seconds=track.settle_seconds,
             limit=track.limit,
             jump=track.jump,
+            after_move=_state.person_move,
             confidence=track.confidence,
         )
     )

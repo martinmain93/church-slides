@@ -1,0 +1,80 @@
+/** Leaders online: their commands answered, and an AI jump that waits for them. */
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+import { hostedRoom } from "@/lib/band/hostedRoom";
+import { useBandHost } from "@/lib/band/useBandHost";
+import { useJumpHold } from "@/lib/presentation/jumpHold";
+import { buildContext } from "@/lib/presentation/state";
+import { ToastProvider } from "@/lib/toast";
+import type { SetlistDetail } from "@/lib/tauri";
+
+const song = { id: "s1", title: "Song", body_text: "[Verse 1]\nla\n\nlo", slide_order: null };
+const ctx = buildContext({
+  id: "sl", name: "Sunday", created_at: 0, last_used_at: null,
+  items: [{ id: "it1", setlist_id: "sl", kind: "song", order: 0, song_id: "s1", slides_override: null, song }],
+} as unknown as SetlistDetail);
+
+let command: (c: unknown) => void = () => undefined;
+const jumpTo = vi.fn();
+const tell = vi.spyOn(hostedRoom, "tell");
+beforeEach(() => {
+  jumpTo.mockClear();
+  tell.mockClear();
+  vi.spyOn(hostedRoom, "setCommandHandler").mockImplementation((h) => void (command = (h ?? (() => undefined)) as typeof command));
+});
+afterEach(cleanup);
+
+function host() {
+  return renderHook(
+    () => {
+      const jumpHold = useJumpHold();
+      useBandHost({ ctx, itemIdx: 0, slideIdx: 0, blankMode: "none", jumpTo, jumpHold } as never);
+      return jumpHold;
+    },
+    { wrapper: ToastProvider },
+  );
+}
+const answers = () => tell.mock.calls.filter(([kind]) => kind === "answer").map(([, data]) => data);
+
+it("does a command once, says no to a late one or one for a song that's gone, and tells the time", () => {
+  host();
+  const go = { kind: "go_to_slide", itemId: "it1", slideIdx: 1 };
+  act(() => command({ ...go, ask: { id: "a", at: Date.now() } }));
+  act(() => command({ ...go, ask: { id: "a", at: Date.now() } }));
+  act(() => command({ ...go, ask: { id: "b", at: Date.now() - 4000 } }));
+  act(() => command({ kind: "go_to_song", itemId: "gone", ask: { id: "c" } }));
+  act(() => command({ kind: "clock", ask: { id: "d" } }));
+  expect(jumpTo).toHaveBeenCalledTimes(1);
+  expect(answers()).toMatchObject([
+    { id: "a", ok: true },
+    { id: "b", ok: false, why: "late" },
+    { id: "c", ok: false, why: "gone" },
+    { id: "d", ok: true, now: expect.any(Number) },
+  ]);
+  // a page from before this: done, with nobody to answer
+  act(() => command(go));
+  expect(jumpTo).toHaveBeenCalledTimes(2);
+  expect(answers()).toHaveLength(4);
+});
+
+it("lets an AI jump wait only for a leader who's connected", () => {
+  let state = { org: null, connection: "live" as const, clients: 1, leaders: 1 } as ReturnType<typeof hostedRoom.getState>;
+  vi.spyOn(hostedRoom, "getState").mockImplementation(() => state);
+  let changed = () => {};
+  vi.spyOn(hostedRoom, "subscribe").mockImplementation((l) => ((changed = l), () => true));
+  const { result } = host();
+  const go = vi.fn();
+  const ask = () => act(() => void result.current.offer({ key: "s1", title: "Song", words: "la", go, stop: () => undefined }));
+  ask();
+  expect(result.current.notice).not.toBeNull();
+  expect(tell).toHaveBeenLastCalledWith("jump_hold", expect.objectContaining({ title: "Song" }));
+  const id = result.current.notice!.id;
+  act(() => command({ kind: "jump_answer", id, go: true, ask: { id: "e" } }));
+  expect(go).toHaveBeenCalledTimes(1);
+  expect(tell).toHaveBeenCalledWith("jump_hold", null);
+  state = { ...state, connection: "connecting" } as typeof state;
+  act(() => changed());
+  ask();
+  expect(result.current.notice).toBeNull();
+});

@@ -13,6 +13,8 @@
  *    the server, so there's nothing to get out of sync.
  */
 
+import { ulid } from "@/core/ids";
+import { HostClock, isOlder, TAP_WAIT_MS, type Stamp } from "@/core/room";
 import { trustedServer } from "@/lib/band/memberSignIn";
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -25,6 +27,15 @@ import type {
   ClientMessage,
   ServerMessage,
 } from "@/lib/band/protocol";
+
+/** How long "Didn't go through" stays. */
+const FAILED_SHOWN_MS = 6000;
+
+export interface Picked {
+  itemId: string;
+  /** Absent: the start of the song. */
+  slideIdx?: number;
+}
 
 export type ConnectionStatus = "connecting" | "live" | "reconnecting";
 
@@ -51,6 +62,10 @@ export interface BandConnection {
   library: LibrarySong[] | null;
   /** Ask for a fresh copy of the library; the current one stays usable meanwhile. */
   requestLibrary: () => void;
+  /** What the leader tapped and the slides computer hasn't shown yet: a song, or a slide of it. */
+  picked: Picked | null;
+  /** The leader's last tap didn't reach the slides computer in time. */
+  tapFailed: boolean;
   /** An AI jump to another song waiting for the leader's OK; null otherwise. */
   jumpHold: JumpHoldNotice | null;
 }
@@ -146,6 +161,13 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
   const [setlist, setSetlist] = useState<BandSetlist | null>(null);
   const [position, setPosition] = useState<BandPosition | null>(null);
   const [jumpHold, setJumpHold] = useState<JumpHoldNotice | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [tapFailed, setTapFailed] = useState(false);
+  /** Commands not answered yet. Only the last one a person made is shown. */
+  const waiting = useRef(new Map<string, number>());
+  const lastTap = useRef<{ id: string; target: Picked | null } | null>(null);
+  const tapTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const clock = useRef(new HostClock());
   const [idle, setIdle] = useState(false);
   const [isLeader, setIsLeader] = useState(false);
   const [pinRejected, setPinRejected] = useState(false);
@@ -158,12 +180,28 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectNow = useRef<() => void>(() => undefined);
 
+  const waitForTap = useCallback((then: () => void, ms: number) => {
+    clearTimeout(tapTimer.current);
+    tapTimer.current = setTimeout(then, ms);
+  }, []);
+  /** The last tap is over with: done, or it didn't go through. */
+  const settleTap = useCallback((ok: boolean) => {
+    clearTimeout(tapTimer.current);
+    lastTap.current = null;
+    setPicked(null);
+    setTapFailed(!ok);
+    if (!ok) tapTimer.current = setTimeout(() => setTapFailed(false), FAILED_SHOWN_MS);
+  }, []);
+
   useEffect(() => {
     let disposed = false;
     let attempt = 0;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let pinger: ReturnType<typeof setInterval> | undefined;
+    let holdTimer: ReturnType<typeof setTimeout> | undefined;
+    // The newest snapshots shown: one overtaken on the way is dropped.
+    let newest: { setlist: Stamp | null; position: Stamp | null } = { setlist: null, position: null };
     // The leader's library can arrive in parts (the relay limits message size).
     let libraryParts: LibrarySong[][] = [];
 
@@ -236,9 +274,9 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
         // In a hosted room the link decides: ask for leader controls and the
         // room grants them to a leader link.
         const hello: ClientMessage = memberUrl || hostedLink()
-          ? { type: "hello", role: "leader" }
+          ? { type: "hello", role: "leader", jumps: true }
           : role === "leader" && pin
-            ? { type: "hello", role, pin }
+            ? { type: "hello", role, pin, jumps: true }
             : { type: "hello", role: "band" };
         sock.send(JSON.stringify(hello));
       };
@@ -256,19 +294,45 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
           // Slides arriving means the slides computer is back: drop any
           // "isn't connected right now" left from before.
           case "setlist":
+            if (isOlder(msg.data, newest.setlist)) break;
+            newest.setlist = msg.data;
             setSetlist(msg.data);
             setIdle(false);
             setLastError(null);
             break;
-          case "position":
+          case "position": {
+            if (isOlder(msg.data, newest.position)) break;
+            newest.position = msg.data;
             setPosition(msg.data);
+            const target = lastTap.current?.target;
+            if (target && target.itemId === msg.data.itemId && (target.slideIdx ?? 0) === msg.data.slideIdx) settleTap(true);
             setIdle(false);
             setLastError(null);
             break;
-          case "jump_hold":
+          }
+          case "jump_hold": {
             setJumpHold(msg.data);
+            // Should the word that it's settled get lost.
+            clearTimeout(holdTimer);
+            if (msg.data) holdTimer = setTimeout(() => setJumpHold(null), msg.data.durationMs + 2000);
             break;
+          }
+          case "answer": {
+            const sent = waiting.current.get(msg.data.id);
+            if (sent === undefined) break;
+            waiting.current.delete(msg.data.id);
+            clock.current.heard(sent, msg.data.now, Date.now());
+            if (lastTap.current?.id !== msg.data.id) break;
+            if (!msg.data.ok) settleTap(false);
+            // Done: the mark goes as the slide shows, or soon after if
+            // someone else has moved on already.
+            else if (lastTap.current.target) waitForTap(() => settleTap(true), 1000);
+            else settleTap(true);
+            break;
+          }
           case "idle":
+            newest = { setlist: null, position: null };
+            settleTap(true);
             setIdle(true);
             setJumpHold(null);
             setSetlist(null);
@@ -357,6 +421,8 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
       disposed = true;
       clearTimeout(retryTimer);
       clearTimeout(watchdog);
+      clearTimeout(holdTimer);
+      clearTimeout(tapTimer.current);
       clearInterval(pinger);
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", onVisible);
@@ -364,15 +430,57 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
       socketRef.current = null;
       retire(last);
     };
-  }, [role, pin, member]);
+  }, [role, pin, member, settleTap, waitForTap]);
 
-  const send = useCallback((command: BandCommand) => {
-    const sock = socketRef.current;
-    if (!sock || sock.readyState !== WebSocket.OPEN) return false;
-    const msg: ClientMessage = { type: "command", command };
-    sock.send(JSON.stringify(msg));
-    return true;
-  }, []);
+  const send = useCallback(
+    (command: BandCommand) => {
+      const id = ulid();
+      const quiet = command.kind === "clock";
+      if (!quiet) {
+        const target =
+          command.kind === "go_to_slide"
+            ? { itemId: command.itemId, slideIdx: command.slideIdx }
+            : command.kind === "go_to_song"
+              ? { itemId: command.itemId }
+              : null;
+        lastTap.current = { id, target };
+        setPicked(target);
+        setTapFailed(false);
+      }
+      const sock = socketRef.current;
+      if (!sock || sock.readyState !== WebSocket.OPEN) {
+        if (!quiet) settleTap(false);
+        return false;
+      }
+      const now = Date.now();
+      waiting.current.set(id, now);
+      if (waiting.current.size > 50) waiting.current.delete(waiting.current.keys().next().value!);
+      // An older slides computer doesn't answer: the mark goes, and nothing is said.
+      if (!quiet) waitForTap(() => settleTap(!clock.current.known), TAP_WAIT_MS);
+      const msg: ClientMessage = { type: "command", command: { ...command, ask: { id, at: clock.current.at(now) } } };
+      sock.send(JSON.stringify(msg));
+      return true;
+    },
+    [settleTap, waitForTap],
+  );
+
+  // Learn the slides computer's clock, so a tap held up on the way can be
+  // told from a new one. One that doesn't stamp its messages is too old to answer.
+  const service = setlist?.service;
+  useEffect(() => {
+    clock.current = new HostClock();
+  }, [service]);
+  useEffect(() => {
+    if (!isLeader || !service || status !== "live") return;
+    let tries = 0;
+    const ask = () => {
+      if (tries++ >= 5 || (tries > 1 && clock.current.known)) return clearInterval(timer);
+      send({ kind: "clock" });
+    };
+    const timer = setInterval(ask, 2000);
+    ask();
+    return () => clearInterval(timer);
+  }, [isLeader, service, status, send]);
 
   const requestLibrary = useCallback(() => {
     const sock = socketRef.current;
@@ -388,6 +496,8 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
     linkRemoved,
     setlist,
     position,
+    picked,
+    tapFailed,
     idle,
     isLeader,
     pinRejected,

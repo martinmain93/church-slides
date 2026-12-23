@@ -19,6 +19,8 @@ interface Attachment {
   role: "host" | "device";
   id: string;
   leader: boolean;
+  /** Its page can show an AI jump waiting for the leader. */
+  jumps?: boolean;
   /** The device's address (CF-Connecting-IP), for counting wrong PINs. */
   ip?: string;
 }
@@ -66,7 +68,7 @@ export class Room implements DurableObject {
     await this.ctx.storage.deleteAlarm();
 
     if (isHost) {
-      server.send(JSON.stringify({ type: "clients", count: this.ctx.getWebSockets("device").length }));
+      server.send(this.clients());
     } else {
       // Catch the device up before anything else.
       const snapshots = await this.snapshots();
@@ -99,6 +101,12 @@ export class Room implements DurableObject {
         this.broadcast(out);
         return;
       }
+      case "jump_hold":
+      case "answer": {
+        // Only matters now, and only to leaders: not kept.
+        this.broadcast(JSON.stringify({ type: msg.type, data: msg.data }), (att) => att.leader);
+        return;
+      }
       case "idle": {
         await this.clearSnapshots();
         this.broadcast(JSON.stringify({ type: "idle" }));
@@ -124,6 +132,7 @@ export class Room implements DurableObject {
     switch (msg.type) {
       case "hello": {
         if (msg.role !== "leader") {
+          this.setLeader(ws, att, false, false);
           ws.send(JSON.stringify({ type: "welcome", role: "band" }));
           return;
         }
@@ -143,7 +152,7 @@ export class Room implements DurableObject {
           const n = (tries.until !== undefined ? 0 : tries.n) + 1;
           await this.ctx.storage.put(triesKey, n >= PIN_TRIES ? { n, until: Date.now() + PIN_LOCKOUT_MS } : { n });
         }
-        ws.serializeAttachment({ ...att, leader: ok });
+        this.setLeader(ws, att, ok, msg.jumps === true);
         ws.send(JSON.stringify({ type: "welcome", role: ok ? "leader" : "band", pinRejected: !ok }));
         return;
       }
@@ -184,12 +193,25 @@ export class Room implements DurableObject {
   }
 
   private tellHostCount(leaving?: WebSocket): void {
-    const count = this.ctx.getWebSockets("device").filter((d) => d !== leaving && d.readyState === WebSocket.OPEN).length;
-    for (const h of this.ctx.getWebSockets("host")) h.send(JSON.stringify({ type: "clients", count }));
+    const msg = this.clients(leaving);
+    for (const h of this.ctx.getWebSockets("host")) h.send(msg);
   }
 
-  private broadcast(text: string): void {
+  private clients(leaving?: WebSocket): string {
+    const devices = this.ctx.getWebSockets("device").filter((d) => d !== leaving && d.readyState === WebSocket.OPEN);
+    const leaders = devices.filter((d) => (d.deserializeAttachment() as Attachment).jumps).length;
+    return JSON.stringify({ type: "clients", count: devices.length, leaders });
+  }
+
+  private setLeader(ws: WebSocket, att: Attachment, leader: boolean, canJump: boolean): void {
+    const jumps = leader && canJump;
+    ws.serializeAttachment({ ...att, leader, jumps });
+    if (jumps !== (att.jumps ?? false)) this.tellHostCount();
+  }
+
+  private broadcast(text: string, to: (att: Attachment) => boolean = () => true): void {
     for (const d of this.ctx.getWebSockets("device")) {
+      if (!to(d.deserializeAttachment() as Attachment)) continue;
       try {
         d.send(text);
       } catch {

@@ -259,3 +259,52 @@ def test_the_band_really_going_back_is_still_followed():
     # the tracker left slide 2 and came back to it: the watchdog may follow
     back = [d.slide_idx for k in range(1, 41) if (d := engine.tick(t + k * 0.5)) is not None]
     assert engine._displayed == (0, 2) or back == [2]
+
+
+# --- 5. a person's move is numbered -------------------------------------------
+
+
+def test_ai_moves_say_which_of_a_persons_moves_they_came_after(session, monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(server, "learning_slide", lambda *a: None)
+    monkeypatch.setattr(server, "note_operator_move", lambda *_a: False)
+    monkeypatch.setattr(server, "note_ai_move", lambda *_a: False)
+    monkeypatch.setattr(_state, "person_move", None)
+    sent = []
+
+    async def broadcast(msg):
+        sent.append(msg)
+
+    monkeypatch.setattr(server, "_broadcast", broadcast)
+    move = MatcherDecision(item_idx=0, slide_idx=1, t_seconds=1.0, confidence=1.0)
+    asyncio.run(server._broadcast_ai_decision(move))
+    server._handle_slide_change(
+        RecordSlideChangeNotification(item_idx=0, slide_idx=2, source="manual", move=4)
+    )
+    # The AI's own move, reported back, carries the last person's number too.
+    server._handle_slide_change(
+        RecordSlideChangeNotification(item_idx=0, slide_idx=3, source="ai", move=4)
+    )
+    asyncio.run(server._broadcast_ai_decision(move))
+    assert [m.after_move for m in sent] == [None, 4]
+
+
+def test_choosing_the_slide_thats_up_holds_the_ai_and_records_nothing(session, monkeypatch):
+    _engine, director, shown = session
+    monkeypatch.setattr(server, "learning_slide", lambda *a: None)
+    monkeypatch.setattr(server, "note_operator_move", lambda *_a: False)
+    recorded = []
+
+    class Sink:
+        def record_slide_change(self, **kw):
+            recorded.append(kw)
+
+    monkeypatch.setattr(_state, "active_recording", Sink())
+    _state.last_slide = (0, 2)
+    _state.audio_clock = (40.4, time.monotonic())
+    server._handle_slide_change(
+        RecordSlideChangeNotification(item_idx=0, slide_idx=2, source="manual", move=1)
+    )
+    director.on_decision(MatcherDecision(item_idx=0, slide_idx=3, t_seconds=41.7, confidence=1.0))
+    assert not shown and not recorded

@@ -175,7 +175,7 @@ export function OperatorView({
 
   const itemKinds = useMemo(() => ctx.items.map((i) => i.kind), [ctx.items]);
   const displayPref = useDisplayPref();
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong } = usePresentationSession({
+  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved } = usePresentationSession({
     itemKinds,
     screen: "operator",
     displayPref,
@@ -213,7 +213,7 @@ export function OperatorView({
   // What the keyboard, the grid and the band leader drive. A person moving
   // the slide takes a full-screen passage down; the AI (fed `actions` above)
   // does not.
-  const humanActions = useHumanActions(actions);
+  const humanActions = useHumanActions(actions, personMoved);
   // The grid and the arrow keys: moving the slide also lifts a blank screen.
   const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode);
   // A passage asked for (typed or out loud) that the service already has

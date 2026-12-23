@@ -720,9 +720,12 @@ JSON text frames. Either side may send the text `ping`; the server answers
 | `{ "type": "lan", "data": { "band": "http://…/band", "leader": "http://…/leader?pin=…" } }` | Where devices on the building's network can reach the host directly. Band links get `band`, leader links `leader`. |
 | `{ "type": "idle" }` | The service ended; devices wait for the next. |
 | `{ "type": "close" }` | Forget everything, including `lan`. |
+| `{ "type": "jump_hold", "data": … }` | The AI wants to jump to another song and waits a moment for a leader, or `null`: settled. Sent to leaders only, not kept. |
+| `{ "type": "answer", "data": { "id": "…", "ok": true, "now": … } }` | The answer to a command that carried an `ask`. Sent to leaders only, not kept; each page knows its own by `id`. |
 | `{ "type": "library", "to": "…", "data": [...], "part": 0, "parts": 1 }` | A reply to a leader's `library_request`. |
 
-**Room → host**: `{ "type": "clients", "count": 3 }` (devices connected),
+**Room → host**: `{ "type": "clients", "count": 3, "leaders": 1 }` (devices
+connected, and how many are leaders whose `hello` said `jumps`),
 `{ "type": "command", "command": … }` and
 `{ "type": "library_request", "from": "…" }` from a leader link.
 
@@ -731,10 +734,15 @@ JSON text frames. Either side may send the text `ping`; the server answers
 changes. `{ "type": "welcome", "role": "band" | "leader" }` answers `hello`.
 `{ "type": "error", "message": "…" }` refuses a command.
 
-**Device → room**: `{ "type": "hello", "role": "leader" }` (a leader link
-gets the leader's controls; any other link stays a band screen),
+**Device → room**: `{ "type": "hello", "role": "leader", "jumps": true }` (a
+leader link gets the leader's controls; any other link stays a band screen;
+`jumps` says this page can show a `jump_hold`),
 `{ "type": "command", "command": … }` and `{ "type": "library_request" }`
 (leader links only).
+
+Pass commands on whole, with fields and kinds you don't know: a command may
+carry `"ask": { "id": "…", "at": … }`, for the host to answer it once and
+ignore it if it's late (`at` is on the host's clock).
 
 The setlist, position and command shapes are the app's band protocol
 ([`src/lib/band/protocol.ts`](../../src/lib/band/protocol.ts)), the same on the

@@ -32,6 +32,8 @@ export interface AiDecision {
   slideIdx: number;
   confidence: number;
   source: "ai" | "voice";
+  /** The last person's move the engine had heard of (`core/room.ts`). */
+  afterMove?: number | null;
 }
 
 /**
@@ -95,6 +97,7 @@ export function useAiDecisions(opts: {
             slideIdx: msg.slide_idx,
             confidence: msg.confidence ?? 1.0,
             source: msg.source,
+            afterMove: msg.after_move,
           };
           callbackRef.current?.(decision);
         });
