@@ -147,7 +147,21 @@ struct SongView: View {
     /// Words only, chosen once for this device (as the web keeps it).
     @AppStorage("songShowsWords") private var showWords = false
     @State private var keys: SongKeyInfo?
-    @State private var choosingKey = false
+    /// A key being tried: for the song it was asked about, though Listen may
+    /// have moved on to the next one under the sheet.
+    @State private var trying: Trying?
+    /// The song being edited, by its place, likewise.
+    @State private var editedPlace: String?
+
+    private struct Trying: Identifiable {
+        let id = UUID()
+        let songId: String
+        let place: String
+        let chart: SongChart
+        /// The key it goes back to: the service's, else the chart's.
+        let opened: String?
+        let chosen: String?
+    }
 
     /// "Played in G ×6 · A ×2 · last 7 Dec": nothing until there's history.
     private var playedLine: String? {
@@ -195,6 +209,7 @@ struct SongView: View {
                                 // A chart this version can't read stays as it is.
                                 if let keyed = try? chartWithKey(chartJson: original.chartJson, key: key) { start.chartJson = keyed }
                             }
+                            editedPlace = place
                             editor = SongEditorRequest(original: original, start: start, organization: store.organizationId, openChords: true)
                         } label: {
                             Text("No chords for this song").font(.footnote)
@@ -265,7 +280,10 @@ struct SongView: View {
             } else if let chart, !showWords || serviceItem != nil, chart.shownKey != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     // Over the song, not in place of it: Listen carries on.
-                    Button { choosingKey = true } label: {
+                    Button {
+                        let opened = serviceItem?.key ?? chart.writtenKey
+                        trying = Trying(songId: id, place: place, chart: chart, opened: opened, chosen: pickedKey ?? opened)
+                    } label: {
                         HStack(spacing: 4) {
                             KeyBadge(key: pickedKey ?? chart.shownKey ?? chart.writtenKey ?? "C", large: true)
                             if pickedKey != nil {
@@ -287,29 +305,29 @@ struct SongView: View {
                     Button("Edit song", systemImage: "pencil") {
                         do {
                             guard let library = store.library else { return }
+                            editedPlace = place
                             editor = try SongEditorRequest(original: library.editableSong(id: id), organization: store.organizationId, fromService: serviceItem)
                         } catch { openProblem = LibraryStore.text(error) }
                     }
                 }
             }
         }
-        .sheet(isPresented: $choosingKey) {
+        .sheet(item: $trying) { asked in
             NavigationStack {
                 // A preview: it leaves nothing behind.
-                let opened = serviceItem?.key ?? chart?.writtenKey
-                KeyPickerView(songId: id, title: "Preview in…", chosen: pickedKey ?? opened, written: opened) { key in
-                    listener.picking(place, chart)
-                    tried[place] = key
-                    choosingKey = false
+                KeyPickerView(songId: asked.songId, title: "Preview in…", chosen: asked.chosen, written: asked.opened) { key in
+                    listener.picking(asked.place, asked.chart)
+                    tried[asked.place] = key
+                    trying = nil
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { choosingKey = false } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { trying = nil } } }
             }
             .presentationDetents([.medium, .large])
         }
-        .sheet(item: $editor, onDismiss: { tried[place] = nil }) { request in
+        .sheet(item: $editor, onDismiss: endTrying) { request in
             SongEditorView(original: request.original, start: request.start, organization: request.organization, openChords: request.openChords, fromService: request.fromService) { _ in
                 showWords = false
-                tried[place] = nil
+                endTrying()
             }
         }
         .alert("Couldn’t open the song", isPresented: Binding(get: { openProblem != nil }, set: { if !$0 { openProblem = nil } })) {
@@ -328,6 +346,11 @@ struct SongView: View {
     private func tryKey(_ key: String, opened: String?) {
         let back = opened.map { keyFamily(key: $0) == keyFamily(key: key) } ?? false
         tried[place] = back ? nil : key
+    }
+
+    /// The song edited goes back to its own key.
+    private func endTrying() {
+        if let editedPlace { tried[editedPlace] = nil }
     }
 
     /// How far a song's chords are moved on this screen now.

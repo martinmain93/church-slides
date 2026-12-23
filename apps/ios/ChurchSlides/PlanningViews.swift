@@ -739,10 +739,20 @@ struct KeyMenuButton: View {
     let key: String?
     var large = false
     let pick: (String?) -> Void
-    @State private var open = false
+    /// The badge as it was when tapped: with Listen on, the screen under the
+    /// sheet can move to the next song, and the key is still for this one.
+    @State private var asked: Asked?
+
+    private struct Asked: Identifiable {
+        let id = UUID()
+        let songId: String?
+        let written: String?
+        let key: String?
+        let pick: (String?) -> Void
+    }
 
     var body: some View {
-        Button { open = true } label: {
+        Button { asked = Asked(songId: songId, written: written, key: key, pick: pick) } label: {
             Group {
                 if let shown = key ?? written { KeyBadge(key: shown, large: large) }
                 else { Text("Key").font(.caption).foregroundStyle(.secondary) }
@@ -751,13 +761,13 @@ struct KeyMenuButton: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Key \(key ?? written ?? "not set"). Change it")
-        .sheet(isPresented: $open) {
+        .sheet(item: $asked) { asked in
             NavigationStack {
-                KeyPickerView(songId: songId, title: "Key for this service", chosen: key ?? written, written: written) { picked in
-                    pick(picked)
-                    open = false
+                KeyPickerView(songId: asked.songId, title: "Key for this service", chosen: asked.key ?? asked.written, written: asked.written) { picked in
+                    asked.pick(picked)
+                    self.asked = nil
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { open = false } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { self.asked = nil } } }
             }
             .presentationDetents([.medium, .large])
         }

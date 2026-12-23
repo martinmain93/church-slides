@@ -146,9 +146,10 @@ final class PracticeListener {
         keysChanged += 1
     }
 
-    /// Another key is about to be picked by hand, which answers too.
+    /// Another key is about to be picked by hand, which answers too while
+    /// listening.
     func picking(_ itemId: String, _ chart: SongChart?) {
-        guard let chart else { return }
+        guard on, let chart else { return }
         keys.picked(item: itemId, shown: chart.shift, chords: chart.chordCounts)
         keysChanged += 1
     }

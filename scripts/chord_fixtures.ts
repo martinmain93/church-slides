@@ -73,9 +73,10 @@ export function fitsNextFixtures() {
     song("a-words", "A", 70, "4/4", false), song("bb-waltz", "Bb", 90, "3/4"), song("f-six", "F", 88, "6/8"), song("f#", "F#", 72, "C"),
     song("tempo-only", null, 74, null), song("time-only", null, null, "4 / 4"), song("key-only", "C", null, null), song("nothing", null, null, null),
     song("odd-key", "nope", 73, "common"), song("cut", "E", 100, "cut"), song("g-again", "G", 72, "4/4"), song("c#m", "C#m", 68.5, "4/4"),
+    song("f♯m", "F♯m", 73, "4/4"), song("e♭m", "E♭m", 72, "4/4"),
   ].map((s, i, all) => ({ ...s, uses: all.length - i }));
   const now = [];
-  for (const key of ["G", "E", "Em", "Bb", "F#m", "Db", null]) for (const tempo of [72, 95, null]) for (const time of ["4/4", "6/8", "2/2", null]) now.push({ key, tempo, time });
+  for (const key of ["G", "E", "Em", "Bb", "F#m", "Db", "E♭m", null]) for (const tempo of [72, 95, null]) for (const time of ["4/4", "6/8", "2/2", null]) now.push({ key, tempo, time });
   return {
     library: library.map(({ uses: _uses, ...s }) => s),
     cases: now.map((n) => ({
