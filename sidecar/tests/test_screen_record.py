@@ -278,7 +278,7 @@ def test_ai_moves_say_which_of_a_persons_moves_they_came_after(session, monkeypa
 
     monkeypatch.setattr(server, "_broadcast", broadcast)
     move = MatcherDecision(item_idx=0, slide_idx=1, t_seconds=1.0, confidence=1.0)
-    asyncio.run(server._broadcast_ai_decision(move))
+    asyncio.run(server._broadcast_ai_decision(move, _state.person_move))
     server._handle_slide_change(
         RecordSlideChangeNotification(item_idx=0, slide_idx=2, source="manual", move=4)
     )
@@ -286,7 +286,7 @@ def test_ai_moves_say_which_of_a_persons_moves_they_came_after(session, monkeypa
     server._handle_slide_change(
         RecordSlideChangeNotification(item_idx=0, slide_idx=3, source="ai", move=4)
     )
-    asyncio.run(server._broadcast_ai_decision(move))
+    asyncio.run(server._broadcast_ai_decision(move, _state.person_move))
     assert [m.after_move for m in sent] == [None, 4]
 
 
@@ -297,6 +297,8 @@ def test_choosing_the_slide_thats_up_holds_the_ai_and_records_nothing(session, m
     recorded = []
 
     class Sink:
+        last_slide = (0, 2)
+
         def record_slide_change(self, **kw):
             recorded.append(kw)
 
@@ -308,3 +310,11 @@ def test_choosing_the_slide_thats_up_holds_the_ai_and_records_nothing(session, m
     )
     director.on_decision(MatcherDecision(item_idx=0, slide_idx=3, t_seconds=41.7, confidence=1.0))
     assert not shown and not recorded
+
+
+def test_a_person_changing_song_lifts_the_lost_song_blank(session):
+    from auto_presenter.server_follower import note_operator_move
+
+    _state.song_lost = True
+    assert note_operator_move(1)
+    assert not _state.song_lost

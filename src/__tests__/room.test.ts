@@ -41,16 +41,18 @@ describe("a leader's command", () => {
 });
 
 describe("the slides computer's clock", () => {
-  it("is the quickest answer's, and slow ones don't count", () => {
+  it("is the quickest answer's of the last minute", () => {
     const c = new HostClock();
-    c.heard(0, 50_000, 4000);
-    expect(c.known).toBe(false);
+    c.heard(0, 52_000, 4000);
+    expect(c.at(0)).toBe(50_000);
     c.heard(1000, 51_100, 1200);
     expect(c.at(2000)).toBe(52_000);
     c.heard(3000, 53_900, 3900);
     expect(c.at(2000)).toBe(52_000);
     c.heard(5000, 55_010, 5020);
     expect(c.at(5000)).toBe(55_000);
+    c.heard(70_000, 125_100, 70_200);
+    expect(c.at(70_000)).toBe(125_000);
   });
 });
 

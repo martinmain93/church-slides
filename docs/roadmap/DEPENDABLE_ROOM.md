@@ -115,6 +115,8 @@ The server is released before the app, as with every step.
 - `src/__tests__/serviceRules.test.tsx` plays messages through the app's real
   controller and session. With `SERVICE_TRACES`, it plays recorded services
   through the old rules and the new.
+- **What the microphone heard stays in the building.** The question on a
+  leader's page there shows the last few words; online it names only the song.
 - **Going back:** `localStorage.setItem("service-rules", "old")` in the app,
   then start the service again. It undoes the part that moves the screen;
   the leader's marks and answers stay. Remove it one release after this one.

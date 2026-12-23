@@ -77,6 +77,8 @@ struct Shared {
     /// for the leader. Kept so a leader who reconnects mid-countdown sees it.
     jump_hold: Mutex<Option<Value>>,
     tx: broadcast::Sender<String>,
+    /// Only for unlocked leaders: a waiting AI jump, and answers to commands.
+    leader_tx: broadcast::Sender<String>,
     clients: AtomicUsize,
     leaders: AtomicUsize,
     /// Wrong leader PINs per device address (`PinGuard`).
@@ -214,6 +216,7 @@ impl BandServer {
         };
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let (tx, _) = broadcast::channel(64);
+        let (leader_tx, _) = broadcast::channel(64);
         let pin = stored_pin(&app.state::<Arc<Db>>());
         let shared = Arc::new(Shared {
             app,
@@ -224,6 +227,7 @@ impl BandServer {
             hosted: Mutex::new(None),
             jump_hold: Mutex::new(None),
             tx,
+            leader_tx,
             clients: AtomicUsize::new(0),
             leaders: AtomicUsize::new(0),
             pins: Mutex::new(PinGuard::default()),
@@ -283,12 +287,12 @@ impl BandServer {
             "jump_hold" => {
                 let msg = json!({ "type": "jump_hold", "data": payload });
                 *shared.jump_hold.lock().unwrap() = if payload.is_null() { None } else { Some(msg.clone()) };
-                let _ = shared.tx.send(msg.to_string());
+                let _ = shared.leader_tx.send(msg.to_string());
                 return Ok(());
             }
             // An answer to one leader's command: each page knows its own by id.
             "answer" => {
-                let _ = shared.tx.send(json!({ "type": "answer", "data": payload }).to_string());
+                let _ = shared.leader_tx.send(json!({ "type": "answer", "data": payload }).to_string());
                 return Ok(());
             }
             other => return Err(format!("unknown band snapshot kind {other:?}")),
@@ -412,6 +416,7 @@ async fn client_session(mut socket: WebSocket, shared: Arc<Shared>, from: IpAddr
     shared.clients.fetch_add(1, Ordering::Relaxed);
     emit_clients(&shared);
     let mut rx = shared.tx.subscribe();
+    let mut leader_rx = shared.leader_tx.subscribe();
     let mut leader = false;
 
     // Catch the device up before anything else.
@@ -424,8 +429,7 @@ async fn client_session(mut socket: WebSocket, shared: Arc<Shared>, from: IpAddr
         ok = socket.send(Message::Text(json!({ "type": "idle" }).to_string())).await.is_ok();
     }
     let hosted = shared.hosted.lock().unwrap().clone();
-    let held = shared.jump_hold.lock().unwrap().clone();
-    for msg in snapshot.into_iter().chain(hosted).chain(held) {
+    for msg in snapshot.into_iter().chain(hosted) {
         if !ok {
             break;
         }
@@ -448,6 +452,12 @@ async fn client_session(mut socket: WebSocket, shared: Arc<Shared>, from: IpAddr
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
             },
+            // Read by every device, so none falls behind; sent to leaders.
+            out = leader_rx.recv() => match out {
+                Ok(text) if leader => ok = socket.send(Message::Text(text)).await.is_ok(),
+                Ok(_) | Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => break,
+            },
             incoming = socket.recv() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     let was_leader = leader;
@@ -455,6 +465,12 @@ async fn client_session(mut socket: WebSocket, shared: Arc<Shared>, from: IpAddr
                     set_leader(&shared, was_leader, leader);
                     if let Some(r) = reply {
                         ok = socket.send(Message::Text(r.to_string())).await.is_ok();
+                    }
+                    if ok && leader && !was_leader {
+                        let held = shared.jump_hold.lock().unwrap().clone();
+                        if let Some(m) = held {
+                            ok = socket.send(Message::Text(m.to_string())).await.is_ok();
+                        }
                     }
                 }
                 Some(Ok(Message::Close(_))) | None | Some(Err(_)) => break,

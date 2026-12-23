@@ -11,6 +11,7 @@
  */
 
 import { ulid } from "@/core/ids";
+import { steadyNow } from "@/lib/steadyNow";
 import { Commands, type Answer } from "@/core/room";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -265,8 +266,10 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
   const holdNotice = jumpHold?.notice ?? null;
   useEffect(() => {
     if (info !== null) void bandPublish("jump_hold", holdNotice).catch(() => undefined);
-    onlineRoom.tell("jump_hold", holdNotice);
-    hostedRoom.tell("jump_hold", holdNotice);
+    // What the microphone heard stays in the building: online, only the song.
+    const online = holdNotice && { ...holdNotice, words: "" };
+    onlineRoom.tell("jump_hold", online);
+    hostedRoom.tell("jump_hold", online);
   }, [info, holdNotice]);
   const jumpHoldRef = useRef(jumpHold);
   jumpHoldRef.current = jumpHold;
@@ -418,15 +421,15 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     const ask = askOf(payload);
     const answer = (ok: boolean, why?: Answer["why"]) => {
       if (!ask.id) return;
-      const data: Answer = { id: ask.id, ok, now: Date.now(), ...(why ? { why } : {}) };
+      const data: Answer = { id: ask.id, ok, now: steadyNow(), ...(why ? { why } : {}) };
       if (localRunning) void bandPublish("answer", data).catch(() => undefined);
       onlineRoom.tell("answer", data);
       hostedRoom.tell("answer", data);
     };
-    const taken = commands.take(ask, Date.now());
+    if (payload.kind === "clock") return answer(true);
+    const taken = commands.take(ask, steadyNow());
     if (taken === "repeat") return;
     if (taken === "late") return answer(false, "late");
-    if (payload.kind === "clock") return answer(true);
     if (payload.kind === "jump_answer") {
       jumpHoldRef.current?.answer(payload.id, payload.go);
       return answer(true);
@@ -435,6 +438,7 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     if (action === null) return answer(false, "gone");
     if (action.type !== "add") answer(true);
     if (action?.type === "jump") {
+      setPendingJumpItemId(null); // a newer wish than "add it and go"
       jumpToRef.current(action.itemIdx, action.slideIdx);
     } else if (action?.type === "blank") {
       // "Blank" means black; "show" clears whichever blank is up (the
@@ -442,6 +446,9 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
       const current = blankModeRef.current;
       if (action.on && current !== "black") toggleBlankRef.current?.("black");
       else if (!action.on && current !== "none") toggleBlankRef.current?.(current);
+      // Two taps can come together after a stall: the second must see what
+      // the first did, or it would undo it.
+      blankModeRef.current = action.on ? "black" : "none";
     } else if (action?.type === "transpose") {
       // Kept as the song's key for this service when the chart says what key
       // it's in; otherwise only for as long as the service runs.
@@ -457,8 +464,8 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     } else if (action?.type === "add") {
       const add = addSongRef.current;
       if (!add) return answer(false, "gone");
-      answer(true);
       void add(action.songId).then((newItemId) => {
+        answer(newItemId !== null, newItemId === null ? "gone" : undefined);
         // "Fits next" moved it: keep that key with the setlist, like a badge change.
         if (newItemId && action.key) setKeyRef.current?.(newItemId, action.key);
         if (newItemId && action.goNow) setPendingJumpItemId(newItemId);

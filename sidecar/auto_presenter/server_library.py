@@ -105,14 +105,16 @@ async def apply_imported_song(
     imported: ImportSong,
     *,
     t_seconds: float,
+    after_move: int | None = None,
 ) -> int | None:
     """Append (if needed), re-anchor, and tell the UI.
 
     Returns the item index landed on, or None if the matcher has no setlist.
     """
-    # Taken now: adding the song takes a moment, and someone may move the
-    # screen meanwhile.
-    after_move = _state.person_move
+    if after_move is None:
+        # Taken now: adding the song takes a moment, and someone may move the
+        # screen meanwhile.
+        after_move = _state.person_move
     setlist = _indexed_setlist(matcher)
     if setlist is None:
         return None

@@ -173,12 +173,32 @@ describe.each(["slide", "continuous"] as const)("on a %s display", (display) => 
     rerender({ ctx: buildContext(detail(4)) });
     await wait(0);
     expect(at()).toEqual([1, 1]);
+    expect(resync).toHaveBeenLastCalledWith(expect.anything(), 1); // the engine is told so too
     // and one from before their move isn't added at all: the engine gets the set as it is
     resync.mockClear();
     library.add = () => Promise.reject(new Error("not to be added"));
     send("import_library_song", { ...song, song_id: "s9" });
     await wait(0);
     expect(resync).toHaveBeenCalledTimes(1);
+  });
+
+  it("a spoken request from before someone's tap doesn't land on it", async () => {
+    const { result, at } = await start();
+    act(() => result.current.person.jumpTo(0, 3));
+    send("slide_change", { item_idx: 0, slide_idx: 1, confidence: 1, source: "voice", after_move: null });
+    expect(at()).toEqual([0, 3]);
+    send("slide_change", { item_idx: 0, slide_idx: 1, confidence: 1, source: "voice", after_move: 1 });
+    expect(at()).toEqual([0, 1]);
+    expect(report).toHaveBeenLastCalledWith({ itemIdx: 0, slideIdx: 1, source: "voice", move: 2 });
+  });
+
+  it("asking out loud for a slide the AI had put up holds it there", async () => {
+    const { result, at } = await start();
+    ai(2);
+    send("slide_change", { item_idx: 0, slide_idx: 2, confidence: 1, source: "voice", after_move: null });
+    expect(report).toHaveBeenLastCalledWith({ itemIdx: 0, slideIdx: 2, source: "voice", move: 1 });
+    expect(result.current.flow).toEqual({ kind: "slide", itemIdx: 0, slideIdx: 2 });
+    expect(at()).toEqual([0, 2]);
   });
 
   it("the old rules are one switch away", async () => {

@@ -78,17 +78,19 @@ export class Commands {
 export class HostClock {
   private ahead: number | null = null;
   private trip = Number.POSITIVE_INFINITY;
+  private learned = Number.NEGATIVE_INFINITY;
 
   get known(): boolean {
     return this.ahead !== null;
   }
 
   /** An answer said `hostNow` to something sent at `sent` and heard back at
-   * `now`. The quickest trip is the best guess. */
+   * `now`. The quickest trip of the last minute is the best guess. */
   heard(sent: number, hostNow: number, now: number): void {
     const trip = now - sent;
-    if (trip < 0 || trip > 1000 || trip > this.trip) return;
+    if (trip < 0 || (trip > this.trip && now - this.learned < 60_000)) return;
     this.trip = trip;
+    this.learned = now;
     this.ahead = hostNow - (sent + now) / 2;
   }
 

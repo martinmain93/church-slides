@@ -74,6 +74,8 @@ class RecordingSink:
         self.started_at_ms = int(time.time() * 1000)
         self._t0 = time.monotonic()
         self._ground_truth: list[GroundTruthEvent] = []
+        #: The last slide recorded, (item, slide).
+        self.last_slide: tuple[int, int] | None = None
         #: The transcript's final words as the matcher got them, so a past
         #: service can be inspected with exactly what the live look-back
         #: heard (`live_transcript.json`, beside `recording.json`).
@@ -209,6 +211,7 @@ class RecordingSink:
         with self._lock:
             if self._closed:
                 return
+            self.last_slide = (item_idx, slide_idx)
             self._ground_truth.append(
                 GroundTruthEvent(
                     t_seconds=t,

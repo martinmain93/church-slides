@@ -7,6 +7,7 @@ vi.mock("@/lib/band/glide", () => ({ glideScrollLeft: glide }));
 import { BandView, keyChoices } from "@/components/band/BandView";
 import { normalizeTitle } from "@/lib/chords/import/plan";
 import { isBandCommand, type BandPosition, type BandSetlist } from "@/lib/band/protocol";
+import { steadyNow } from "@/lib/steadyNow";
 import { bandInviteUrl, bandSocketUrl, useBandConnection } from "@/lib/band/useBandConnection";
 import { buildBandSetlist, resolveBandCommand } from "@/lib/band/useBandHost";
 import { importChartFile } from "@/lib/chords/import";
@@ -391,8 +392,8 @@ describe("band screen", () => {
       render(<BandView />);
       const sock = connect();
       const sent = () => sock.sent.filter((m) => m !== "ping").map((m) => JSON.parse(m)).filter((m) => m.type === "command").map((m) => m.command);
-      const answer = (cmd: { ask: { id: string } }, ok = true, now = Date.now()) =>
-        act(() => sock.deliver({ type: "answer", data: { id: cmd.ask.id, ok, now } }));
+      const answer = (cmd: { ask: { id: string } }, ok = true, now = steadyNow(), why?: string) =>
+        act(() => sock.deliver({ type: "answer", data: { id: cmd.ask.id, ok, now, why } }));
       act(() => {
         sock.deliver({ type: "welcome", role: "leader" });
         sock.deliver({ type: "setlist", data: stamped ? { ...setlist, service: "a", n: 1 } : setlist });
@@ -405,12 +406,12 @@ describe("band screen", () => {
       const { sock, sent, answer } = lead();
       const [clock] = sent();
       expect(clock).toMatchObject({ kind: "clock" });
-      answer(clock, true, Date.now() + 90_000);
+      answer(clock, true, steadyNow() + 90_000);
       tap(2);
       expect(marked()).toBe(document.querySelectorAll("main section")[2]);
       const cmd = sent().at(-1);
       // dated by the slides computer's clock, a minute and a half ahead
-      expect(cmd).toMatchObject({ kind: "go_to_slide", slideIdx: 2, ask: { at: Date.now() + 90_000 } });
+      expect(cmd).toMatchObject({ kind: "go_to_slide", slideIdx: 2, ask: { at: steadyNow() + 90_000 } });
       answer(cmd);
       expect(marked()).not.toBeNull();
       act(() => sock.deliver(at(2, 3)));
@@ -428,11 +429,48 @@ describe("band screen", () => {
       act(() => void vi.advanceTimersByTime(200));
       expect(failed()).not.toBeNull();
       expect(marked()).toBeNull();
+      // and stays, not looking connected, until the slides computer is heard
+      expect(screen.queryByTitle("Connected")).toBeNull();
+      act(() => void vi.advanceTimersByTime(8000));
+      expect(failed()).not.toBeNull();
+      answer(sent().at(-1));
+      expect(screen.getByTitle("Connected")).toBeTruthy();
+      act(() => void vi.advanceTimersByTime(7000));
+      expect(failed()).toBeNull();
       tap(2);
       expect(failed()).toBeNull();
       answer(sent().at(-1), false);
       expect(failed()).not.toBeNull();
       act(() => void vi.advanceTimersByTime(7000));
+      expect(failed()).toBeNull();
+    });
+
+    it("goes again by itself when the slides computer's clock isn't what it was", () => {
+      const { sent, answer } = lead();
+      answer(sent()[0]);
+      tap(2);
+      const first = sent().at(-1);
+      answer(first, false, steadyNow() + 5000, "late");
+      const second = sent().at(-1);
+      expect(second.ask.id).not.toBe(first.ask.id);
+      expect(second).toMatchObject({ kind: "go_to_slide", slideIdx: 2, ask: { at: steadyNow() + 5000 } });
+      expect(failed()).toBeNull();
+      expect(marked()).not.toBeNull();
+      answer(second, false, steadyNow() + 5000, "late"); // once
+      expect(failed()).not.toBeNull();
+    });
+
+    it("marks Blank until it's done, and takes back a message that turned out wrong", () => {
+      const { sock, sent, answer } = lead();
+      answer(sent()[0]);
+      const blank = screen.getByTestId("leader-blank");
+      act(() => blank.click());
+      expect(blank.dataset.waiting).toBeDefined();
+      act(() => void vi.advanceTimersByTime(3100));
+      expect(blank.dataset.waiting).toBeUndefined();
+      expect(failed()).not.toBeNull();
+      const p = at(1, 3);
+      act(() => sock.deliver({ ...p, data: { ...p.data, blankMode: "black" } }));
       expect(failed()).toBeNull();
     });
 

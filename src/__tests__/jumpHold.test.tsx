@@ -94,6 +94,19 @@ describe("useJumpHold", () => {
     expect(result.current.notice).toBeNull();
   });
 
+  it("forgotten or replaced by another song, it's told so, once", () => {
+    const { result } = renderHook(() => useJumpHold());
+    act(() => result.current.setLeaders(1));
+    const [first, second] = [req({ key: "song:a", dropped: vi.fn() }), req({ key: "song:b", dropped: vi.fn() })];
+    act(() => void result.current.offer(first));
+    act(() => void result.current.offer(second));
+    expect(first.dropped).toHaveBeenCalledTimes(1);
+    act(() => result.current.drop());
+    act(() => result.current.drop());
+    expect(second.dropped).toHaveBeenCalledTimes(1);
+    expect(second.stop).not.toHaveBeenCalled();
+  });
+
   it("goes when the countdown ends", () => {
     const { result } = renderHook(() => useJumpHold());
     act(() => result.current.setLeaders(1));

@@ -228,6 +228,7 @@ export function BandView({ member, className }: { member?: MemberView; className
       status={conn.status}
       blanked={position?.blankMode !== undefined && position.blankMode !== "none"}
       onBlank={leaderReady ? (on) => conn.send({ kind: "set_blank", on }) : undefined}
+      blanking={leaderReady && conn.blanking !== null}
       onTranspose={
         leaderReady && song ? (semitones) => conn.send({ kind: "set_transpose", itemId: song.itemId, semitones }) : undefined
       }
@@ -236,7 +237,7 @@ export function BandView({ member, className }: { member?: MemberView; className
       picked={leaderReady ? conn.picked : null}
       strip={
         role === "leader" && conn.isLeader && setlist
-          ? { onGo: (itemId) => conn.send({ kind: "go_to_song", itemId }), confirmMidSong: true, onAllSongs: () => setSheet("set") }
+          ? { onGo: (itemId) => conn.send({ kind: "go_to_song", itemId }), onAsk: conn.dismissTapFailed, confirmMidSong: true, onAllSongs: () => setSheet("set") }
           : undefined
       }
       className={className}
@@ -294,7 +295,9 @@ export function BandView({ member, className }: { member?: MemberView; className
       settingsExtra={<SettingsExtras wakeLock={wakeLock} role={role} isLeader={conn.isLeader} hosted={hosted} member={member} />}
       beforeStrip={
         role === "leader" &&
-        !conn.isLeader && (
+        !conn.isLeader &&
+        // One that's on its way to being checked isn't asked for again.
+        (!pin || conn.pinRejected) && (
           <PinPrompt
             rejected={conn.pinRejected}
             tooManyTries={conn.tooManyTries}

@@ -206,6 +206,8 @@ async def _decide_and_apply(
     if engine is None:
         return
     t_seconds = _state.voice_last_t
+    # Someone may tap while the model thinks: theirs is the newer wish.
+    after_move = _state.person_move
     result = await asyncio.to_thread(
         engine.decide, utterance, setlist, matcher.current_item_idx, current_slide_idx,
         _state.library_index, scripture=_scripture_checker(),
@@ -227,6 +229,9 @@ async def _decide_and_apply(
         # rest, even without a trigger word ("...of Build My Life").
         _state.utterance_buffer.keep_listening(t_seconds)
         log.info("spoken instruction «%s» -> waiting to hear the rest", utterance)
+        return
+    if (_state.person_move or 0) > (after_move or 0) and not isinstance(result, ShowScripture):
+        log.info("spoken instruction «%s»: someone moved the screen since; dropping it", utterance)
         return
     applied = False
     item_idx = None
@@ -258,7 +263,7 @@ async def _decide_and_apply(
         )
     elif isinstance(result, ImportSong):
         landed = await apply_imported_song(
-            matcher, director, result, t_seconds=t_seconds
+            matcher, director, result, t_seconds=t_seconds, after_move=after_move
         )
         applied = landed is not None
         item_idx = landed
@@ -277,7 +282,7 @@ async def _decide_and_apply(
         )
         await _broadcast(SlideChangeMessage(
             item_idx=result.item_idx, slide_idx=result.slide_idx,
-            confidence=1.0, source="voice",
+            confidence=1.0, source="voice", after_move=after_move,
         ))
         applied = True
         item_idx = result.item_idx

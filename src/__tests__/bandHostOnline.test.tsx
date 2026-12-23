@@ -2,6 +2,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { steadyNow } from "@/lib/steadyNow";
 import { hostedRoom } from "@/lib/band/hostedRoom";
 import { useBandHost } from "@/lib/band/useBandHost";
 import { useJumpHold } from "@/lib/presentation/jumpHold";
@@ -17,6 +18,8 @@ const ctx = buildContext({
 
 let command: (c: unknown) => void = () => undefined;
 const jumpTo = vi.fn();
+const toggleBlank = vi.fn();
+let blankMode = "none";
 const tell = vi.spyOn(hostedRoom, "tell");
 beforeEach(() => {
   jumpTo.mockClear();
@@ -29,7 +32,7 @@ function host() {
   return renderHook(
     () => {
       const jumpHold = useJumpHold();
-      useBandHost({ ctx, itemIdx: 0, slideIdx: 0, blankMode: "none", jumpTo, jumpHold } as never);
+      useBandHost({ ctx, itemIdx: 0, slideIdx: 0, blankMode, jumpTo, toggleBlank, jumpHold } as never);
       return jumpHold;
     },
     { wrapper: ToastProvider },
@@ -40,9 +43,9 @@ const answers = () => tell.mock.calls.filter(([kind]) => kind === "answer").map(
 it("does a command once, says no to a late one or one for a song that's gone, and tells the time", () => {
   host();
   const go = { kind: "go_to_slide", itemId: "it1", slideIdx: 1 };
-  act(() => command({ ...go, ask: { id: "a", at: Date.now() } }));
-  act(() => command({ ...go, ask: { id: "a", at: Date.now() } }));
-  act(() => command({ ...go, ask: { id: "b", at: Date.now() - 4000 } }));
+  act(() => command({ ...go, ask: { id: "a", at: steadyNow() } }));
+  act(() => command({ ...go, ask: { id: "a", at: steadyNow() } }));
+  act(() => command({ ...go, ask: { id: "b", at: steadyNow() - 4000 } }));
   act(() => command({ kind: "go_to_song", itemId: "gone", ask: { id: "c" } }));
   act(() => command({ kind: "clock", ask: { id: "d" } }));
   expect(jumpTo).toHaveBeenCalledTimes(1);
@@ -68,7 +71,8 @@ it("lets an AI jump wait only for a leader who's connected", () => {
   const ask = () => act(() => void result.current.offer({ key: "s1", title: "Song", words: "la", go, stop: () => undefined }));
   ask();
   expect(result.current.notice).not.toBeNull();
-  expect(tell).toHaveBeenLastCalledWith("jump_hold", expect.objectContaining({ title: "Song" }));
+  // what the microphone heard stays in the building
+  expect(tell).toHaveBeenLastCalledWith("jump_hold", expect.objectContaining({ title: "Song", words: "" }));
   const id = result.current.notice!.id;
   act(() => command({ kind: "jump_answer", id, go: true, ask: { id: "e" } }));
   expect(go).toHaveBeenCalledTimes(1);
@@ -77,4 +81,15 @@ it("lets an AI jump wait only for a leader who's connected", () => {
   act(() => changed());
   ask();
   expect(result.current.notice).toBeNull();
+});
+
+it("two taps on Show that come together show the words, not blank them again", () => {
+  blankMode = "black";
+  host();
+  act(() => {
+    command({ kind: "set_blank", on: false });
+    command({ kind: "set_blank", on: false });
+  });
+  expect(toggleBlank.mock.calls).toEqual([["black"]]);
+  blankMode = "none";
 });

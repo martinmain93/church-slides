@@ -39,6 +39,8 @@ export interface BandChartProps {
   blanked?: boolean;
   /** Leader, live: blank the projector, or bring the lyrics back. */
   onBlank?: (on: boolean) => void;
+  /** Leader, live: the blank button was just tapped, and it isn't done yet. */
+  blanking?: boolean;
   /** Move the song to another key: the leader's for everyone, or yours in practice. */
   onTranspose?: (semitones: number) => void;
   /** Said beside the keys: who sets them. */
@@ -49,7 +51,7 @@ export interface BandChartProps {
   picked?: Picked | null;
   /** The strip of the service's songs, to move between them. Live, the
    * leader's: a tap mid-song asks again before leaving. */
-  strip?: { onGo: (itemId: string) => void; confirmMidSong?: boolean; onAllSongs?: () => void };
+  strip?: { onGo: (itemId: string) => void; onAsk?: () => void; confirmMidSong?: boolean; onAllSongs?: () => void };
   /** Above the header (a connection notice, Follow live). */
   above?: ReactNode;
   /** Under the header (the leader's set and library sheets). */
@@ -82,6 +84,7 @@ export function BandChartView({
   status,
   blanked = false,
   onBlank,
+  blanking = false,
   onTranspose,
   keyNote,
   onPickSlide,
@@ -139,6 +142,7 @@ export function BandChartView({
         blanked={blanked}
         onSettings={() => setShowSettings((v) => !v)}
         onBlank={onBlank}
+        blanking={blanking}
       />
       {afterHeader}
       {showSettings && (
@@ -157,6 +161,7 @@ export function BandChartView({
           pickedId={picked && picked.itemId !== song?.itemId ? picked.itemId : undefined}
           midSong={(strip.confirmMidSong ?? false) && midSong}
           onGo={strip.onGo}
+          onAsk={strip.onAsk}
           onAllSongs={strip.onAllSongs}
         />
       )}
@@ -229,6 +234,7 @@ function Header({
   blanked,
   onSettings,
   onBlank,
+  blanking,
 }: {
   song: BandSong | undefined;
   nextSong: BandSong | undefined;
@@ -246,10 +252,12 @@ function Header({
   onSettings: () => void;
   /** Leader only: blank the projector, or bring the lyrics back. */
   onBlank?: (on: boolean) => void;
+  blanking: boolean;
 }) {
   const key = song ? displayKey(song.chart, song.transpose) : null;
   // One song on its own (practising it from the library) has no next.
-  const next = nextSong ? `Next: ${nextSong.title}` : song && !alone ? "Last song" : "";
+  // Blanked, that's what matters: on a phone there's no room for both.
+  const next = blanked ? "" : nextSong ? `Next: ${nextSong.title}` : song && !alone ? "Last song" : "";
   return (
     // `relative`: the key menu hangs from the header's right edge, not the
     // key's — on a phone the key sits mid-header and a menu aligned to it
@@ -265,7 +273,7 @@ function Header({
           ) : (
             next
           )}
-          {blanked && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-foreground">Screen blanked</span>}
+          {blanked && <span className="rounded bg-muted px-1.5 py-0.5 text-foreground">Screen blanked</span>}
         </div>
       </div>
       {/* No chords, nothing to change key or capo for. */}
@@ -285,10 +293,11 @@ function Header({
         <button
           type="button"
           onClick={() => onBlank(!blanked)}
-          className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm ${
-            blanked ? "border-amber-400 bg-amber-400/20" : "border-border"
-          }`}
+          className={`flex min-h-11 items-center gap-1.5 rounded-md border px-2 py-1.5 text-sm ${
+            blanked ? "bg-amber-400/20" : ""
+          } ${blanking ? "border-emerald-500" : blanked ? "border-amber-400" : "border-border"}`}
           aria-pressed={blanked}
+          data-waiting={blanking || undefined}
           title={blanked ? "Put the lyrics back on the screen" : "Blank the screen"}
           data-testid="leader-blank"
         >
@@ -315,6 +324,7 @@ function SongStrip({
   pickedId,
   midSong,
   onGo,
+  onAsk,
   onAllSongs,
 }: {
   songs: BandSong[];
@@ -323,6 +333,8 @@ function SongStrip({
   pickedId?: string;
   /** Live, mid-song: a tap asks again before leaving. */
   midSong: boolean;
+  /** It asked. */
+  onAsk?: () => void;
   onGo: (itemId: string) => void;
   /** Open the whole set (and from there, the library). */
   onAllSongs?: () => void;
@@ -358,6 +370,7 @@ function SongStrip({
               onClick={() => {
                 if (isCurrent && !midSong) return;
                 if (confirm.tap(s.itemId)) onGo(s.itemId);
+                else onAsk?.();
               }}
               className={[
                 "min-w-[9em] shrink-0 rounded-lg border px-3 py-2 text-left text-[0.9em] leading-tight",

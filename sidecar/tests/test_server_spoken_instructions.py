@@ -131,6 +131,25 @@ async def test_a_resolved_utterance_overrides_the_director_and_broadcasts(broadc
     assert slide_changes[0].slide_idx == 3
 
 
+async def test_a_tap_while_the_model_thinks_wins(broadcasts, monkeypatch):
+    monkeypatch.setattr(server_mod._state, "person_move", 3)
+    engine = _ControllableEngine({"go to the chorus": GoToSlide(0, 3, None, "chorus:1")})
+    server_mod._state.spoken_instructions_enabled = True
+    server_mod._state.instruction_engine = engine
+    server_mod._state.utterance_buffer = _FakeUtteranceBuffer(["go to the chorus"])
+    director = _RecordingDirector()
+    call = asyncio.create_task(server_mod._observe_spoken_instructions(
+        _FakeMatcher(), director, _event("go to the chorus", 10.0)
+    ))
+    while not engine.started:
+        await asyncio.sleep(0.01)
+    server_mod._state.person_move = 4
+    engine.release("go to the chorus")
+    await call
+    assert director.overrides == []
+    assert not [m for m in broadcasts if m.kind == "slide_change"]
+
+
 @pytest.mark.asyncio
 async def test_no_action_overrides_nothing_but_still_reports_the_utterance(broadcasts):
     server_mod._state.spoken_instructions_enabled = True
