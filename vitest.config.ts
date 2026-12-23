@@ -14,6 +14,10 @@ export default defineConfig({
     setupFiles: ["./src/__tests__/setup.ts"],
     globals: true,
     css: false,
+    // Vitest's own list, and `performance`, which `steadyNow` reads.
+    fakeTimers: {
+      toFake: ["setTimeout", "clearTimeout", "setImmediate", "clearImmediate", "setInterval", "clearInterval", "Date", "performance"],
+    },
     // Agent worktrees under `.claude/` are full checkouts with their own
     // `node_modules`. Left in the glob they contribute stale copies of these
     // same test files, and a second React instance that fails every render

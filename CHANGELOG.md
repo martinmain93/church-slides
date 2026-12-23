@@ -24,6 +24,22 @@ refuses to release a version that has no entry here.
 - New: in the web app, **Send feedback** and **Join with an invite** are under Account. You can also join with an invite before signing in.
 - New: the iPhone app has them too, in **Account**.
 - New: **help on the website,** at churchslides.app/docs: a Quickstart and short step-by-step articles. Open it from the Help menu on a Mac, or from Settings → Other.
+- New: while Listen follows you in the web or iPhone app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
+- New: on the iPhone app, "Fits next" suggests songs that follow well, by key and tempo: under a song, and when adding to a service. One that's suggested in another key opens, or is added, in that key.
+- Improved: on the iPhone app, anyone can try a song from a service in another key, just for themselves. Before, the key button did nothing for people who can't change the service.
+- Fixed: when you change the slide just as the AI does, yours stays. Before, a move the AI had already decided on could land on top of it.
+- New: on the leader's screen, a tapped slide or song is marked straight away, and it says so if the tap didn't go through. A tap held up by a bad connection no longer lands late.
+- Fixed: changing the slide by hand just after someone asks for one out loud keeps yours. The spoken request could come back a few seconds later and move the screen.
+- Fixed: tapping "Show" twice on a slow connection could leave the screen blank.
+- Fixed: after the slides computer's internet dropped and came back, a leader following online could be left unable to move the slides, and new devices couldn't join.
+- Fixed: a quick double tap on the leader's screen counted as two taps. It could skip a slide, leave a song half way through, or undo Blank.
+- Improved: adding a song from the leader's screen shows "Adding…" until it's in the service, and says there if it didn't go through.
+- Fixed: picking another song while the AI had blanked the screen for one it didn't know shows it straight away.
+- New: a leader following online gets "Go now" and "Stop" when the AI wants to jump to another song, like one on the building's network.
+- Improved: without a full band playing, Listen opens the next song of a service a little sooner. With or without one, the page keeps still until it does instead of jumping around the last song.
+- Fixed: "Fits next" could call a minor key written with ♯ or ♭ signs (F♯m) the same key as a major one.
+- Fixed: tapping "Follow" just as the singing caught up could turn Listen off.
+- Fixed: on a Mac that was very busy, the AI could stop and restart in the middle of a song.
 
 ## 0.5.6 — 22 December 2026
 

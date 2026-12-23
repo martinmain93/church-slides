@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRef } from "react";
 
@@ -11,7 +11,10 @@ import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider } from "@/lib/toast";
 import { PcmStream } from "@/lib/practice/pcm";
 import { sungLine, useGlide, wordY, type Glide } from "@/lib/practice/useGlide";
+import type { BandSong } from "@/lib/band/protocol";
+import { useListen } from "@/lib/practice/useListen";
 import { PracticeListener, type PracticeSong } from "@/lib/practice/listener";
+import { WEB_CHART_PREFS } from "@/web/live";
 import { SongPage } from "@/web/pages/SongPage";
 
 class FakeSocket {
@@ -68,10 +71,21 @@ const button = () => screen.getByTestId("listen");
 const track = (over = {}) => ({ type: "track", item: 0, word: 2, rate: 1, correction: 0, settle: 2, limit: 7, jump: false, confidence: 0.9, ...over });
 
 // Public-domain words only (AGENTS.md).
-async function service() {
+const CHARTED = JSON.stringify({
+  version: 1,
+  key: "G",
+  sections: [
+    {
+      label: "Verse 1",
+      stanzas: [[{ text: "Amazing grace how sweet the sound", chords: ["G", "Em7", "Ema7", "(G/B)"].map((chord, i) => ({ pos: i * 8, chord })) }]],
+    },
+  ],
+});
+async function service(chart?: string) {
   const store = await RecordStore.open(memoryPersist());
   const lib: WebLibrary = webLibrary(store, { changedHere: () => undefined, onChange: () => () => undefined });
   const grace = await lib.createSong({ title: "Amazing Grace", body_text: "[Verse 1]\nAmazing grace how sweet the sound" });
+  if (chart) await lib.saveChart(grace, { chart_json: chart, original_key: "G" });
   const holy = await lib.createSong({ title: "Holy, Holy, Holy", body_text: "[Verse 1]\nHoly holy holy" });
   const id = await lib.createSetlist("Sunday");
   const first = await lib.addSong(id, grace);
@@ -88,11 +102,11 @@ async function service() {
   );
   const view = render(at(first, grace));
   await screen.findByTestId("song-words");
-  return { address, second, open: () => view.rerender(at(second, holy)), leave: view.unmount };
+  return { address, second, open: () => view.rerender(at(second, holy)), back: () => view.rerender(at(first, grace)), leave: view.unmount };
 }
 
-async function listening() {
-  const s = await service();
+async function listening(chart?: string) {
+  const s = await service(chart);
   fireEvent.click(button());
   await act(async () => mic.open());
   await settle();
@@ -188,6 +202,93 @@ describe("Listen", () => {
     expect(FakeSocket.last.json().some((m) => m.type === "here")).toBe(false);
   });
 
+  it("offers the key being played, once, and only when it isn't the one shown", async () => {
+    await listening(CHARTED);
+    const start = FakeSocket.last.json()[0] as { songs: { chords?: number[] }[] };
+    expect(start.songs[0]!.chords?.flatMap((n, i) => (n ? [[i, n]] : []))).toEqual([[8, 1], [9, 1], [14, 2]]); // E, Em, G twice
+    expect(start.songs[1]!.chords).toBeUndefined();
+    const heard = (shift: number, item = 0) => act(async () => FakeSocket.last.say({ type: "key", item, shift }));
+    await heard(0);
+    expect(screen.queryByTestId("key-chip")).toBeNull(); // as written
+    await heard(5, 1);
+    expect(screen.queryByTestId("key-chip")).toBeNull(); // not this song
+    await heard(5);
+    expect(screen.getByTestId("key-chip")).toHaveTextContent("Sounds like you’re in C");
+    fireEvent.click(screen.getByText("Change key"));
+    expect(screen.getByTestId("band-key")).toHaveTextContent("C");
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+    await heard(10);
+    fireEvent.click(screen.getByRole("button", { name: "Keep this key" }));
+    expect(screen.getByTestId("band-key")).toHaveTextContent("C");
+    await heard(5);
+    await heard(10);
+    expect(screen.queryByTestId("key-chip")).toBeNull(); // asked already
+  });
+
+  it("doesn't ask again about a key turned down, after another song or a new start", async () => {
+    const s = await listening(CHARTED);
+    const heard = () => act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 5 }));
+    await heard();
+    fireEvent.click(screen.getByRole("button", { name: "Keep this key" }));
+    expect(document.activeElement).toBe(screen.getByTestId("key-button"));
+    s.open();
+    await settle();
+    s.back();
+    await settle();
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+    await heard();
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+    // one not answered yet is still there after a look at the next song
+    await act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 10 }));
+    expect(screen.getByTestId("key-chip")).toHaveTextContent("in F");
+    s.open();
+    await settle();
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+    s.back();
+    await settle();
+    expect(screen.getByTestId("key-chip")).toHaveTextContent("in F");
+    fireEvent.keyDown(screen.getByText("Change key"), { key: "Escape" });
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+  });
+
+  it("doesn't take a lifted last chorus for another key, even from a new engine", async () => {
+    await listening(CHARTED);
+    await act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 0 }));
+    await act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 2 }));
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+    await act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 10 }));
+    expect(screen.getByTestId("key-chip")).toHaveTextContent("in F");
+    // up again, but to the key on the page
+    await act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 0 }));
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+  });
+
+  it("keeps the key chip until it's answered, and leaves someone reading capo shapes alone", async () => {
+    localStorage.setItem(WEB_CHART_PREFS, JSON.stringify({ capo: 2 }));
+    await listening(CHARTED);
+    const heard = (shift: number) => act(async () => FakeSocket.last.say({ type: "key", item: 0, shift }));
+    await heard(10); // the F shapes on the page, with no capo on
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+    vi.useFakeTimers();
+    await heard(3);
+    expect(screen.getByTestId("key-chip")).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(120_000));
+    expect(screen.getByTestId("key-chip")).toBeInTheDocument();
+    await heard(0); // back to the key on the page
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+  });
+
+  it("doesn't offer the key just left when another is picked by hand", async () => {
+    await listening(CHARTED);
+    await act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 0 }));
+    fireEvent.click(screen.getByTestId("key-button"));
+    fireEvent.click(within(screen.getByTestId("key-menu")).getByRole("button", { name: /^A\b/ }));
+    expect(screen.getByTestId("band-key")).toHaveTextContent("A");
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+    await act(async () => FakeSocket.last.say({ type: "key", item: 0, shift: 0 })); // a new engine says it again
+    expect(screen.queryByTestId("key-chip")).toBeNull();
+  });
+
   it("is told of a song opened by hand, and doesn't jump back to the last one", async () => {
     const s = await listening();
     s.open();
@@ -259,6 +360,77 @@ describe("Listen", () => {
     fireEvent.click(button());
     expect(button()).toHaveTextContent("Listening");
     expect(FakeMic.last!.tracksStopped).toBe(false);
+  });
+
+  it("goes on through a tap on Follow just as the next song opens", async () => {
+    const song = (itemId: string) => ({ itemId, title: itemId, transpose: 0, slides: [{ lyrics: "Amazing grace", section: { type: "verse", number: 1 } }] });
+    const songs = [song("a"), song("b")] as unknown as BandSong[];
+    const { result, rerender, unmount } = renderHook(({ songIdx }) => useListen({ songs, songIdx, onSong: () => undefined, address: async () => "wss://api.example.test/practice?ticket=1" }), {
+      initialProps: { songIdx: 0 },
+    });
+    act(() => result.current.tap());
+    await act(async () => mic.open());
+    await settle();
+    await act(async () => FakeSocket.last.onopen?.());
+    await act(async () => FakeSocket.last.say({ type: "listening" }));
+    const clock = vi.spyOn(Date, "now");
+    const t = 1_000_000;
+    clock.mockReturnValue(t);
+    act(() => result.current.onHand());
+    expect(result.current.following).toBe(false);
+    clock.mockReturnValue(t + 6_000);
+    await act(async () => FakeSocket.last.say(track({ item: 1 })));
+    rerender({ songIdx: 1 });
+    expect(result.current.following).toBe(true);
+    clock.mockReturnValue(t + 6_200);
+    act(() => result.current.tap());
+    expect(result.current.state).not.toBe("off");
+    clock.mockReturnValue(t + 8_000);
+    act(() => result.current.tap());
+    expect(result.current.state).toBe("off");
+    clock.mockRestore();
+    unmount();
+  });
+
+  it("goes on through a chord edit, and through a tap on Follow just as it goes", async () => {
+    const song = (chord: string) =>
+      [
+        {
+          itemId: "a",
+          title: "Amazing Grace",
+          transpose: 0,
+          slides: [{ lyrics: "Amazing grace", section: { type: "verse", number: 1 } }],
+          chart: { version: 1, key: "G", sections: [{ label: "Verse 1", stanzas: [[{ text: "Amazing grace", chords: [{ pos: 0, chord }] }]] }] },
+        },
+      ] as unknown as BandSong[];
+    const address = async () => "wss://api.example.test/practice?ticket=1";
+    const { result, rerender, unmount } = renderHook(({ songs }) => useListen({ songs, songIdx: 0, onSong: () => undefined, address }), {
+      initialProps: { songs: song("G") },
+    });
+    act(() => result.current.tap());
+    await act(async () => mic.open());
+    await settle();
+    const socket = FakeSocket.last;
+    await act(async () => socket.onopen?.());
+    await act(async () => socket.say({ type: "listening" }));
+    await act(async () => socket.say({ type: "key", item: 0, shift: 5 }));
+    expect(result.current.playedShift).toBe(5);
+    rerender({ songs: song("D") });
+    await settle();
+    expect(FakeSocket.last).toBe(socket);
+    expect(result.current.state).toBe("listening");
+    expect(result.current.playedShift).toBeNull(); // heard against the chart as it was
+
+    act(() => result.current.onHand());
+    expect(result.current.following).toBe(false);
+    act(() => result.current.onReached());
+    act(() => result.current.tap());
+    expect(result.current.state).toBe("listening");
+    const later = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 1500);
+    act(() => result.current.tap());
+    expect(result.current.state).toBe("off");
+    later.mockRestore();
+    unmount();
   });
 });
 

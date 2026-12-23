@@ -164,6 +164,9 @@ away. It never changes anything by itself.
 | "Sounds like *Amazing Grace*. Go there?" | The desktop already notices a song that isn't in the set | The same for practice |
 | "Fits next: …" | See item 5 | No listening needed |
 
+**Built, 2026-12-22:** the first, for practice in the web app, and
+2026-12-23 on the iPhone ([PRACTICE_LISTENING](PRACTICE_LISTENING.md#sounds-like-youre-in-c)).
+
 The first two need item 3's listening. In practice, a key change is "just for
 you". In a live service, the key chip is the roadmap's existing **Notice a
 different key**, for the leader: build it once for both. The song chip isn't
@@ -171,8 +174,8 @@ for live band screens, where the operator decides what's shown.
 
 ### 5. "Fits next" beyond the live leader screen
 
-**Story** (approved and built 2026-12-22, on the desktop and web; not the
-iPhone app, whose shared core doesn't have the scoring yet):
+**Story** (approved and built 2026-12-22, on the desktop and web, and
+2026-12-23 on the iPhone app):
 
 > As a worship leader planning a service, or practising a song at home, I see
 > two or three songs from our library that would follow well, so I find the
@@ -207,4 +210,4 @@ has a key, tempo or time signature.
 2. **Item 3, on web and phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)):
    the biggest problem today.
 3. **Item 4's listening chips**, on top of it.
-4. **Item 5** is in 0.5.5, except on the iPhone app.
+4. **Item 5** is in 0.5.5; the iPhone app got it 2026-12-23, not released.

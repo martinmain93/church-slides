@@ -1,6 +1,6 @@
 /**
  * Shared cases (data/fixtures/chords.json, service_rows.json, peer_plan.json,
- * service_naming.json, service_items.json, slide_order.json): the
+ * service_naming.json, service_items.json, slide_order.json, fits_next.json): the
  * chord rules', the services list's and Nearby's matching of incoming songs: what the
  * TypeScript rules (src/lib/chords) answer, which the Rust core
  * (crates/core/src/chords.rs) must answer too. src/__tests__/chordFixtures.test.ts
@@ -11,7 +11,8 @@
 import { writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { renderChordRows, serviceTranspose, type ChordChart } from "../src/lib/chords/chart";
+import { fitsAfter } from "../src/lib/band/fitsNext";
+import { chordCounts, renderChordRows, serviceTranspose, type ChordChart } from "../src/lib/chords/chart";
 import { keyChoices, keyPrefersFlats, parseChord, semitonesToKey, transposeChord, transposeKey } from "../src/lib/chords/chord";
 import { keyFamily } from "../src/lib/chords/keyColor";
 import { normalizeTitle } from "../src/lib/chords/import/plan";
@@ -52,7 +53,38 @@ export function chordFixtures() {
   const rows = lines.map((line) => ({ line, rows: renderChordRows(line) }));
   const choices = ["G", "Em", "C#m", "Bb", "F#", "Gb", "Dm", "Ab"].map((key) => ({ key, choices: keyChoices(key) }));
   const families = [...keyNames, "Bbm", "G#m", "D/F#", ""].map((key) => ({ key, family: keyFamily(key) }));
-  return { transpose, parse, flats, keyShift, toKey, rows, choices, families };
+  const played = [symbols, ["(G)", "Cma7", "Dmadd9", "Emin7", "A-7", "Bmaj7", "G", "1", "6m"], []];
+  const counts = played.map((all) => {
+    const chart: ChordChart = {
+      version: 1, key: "G", tempo: null, time: null,
+      sections: [{ label: "Verse 1", stanzas: [[{ text: "", chords: all.map((chord, pos) => ({ pos, chord })) }]] }],
+    };
+    return { chart, counts: chordCounts(chart) };
+  });
+  return { transpose, parse, flats, keyShift, toKey, rows, choices, families, counts };
+}
+
+/** "Fits next" (data/fixtures/fits_next.json): the web's suggestions, which
+ * the Rust core must give the iPhone app too. The library is most used first. */
+export function fitsNextFixtures() {
+  const song = (id: string, key: string | null, tempo: number | null, time: string | null, hasChart = true) => ({ id, title: id, key, tempo, time, hasChart });
+  const library = [
+    song("g-slow", "G", 72, "4/4"), song("em", "Em", 75, "4/4"), song("d-fast", "D", 140, "4/4"), song("a", "A", 70, "4/4"),
+    song("a-words", "A", 70, "4/4", false), song("bb-waltz", "Bb", 90, "3/4"), song("f-six", "F", 88, "6/8"), song("f#", "F#", 72, "C"),
+    song("tempo-only", null, 74, null), song("time-only", null, null, "4 / 4"), song("key-only", "C", null, null), song("nothing", null, null, null),
+    song("odd-key", "nope", 73, "common"), song("cut", "E", 100, "cut"), song("g-again", "G", 72, "4/4"), song("c#m", "C#m", 68.5, "4/4"),
+    song("f♯m", "F♯m", 73, "4/4"), song("e♭m", "E♭m", 72, "4/4"),
+  ].map((s, i, all) => ({ ...s, uses: all.length - i }));
+  const now = [];
+  for (const key of ["G", "E", "Em", "Bb", "F#m", "Db", "E♭m", null]) for (const tempo of [72, 95, null]) for (const time of ["4/4", "6/8", "2/2", null]) now.push({ key, tempo, time });
+  return {
+    library: library.map(({ uses: _uses, ...s }) => s),
+    cases: now.map((n) => ({
+      now: n,
+      leaveOut: ["g-slow"],
+      fits: fitsAfter(n, library, new Set(["g-slow"]), 6).map((f) => ({ id: f.song.id, reason: f.reason, key: f.key, semitones: f.semitones })),
+    })),
+  };
 }
 
 /** The Rust fixture clock is UTC. Give the web rules the same wall clock in
@@ -246,6 +278,7 @@ if (process.argv[1]?.endsWith("chord_fixtures.ts")) {
   writeFileSync(path.join(path.dirname(out), "service_naming.json"), JSON.stringify(serviceNamingFixtures(), null, 1) + "\n");
   writeFileSync(path.join(path.dirname(out), "service_items.json"), JSON.stringify(serviceItemFixtures(), null, 1) + "\n");
   writeFileSync(path.join(path.dirname(out), "slide_order.json"), JSON.stringify(slideOrderFixtures(), null, 1) + "\n");
+  writeFileSync(path.join(path.dirname(out), "fits_next.json"), JSON.stringify(fitsNextFixtures(), null, 1) + "\n");
   const peer = path.join(path.dirname(out), "peer_plan.json");
   writeFileSync(peer, JSON.stringify(peerPlanFixtures(), null, 1) + "\n");
   console.log(`wrote ${out}, ${rows} and ${peer}`);

@@ -83,7 +83,7 @@ and lets a phone or browser run a service with following.
 5. **The iPhone app**, with the same connection. Trying it on a real phone
    depends on signing ([NATIVE_MOBILE](NATIVE_MOBILE.md), step 4).
 
-Then chips, as their own story.
+Then chips, as their own story: the first is below.
 
 Piece 5 (2026-12-22): built, and tried in the iOS simulator with a
 public-domain recording in place of the microphone (a debug build plays the
@@ -103,6 +103,75 @@ loopback port. On an L4, a listener was ready in 3.7 s and followed for a
 minute; then the server stopped it, as it does any organization it doesn't
 know. The same day a signed-in member tried it on a phone's browser and it
 followed well. Left: several at once on a real GPU, and the cost.
+
+## "Sounds like you're in C"
+
+Item 4 of [FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), built
+2026-12-22 for the web app and 2026-12-23 for the iPhone app, not released.
+
+> As a musician practising in another key than the chart's, I'm offered the
+> chords in the key I'm playing, so I don't have to work them out or stop to
+> change it.
+
+**Done when:** about 40 seconds into a song played in another key, one chip
+at the bottom says which. **Change key** moves the chords, just for that
+person. It stays until it's answered or another key is picked, and
+is back after a look at another song; closed, it isn't shown again for that key and song. Nothing is shown when the key is the one on the page, when
+the song has no chords or they're hidden, or when it isn't sure. With a capo
+set, playing the shapes on the page without it on isn't another key.
+
+**How:** the app sends how often each song's chart writes each chord. The
+listener compares that with the chords it hears, in all twelve keys
+(`music/chart_key.py`), and says how far the playing is from the chart only
+when one key clearly fits best. The chords were already being heard, so it
+costs nothing extra.
+
+**Measured** on 13 charted songs in the church's own recordings: 11 were
+given a key, a median 40 s in, all 11 the right one; 2 were given none.
+`research/eval/run_key_watch.py` replays them through the listener's own code
+(9 of the 11 it can match by title, all 9 right). A capo the app hasn't been told about reads as another key: closing the chip is
+the answer.
+
+A key one to three semitones up from the one already heard is taken for the
+song's lift into its last chorus, which many charts write out, and isn't
+offered (the app's rule: the engine reports every key it's sure of).
+Chords edited while someone listens count from their next start, since a
+restart costs practice time. So going over a song again a step or two higher isn't noticed
+either: the key button is there for that. Someone who starts Listen in a
+lifted last chorus and stays there 40 seconds is offered its key, wrongly.
+
+**On the iPhone** the rules are in the shared core: how often a chart writes
+each chord (`chord_counts`, held to the web's answers in
+`data/fixtures/chords.json`) and which heard keys are worth offering
+(`crates/core/src/heard_keys.rs`). It has no capo, so that rule isn't there. In
+a service, **Change key** never touches the service's own key. Tried in the
+iOS simulator with a recording in place of the microphone.
+
+**Left:** the same chip for the leader in a live service;
+"Sounds like *Amazing Grace*" for songs outside the set.
+
+## The next song of a service
+
+Four songs joined into a set, first verse only, on an M3 Pro
+(`research/eval/run_practice_set.py`), timed from the next song's first sung
+line, one run each:
+
+| Next song | 0.5.6 | Now |
+|---|---|---|
+| Hymns, voice and organ or piano | 6, 11, 4 s | 4, 9, 2 s |
+| Songs with a full band | 2, 1, 18 s | 2, 1, 18 s |
+| Times the page hopped to another part of the last song | 3 | 0 |
+
+The bar for "isn't being heard" was picked on these same songs. All six
+opened, none wrong. The slow one is a line that scores just under the
+bar the first time (2.47 against 2.5); the bar stays, on one example.
+
+- In practice the next song's line needs hearing once. A service with no band
+  playing still asks for twice, since a sermon quotes lyrics.
+- While the song on the page isn't the one being heard, the page stays put or
+  goes on to the next one with words. It used to hop about looking for the words.
+- An organ introduction or a slow first line counts against it on a real
+  recording: it's the singing that opens a song.
 
 ## What we measured (2026-12-22)
 

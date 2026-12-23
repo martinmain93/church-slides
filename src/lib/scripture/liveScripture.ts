@@ -60,6 +60,8 @@ export function useLiveScripture(): LiveScripture | null {
 /** The running service's "is this passage already prepared?" — see
  * `usePreparedScripture`. */
 let goToPrepared: ((passage: ScripturePassage) => boolean) | null = null;
+/** Whether a passage asked for out loud after that move is still wanted. */
+let voiceStands: ((afterMove: number | null | undefined) => boolean) | null = null;
 
 export function showLiveScripture(
   passage: ScripturePassage,
@@ -78,9 +80,18 @@ export function showLiveScripture(
  * said out loud — that is already prepared in the service goes there:
  * `handler` moves to it and returns true, or returns false to show it live.
  */
-export function usePreparedScripture(handler: (passage: ScripturePassage) => boolean): void {
+export function usePreparedScripture(
+  handler: (passage: ScripturePassage) => boolean,
+  stands: typeof voiceStands = null,
+): void {
   const ref = useRef(handler);
   ref.current = handler;
+  useEffect(() => {
+    voiceStands = stands;
+    return () => {
+      if (voiceStands === stands) voiceStands = null;
+    };
+  }, [stands]);
   useEffect(() => {
     const call = (p: ScripturePassage) => ref.current(p);
     goToPrepared = call;
@@ -151,14 +162,16 @@ export function useScriptureOnScreen(
  * The presenter actions, as driven by a person: each slide move also takes
  * down a full-screen passage. Give these to the keyboard, the slide grid and
  * the band leader — never to the AI, which follows the song underneath a
- * passage without knowing one is up.
+ * passage without knowing one is up. `moved` is told first (the session's
+ * `personMoved`), so no AI move from before lands on top.
  */
-export function useHumanActions(actions: PresentationActions): PresentationActions {
+export function useHumanActions(actions: PresentationActions, moved?: () => void): PresentationActions {
   return useMemo(() => {
     const human =
       <A extends unknown[]>(move: (...args: A) => void) =>
       (...args: A) => {
         onHumanSlideChange();
+        moved?.();
         move(...args);
       };
     return {
@@ -169,7 +182,7 @@ export function useHumanActions(actions: PresentationActions): PresentationActio
       prevSong: human(actions.prevSong),
       jumpTo: human(actions.jumpTo),
     };
-  }, [actions]);
+  }, [actions, moved]);
 }
 
 /** The translation in use: this service's pick, else the Settings default,
@@ -207,7 +220,12 @@ void (async () => {
       void (async () => {
         const resolved = await resolvePassages([reference], await chosenTranslation());
         const passage = resolved.byReference.get(reference);
-        if (passage && mine === seq) showLiveScripture(passage, display, "voice");
+        if (!passage || mine !== seq) return;
+        // Someone has moved the slide since it was asked for. That takes a
+        // full-screen passage down, so one still on its way doesn't go up;
+        // beside the lyrics, it stays off the slide they chose.
+        if (voiceStands?.(msg.after_move) ?? true) showLiveScripture(passage, display, "voice");
+        else if (display === "beside") store.set({ passage, display, source: "voice" });
       })();
     });
     conn.onMessage("spoken_instruction", (msg) => {

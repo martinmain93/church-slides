@@ -101,6 +101,7 @@ export function SongPage({
       onTranspose={song ? (semitones) => setTried((t) => ({ ...t, [song.itemId]: clampTranspose(semitones) })) : undefined}
       keyNote={song && tried[song.itemId] !== undefined ? "just for you" : "try another, just for you"}
       glide={listen.state === "off" ? undefined : listen}
+      playedShift={listen.playedShift}
       strip={from && songs.length > 1 ? { onGo: goTo } : undefined}
       above={
         <>

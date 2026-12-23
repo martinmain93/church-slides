@@ -31,7 +31,7 @@ today.
 Added 2026-12-22, ahead of this list: **practice that listens, on web and
 phone** ([PRACTICE_LISTENING](PRACTICE_LISTENING.md)). Built for the web
 and the iPhone app, and tried on a phone's browser; left are a real iPhone's
-microphone, its cost, and the chips.
+microphone, its cost, and the other chips.
 
 In this order:
 
@@ -111,8 +111,8 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
 - **Music director cues**: band-only "next section" cues on the leader
   screen first, then one-tap chord patterns.
 - **Notice a different key**: when the band plays in a key other than the
-  chart's, offer to switch the chart (capo-aware). The same chip serves
-  practice ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 4;
+  chart's, offer the leader to switch the chart (capo-aware). Practice has it,
+  on the web and iPhone ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 4;
   design: [ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md)).
 - **Practice that follows you**: the chart listens and scrolls with your
   singing. It can also notice you're playing another song. **Next up**: on
@@ -120,9 +120,6 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
   its own model. Story and design:
   [PRACTICE_LISTENING](PRACTICE_LISTENING.md)
   ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 3 and 4).
-- **"Fits next" on the iPhone app**: the live leader screen, the service
-  builder and the web's practice have it; the iPhone needs the scoring in the
-  shared core ([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), item 5).
 - **Vocal range**: warn when a key sits outside the leader's range, and
   suggest one that fits.
 - **Suggestions that learn the leader's habits**: rank "Fits next" by what

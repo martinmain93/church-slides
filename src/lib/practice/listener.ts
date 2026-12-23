@@ -19,6 +19,15 @@ export interface PracticeSong {
   slides: string[][];
   /** `verse:1`, one for each slide. */
   sections: string[];
+  /** How often its chart writes each chord, in the chart's own key
+   * (`chordCounts`); absent without a chart. */
+  chords?: number[];
+}
+
+/** The key being played: semitones up from the song's chart, 0 to 11. */
+export interface HeardKey {
+  item: number;
+  shift: number;
 }
 
 export interface ListenerOptions {
@@ -33,6 +42,8 @@ export interface ListenerOptions {
   onTrack: (track: FlowTrack | null) => void;
   /** Whether words are being heard: false a few seconds after they stop. */
   onWords?: (on: boolean) => void;
+  /** The key being played, once it's sure. */
+  onKey?: (key: HeardKey) => void;
   random?: () => number;
 }
 
@@ -115,10 +126,10 @@ export class PracticeListener {
     this.ws?.send(JSON.stringify({ type: "here", item: this.at[0], slide: this.at[1] }));
   }
 
-  /** The songs' words changed (an edit came in): begin again with them, from
-   * the same place unless it's this song's words that changed. */
+  /** The songs changed (an edit came in): begin again with them, from the same
+   * place unless it's this song's words that changed. */
   replace(songs: PracticeSong[], item: number): void {
-    const same = JSON.stringify(this.songs[this.at[0]]) === JSON.stringify(songs[item]);
+    const same = JSON.stringify(this.songs[this.at[0]]?.slides) === JSON.stringify(songs[item]?.slides);
     this.songs = songs;
     this.at = [item, same ? this.at[1] : 0];
     if (this.ws) this.dropped();
@@ -212,6 +223,7 @@ export class PracticeListener {
       limit: number;
       jump: boolean;
       on: boolean;
+      shift: number;
     };
     if (m.type === "listening") {
       this.tries = 0;
@@ -219,6 +231,7 @@ export class PracticeListener {
       if (this.moved) this.sayWhere();
     } else if (m.type === "at") this.at = [m.item, m.slide];
     else if (m.type === "words") this.o.onWords?.(m.on);
+    else if (m.type === "key") this.o.onKey?.({ item: m.item, shift: m.shift });
     else if (m.type === "track") {
       this.o.onTrack({
         itemIdx: m.item,

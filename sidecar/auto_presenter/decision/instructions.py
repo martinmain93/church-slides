@@ -1132,6 +1132,11 @@ class UtteranceBuffer:
         attached, and stop following it."""
         self.reset()
 
+    def forget_until(self, t_seconds: float) -> str:
+        """Forget what was said up to then. Returns what's left."""
+        self._recent = [(t, w) for t, w in self._recent if t > t_seconds]
+        return " ".join(w for _t, w in self._recent)
+
     def keep_listening(self, t_seconds: float) -> None:
         """The model asked to hear more: keep offering new words for another
         `follow_seconds`, trigger or not (the rest of a request — "...of

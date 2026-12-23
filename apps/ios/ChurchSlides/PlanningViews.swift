@@ -382,6 +382,9 @@ private struct AddSongsList: View {
     @State private var problem: String?
     @State private var repeatItem: RepeatItem?
     @State private var creating: SongEditorRequest?
+    /// What would follow the service's last song well.
+    @State private var fits: [SongFit] = []
+    @State private var lastAdd: (id: String, at: ContinuousClock.Instant)?
 
     private enum RepeatItem: Identifiable {
         case song(SongSummary), reading(Reading), text(String)
@@ -414,8 +417,15 @@ private struct AddSongsList: View {
         let byTitle = needle.isEmpty ? found : found.filter { $0.title.lowercased().contains(needle) }
         let looser = needle.isEmpty ? [] : found.filter { !$0.title.lowercased().contains(needle) }
         List {
+            if typed.isEmpty, !fits.isEmpty {
+                Section("Fits next") {
+                    ForEach(fits, id: \.song.id) { fit in fitButton(fit, inService: inService) }
+                }
+            }
             Section {
                 ForEach(byTitle, id: \.id) { song in songButton(song, inService: inService) }
+            } header: {
+                if typed.isEmpty, !fits.isEmpty { Text("All songs") }
             }
             readingsSection(readings)
             newSection(typed: typed, items: items)
@@ -431,6 +441,10 @@ private struct AddSongsList: View {
         .sensoryFeedback(.success, trigger: added)
         // A song just added on another device.
         .task { await store.sync() }
+        .task(id: store.revision) {
+            let found = await store.fits(afterService: serviceId)
+            if !Task.isCancelled { fits = found }
+        }
         .planningError($problem)
         .sheet(item: $creating) { request in
             SongEditorView(original: request.original, start: request.start, organization: request.organization) { id in
@@ -449,10 +463,37 @@ private struct AddSongsList: View {
         }
     }
 
+    /// Adding a song changes "Fits next", which moves the list: the second
+    /// tap of a double tap can land on another song.
+    private func slipped(onto id: String) -> Bool {
+        guard let last = lastAdd, last.id != id else { return false }
+        return last.at.duration(to: .now) < .milliseconds(500)
+    }
+
+    /// Added in the key it's suggested in, not the song's usual one.
+    private func fitButton(_ fit: SongFit, inService: Set<String>) -> some View {
+        Button {
+            guard !slipped(onto: fit.song.id), !inService.contains(fit.song.id) else { return }
+            lastAdd = (fit.song.id, .now)
+            add {
+                let item = try $0.addSongToService(serviceId: serviceId, songId: fit.song.id)
+                // A key a service can't hold (an old import's): it's in all the same.
+                if let key = fit.song.key { try? $0.setServiceKey(serviceId: serviceId, itemId: item, key: key) }
+            }
+        } label: {
+            SongRow(song: fit.song, reason: fit.reason).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     private func songButton(_ song: SongSummary, inService: Set<String>) -> some View {
                     Button {
+                        if slipped(onto: song.id) { return }
                         if inService.contains(song.id) { repeatItem = .song(song) }
-                        else { insert(.song(song)) }
+                        else {
+                            lastAdd = (song.id, .now)
+                            insert(.song(song))
+                        }
                     } label: {
                         HStack {
                             SongRow(song: song)
@@ -698,10 +739,20 @@ struct KeyMenuButton: View {
     let key: String?
     var large = false
     let pick: (String?) -> Void
-    @State private var open = false
+    /// The badge as it was when tapped: with Listen on, the screen under the
+    /// sheet can move to the next song, and the key is still for this one.
+    @State private var asked: Asked?
+
+    private struct Asked: Identifiable {
+        let id = UUID()
+        let songId: String?
+        let written: String?
+        let key: String?
+        let pick: (String?) -> Void
+    }
 
     var body: some View {
-        Button { open = true } label: {
+        Button { asked = Asked(songId: songId, written: written, key: key, pick: pick) } label: {
             Group {
                 if let shown = key ?? written { KeyBadge(key: shown, large: large) }
                 else { Text("Key").font(.caption).foregroundStyle(.secondary) }
@@ -710,13 +761,13 @@ struct KeyMenuButton: View {
         }
         .buttonStyle(.borderless)
         .accessibilityLabel("Key \(key ?? written ?? "not set"). Change it")
-        .sheet(isPresented: $open) {
+        .sheet(item: $asked) { asked in
             NavigationStack {
-                KeyPickerView(songId: songId, title: "Key for this service", chosen: key ?? written, written: written) { picked in
-                    pick(picked)
-                    open = false
+                KeyPickerView(songId: asked.songId, title: "Key for this service", chosen: asked.key ?? asked.written, written: asked.written) { picked in
+                    asked.pick(picked)
+                    self.asked = nil
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { open = false } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { self.asked = nil } } }
             }
             .presentationDetents([.medium, .large])
         }

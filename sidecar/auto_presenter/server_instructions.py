@@ -140,6 +140,22 @@ async def _observe_spoken_instructions(
         unsung_part(utterance, setlist).split()
     ):
         return
+    # When it was asked: the last words of it that aren't a sung line's.
+    own = " ".join(w.text for w in event.words)
+    if isinstance(setlist, IndexedSetlist):
+        own = unsung_part(own, setlist)
+    asked = _state.voice_asked_t
+    if (
+        looks_like_instruction(own.split())
+        or asked is None
+        or event.t_end - asked > _state.utterance_buffer.context_seconds
+    ):
+        # Someone moved the screen between the last request and this one: that
+        # one lost, and mustn't be carried along by this one's words.
+        tapped = _state.hand_move_t
+        if asked is not None and tapped is not None and asked < tapped < event.t_end:
+            utterance = _state.utterance_buffer.forget_until(tapped)
+        _state.voice_asked_t = event.t_end
     # Not straight to the model: a request is offered again every time it
     # grows, and acting on each version put a half-heard request on screen.
     # The gate lets it through once it's finished (`SentenceGate`).
@@ -206,6 +222,7 @@ async def _decide_and_apply(
     if engine is None:
         return
     t_seconds = _state.voice_last_t
+    asked_t = _state.voice_asked_t
     result = await asyncio.to_thread(
         engine.decide, utterance, setlist, matcher.current_item_idx, current_slide_idx,
         _state.library_index, scripture=_scripture_checker(),
@@ -228,6 +245,21 @@ async def _decide_and_apply(
         _state.utterance_buffer.keep_listening(t_seconds)
         log.info("spoken instruction «%s» -> waiting to hear the rest", utterance)
         return
+    # Someone may tap after it was said: while its words were on their way,
+    # while the sentence ended, or while the model thought. Theirs is the
+    # newer wish. (The spoken request before this one isn't.)
+    outdone = (
+        asked_t is not None and _state.hand_move_t is not None and _state.hand_move_t > asked_t
+    )
+    after_move = _state.person_move
+    if outdone and _state.hand_move is not None:
+        after_move = _state.hand_move - 1
+    # A passage beside the words leaves the slide they chose alone.
+    if outdone and not (isinstance(result, ShowScripture) and result.display != "full"):
+        log.info("spoken instruction «%s»: someone moved the screen since; dropping it", utterance)
+        # For good: the next words heard mustn't bring it back.
+        _state.utterance_buffer.consume()
+        return
     applied = False
     item_idx = None
     slide_idx = None
@@ -247,7 +279,7 @@ async def _decide_and_apply(
                      result.translation)
         await _broadcast(ShowScriptureMessage(
             reference=result.reference, display=result.display,
-            translation=translation or "",
+            translation=translation or "", after_move=after_move,
         ))
         applied = True
         scripture_reference = result.reference
@@ -258,7 +290,7 @@ async def _decide_and_apply(
         )
     elif isinstance(result, ImportSong):
         landed = await apply_imported_song(
-            matcher, director, result, t_seconds=t_seconds
+            matcher, director, result, t_seconds=t_seconds, after_move=after_move
         )
         applied = landed is not None
         item_idx = landed
@@ -277,7 +309,7 @@ async def _decide_and_apply(
         )
         await _broadcast(SlideChangeMessage(
             item_idx=result.item_idx, slide_idx=result.slide_idx,
-            confidence=1.0, source="voice",
+            confidence=1.0, source="voice", after_move=after_move,
         ))
         applied = True
         item_idx = result.item_idx

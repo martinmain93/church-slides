@@ -126,8 +126,9 @@ export function semitonesBetween(from: string, to: string): number | null {
   return (((b.root - a.root) % 12) + 12) % 12;
 }
 
-function isMinorSuffix(suffix: string): boolean {
-  return /^(m(?!aj)|min|-)/.test(suffix);
+export function isMinorSuffix(suffix: string): boolean {
+  // "ma7" is a major; "madd9" isn't
+  return /^(m(?!a(?!dd))|min|-)/.test(suffix);
 }
 
 /** Should chords in this key be spelled with flats? */

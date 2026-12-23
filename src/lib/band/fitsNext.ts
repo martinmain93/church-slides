@@ -15,7 +15,7 @@ import type { BandSong } from "@/lib/band/protocol";
 import type { ChartMetaRow, SongRow } from "@/core/library";
 import type { LibrarySong } from "@/lib/band/librarySearch";
 import { displayKey } from "@/lib/chords/chart";
-import { transposeKey } from "@/lib/chords/chord";
+import { isMinorSuffix, parseChord, transposeKey } from "@/lib/chords/chord";
 import { fifthsDistance, musicalFit, type ChartMeta } from "@/lib/smartSearch/musicalFit";
 import { normalizeTime } from "@/lib/smartSearch/parseQuery";
 
@@ -73,7 +73,10 @@ function moveInto(key: string, target: string): number | null {
   return null;
 }
 
-const isMinor = (key: string) => /^[A-G][#b]?(m(?!aj)|min|-)/.test(key.trim());
+function isMinor(key: string): boolean {
+  const k = parseChord(key);
+  return k !== null && isMinorSuffix(k.suffix);
+}
 
 function reasonFor(now: ChartMeta, other: ChartMeta, semitones: number): string {
   const why: string[] = [];

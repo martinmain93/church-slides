@@ -26,7 +26,14 @@ Standard output carries one JSON object a line:
     {"type": "at", "item", "slide"}            the slide being sung changed
     {"type": "words", "on"}                    words are being heard, or none
                                                have been for `QUIET_S`
+    {"type": "key", "item", "shift"}           the key being played, 0-11
+                                               semitones up from the song's
+                                               chart; only when it's sure
+                                               (`music.chart_key`)
     {"type": "failed"}                         it stopped; nothing more comes
+
+A song may come with `chords`: how often its chart writes each chord, in the
+chart's own key (24 counts: root * 2 from C, + 1 for a minor).
 
 `word`, `item` and `slide` count the songs as they were sent. Logs go to
 standard error, and never hold words or audio.
@@ -37,6 +44,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import os
 import queue
 import struct
@@ -50,6 +58,8 @@ import numpy as np
 
 from auto_presenter.audio.types import SAMPLE_RATE, AudioFrame
 from auto_presenter.error_reports import scrub
+from auto_presenter.follower.openings import MIN_WORDS
+from auto_presenter.music.chart_key import ChartKeyWatch
 
 log = logging.getLogger(__name__)
 
@@ -61,6 +71,13 @@ SYNC_S = 0.25
 #: any, and the second and a half a word usually takes to be heard: in steady
 #: singing new ones can come four seconds apart (measured 2026-12-22).
 QUIET_S = 4.5
+#: The best any of a song's lines score while it isn't the one being sung (the
+#: opening-line watch's gain). On two sets of four songs (2026-12-22) it was
+#: over this in 99 of 103 passes while the song was sung, and in 2 of 11 once
+#: the next had started.
+UNHEARD_GAIN = 1.2
+#: A score older than this says nothing about now.
+UNHEARD_FOR_S = 6.0
 #: Audio waiting for the engine: past this much it isn't keeping up, and the
 #: oldest goes rather than the chart falling further behind.
 MAX_QUEUED_S = 5.0
@@ -131,6 +148,19 @@ class Place:
         self._track = (msg, now)
         return True
 
+    def hops(self, msg: Any) -> bool:
+        """Whether this track leads to another part of the song than the slide
+        being sung or the next."""
+        item, slide = self.at
+        if msg["item_idx"] != item or not 0 <= item < len(self._offsets):
+            return False
+        o = self._offsets[item]
+        # an instrumental between two verses isn't another part
+        after = next((i for i in range(slide + 1, len(o) - 1) if o[i] < o[i + 1]), slide)
+        to = self._slide_at(item, msg["word"] + msg["correction"])
+        # a refrain of a word or two isn't listened for: "not heard" says nothing
+        return to not in (slide, after) and o[to + 1] - o[to] >= MIN_WORDS
+
     def put(self, at: tuple[int, int]) -> None:
         """The person moved by hand: the old track no longer says where."""
         self._track = None
@@ -171,7 +201,13 @@ class Client:
     would, and passes on the few a chart needs."""
 
     def __init__(
-        self, place: Place, write: Callable[[dict], None], moved: Callable[[], None]
+        self,
+        place: Place,
+        write: Callable[[dict], None],
+        moved: Callable[[], None],
+        keys: ChartKeyWatch | None = None,
+        unheard: Callable[[int], bool] = lambda item: False,
+        held: Callable[[], None] = lambda: None,
     ) -> None:
         self._place = place
         self._write = write
@@ -183,6 +219,10 @@ class Client:
         self._doubted: list[float] = []
         self._heard_at = 0.0
         self._words_on = False
+        self._keys = keys
+        self._unheard = unheard
+        self._held = held
+        self._key: tuple[int, int] | None = None
 
     async def send(self, data: str) -> None:
         msg = json.loads(data)
@@ -190,6 +230,11 @@ class Client:
         if kind == "transcript_partial":
             self._hear([w["t_end"] for w in msg["words"]])
         elif kind == "flow_position":
+            # Another song has started, and its words are being looked for in
+            # this one: stay, rather than hop about until it's recognised.
+            if self._place.hops(msg) and self._unheard(msg["item_idx"]):
+                self._held()
+                return
             if not self._place.follow(msg, time.monotonic()):
                 return
             self._write(
@@ -233,6 +278,41 @@ class Client:
             self._words(False)
         if self._place.step(time.monotonic()):
             self._moved()
+        if self._keys is not None:
+            item = self._place.at[0]
+            if item != self._keys.item:  # another song: its key is heard afresh
+                self._keys.item, self._keys.heard, self._key = item, None, None
+            heard = self._keys.heard
+            if heard is not None and heard != self._key and heard[0] == item:
+                self._key = heard
+                self._write({"type": "key", "item": item, "shift": heard[1]})
+
+
+def unheard(item: int) -> bool:
+    """Whether the last pass over every song's lines hardly heard this one."""
+    from auto_presenter.server_state import _state
+
+    watch, followers = _state.openings, _state.followers
+    if watch is None or watch.last is None or followers is None:
+        return False
+    t, scored, best, _others = watch.last
+    # not finite: the song has no line long enough to listen for
+    return (
+        scored == item
+        and math.isfinite(best)
+        and best < UNHEARD_GAIN
+        and followers.audio_now - t < UNHEARD_FOR_S
+    )
+
+
+def forget_track() -> None:
+    """A track was held back, so the page isn't where the engine thinks it is:
+    the next one says where to be, not how to get there from a place the page
+    never went."""
+    from auto_presenter.server_state import _state
+
+    if _state.flow_follower is not None:
+        _state.flow_follower.track = None
 
 
 def session_request(start: dict) -> Any:
@@ -240,6 +320,7 @@ def session_request(start: dict) -> Any:
     slide the desktop puts first (nothing sung yet): what the engine was
     measured with."""
     from auto_presenter.protocol import (
+        ParticleFilterTunables,
         SetlistContent,
         SetlistItemContent,
         StartAudioSessionRequest,
@@ -265,6 +346,10 @@ def session_request(start: dict) -> Any:
         start_item_idx=item,
         start_slide_idx=0 if slide is None else slide + 1,
         spoken_instructions=False,
+        # One hearing of the next song's line opens it. A service with no band
+        # playing asks for two, since a sermon quotes lyrics; nobody preaches
+        # here, and a wrong page costs little.
+        tunables=ParticleFilterTunables(openings_confirm_without_band=False),
     )
 
 
@@ -316,7 +401,10 @@ async def run(stdin: BinaryIO, write: Callable[[dict], None], speech: Any = None
         if source == "ai":
             write({"type": "at", "item": item, "slide": max(0, slide - 1)})
 
-    client = Client(place, write, moved)
+    keys = ChartKeyWatch([s.get("chords") for s in start["songs"]], place.at[0])
+    _state.chart_key = keys
+
+    client = Client(place, write, moved, keys, unheard, forget_track)
     _state.clients.add(client)  # type: ignore[arg-type]
     if speech is None:
         from auto_presenter.asr.remote_backend import RemoteStreamingBackend

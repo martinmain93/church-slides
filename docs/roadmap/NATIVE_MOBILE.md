@@ -446,6 +446,10 @@ needs move into the core with shared fixtures, as before.
   that opens the key menu. Rename is under More. Swipe a service in the
   list to delete it; one with songs asks first. People without the role
   see none of these controls.
+- **"Fits next" (2026-12-23):** up to three songs that would follow well, under
+  a song opened from the library and at the top of Add songs, each with its
+  reason. The scoring is in the core (`fits_next.rs`), held to the web's
+  answers in `data/fixtures/fits_next.json`.
 - **Checked:** a new service in the organization's library, three songs
   added, one dragged to the top and set to A, all showing on the web app;
   then deleted from the phone.

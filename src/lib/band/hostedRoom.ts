@@ -21,9 +21,11 @@ export interface HostedRoomState {
   org: { orgId: string; orgName: string } | null;
   connection: CloudConnection | "off";
   clients: number;
+  /** Leaders' pages that can show a waiting jump. */
+  leaders: number;
 }
 
-let state: HostedRoomState = { org: null, connection: "off", clients: 0 };
+let state: HostedRoomState = { org: null, connection: "off", clients: 0, leaders: 0 };
 const listeners = new Set<() => void>();
 let host: CloudHost | null = null;
 let commandHandler: ((command: BandCommand) => void) | null = null;
@@ -45,10 +47,10 @@ export const hostedRoom = {
   start(org: { orgId: string; orgName: string }): void {
     if (host && state.org?.orgId === org.orgId) return;
     hostedRoom.stop();
-    set({ org, clients: 0 });
+    set({ org, clients: 0, leaders: 0 });
     host = new CloudHost(async () => (await createLiveTicket(org.orgId)).url, {
       onCommand: (c) => commandHandler?.(c),
-      onClients: (clients) => set({ clients }),
+      onClients: (clients, leaders) => set({ clients, leaders }),
       onConnection: (connection) => set({ connection }),
       libraryIndex: bandLibraryIndex,
     });
@@ -60,11 +62,15 @@ export const hostedRoom = {
   stop(): void {
     host?.close(false);
     host = null;
-    set({ org: null, connection: "off", clients: 0 });
+    set({ org: null, connection: "off", clients: 0, leaders: 0 });
   },
 
   publish(kind: HostSnapshot, data: unknown): void {
     host?.publish(kind, data);
+  },
+
+  tell(kind: "jump_hold" | "answer", data: unknown): void {
+    host?.tell(kind, data);
   },
 
   /** The service ended; the room stays open for the next one. */
@@ -81,5 +87,5 @@ export const hostedRoom = {
 export function resetHostedRoomForTests(): void {
   host = null;
   commandHandler = null;
-  state = { org: null, connection: "off", clients: 0 };
+  state = { org: null, connection: "off", clients: 0, leaders: 0 };
 }

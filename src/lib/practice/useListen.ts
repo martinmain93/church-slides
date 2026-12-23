@@ -8,7 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { tokenize } from "@/lib/parseSong";
 import type { BandSong } from "@/lib/band/protocol";
 import type { FlowTrack } from "@/lib/presentation/flow";
-import { PracticeListener, type ListenState, type PracticeSong } from "@/lib/practice/listener";
+import { chordCounts } from "@/lib/chords/chart";
+import { PracticeListener, type HeardKey, type ListenState, type PracticeSong } from "@/lib/practice/listener";
 import { useWakeLock } from "@/lib/useWakeLock";
 
 /** After opening a song by hand, what was heard of the last one still arrives. */
@@ -26,6 +27,9 @@ export interface Listen {
   track: FlowTrack | null;
   /** Words are being heard; the track stands when they aren't. */
   words: boolean;
+  /** The key the song shown is being played in: semitones up from its chart,
+   * 0 to 11. Null until it's sure. */
+  playedShift: number | null;
   /** The one button: start, stop, or go back to following. */
   tap: () => void;
   onHand: () => void;
@@ -37,6 +41,7 @@ export function practiceSongs(songs: BandSong[]): PracticeSong[] {
     title: s.title,
     slides: s.slides.map((x) => tokenize(x.lyrics)),
     sections: s.slides.map((x) => `${x.section.type}:${x.section.number}`),
+    ...(s.chart ? { chords: chordCounts(s.chart) } : {}),
   }));
 }
 
@@ -57,27 +62,35 @@ export function useListen({
   const [problem, setProblem] = useState<string | null>(null);
   const [track, setTrack] = useState<FlowTrack | null>(null);
   const [heardWords, setHeardWords] = useState(false);
+  /** By song, for as long as it listens: the key heard, and the one shown then. */
+  const [heardKeys, setHeardKeys] = useState<Record<string, { shift: number; shown: number; chords?: string }>>({});
   const [following, setFollowing] = useState(true);
   const listener = useRef<PracticeListener | null>(null);
   /** The song the listener thinks is open. */
   const heardIn = useRef(songIdx);
   const byHandAt = useRef(0);
   const readAt = useRef(0);
-  const latest = useRef({ songIdx, onSong });
-  latest.current = { songIdx, onSong };
+  const reachedAt = useRef(0);
+  const latest = useRef({ songs, songIdx, onSong, following });
+  latest.current = { songs, songIdx, onSong, following };
 
   useWakeLock(state !== "off");
 
-  // A key tried or a chart fixed changes no words: only those begin it again.
-  const words = useMemo(() => JSON.stringify(practiceSongs(songs)), [songs]);
-  const sent = useRef(words);
+  // A key tried changes nothing it was sent. Words fixed begin it again; chords
+  // fixed wait for the next start, as each start costs practice time.
+  const now = useMemo(() => {
+    const all = practiceSongs(songs);
+    return { all, words: JSON.stringify(all.map((s) => ({ ...s, chords: undefined }))), chords: all.map((s) => s.chords?.join()) };
+  }, [songs]);
+  const { words } = now;
+  const sent = useRef(now);
   useEffect(() => {
-    if (!listener.current || sent.current === words) return;
+    if (!listener.current || sent.current.words === words) return;
     // The service or song was deleted: nothing left to follow, or to stop it with.
     if (words === "[]") return listener.current.stop();
-    sent.current = words;
+    sent.current = now;
     heardIn.current = latest.current.songIdx;
-    listener.current.replace(JSON.parse(words) as PracticeSong[], Math.max(0, latest.current.songIdx));
+    listener.current.replace(now.all, Math.max(0, latest.current.songIdx));
   }, [words]);
 
   // Another song opened by hand: start hearing it from there.
@@ -105,10 +118,25 @@ export function useListen({
       const now = Date.now();
       if (now - byHandAt.current < AFTER_HAND_MS || now - readAt.current < READING_MS) return;
       heardIn.current = t.itemIdx;
+      if (!latest.current.following) reachedAt.current = now;
       setFollowing(true);
       latest.current.onSong(t.itemIdx);
     }
     setTrack(t);
+  }, []);
+
+  const onKey = useCallback(({ item, shift }: HeardKey) => {
+    const song = latest.current.songs[item];
+    if (!song) return;
+    setHeardKeys((all) => {
+      const before = all[song.itemId];
+      // A little up from the key heard is the song's own lift into its last
+      // chorus, which the chart may write out: not another key, unless it's a
+      // return to the one on the page.
+      const lift = before && [1, 2, 3].includes((shift - before.shift + 12) % 12);
+      if (lift && (shift - song.transpose) % 12 !== 0) return all;
+      return { ...all, [song.itemId]: { shift, shown: song.transpose, chords: sent.current.chords[item] } };
+    });
   }, []);
 
   const tap = () => {
@@ -117,20 +145,24 @@ export function useListen({
         readAt.current = 0;
         return setFollowing(true);
       }
+      // "Follow" became "Listening" under the finger: that tap didn't mean stop.
+      if (Date.now() - reachedAt.current < 1000) return;
       listener.current.stop();
       return;
     }
     if (!address) return;
     setProblem(null);
     setFollowing(true);
-    sent.current = words;
+    setHeardKeys({});
+    sent.current = now;
     heardIn.current = songIdx;
     const l = new PracticeListener({
       address,
-      songs: JSON.parse(words) as PracticeSong[],
+      songs: now.all,
       at: [Math.max(0, songIdx), 0],
       onTrack,
       onWords: setHeardWords,
+      onKey,
       onState: (s, why) => {
         if (s === "off" && listener.current === l) listener.current = null;
         setState(s);
@@ -145,7 +177,16 @@ export function useListen({
     readAt.current = Date.now();
     setFollowing(false);
   }, []);
-  const onReached = useCallback(() => setFollowing(true), []);
+  const onReached = useCallback(() => {
+    if (latest.current.following) return;
+    reachedAt.current = Date.now();
+    setFollowing(true);
+  }, []);
 
-  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, words: heardWords, tap, onHand, onReached };
+  const song = songs[songIdx];
+  const heard = song && state !== "off" ? heardKeys[song.itemId] : undefined;
+  // Once another key is picked, or the chart fixed, what was heard before says nothing.
+  const playedShift = heard && heard.shown === song!.transpose && heard.chords === now.chords[songIdx] ? heard.shift : null;
+
+  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, words: heardWords, playedShift, tap, onHand, onReached };
 }

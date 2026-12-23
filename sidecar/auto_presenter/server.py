@@ -1098,7 +1098,7 @@ async def _finish_start_audio_session(
     _state.openings_pending = None
     _state.band.reset()
     _state.pipeline_lag_s = 0.0
-    _state.audio_clock = None
+    _state.restart_audio_clock()
     _state.ai_move_pending = None
     _state.song_probation = None
     _state.song_unconfirmed = False
@@ -1147,7 +1147,8 @@ async def _finish_start_audio_session(
             director = Director(
                 matcher=matcher,
                 on_decision_broadcast=lambda d: asyncio.run_coroutine_threadsafe(
-                    _broadcast_ai_decision(d), loop
+                    # the number as it is now, not once the message goes out
+                    _broadcast_ai_decision(d, _state.person_move), loop
                 ),
                 on_status_broadcast=lambda s: asyncio.run_coroutine_threadsafe(
                     _broadcast_ai_status(s), loop
@@ -1341,6 +1342,8 @@ async def _stop_audio_session() -> None:
     _state.audio_session = None
     _state.last_slide = None
     _state.last_slide_source = None
+    _state.person_move = _state.hand_move = None
+    _state.restart_audio_clock()
     # Matcher + director are scoped to a single session.
     _state.matcher = None
     _state.director = None
@@ -1395,8 +1398,14 @@ def _handle_slide_change(msg: RecordSlideChangeNotification) -> None:
     informational only (they originate from the director itself and
     shouldn't trigger another transition).
     """
+    if msg.move is not None:
+        _state.person_move = msg.move
+        if msg.source == "manual":
+            _state.note_hand_move(msg.move)
+    # A person choosing the slide that's already up moves nothing, but the AI
+    # is held like after any other choice.
     sink = _state.active_recording
-    if sink is not None:
+    if sink is not None and sink.last_slide != (msg.item_idx, msg.slide_idx):
         sink.record_slide_change(
             item_idx=msg.item_idx, slide_idx=msg.slide_idx, source=msg.source
         )
@@ -1699,7 +1708,9 @@ async def _broadcast_audio_level(level: AudioLevel) -> None:
     await _broadcast(msg)
 
 
-async def _broadcast_ai_decision(decision: MatcherDecision) -> None:
+async def _broadcast_ai_decision(
+    decision: MatcherDecision, after_move: int | None = None
+) -> None:
     """Broadcast an AI decision as a `SlideChangeMessage(source="ai")`.
 
     This is what the React `PresentationView` consumes (via the new
@@ -1712,6 +1723,7 @@ async def _broadcast_ai_decision(decision: MatcherDecision) -> None:
         slide_idx=decision.slide_idx,
         confidence=decision.confidence,
         source="ai",
+        after_move=after_move,
     )
     await _broadcast(msg)
     if note_ai_move(decision.item_idx, decision.t_seconds):
@@ -2144,6 +2156,7 @@ async def _observe_flow(
             settle_seconds=track.settle_seconds,
             limit=track.limit,
             jump=track.jump,
+            after_move=_state.person_move,
             confidence=track.confidence,
         )
     )
