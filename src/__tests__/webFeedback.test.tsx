@@ -22,8 +22,8 @@ describe("feedback from the web app", () => {
     expect(event(1).contexts).toMatchObject({ feedback: { contact_email: "a@church.example" } });
   });
 
-  it("may leave the page: the web app's own security policy lets it through", () => {
-    expect(fs.readFileSync("web/public/_headers", "utf8")).toMatch(/connect-src [^;]*https:\/\/\*\.ingest\.us\.sentry\.io/);
+  it("may leave the page, for our own Sentry address only", () => {
+    expect(fs.readFileSync("web/public/_headers", "utf8")).toMatch(/connect-src [^;]*https:\/\/o251812\.ingest\.us\.sentry\.io[ ;]/);
   });
 
   it("says so when it can't be sent", async () => {

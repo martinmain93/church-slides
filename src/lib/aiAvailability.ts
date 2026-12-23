@@ -20,6 +20,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loadAudioInputPrefs, resolveLiveAsr } from "@/lib/audioInputPrefs";
 import { type ModelDownloadEvent, useModelDownloadProgress } from "@/lib/modelDownload";
 import { requestSidecar } from "@/lib/sidecarClient";
+import { useSessionListensOnline } from "@/lib/pipelineHealth";
 import { type AiEngineStatus, getAiEngineStatus, getSettings, hostedAiStatus, SETTINGS_CHANGED } from "@/lib/tauri";
 import type { ModelStatusResponse } from "@/types/generated";
 
@@ -251,6 +252,9 @@ export function useAiAvailability(): AiAvailabilityApi {
     };
   }, [needsCheck, machineNonce]);
 
+  // A service that's listening online keeps the AI, even when the key can't be
+  // renewed (no internet): this computer stands in until it can.
+  const sessionOnline = useSessionListensOnline();
   const [online, setOnline] = useState<OnlineSpeech>(null);
   useEffect(() => {
     if (!needsCheck) return;
@@ -276,7 +280,7 @@ export function useAiAvailability(): AiAvailabilityApi {
   }, []);
 
   return {
-    availability: describeAiAvailability(engine, model, latest, machine, online),
+    availability: describeAiAvailability(engine, model, latest, machine, sessionOnline ? "on" : online),
     prepare,
     recheck,
   };

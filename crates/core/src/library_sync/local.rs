@@ -426,6 +426,33 @@ fn insert_child(
     Ok(())
 }
 
+/// Insert a song's linked passage or lead sheet. Merging two songs moves
+/// these rows with their ids, so a backup from before it holds an id that's
+/// another song's now: this song's copy gets a new one.
+fn insert_song_row(
+    conn: &Connection,
+    table: &str,
+    song: &str,
+    cols: &[&str],
+    m: &Map<String, Value>,
+) -> Result<()> {
+    let taken = match m.get("id").and_then(Value::as_str) {
+        Some(id) => conn.query_row(
+            &format!("SELECT EXISTS(SELECT 1 FROM {table} WHERE id = ?1)"),
+            [id],
+            |r| r.get(0),
+        )?,
+        None => false,
+    };
+    if !taken {
+        return insert_child(conn, table, "song_id", song, cols, m);
+    }
+    let mut own = m.clone();
+    let id = ulid::Ulid::new().to_string().to_lowercase();
+    own.insert("id".into(), Value::String(id));
+    insert_child(conn, table, "song_id", song, cols, &own)
+}
+
 fn objects(m: &Map<String, Value>, k: &str) -> Vec<Map<String, Value>> {
     m.get(k)
         .and_then(Value::as_array)
@@ -444,20 +471,23 @@ pub fn write(conn: &Connection, ty: &str, id: &str, m: &Map<String, Value>) -> R
             }
             conn.execute("DELETE FROM song_scriptures WHERE song_id = ?1", [id])?;
             for s in objects(m, "scriptures") {
-                insert_child(conn, "song_scriptures", "song_id", id, SCRIPTURE_COLS, &s)?;
+                insert_song_row(conn, "song_scriptures", id, SCRIPTURE_COLS, &s)?;
             }
             conn.execute("DELETE FROM song_references WHERE song_id = ?1", [id])?;
             for r in objects(m, "references") {
-                insert_child(conn, "song_references", "song_id", id, REFERENCE_COLS, &r)?;
+                insert_song_row(conn, "song_references", id, REFERENCE_COLS, &r)?;
             }
         }
         "setlist" => {
             upsert(conn, "setlists", id, SETLIST_COLS, m)?;
-            // The items being written replace any earlier wait list. Items
-            // whose song is still missing are parked again before commit.
+            // The items being written replace any earlier wait list. An item
+            // whose song isn't here (yet) waits there again.
             setlist_sync::clear_pending(conn, id)?;
             conn.execute("DELETE FROM setlist_items WHERE setlist_id = ?1", [id])?;
             for item in objects(m, "items") {
+                if setlist_sync::park_without_song(conn, id, &item)? {
+                    continue;
+                }
                 insert_child(conn, "setlist_items", "setlist_id", id, ITEM_COLS, &item)?;
             }
         }

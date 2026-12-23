@@ -45,7 +45,7 @@ The listening can happen on our server instead of on your computer. Computers wi
 :::
 
 :::details[Technical details]
-The AI compares what it hears with the words and the melody of the songs in the service, and moves the slide just before the next line. That runs on the Mac, with no internet, unless you turn on **Listen online**. If the internet drops while listening online, the computer listens itself until it's back; without an Apple chip, that's slower. [Requests out loud](ask-for-a-slide-out-loud.md) use the internet.
+The AI compares what it hears with the words and the melody of the songs in the service, and moves the slide just before the next line. That runs on the Mac, with no internet, unless you turn on **Listen online**. If the internet drops while listening online, the computer listens itself until it's back. Without an Apple chip it may be too slow to change slides, so it only points out where the band is until then. [Requests out loud](ask-for-a-slide-out-loud.md) use the internet.
 
 The app listens to the first two channels of the input you choose, mixed together. From a USB sound desk, send the vocals to channels 1 and 2.
 

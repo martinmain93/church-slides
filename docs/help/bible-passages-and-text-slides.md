@@ -22,7 +22,7 @@ On the slides computer:
 2. Press **New text slide** and type the words. A blank line starts another slide.
 
 :::details[Show a passage nobody planned]
-During a service the button is called **Bible**. Press it and type the reference. Enter puts the first result on the screen. **Take down** removes it.
+During a service, press **Bible** and type the reference. Enter puts the first result on the screen. **Take down** removes it.
 :::
 
 :::details[Get another translation]

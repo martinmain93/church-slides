@@ -85,12 +85,13 @@ pub fn import_library_json(db: &Arc<Db>, json: &str) -> Result<ImportSummary> {
             };
             let here = local::read(&tx, ty, &id)?;
             let existed = here.is_some();
+            let had = here.as_ref().map(item_ids).unwrap_or_default();
             // What the file doesn't mention stays: an older file, or a song
             // whose chords were added since.
             let mut merged = here.unwrap_or_default();
             merged.extend(record);
             if *ty == "setlist" {
-                keep_items_with_songs(&tx, &mut merged)?;
+                keep_items_with_songs(&tx, &mut merged, &had)?;
             }
             local::write(&tx, ty, &id, &merged).with_context(|| format!("bringing in {ty} {id}"))?;
             match (*ty, existed) {
@@ -106,15 +107,25 @@ pub fn import_library_json(db: &Arc<Db>, json: &str) -> Result<ImportSummary> {
     Ok(summary)
 }
 
+fn item_ids(setlist: &Map<String, Value>) -> HashSet<String> {
+    let items = setlist.get("items").and_then(Value::as_array).into_iter().flatten();
+    items.filter_map(|i| i.get("id").and_then(Value::as_str).map(String::from)).collect()
+}
+
 /// A service can only hold songs that are here: leave out an item whose song
-/// is neither in the file nor in the library.
-fn keep_items_with_songs(conn: &Connection, setlist: &mut Map<String, Value>) -> Result<()> {
+/// is neither in the file nor in the library. One the service here already had
+/// (`had`) stays: in an organization's library it's waiting for its song to
+/// arrive, and leaving it out would delete it for everyone.
+fn keep_items_with_songs(conn: &Connection, setlist: &mut Map<String, Value>, had: &HashSet<String>) -> Result<()> {
     let Some(items) = setlist.get_mut("items").and_then(Value::as_array_mut) else { return Ok(()) };
     let songs: HashSet<String> = conn
         .prepare_cached("SELECT id FROM songs")?
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
-    items.retain(|i| i.get("song_id").and_then(Value::as_str).is_none_or(|s| songs.contains(s)));
+    items.retain(|i| {
+        i.get("song_id").and_then(Value::as_str).is_none_or(|s| songs.contains(s))
+            || i.get("id").and_then(Value::as_str).is_some_and(|id| had.contains(id))
+    });
     Ok(())
 }
 
@@ -263,6 +274,51 @@ mod tests {
         let (_b, to) = fresh();
         import_library_json(&to, &blob.to_string()).unwrap();
         assert!(setlists::get_setlist(&to, &service).unwrap().unwrap().items.is_empty());
+    }
+
+    #[test]
+    fn a_backup_from_before_a_merge_goes_back_in() {
+        let (_a, db, song, _) = filled();
+        let keep = "song_amazing_grace";
+        db.conn()
+            .lock()
+            .unwrap()
+            .execute_batch(&format!(
+                "INSERT INTO song_scriptures (id, song_id, reference, position) VALUES ('sc1', '{song}', 'Psalm 23', 0);
+                 INSERT INTO song_references (id, song_id, kind, data_json, created_at, updated_at) VALUES ('rf1', '{song}', 'lead_sheet', '{{}}', 0, 0);"
+            ))
+            .unwrap();
+        let backup = export_library_json(&db).unwrap();
+        db.merge_songs(keep, &song).unwrap();
+
+        // Twice: the second time, both songs have their own.
+        for _ in 0..2 {
+            import_library_json(&db, &backup).unwrap();
+            let conn = db.conn().lock().unwrap();
+            for table in ["song_scriptures", "song_references"] {
+                let n: i64 = conn.query_row(&format!("SELECT COUNT(*) FROM {table} WHERE song_id = ?1"), [&song], |r| r.get(0)).unwrap();
+                assert_eq!(n, 1, "{table}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_item_still_waiting_for_its_song_is_not_deleted_for_everyone() {
+        let (_a, db) = fresh();
+        let conn = db.conn().lock().unwrap();
+        local::install(&conn).unwrap();
+        let fields = json!({ "name": "Sunday", "created_at": 1, "updated_at": 1,
+            "items": [{ "id": "i1", "song_id": "song_not_here", "position": 0 }], "refs": ["song:song_not_here"] });
+        let pulled = local::Pulled { ty: "setlist".into(), id: "list".into(), seq: 1, deleted: false, fields: fields.as_object().unwrap().clone() };
+        local::apply_pull(&conn, &[pulled], 1).unwrap();
+        drop(conn);
+
+        import_library_json(&db, &export_library_json(&db).unwrap()).unwrap();
+        let conn = db.conn().lock().unwrap();
+        let list = local::read(&conn, "setlist", "list").unwrap().unwrap();
+        assert_eq!(list["items"].as_array().map(Vec::len), Some(1));
+        let pushed = local::prepare_push(&conn).unwrap();
+        assert!(pushed.iter().all(|p| p.id != "list" || !p.to_json().to_string().contains("\"items\"")));
     }
 
     #[test]

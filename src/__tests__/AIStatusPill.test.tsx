@@ -70,6 +70,14 @@ describe("AIStatusPill when live AI can't run", () => {
     expect(screen.queryByTestId("ai-toggle")).toBeNull();
   });
 
+  it("never takes Off away while the AI is on", () => {
+    mockStatus.mockReturnValue({ mode: "active", state: "tracking" });
+    mockAvailability.mockReturnValue({ kind: "too_slow", reason: "Too slow." });
+    render(<AIStatusPill />);
+    act(() => screen.getByTestId("ai-toggle").click());
+    expect(mockSetMode).toHaveBeenCalledWith("off");
+  });
+
   it("says when it's checking this computer", () => {
     mockStatus.mockReturnValue({ mode: "off", state: "idle" });
     mockAvailability.mockReturnValue({ kind: "checking_machine" });

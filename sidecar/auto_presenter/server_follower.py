@@ -160,6 +160,20 @@ def assist_tier() -> bool:
     return v is not None and v.verdict == "assist" and v.backend == "whisper"
 
 
+def slow_stand_in() -> bool:
+    """This session listens online, the speech server is away, and the
+    computer standing in is too slow to follow by itself (no GPU speech and
+    no passed machine check). Until the server is back it may only assist."""
+    from auto_presenter.asr.mlx_backend import MLXWhisperBackend
+
+    return (
+        getattr(_state.remote_speech, "falling_back", False)
+        and _state.session_asr_backend == "whisper"
+        and not MLXWhisperBackend.is_available()
+        and not cpu_path_enabled()
+    )
+
+
 def _whisper_of(backend: object) -> object:
     """The Whisper behind a session's speech engine. Qwen3-ASR streaming
     (`asr.qwen_backend`) transcribes, but the follower's scorer, the openings

@@ -1,0 +1,2 @@
+# Read line by line by the app and the help site.
+docs/help/*.md text eol=lf

@@ -99,7 +99,9 @@ export function behindMessage(health: PipelineHealth): string {
 /** Online speech isn't listening, so this computer is: worth a word to the
  * operator, never a problem. (It may be away, or today's online time used
  * up, so no promise of when it's back.) */
-const OFFLINE_NOTE = "\n\nListening on this computer for now: listening online isn't available.";
+const OFFLINE_NOTE =
+  "\n\nListening on this computer for now: listening online isn't available. " +
+  "A slower computer only assists until it is, then the AI goes back to what you chose.";
 
 function OfflineTag() {
   return <span className="ml-1 text-xs font-normal normal-case opacity-80">on this computer</span>;
@@ -224,7 +226,8 @@ export function AIStatusPill({ operator = false }: {
         </Pill>
       );
     }
-    if (availability.kind === "too_slow" || (assistOnly && !operator)) {
+    // Never while the AI is on: Off has to stay within reach.
+    if ((availability.kind === "too_slow" && !aiOn) || (assistOnly && !operator)) {
       return (
         <Pill
           className="border-border bg-background/80 text-muted-foreground"

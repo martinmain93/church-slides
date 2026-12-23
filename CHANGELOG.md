@@ -13,6 +13,7 @@ refuses to release a version that has no entry here.
 - Fixed: **Export library keeps everything.** The file now has your chords, keys, text slides and services as well as the words. Importing one adds to your library and can be cancelled; it never deletes a song or its chords.
 - Fixed: **clicking a slide brings the words back** after the AI blanks the screen because nobody was singing.
 - Fixed: **Listen online can be turned on for Windows and Intel computers,** which can't run the live AI by themselves. Your organization's plan has to include it.
+- Fixed: when listening online drops during a service, a slower computer only points out where the band is until it's back. It no longer tries to change the slides itself.
 - Fixed: **Screens…** appears when a projector is plugged in during a service. Before, you had to stop and start again.
 - Fixed: choosing or testing a microphone in Settings counts as setting it up.
 - Changed: **with one screen, a service fills it straight away,** and Esc ends the service. A note at the bottom says so for a few seconds.

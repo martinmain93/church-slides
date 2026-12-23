@@ -158,6 +158,11 @@ Port 7777.
     expect(page).not.toContain(":::");
   });
 
+  it("reads the same on Windows, where a checkout may end lines its own way", () => {
+    const source = readFileSync(join(folder, "bible-passages-and-text-slides.md"), "utf8").replace(/\r\n/g, "\n");
+    expect(parseArticle("a", source.replace(/\n/g, "\r\n"))).toEqual(parseArticle("a", source));
+  });
+
   it("leaves technical details out of what search reads", () => {
     expect(plainText(article.body)).toBe("Press Go. See another. Less common Extra.");
   });
