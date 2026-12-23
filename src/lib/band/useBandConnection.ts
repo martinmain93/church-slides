@@ -29,9 +29,6 @@ import type {
   ServerMessage,
 } from "@/lib/band/protocol";
 
-/** "Didn't go through" stays until the next tap, or until the slide moves on
- * this long after the slides computer was heard again. */
-const FAILED_READ_MS = 4000;
 /** A slow thing the slides computer has said it's doing may take this long. */
 const TAKEN_WAIT_MS = 10_000;
 /** Out of reach, ask for the slides computer this often at first, and less and
@@ -49,7 +46,7 @@ export interface Picked {
 
 /** What a tap changes. A newer one of the same sort takes its place; one of
  * another sort is waited for alongside it. */
-type Sort = "slide" | "blank" | "other";
+type Sort = "slide" | "blank" | "add" | "other";
 
 interface Tap {
   id: string;
@@ -70,7 +67,6 @@ const withId = (taps: Taps, id: string) => Object.values(taps).find((t) => t.id 
 function nameOf(tap: Tap): string {
   if (tap.sort === "slide") return tap.target?.slideIdx === undefined ? "Song" : "Slide";
   if (tap.sort === "blank") return tap.blank ? "Blank" : "Show";
-  if (tap.command.kind === "add_song") return "New song";
   return "That";
 }
 
@@ -115,7 +111,8 @@ export interface BandConnection {
   picked: Picked | null;
   /** The leader just tapped "Blank" (true) or "Show" (false), not done yet; null otherwise. */
   blanking: boolean | null;
-  /** The leader's taps that didn't reach the slides computer in time, by name ("Slide", "Show"). */
+  /** The leader's taps that didn't reach the slides computer in time, by name ("Slide", "Show").
+   * Until the next tap, or the slide moves on. A song that couldn't be added is `adding`. */
   tapsFailed: readonly string[];
   /** The library song being added, or that couldn't be; null once it's in. */
   adding: Adding | null;
@@ -236,8 +233,6 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
   const answers = useRef(false);
   const sendRef = useRef<(command: BandCommand, again?: boolean) => boolean>(() => false);
   const tapTimers = useRef<Partial<Record<Sort, ReturnType<typeof setTimeout>>>>({});
-  /** From when a slide moving on takes the message away. */
-  const readBy = useRef(Number.POSITIVE_INFINITY);
   const [adding, setAdding] = useState<Adding | null>(null);
   const clock = useRef(new HostClock());
   const [idle, setIdle] = useState(false);
@@ -257,9 +252,9 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
     tapTimers.current[sort] = setTimeout(then, ms);
   }, []);
   const showTaps = useCallback(() => {
-    setTapsFailed(Object.values(failed.current).map(nameOf));
-    const add = (taps.current.other ?? failed.current.other)?.command;
-    setAdding(add?.kind === "add_song" ? { songId: add.songId, when: add.when, failed: !taps.current.other } : null);
+    setTapsFailed(Object.values(failed.current).filter((t) => t.sort !== "add").map(nameOf));
+    const add = (taps.current.add ?? failed.current.add)?.command;
+    setAdding(add?.kind === "add_song" ? { songId: add.songId, when: add.when, failed: !taps.current.add } : null);
   }, []);
   const dismissTapFailed = useCallback(() => {
     failed.current = {};
@@ -281,17 +276,15 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
       quietRef.current = true;
       setQuiet(true);
     }
-    readBy.current = quietRef.current ? Number.POSITIVE_INFINITY : steadyNow() + FAILED_READ_MS;
   }, [showTaps]);
   const settleAll = useCallback(() => {
-    for (const sort of ["slide", "blank", "other"] as const) settleTap(sort, true);
+    for (const sort of ["slide", "blank", "add", "other"] as const) settleTap(sort, true);
     held.current = [];
   }, [settleTap]);
   const heardHost = useCallback(() => {
     if (!quietRef.current) return;
     quietRef.current = false;
     setQuiet(false);
-    readBy.current = steadyNow() + FAILED_READ_MS;
   }, []);
 
   /** Put a command on the wire, dated by the slides computer's clock. */
@@ -308,6 +301,10 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
   useEffect(() => {
     let disposed = false;
     let attempt = 0;
+    // Another PIN: the last one's answer isn't this one's.
+    setStatus("connecting");
+    setPinRejected(false);
+    setTooManyTries(false);
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let watchdog: ReturnType<typeof setTimeout> | undefined;
     let pinger: ReturnType<typeof setInterval> | undefined;
@@ -436,7 +433,13 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
           case "position": {
             if (isOlder(msg.data, newest.position)) break;
             fromHost("position", msg.data);
-            if (steadyNow() > readBy.current) dismissTapFailed();
+            // Someone has moved on: "Tap again" would pull the room back.
+            if (newest.position) {
+              const { itemId, slideIdx, blankMode } = newest.position;
+              if (itemId !== msg.data.itemId || slideIdx !== msg.data.slideIdx) delete failed.current.slide;
+              if (blankMode !== msg.data.blankMode) delete failed.current.blank;
+              showTaps();
+            }
             newest.position = msg.data;
             setPosition(msg.data);
             for (const tap of Object.values({ ...failed.current, ...taps.current })) {
@@ -588,7 +591,7 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
       socketRef.current = null;
       retire(last);
     };
-  }, [role, pin, member, settleTap, settleAll, waitForTap, heardHost, sendHeld, dismissTapFailed]);
+  }, [role, pin, member, settleTap, settleAll, waitForTap, heardHost, sendHeld, showTaps]);
 
   const send = useCallback(
     (command: BandCommand, again = false) => {
@@ -605,12 +608,14 @@ export function useBandConnection(role: "band" | "leader", pin: string | null, m
             ? { itemId: command.itemId }
             : null;
       const blank = command.kind === "set_blank" ? command.on : null;
-      const sort: Sort = target ? "slide" : blank !== null ? "blank" : "other";
+      const sort: Sort = target ? "slide" : blank !== null ? "blank" : command.kind === "add_song" ? "add" : "other";
       const before = taps.current[sort];
-      if (sort !== "other") held.current = held.current.filter((t) => t !== before);
+      if (sort === "slide" || sort === "blank") held.current = held.current.filter((t) => t !== before);
       const tap: Tap = { id: ulid(), sort, command, made: now, again, target, blank };
       taps.current[sort] = tap;
-      delete failed.current[sort];
+      // They've read it, and gone on.
+      if (again) delete failed.current[sort];
+      else failed.current = {};
       showTaps();
       if (target) setPicked(target);
       if (blank !== null) setBlanking(blank);

@@ -141,3 +141,14 @@ it("a tap held up on the way gives way to a newer one made elsewhere, but not to
   jumpTo.mockReset();
   extra = {};
 });
+
+it("a tap dated ahead doesn't shut out the ones after it", () => {
+  host();
+  const go = (id: string, slideIdx: number, at: number) => act(() => command({ kind: "go_to_slide", itemId: "it1", slideIdx, ask: { id, at } }));
+  go("a", 1, steadyNow() + 600_000); // the laptop slept, and the phone's idea of its clock ran on
+  go("b", 0, steadyNow());
+  expect(jumpTo).toHaveBeenCalledTimes(2);
+  act(() => command({ kind: "set_blank", on: true, ask: { id: "c", at: steadyNow() + 600_000 } }));
+  act(() => command({ kind: "set_blank", on: false, ask: { id: "d", at: steadyNow() } }));
+  expect(answers().every((a) => (a as { ok: boolean }).ok)).toBe(true);
+});

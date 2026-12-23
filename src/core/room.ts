@@ -25,11 +25,10 @@ export const TAP_WAIT_MS = 3000;
 export class Moves {
   /** The number of the last person's move; 0 before the first. */
   last = 0;
-  /** When it was made. */
-  at = Number.NEGATIVE_INFINITY;
+  private at = Number.NEGATIVE_INFINITY;
   /** The last one made by hand: a tap, a click or a key. */
   private byHand = 0;
-  private handAt = Number.NEGATIVE_INFINITY;
+  handAt = Number.NEGATIVE_INFINITY;
 
   person(now: number, by: "manual" | "voice" = "manual"): number {
     this.at = now;

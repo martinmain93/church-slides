@@ -52,7 +52,7 @@ export interface BandChartProps {
   picked?: Picked | null;
   /** The strip of the service's songs, to move between them. Live, the
    * leader's: a tap mid-song asks again before leaving. */
-  strip?: { onGo: (itemId: string) => void; onAsk?: () => void; confirmMidSong?: boolean; onAllSongs?: () => void };
+  strip?: { onGo: (itemId: string) => void; onAsk?: () => void; failed?: boolean; confirmMidSong?: boolean; onAllSongs?: () => void };
   /** Above the header (a connection notice, Follow live). */
   above?: ReactNode;
   /** Under the header (the leader's set and library sheets). */
@@ -169,6 +169,7 @@ export function BandChartView({
           midSong={(strip.confirmMidSong ?? false) && midSong}
           onGo={strip.onGo}
           onAsk={strip.onAsk}
+          failed={strip.failed}
           onAllSongs={strip.onAllSongs}
         />
       )}
@@ -366,6 +367,7 @@ function SongStrip({
   midSong,
   onGo,
   onAsk,
+  failed,
   onAllSongs,
 }: {
   songs: BandSong[];
@@ -376,6 +378,8 @@ function SongStrip({
   midSong: boolean;
   /** It asked. */
   onAsk?: () => void;
+  /** A tap didn't go through: leave the song to tap again where it is. */
+  failed?: boolean;
   onGo: (itemId: string) => void;
   /** Open the whole set (and from there, the library). */
   onAllSongs?: () => void;
@@ -395,24 +399,24 @@ function SongStrip({
     return glideScrollLeft(el, Math.max(0, Math.min(max, left)));
   };
   useEffect(toCurrent, [currentIdx]);
-  // Asking: only as far as it takes to read it, so it stays under the finger.
-  // And back, when the answer is no.
+  // Asking, or waiting to go (maybe tapped in All songs): only as far as it
+  // takes to see it, so it stays under the finger. And back, once that's over.
   const { armed } = confirm;
-  const asked = useRef(false);
+  const away = useRef(false);
   useEffect(() => {
     const el = strip.current;
-    if (!armed) {
-      const no = asked.current && !pickedId;
-      asked.current = false;
-      return no ? toCurrent() : undefined;
+    if (!armed && !pickedId) {
+      if (!away.current || failed) return;
+      away.current = false;
+      return toCurrent();
     }
-    asked.current = true;
-    const btn = el?.querySelector<HTMLElement>("[data-armed]");
+    away.current = true;
+    const btn = el?.querySelector<HTMLElement>(armed ? "[data-armed]" : "[data-waiting]");
     if (!el || !btn) return;
     const right = btn.offsetLeft + btn.offsetWidth - el.clientWidth;
     if (right > el.scrollLeft) return glideScrollLeft(el, right, 200);
     if (btn.offsetLeft < el.scrollLeft) return glideScrollLeft(el, btn.offsetLeft, 200);
-  }, [armed, pickedId]);
+  }, [armed, pickedId, failed]);
 
   return (
     <section className="border-b border-border px-3 pb-1 pt-2" aria-label="Service">
@@ -428,6 +432,7 @@ function SongStrip({
               data-testid="palette-song"
               aria-current={isCurrent ? "true" : undefined}
               data-armed={asking || undefined}
+              data-waiting={(s.itemId === pickedId && !asking) || undefined}
               onClick={() => {
                 // Only to take back a tap on another one.
                 if (isCurrent && !midSong && !pickedId) return;

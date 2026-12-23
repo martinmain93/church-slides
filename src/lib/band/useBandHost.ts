@@ -93,7 +93,8 @@ export interface BandHostOptions {
   jumpHold?: JumpHoldApi;
   /** The number of the last person's move (`usePresentationSession`). */
   lastMove?: () => number;
-  /** When it was made (`steadyNow`). */
+  /** When one was last made by hand (`steadyNow`). A spoken one is put on
+   * screen seconds after it was said, so it doesn't count against a tap. */
   lastMoveAt?: () => number;
 }
 
@@ -436,6 +437,9 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
   applyCommandRef.current = (payload: unknown) => {
     if (!isBandCommand(payload)) return;
     const ask = askOf(payload);
+    // Never from the future: a computer that slept can make a device's dates
+    // run ahead, and every later tap would then lose to that one.
+    if (ask.at !== undefined) ask.at = Math.min(ask.at, steadyNow());
     const answer = (ok: boolean, why?: Answer["why"], taken?: boolean) => {
       if (!ask.id) return;
       const data: Answer = { id: ask.id, ok, now: steadyNow(), ...(why ? { why } : {}), ...(taken ? { taken } : {}) };

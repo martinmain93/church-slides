@@ -190,6 +190,7 @@ export function LibrarySheet({
   inSet,
   midSong,
   adding = null,
+  reachable = true,
   onAdd,
   onGoExisting,
   onBack,
@@ -204,6 +205,8 @@ export function LibrarySheet({
   midSong: boolean;
   /** The song being added, or that couldn't be. */
   adding?: Adding | null;
+  /** The slides computer answers. */
+  reachable?: boolean;
   /** `key`: play it in this key ("fits next" moved it). */
   onAdd: (songId: string, when: "next" | "now", key?: string) => void;
   onGoExisting: (itemId: string) => void;
@@ -277,6 +280,7 @@ export function LibrarySheet({
                     onToggle={() => setOpen(open === `fit:${f.song.id}` ? null : `fit:${f.song.id}`)}
                     confirm={confirm}
                     adding={adding?.songId === f.song.id ? adding : null}
+                    reachable={reachable}
                     onAdd={onAdd}
                     onGoExisting={onGoExisting}
                   />
@@ -302,6 +306,7 @@ export function LibrarySheet({
                 onToggle={() => setOpen(open === song.id ? null : song.id)}
                 confirm={confirm}
                 adding={adding?.songId === song.id ? adding : null}
+                reachable={reachable}
                 onAdd={onAdd}
                 onGoExisting={onGoExisting}
               />
@@ -329,6 +334,7 @@ function SongRow({
   onToggle,
   confirm,
   adding,
+  reachable,
   onAdd,
   onGoExisting,
 }: {
@@ -342,6 +348,7 @@ function SongRow({
   onToggle: () => void;
   confirm: ReturnType<typeof useConfirmTap>;
   adding: Adding | null;
+  reachable: boolean;
   onAdd: (songId: string, when: "next" | "now", key?: string) => void;
   onGoExisting: (itemId: string) => void;
 }) {
@@ -363,11 +370,6 @@ function SongRow({
       </button>
       {expanded && (
         <div className="flex flex-wrap gap-2 px-4 pb-3">
-          {adding?.failed && (
-            <p role="status" className="w-full text-sm font-medium text-amber-300">
-              Didn&apos;t go through. Tap again.
-            </p>
-          )}
           {existing ? (
             <ActionButton
               label={confirm.armed === song.id ? "Tap again to go" : "Go to it now"}
@@ -385,6 +387,12 @@ function SongRow({
                 onClick={() => confirm.tap(song.id) && onAdd(song.id, "now", moveKey)}
               />
             </>
+          )}
+          {/* Below, so the buttons stay under the finger. */}
+          {adding?.failed && (
+            <p role="status" className="w-full text-sm font-medium text-amber-300">
+              Didn&apos;t go through. {reachable ? "Tap again." : "Reconnecting…"}
+            </p>
           )}
         </div>
       )}

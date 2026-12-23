@@ -12,6 +12,7 @@ refuses to release a version that has no entry here.
 
 - Fixed: when you change the slide just as the AI does, yours stays. Before, a move the AI had already decided on could land on top of it.
 - New: on the leader's screen, a tapped slide or song is marked straight away, and it says so if the tap didn't go through. A tap held up by a bad connection no longer lands late.
+- Fixed: changing the slide by hand just after someone asks for one out loud keeps yours. The spoken request could come back a few seconds later and move the screen.
 - Fixed: tapping "Show" twice on a slow connection could leave the screen blank.
 - Fixed: after the slides computer's internet dropped and came back, a leader following online could be left unable to move the slides, and new devices couldn't join.
 - Fixed: a quick double tap on the leader's screen counted as two taps. It could skip a slide, leave a song half way through, or undo Blank.

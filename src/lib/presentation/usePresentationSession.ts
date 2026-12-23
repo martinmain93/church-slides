@@ -140,7 +140,7 @@ export interface PresentationSessionApi {
   /** The number of the last person's move: something they asked for that takes
    * a while goes ahead only if nobody has moved the screen since. */
   lastMove: () => number;
-  /** When it was made (`steadyNow`). */
+  /** When one was last made by hand (`steadyNow`). */
   lastMoveAt: () => number;
   /** Whether a request made out loud may still move the screen: false once a
    * hand has, after the move it was told of. */
@@ -195,7 +195,7 @@ export function usePresentationSession(
   const [moves] = useState(() => new Moves());
   const [asBefore] = useState(oldRules);
   const lastMove = useCallback(() => (asBefore ? 0 : moves.last), [asBefore, moves]);
-  const lastMoveAt = useCallback(() => (asBefore ? Number.NEGATIVE_INFINITY : moves.at), [asBefore, moves]);
+  const lastMoveAt = useCallback(() => (asBefore ? Number.NEGATIVE_INFINITY : moves.handAt), [asBefore, moves]);
   const voiceStands = useCallback(
     (heard: number | null | undefined) => asBefore || moves.allowsVoice(heard, steadyNow()),
     [asBefore, moves],

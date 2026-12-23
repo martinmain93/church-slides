@@ -140,6 +140,17 @@ async def _observe_spoken_instructions(
         unsung_part(utterance, setlist).split()
     ):
         return
+    # When it was asked: the last words of it that aren't a sung line's.
+    own = " ".join(w.text for w in event.words)
+    if isinstance(setlist, IndexedSetlist):
+        own = unsung_part(own, setlist)
+    asked = _state.voice_asked_t
+    if (
+        looks_like_instruction(own.split())
+        or asked is None
+        or event.t_end - asked > _state.utterance_buffer.context_seconds
+    ):
+        _state.voice_asked_t = event.t_end
     # Not straight to the model: a request is offered again every time it
     # grows, and acting on each version put a half-heard request on screen.
     # The gate lets it through once it's finished (`SentenceGate`).
@@ -206,9 +217,7 @@ async def _decide_and_apply(
     if engine is None:
         return
     t_seconds = _state.voice_last_t
-    # Someone may tap while the model thinks: theirs is the newer wish. The
-    # spoken request before this one isn't.
-    after_move, hand_move = _state.person_move, _state.hand_move
+    asked_t = _state.voice_asked_t
     result = await asyncio.to_thread(
         engine.decide, utterance, setlist, matcher.current_item_idx, current_slide_idx,
         _state.library_index, scripture=_scripture_checker(),
@@ -231,8 +240,19 @@ async def _decide_and_apply(
         _state.utterance_buffer.keep_listening(t_seconds)
         log.info("spoken instruction «%s» -> waiting to hear the rest", utterance)
         return
-    if _state.hand_move != hand_move and not isinstance(result, ShowScripture):
+    # Someone may tap after it was said: while its words were on their way,
+    # while the sentence ended, or while the model thought. Theirs is the
+    # newer wish. (The spoken request before this one isn't.)
+    outdone = (
+        asked_t is not None and _state.hand_move_t is not None and _state.hand_move_t > asked_t
+    )
+    after_move = _state.person_move
+    if outdone and _state.hand_move is not None:
+        after_move = _state.hand_move - 1
+    if outdone and not isinstance(result, ShowScripture):
         log.info("spoken instruction «%s»: someone moved the screen since; dropping it", utterance)
+        # For good: the next words heard mustn't bring it back.
+        _state.utterance_buffer.consume()
         return
     applied = False
     item_idx = None

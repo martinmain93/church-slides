@@ -431,12 +431,22 @@ describe("band screen", () => {
     act(() => screen.getByText("Play next").click());
     expect(screen.getByText("Adding…")).toBeDisabled();
     act(() => void vi.advanceTimersByTime(3100));
-    expect(screen.getByText("Didn't go through. Tap again.")).toBeTruthy();
+    expect(screen.getByText("Didn't go through. Reconnecting…")).toBeTruthy();
+    act(() => screen.getByLabelText("Close").click());
+    expect(screen.getByText(/Wayfarer's Song wasn't added/)).toBeTruthy();
+    act(() => screen.getByTestId("all-songs").click());
+    act(() => screen.getByTestId("open-library").click());
+    act(() => void fireEvent.change(screen.getByLabelText("Search the library"), { target: { value: "lantern" } }));
+    act(() => screen.getByText("Wayfarer's Song").click());
     act(() => screen.getByText("Play next").click());
     answer({ taken: true });
     act(() => void vi.advanceTimersByTime(5000)); // slow, and not failed
+    // doing something else meanwhile doesn't lose track of it
+    act(() => sock.deliver({ type: "jump_hold", data: { id: "j", title: "Song", words: "", durationMs: 3000 } }));
+    act(() => screen.getByText("Stop").click());
     expect(screen.getByText("Adding…")).toBeTruthy();
-    answer();
+    const add = cmds().filter((c) => c.kind === "add_song").at(-1);
+    act(() => sock.deliver({ type: "answer", data: { id: add.ask.id, ok: true, now: steadyNow() } }));
     expect(screen.queryByLabelText("Search the library")).toBeNull();
     vi.useRealTimers();
   });
@@ -517,11 +527,14 @@ describe("band screen", () => {
       expect(failed()).toBeNull();
       answer(sent().at(-1), false);
       expect(failed()).not.toBeNull();
-      // or the slide moves on once there's been time to
+      // or someone moves on: tapping again would pull the room back
       act(() => sock.deliver(at(0, 3)));
+      expect(failed()).toBeNull();
+      // a tap of another kind is moving on too
+      tap(2);
+      answer(sent().at(-1), false);
       expect(failed()).not.toBeNull();
-      act(() => void vi.advanceTimersByTime(4100));
-      act(() => sock.deliver(at(2, 4)));
+      act(() => screen.getByTestId("leader-blank").click());
       expect(failed()).toBeNull();
     });
 
