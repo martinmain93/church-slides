@@ -1,0 +1,36 @@
+---
+title: Bible passages and text slides
+summary: Show a reading, an announcement or sermon points between the songs.
+words: scripture verse reading translation niv esv kjv announcement sermon points notes text notice
+devices: [computer, web]
+covers:
+  - src/components/scripture/**
+  - src/components/setlists/ServiceBuilder.tsx
+---
+
+## A Bible passage
+
+On the slides computer:
+
+1. Open the service. Above the search box, press **Bible**.
+2. Type a reference, such as `John 3:16-17`.
+3. Press **Add to service**, and drag it into place.
+
+## A text slide
+
+1. In the song search, type a name for it, such as `Welcome`.
+2. Press **New text slide** and type the words. A blank line starts another slide.
+
+:::details[Show a passage nobody planned]
+During a service, press **Scripture** above the search box and type the reference. Enter puts the first result on the screen. **Take down** removes it.
+:::
+
+:::details[Get another translation]
+Open Settings, then **Scripture**. **Find a translation…** has free ones that work offline.
+
+For one your church has a licence for, such as the NIV or ESV, use **Import a Bible file…**. You can also paste one passage into the service with its copyright line.
+:::
+
+:::details[Add a passage in the web app]
+Open the service, press **Add**, and type the reference. The slides computer fills in the verses from its own Bibles.
+:::

@@ -1,0 +1,22 @@
+---
+import contents from "../../../docs/help/contents.json";
+import Search from "./Search.astro";
+
+const base = import.meta.env.BASE_URL;
+---
+
+<div class="help-home not-content">
+  <Search />
+  <ul class="help-cards">
+    {
+      contents.home.map((card) => (
+        <li>
+          <a href={`${base}${card.to}/`}>
+            <strong>{card.title}</strong>
+            <span>{card.text}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</div>

@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- New: **help on the website.** churchslides.app/docs has a Quickstart and short step-by-step articles, with a search that shows matches as you type.
+
 ## 0.5.6 — 22 December 2026
 
 - Fixed: practice that used up its time could stop your organization's live services from listening online for a few minutes.

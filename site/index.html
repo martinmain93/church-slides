@@ -187,7 +187,7 @@
     <a class="btn" data-mac-download href="https://church-slides-stats.martinmain93.workers.dev/dl/Church-Slides-apple-silicon.dmg">Download for Mac (Apple silicon)</a>
     <a class="btn secondary" data-mac-download href="https://church-slides-stats.martinmain93.workers.dev/dl/Church-Slides-intel.dmg">Download for Mac (Intel)</a>
   </div>
-  <p class="first-open"><strong>Opening it the first time?</strong> macOS blocks it until you allow it once. <button type="button" class="linkish" data-open-install>Show me how</button> (about a minute).</p>
+  <p class="first-open"><strong>Opening it the first time?</strong> macOS blocks it until you allow it once. <button type="button" class="linkish" data-open-install>Show me how</button> (about a minute). New here? <a href="docs/quickstart/">Read the Quickstart</a>.</p>
   <p class="small">Version <span id="version">0.0.1</span>, released <span id="released">30 September 2026</span> (<a href="changelog.html">what’s new, and older versions</a>) · Early preview for a small group of churches. Not sure which Mac you have? Apple menu → About This Mac: “Chip” means Apple silicon, “Processor” means Intel.</p>
 
   <!-- windows:start -->
@@ -235,26 +235,17 @@
       <td>macOS 10.15 Catalina or later, on an Intel or Apple silicon Mac. Windows 10 or 11, 64-bit (experimental).</td>
     </tr>
     <tr>
-      <th>Live AI: recommended</th>
+      <th>Live AI</th>
       <td>
-        An Apple silicon Mac (M1 or newer) on <strong>macOS 14 Sonoma or later</strong>, with 8 GB of memory or more.<br>
-        Speech recognition runs on the Mac’s graphics chip: in our tests it used about an eighth of one processor core and about 2 GB of memory, and never fell behind.
+        An Apple silicon Mac (M1 or newer) on <strong>macOS 14 Sonoma or later</strong>, with 8 GB of memory or more.
+        Everything runs on the Mac.
       </td>
     </tr>
     <tr>
-      <th>Live AI: works, with less to spare</th>
+      <th>Live AI on other computers</th>
       <td>
-        Apple silicon on macOS 11 to 13, Intel Macs, and Windows PCs run speech recognition on the processor instead.
-        It keeps up, but it keeps the processor busy (nearly two cores on an M1) and can fall behind when other apps are busy.
-        You’ll want at least 4 processor cores, ideally 6 or more, and 8 GB of memory. On a 2-core computer the smallest speech model was right at its limit.
-      </td>
-    </tr>
-    <tr>
-      <th>Live AI on a slower computer</th>
-      <td>
-        Use <strong>online speech</strong> (Groq): recognition happens on Groq’s servers, so any computer that can present by hand will do.
-        It needs a reliable internet connection for the whole service and a free Groq API key (Settings → AI that follows the songs).
-        The app warns you if it thinks this computer is too slow.
+        <strong>Listen online</strong>: the listening happens on our server. It needs a reliable internet connection for the
+        whole service, and an organization whose plan includes it.
       </td>
     </tr>
     <tr>
@@ -263,7 +254,7 @@
     </tr>
     <tr>
       <th>Internet</th>
-      <td>Needed once to download the speech model (a few hundred MB). After that, automatic slides work offline, unless you use online speech. Every release’s measured performance is on the <a href="changelog.html">changelog</a>.</td>
+      <td>Needed once to download the speech model (about 2.2 GB). After that, automatic slides work offline, unless you listen online. Every release’s measured performance is on the <a href="changelog.html">changelog</a>.</td>
     </tr>
     <tr>
       <th>Error reports</th>
@@ -275,7 +266,7 @@
     </tr>
     <tr>
       <th>Windows</th>
-      <td>Windows 10 or 11, 64-bit. <strong>Experimental:</strong> tried on only a few PCs so far. Live AI runs on the processor (see above), so a PC with 4 or more cores, or online speech, works best.</td>
+      <td>Windows 10 or 11, 64-bit. <strong>Experimental:</strong> tried on only a few PCs so far. Live AI needs Listen online (see above).</td>
     </tr>
     <tr>
       <th>Linux</th>
@@ -288,14 +279,14 @@
     <li>Open the downloaded file and drag Church Slides into Applications. (On Windows, run the installer; see the warning above.)</li>
     <li>This preview isn’t notarised by Apple yet, so the first time you open it macOS will block it. Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down, and click <strong>Open Anyway</strong> next to Church Slides. On older macOS, right-click the app and choose <strong>Open</strong>. <button type="button" class="linkish" data-open-install>Step by step, with pictures</button></li>
     <li>Allow microphone access when asked, so the app can listen to the band.</li>
-    <li>In Settings → AI engine, click <strong>Download now</strong> while you have a connection, so the speech model is ready before Sunday.</li>
+    <li>In Settings → AI, click <strong>Download now</strong> while you have a connection, so the speech model is ready before Sunday.</li>
   </ol>
 
   <div class="note">
     <p><strong>Early preview.</strong> Please try it at a rehearsal before relying on it in a service, and keep someone at the laptop for the first few weeks. Feedback is very welcome.</p>
   </div>
 
-  <footer>Church Slides · <a href="changelog.html">Changelog and older versions</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms of use</a></footer>
+  <footer>Church Slides · <a href="docs/">Help</a> · <a href="changelog.html">Changelog and older versions</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms of use</a></footer>
 </main>
 <dialog class="install" id="install" aria-labelledby="install-title">
   <form method="dialog" class="install-x"><button class="install-close" aria-label="Close">×</button></form>
@@ -352,7 +343,7 @@
     <div class="install-foot">
       <p><strong>macOS 14 Sonoma or older:</strong> instead of steps 2 to 4, Control-click (or right-click) Church Slides in Applications, choose <strong>Open</strong>, then <strong>Open</strong> again.</p>
       <p><strong>Comfortable with Terminal?</strong> This does the same in one line, after step 1: <code>xattr -dr com.apple.quarantine "/Applications/Church Slides.app"</code></p>
-      <p>Then, while you have internet: Settings → <strong>AI that follows the songs</strong> → <strong>Download now</strong>, so the speech model is ready before Sunday.</p>
+      <p>Then, while you have internet: Settings → <strong>AI</strong> → <strong>Download now</strong>, so the speech model is ready before Sunday.</p>
       <form method="dialog" class="install-done"><button class="btn">Got it</button></form>
     </div>
   </div>

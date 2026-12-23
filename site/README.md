@@ -4,6 +4,8 @@
 from Settings → Account open it); its `band.js` and `band.css` are built from the
 app on each release.
 
+`docs/` is the help, built from the articles in `docs/help/` by `docs-site/`.
+
 Two static pages: `index.html` (download buttons, system requirements, a short
 description) and `changelog.html` (what's new in each version, with downloads of
 older ones; its release list is filled from `CHANGELOG.md` by `scripts/changelog.py`).

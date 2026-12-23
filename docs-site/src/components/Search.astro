@@ -1,0 +1,153 @@
+---
+// The search box, in the header of every article and big on the home page. Results show as
+// you type; the arrow keys and Enter choose one. Without JavaScript it stays
+// hidden, and the tabs and cards still reach everything.
+const id = `help-search-${Math.random().toString(36).slice(2, 8)}`;
+---
+
+<help-search data-base={import.meta.env.BASE_URL} hidden>
+  <input
+    type="search"
+    role="combobox"
+    aria-label="Search the help"
+    aria-expanded="false"
+    aria-autocomplete="list"
+    aria-controls={id}
+    placeholder="Search the help"
+    autocomplete="off"
+    spellcheck="false"
+    enterkeyhint="search"
+  />
+  <div class="help-results" hidden>
+    <ul id={id} role="listbox" aria-label="Articles"></ul>
+    <p class="help-none" role="status"></p>
+  </div>
+</help-search>
+
+<script>
+  import { helpSearch, type HelpEntry } from "../../../src/help/search";
+
+  // One copy of the articles for every box on the page, fetched when one is
+  // first used.
+  let loading: Promise<ReturnType<typeof helpSearch>> | null = null;
+  const load = (base: string) =>
+    (loading ??= fetch(`${base}search.json`)
+      .then((r) => (r.ok ? (r.json() as Promise<HelpEntry[]>) : Promise.reject(new Error(String(r.status)))))
+      .then(helpSearch)
+      .catch((err: unknown) => {
+        loading = null; // Try again at the next letter.
+        throw err;
+      }));
+
+  class HelpSearch extends HTMLElement {
+    connectedCallback() {
+      this.hidden = false;
+      const base = this.dataset.base!;
+      const input = this.querySelector("input")!;
+      const panel = this.querySelector<HTMLElement>(".help-results")!;
+      const list = this.querySelector("ul")!;
+      const none = this.querySelector<HTMLElement>(".help-none")!;
+      let chosen = 0;
+      let shown = ""; // What the listed results answer.
+
+      const close = () => {
+        panel.hidden = true;
+        input.setAttribute("aria-expanded", "false");
+        input.removeAttribute("aria-activedescendant");
+      };
+      const choose = (i: number) => {
+        const options = [...list.children];
+        if (!options.length) return input.removeAttribute("aria-activedescendant");
+        chosen = (i + options.length) % options.length;
+        options.forEach((o, n) => o.setAttribute("aria-selected", String(n === chosen)));
+        options[chosen]!.scrollIntoView({ block: "nearest" });
+        input.setAttribute("aria-activedescendant", options[chosen]!.id);
+      };
+      const show = async () => {
+        const typed = input.value.trim();
+        if (!typed) return close();
+        let found: HelpEntry[] | null;
+        try {
+          found = (await load(base))(typed);
+        } catch {
+          found = null;
+        }
+        if (typed !== input.value.trim()) return; // They've typed on.
+        list.replaceChildren(
+          ...(found ?? []).map((e, i) => {
+            const option = document.createElement("li");
+            option.id = `${list.id}-${i}`;
+            option.setAttribute("role", "option");
+            const link = document.createElement("a");
+            link.href = `${base}${e.slug}/`;
+            link.tabIndex = -1;
+            for (const [tag, text] of [["small", e.tab], ["strong", e.title], ["span", e.summary]] as const) {
+              const el = document.createElement(tag);
+              el.textContent = text;
+              link.append(el);
+            }
+            option.append(link);
+            return option;
+          }),
+        );
+        none.textContent = !found
+          ? "Search couldn't load. Check you're online, or use the tabs."
+          : found.length
+            ? ""
+            : "Nothing matches. Try another word, or look through the tabs. You can also ask us with Send feedback in the app.";
+        shown = typed;
+        panel.hidden = false;
+        input.setAttribute("aria-expanded", "true");
+        choose(0);
+      };
+
+      input.addEventListener("focus", () => {
+        void load(base).catch(() => undefined);
+        if (input.value.trim()) void show();
+      });
+      input.addEventListener("input", () => void show());
+      input.addEventListener("keydown", (e) => {
+        if (e.isComposing) return;
+        if (e.key === "Escape") {
+          // The first Escape closes the results; the next clears the box.
+          if (!panel.hidden) e.preventDefault();
+          close();
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          if (panel.hidden) void show();
+          else choose(chosen + (e.key === "ArrowDown" ? 1 : -1));
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          const open = () => list.children[chosen]?.querySelector("a")?.click();
+          if (!panel.hidden && shown === input.value.trim()) open();
+          // Straight after typing, the results may still be on their way.
+          else void show().then(open);
+        }
+      });
+      this.addEventListener("focusout", (e) => {
+        if (!this.contains(e.relatedTarget as Node | null)) close();
+      });
+      // Pressing a result mustn't take focus first: that would close the list.
+      panel.addEventListener("mousedown", (e) => e.preventDefault());
+    }
+  }
+  customElements.define("help-search", HelpSearch);
+
+  // "/" or Cmd/Ctrl+K goes to the box that's showing.
+  window.addEventListener("keydown", (e) => {
+    const typing = e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]");
+    const slash = e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey;
+    const k = e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey;
+    if (!slash && !k) return;
+    const box = [...document.querySelectorAll<HTMLInputElement>("help-search input")].find((i) => i.offsetParent);
+    if (!box) return;
+    e.preventDefault();
+    box.focus();
+    box.select();
+  });
+
+  // One left tab open at a time.
+  for (const tab of document.querySelectorAll<HTMLDetailsElement>(".sidebar-content .top-level > li > details")) {
+    tab.name = "help-tab";
+  }
+</script>

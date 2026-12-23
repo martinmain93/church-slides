@@ -34,6 +34,7 @@ way, follow the links into [done/](done/) and [research/](research/).
 | Online relay | `relay/` | A Cloudflare Worker and Durable Object that pass slide snapshots to band devices when the church's Wi-Fi keeps them apart. Each church deploys it to its own account. |
 | Usage stats | `stats/` | A small Worker that receives opt-in usage counts from official builds. |
 | Website | `site/` | The download page, changelog and privacy pages (Cloudflare). |
+| Help | `docs/help/`, `docs-site/`, `src/help/` | The articles, the Starlight site that shows them at `/docs/`, and the article format and search it shares with the app. |
 | Shared types | `shared/codegen.py` | Turns the engine's Pydantic models (`sidecar/auto_presenter/protocol.py`) into `src/types/generated.ts`. Run `pnpm codegen` after changing the protocol. |
 
 ## Rules the design keeps

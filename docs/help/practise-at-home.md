@@ -1,0 +1,29 @@
+---
+title: Practise at home
+summary: Open Sunday's songs on your phone, with the chords in the right key.
+words: practice rehearse rehearsal learn listen scroll chart web phone tablet capo home musician singer
+devices: [web]
+covers:
+  - src/web/pages/SongPage.tsx
+  - src/web/**
+---
+
+1. On your phone, tablet or computer, open [app.churchslides.app](https://app.churchslides.app/).
+2. Sign in with the address your team added.
+3. Open the service, then a song.
+
+You'll see the words and chords in the key and order for that service.
+
+:::details[Make it scroll as I sing]
+Press **Listen** and allow the microphone. The chart follows your singing, and opens the next song when you start it. If you scroll away, **Follow** takes you back.
+
+It follows singing, so playing on its own won't move it. It's there when your organization's plan includes it. The sound is used to find your place and isn't kept.
+:::
+
+:::details[I use a capo]
+Press the key at the top of the song, and choose where your capo is.
+:::
+
+:::details[Put it on my home screen]
+On an iPhone or iPad, open it in Safari, press Share, then "Add to Home Screen". On Android, open Chrome's menu and choose "Add to Home screen".
+:::

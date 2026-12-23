@@ -75,6 +75,10 @@ jobs:
       - name: Vitest
         run: pnpm test
 
+      # The help site, in its own folder with its own packages and Node.
+      - name: Help site build
+        run: pnpm --dir docs-site install --frozen-lockfile && pnpm --dir docs-site build
+
       - name: Sidecar pytest
         working-directory: sidecar
         run: uv run pytest -q

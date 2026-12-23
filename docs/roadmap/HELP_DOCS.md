@@ -1,8 +1,12 @@
 # Help docs: one set of articles for the website, search and Ask
 
-**Status (2026-12-22):** planned, nothing built. The layout (a home page of
-cards, classic docs inside) is agreed. Everything else here is proposed;
-what still needs a decision is under [Open questions](#open-questions).
+**Status (2026-12-22):** phase 1 is built: the site (`docs-site/`), its search
+and checks (`src/help/`), and the first articles (`docs/help/`). Phases 2 to 5
+are open, and so are the [questions at the end](#open-questions).
+
+**Kept small on purpose.** There are no users yet, so nobody has asked
+anything frequently: there's no FAQ, and "Fix a problem" has only what the app
+is known to do. Articles are added when real people get stuck, not before.
 
 ## User story
 
@@ -32,14 +36,14 @@ for people working on it.
 
 - **Top bar:** logo, search box, version picker.
 - **Home page:** "How can we help?" and six cards: Quickstart, It's Sunday,
-  Bring your songs in, Set up the band, Something's not working, Common
-  questions.
+  Plan a service, Bring your songs in, Set up the band, Something's not
+  working.
 - **Left tabs,** in the order a church meets them. One opens at a time and
   shows its articles. On a phone they fold into a menu.
 
 | Tab | Articles to start with |
 | --- | --- |
-| **Start here** | Quickstart · Common questions · What computer do I need? |
+| **Start here** | Quickstart · What computer do I need? |
 | **On Sunday** | Start a service and the screens · Keys and clickers · Let the AI change the slides · Ask for a slide out loud |
 | **Plan a service** | Build the order · Change a song for one service · Bible passages and text slides · How the slides look |
 | **Songs** | Bring your songs in · Which files can I import? · Chords and keys · Ask, the assistant |
@@ -103,8 +107,8 @@ covers:
 - `covers`: the code it describes, so a change there points at this article.
 - **Bold** names something on screen, and a test checks that it exists.
 
-The exact syntax for expandable parts is settled in phase 1. It has to become
-a plain HTML `<details>`, which works without JavaScript.
+`:::details` becomes a plain HTML `<details>`, which works without JavaScript.
+[docs/help/README.md](../help/README.md) is the guide for writing one.
 
 ## Search
 
@@ -204,14 +208,14 @@ app. It gives the left tabs, phone menu, dark mode and page structure, and
 [lets us replace](https://starlight.astro.build/reference/overrides/) its
 header and search. It takes the site's colours and Fraunces headings.
 
-Known snags, for phase 1:
+Snags, all dealt with in phase 1:
 
 - Its loader reads only `src/content/docs/`, so the build copies the articles
   in first. Versions need that step anyway.
 - Astro's `base` setting isn't added to our links for us, so the build
   rewrites links between articles to include the version.
-- Astro needs Node 22.23.4 or later. The release Mac has 22.18.0, so it needs
-  updating first.
+- Astro needs Node 22.23.4 or later. `docs-site/.npmrc` has pnpm fetch it for
+  that folder only.
 - The [versions add-on](https://github.com/HiDeoo/starlight-versions) says
   it's in early development. We don't use it.
 
@@ -245,11 +249,11 @@ A `churchslides.app` to `75.2.60.5`, CNAME `www` to
 
 Each one is a pull request that's useful by itself.
 
-**Before starting:** `claude/ask-finish` lands. Its help topics and tool are
-uncommitted in that worktree, and this builds on them.
+Phase 2 waits for `claude/ask-finish` to land: its help tool is what reads the
+articles.
 
 1. **The site.** `docs-site/`, the layout, search, the article format and its
-   checks, Quickstart, Common questions, and the 15 topics as articles.
+   checks, Quickstart, and the 15 topics as articles.
    `--site-only` can deploy it. *Done when* someone who hasn't used the app
    gets a hymn on a projector from the Quickstart alone, on Mac and Windows.
 2. **Ask and the app.** Ask's `help` reads the articles and links to them.
@@ -259,8 +263,8 @@ uncommitted in that worktree, and this builds on them.
 3. **Staying current.** The `AGENTS.md` rule, the `update-docs` skill, the
    pull request note, the release gate, `docs/RELEASING.md`. *Done when* the
    skill, run on a past release's changes, finds the articles it affected.
-4. **The rest of the articles.** Every tab filled, "Under the hood" included,
-   and pictures from the script.
+4. **Pictures** from the script, and "Under the hood". Other articles as
+   people need them.
 5. **Versions.** Build from tags, the picker, the older-version notice. Ships
    with the second 0.x release that has help. The versioned addresses exist
    from phase 1, so the app's links never break.

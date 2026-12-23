@@ -70,6 +70,10 @@ build_site() {
   pnpm -s exec vite build --config relay/vite.band.config.ts --logLevel warn \
     || die "couldn't build the band page"
   cp relay/dist/band/band.js relay/dist/band/band.css "$SITE_OUT/live/"
+  # The help, at /docs/ and at this version's own address (docs-site/).
+  pnpm --dir docs-site install --frozen-lockfile --silent && pnpm --dir docs-site --silent build \
+    || die "couldn't build the help"
+  rsync -a docs-site/dist/ "$SITE_OUT/docs/"
   # The touch icon comes from the app's own icons, so a new icon reaches the page.
   # The favicon is the bare window (site/favicon.*), not the app icon's square.
   cp src-tauri/icons/128x128@2x.png "$SITE_OUT/icon.png"

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.astro/
+# Written by scripts/prepare.mjs
+src/content/docs/
+public/

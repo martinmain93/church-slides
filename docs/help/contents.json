@@ -1,0 +1,88 @@
+{
+  "home": [
+    {
+      "title": "Quickstart",
+      "text": "From download to words on the projector",
+      "to": "quickstart"
+    },
+    {
+      "title": "It's Sunday",
+      "text": "Start a service and change the slides",
+      "to": "start-a-service"
+    },
+    {
+      "title": "Plan a service",
+      "text": "Choose the songs and put them in order",
+      "to": "build-a-service"
+    },
+    {
+      "title": "Bring your songs in",
+      "text": "From another app, from files, or pasted",
+      "to": "bring-your-songs-in"
+    },
+    {
+      "title": "Set up the band",
+      "text": "Lyrics and chords on phones and tablets",
+      "to": "band-and-leader-screens"
+    },
+    {
+      "title": "Something's not working",
+      "text": "The slides, the projector or a tablet",
+      "to": "slides-are-not-following"
+    }
+  ],
+  "tabs": [
+    {
+      "label": "Start here",
+      "articles": [
+        "quickstart",
+        "what-computer-do-i-need"
+      ]
+    },
+    {
+      "label": "On Sunday",
+      "articles": [
+        "start-a-service",
+        "keys-and-clickers",
+        "let-the-ai-change-the-slides",
+        "ask-for-a-slide-out-loud"
+      ]
+    },
+    {
+      "label": "Plan a service",
+      "articles": [
+        "build-a-service",
+        "change-a-song-for-one-service",
+        "bible-passages-and-text-slides",
+        "how-the-slides-look"
+      ]
+    },
+    {
+      "label": "Songs",
+      "articles": [
+        "bring-your-songs-in",
+        "which-files-can-i-import",
+        "chords-and-keys",
+        "ask-the-assistant"
+      ]
+    },
+    {
+      "label": "Band and team",
+      "articles": [
+        "band-and-leader-screens",
+        "add-people",
+        "practise-at-home",
+        "use-another-computer"
+      ]
+    },
+    {
+      "label": "Fix a problem",
+      "articles": [
+        "slides-are-not-following",
+        "nothing-on-the-projector",
+        "a-tablet-will-not-connect",
+        "my-songs-are-missing"
+      ]
+    }
+  ]
+}
