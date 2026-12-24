@@ -5,7 +5,8 @@ protocol end to end without Modal.
         python ../speech-server/serve_local.py [port]
 
 Then point the app's engine at ws://127.0.0.1:<port> (default 8790) with a
-token from `tokens.py`.
+token from `tokens.py`. PRACTICE_RECORDINGS_DIR, a folder outside this repo:
+where practices whose token says `rec` are kept (recorder.py).
 """
 
 import logging
@@ -18,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import uvicorn
 from practice import add_practice
+from recorder import Recordings
 from server import UsageReporter, make_api
 
 from auto_presenter.asr.qwen_backend import QwenStreamingBackend
@@ -41,5 +43,8 @@ api = make_api(
     reporter=reporter,
 )
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8790
-add_practice(api, secret=secret, reporter=reporter)
+folder = os.environ.get("PRACTICE_RECORDINGS_DIR")
+if folder and any((p / ".git").exists() for p in (Path(folder).resolve(), *Path(folder).resolve().parents)):
+    sys.exit("PRACTICE_RECORDINGS_DIR: not in a git repository: this one is public")
+add_practice(api, secret=secret, reporter=reporter, recordings=Recordings(Path(folder)) if folder else None)
 uvicorn.run(api, host="127.0.0.1", port=port, log_level="warning")

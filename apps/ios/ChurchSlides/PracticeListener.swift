@@ -37,6 +37,9 @@ final class PracticeListener {
     private(set) var problem: String?
     /// The chart is keeping up; false once scrolled away from by hand.
     private(set) var following = true
+    /// The server is recording this practice, which it does only for the
+    /// accounts of the people who build this: the screen says so.
+    private(set) var recorded = false
     /// Not read by a screen's body: it changes every second.
     @ObservationIgnored private(set) var track: PracticeTrack?
     /// Words are being heard; the track stands when they aren't.
@@ -96,6 +99,11 @@ final class PracticeListener {
         guard openMic() else { return }
         watch()
         connect()
+    }
+
+    /// Turned on part-way down the chart, it's from there they'll sing.
+    func begin(slide: Int) {
+        if state == .starting { place.slide = slide }
     }
 
     func stop() { off(nil) }
@@ -233,6 +241,7 @@ final class PracticeListener {
         link?.close(end: end)
         link = nil
         words = false
+        recorded = false
     }
 
     private func connect(after drop: Bool = false) {
@@ -251,6 +260,7 @@ final class PracticeListener {
     private func dropped() {
         track = nil
         words = false
+        recorded = false
         // Never started: after a couple of tries it's not a blip, so say so.
         if state == .listening || tries > 0 { state = .reconnecting }
         tries += 1
@@ -307,6 +317,8 @@ final class PracticeListener {
         let body: [String: Any] = [
             "type": "start",
             "at": [place.item, place.slide],
+            // Without it the server never records: an older app couldn't say so.
+            "shows_recorded": true,
             "songs": songs.map { s -> [String: Any] in
                 var song: [String: Any] = ["title": s.title, "slides": s.slides.map { $0.map { String($0.prefix(Self.maxWord)) } }, "sections": s.sections]
                 if let chords = s.chords { song["chords"] = chords }
@@ -335,6 +347,8 @@ final class PracticeListener {
         case "listening":
             tries = 0
             state = .listening
+        case "recorded":
+            recorded = true
         case "at":
             if let item = m.item, let slide = m.slide, item == place.item { place.slide = slide }
         case "words":

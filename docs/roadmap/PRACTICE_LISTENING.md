@@ -1,7 +1,8 @@
 # Practice that listens, on phone and web
 
-**Status:** story approved 2026-12-22. Pieces 1 to 3 are built. Piece 4
-has begun: it's on staging, not yet tried on a phone. Not in production.
+**Status:** story approved 2026-12-22, released in 0.5.5 the same day, for the
+web and the iPhone app. What a real practice then showed is under "A page
+isn't a slide".
 **Date:** 2026-12-22
 
 The first step of [ANY_DEVICE_ANY_ROLE](ANY_DEVICE_ANY_ROLE.md), and items 3
@@ -32,6 +33,8 @@ organization:
 - If the connection drops, the chart stays put and says "Not listening.
   Reconnecting" beside the button. Nothing covers the chart.
 - Nothing is recorded or kept, and the privacy page says where the sound goes.
+  (Since 2026-12-23, except on the accounts of the people who build this, which
+  the server lists: "Recordings" below.)
 - Any member can use it, and it can't use up Sunday's listening.
 
 **Not in this story:** chips ("Sounds like you're in C"), following on
@@ -173,6 +176,68 @@ bar the first time (2.47 against 2.5); the bar stays, on one example.
 - An organ introduction or a slow first line counts against it on a real
   recording: it's the singing that opens a song.
 
+## A page isn't a slide (2026-12-23)
+
+After a practice on a phone with 0.5.6: the page jumped to the end of the song
+or to the other copy of a chorus and back, the green bar came a couple of
+seconds after the page, and turning Listen on or off moved the page.
+
+**The engine is the desktop's own.** What differs:
+
+| | Desktop | Listen |
+| --- | --- | --- |
+| Hears | The sound desk or a room microphone | A phone, near one voice and instrument |
+| Words, line scores, the next-line check | On the Mac itself | On the speech server, so later by the connection |
+| Lead sheets, tunes learned in the service | Used when there are any | None |
+| Begins | On the blank before the song | *Was* inside the first part. Now the same |
+| Shows | A slide, which changes in place | A page, which has to scroll there |
+
+The last two were the trouble. The follower takes a move back a few seconds
+later, or picks another copy of the same words, more often than a slide shows.
+Replayed on December's real-time runs (`rt_qmain`, `rt_qnew`: Qwen, 10 church
+and 20 public recordings, twice each), what a page would have done:
+
+| | Church, before | after | Public, before | after |
+| --- | --- | --- | --- | --- |
+| Moves away and back within 12 s | 90 | 8 | 129 | 35 |
+| Long moves to a part nobody was singing | 99 | 42 | 152 | 75 |
+| Of them, to the last two parts | 19 | 10 | 34 | 13 |
+| One part on, back and on again | 16 | 11 | 42 | 14 |
+| Sung line out of sight | 5.4% | 5.7% | 13.5% | 14.8% |
+| Time on the wrong part | 24.5% | 25.7% | 37.8% | 40.2% |
+| A singer's real jump followed after (median) | 1.3 s | 2.8 s | 2.1 s | 3.3 s |
+
+- `listener.Page` stands between the engine and the chart. It stays with the
+  nearest copy of repeated words, goes on to the next part at once, and
+  anywhere else only when that part's own words are heard (two in a row, or
+  one long one just now) or the engine has stayed there for four seconds,
+  while somebody sings and most of the words heard aren't from elsewhere. For
+  one part back, only words heard since the page left it count. The engine
+  isn't told: it goes on as it was measured.
+- While the engine is sure of its place it sends no more tracks, so a move not
+  believed yet is asked about again four times a second.
+- Waiting costs a little, as the last rows say. Jump by jump, half are followed
+  no later than before, a tenth 3 s later or more (4 s on the public songs).
+  Of 97 church jumps the engine followed, the page missed 10 before the singer
+  had moved on again; of 114 public ones, 26.
+- Also tried: three words in a row, a stay of 1.5 to 6 s, only new words for
+  every move (steadier, but slower to follow), and not waiting for a part already
+  on the screen (no gain). The settings were picked on these same recordings, so
+  expect a little less from others.
+- The replay works from the engine's read-outs, so it leaves out the glide
+  within a part.
+- The bar is drawn from the same place as the scroll, in the same frame, and
+  the page reaching a part lights it. It goes off as before when nothing is sung,
+  and the page then stands still: it used to coast on, and slide back.
+- The apps say "part 1, slide 1" for a song not begun. That put the engine inside
+  the first verse, so it set off through the introduction. Begun on the blank, it
+  first moves about 3 to 4.5 s after the first line (over 6 s in 9 of the 60).
+  Five songs with introductions of 30 to 55 s, in real time: the page now stands
+  still through them. After the first line it was right as often as before or
+  more on four; on the fifth it took 17 s to set off, not 7.
+- On the web, the room under the last line stays when Listen goes off: taking it
+  away pulled a page near its end back up.
+
 ## What we measured (2026-12-22)
 
 Public-domain recordings, in real time on an M3 Pro, through the speech
@@ -210,6 +275,12 @@ alone.
 | Playing without singing | Piece 1, same recordings | The button's hint says "follows your singing" |
 | How late it is over a phone connection | Piece 4 | The track already runs ahead between updates; if it still trails, move by section |
 | Cost for each hour of practice | Piece 4 | Sets the weekly limit |
+
+**Recordings:** the practices of the accounts listed in the server's settings
+are kept whole for 30 days, and the app shows "Recorded" while they are
+([speech-server/README.md](../../speech-server/README.md#recording-our-own-practices)).
+`scripts/practice_recordings.py` fetches one, shows what happened in it, and
+makes it a recording `research/eval/run_practice_eval.py` can play again.
 
 **Recordings needed:** three songs from the library on a phone, each once sung
 and played and once only played, with a few stops and repeats. They stay out

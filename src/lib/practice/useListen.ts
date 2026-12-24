@@ -9,6 +9,7 @@ import { tokenize } from "@/lib/parseSong";
 import type { BandSong } from "@/lib/band/protocol";
 import type { FlowTrack } from "@/lib/presentation/flow";
 import { chordCounts } from "@/lib/chords/chart";
+import { slideInView } from "@/lib/practice/useGlide";
 import { PracticeListener, type HeardKey, type ListenState, type PracticeSong } from "@/lib/practice/listener";
 import { useWakeLock } from "@/lib/useWakeLock";
 
@@ -30,6 +31,10 @@ export interface Listen {
   /** The key the song shown is being played in: semitones up from its chart,
    * 0 to 11. Null until it's sure. */
   playedShift: number | null;
+  /** This practice is being recorded: only for the people who build this. */
+  recorded: boolean;
+  /** What the page did, for one that is. */
+  log: (event: object) => void;
   /** The one button: start, stop, or go back to following. */
   tap: () => void;
   onHand: () => void;
@@ -65,6 +70,7 @@ export function useListen({
   /** By song, for as long as it listens: the key heard, and the one shown then. */
   const [heardKeys, setHeardKeys] = useState<Record<string, { shift: number; shown: number; chords?: string }>>({});
   const [following, setFollowing] = useState(true);
+  const [recorded, setRecorded] = useState(false);
   const listener = useRef<PracticeListener | null>(null);
   /** The song the listener thinks is open. */
   const heardIn = useRef(songIdx);
@@ -139,8 +145,11 @@ export function useListen({
     });
   }, []);
 
+  const log = useCallback((event: object) => listener.current?.log(event), []);
+
   const tap = () => {
     if (listener.current) {
+      log({ type: "tap", following });
       if (!following) {
         readAt.current = 0;
         return setFollowing(true);
@@ -159,11 +168,14 @@ export function useListen({
     const l = new PracticeListener({
       address,
       songs: now.all,
-      at: [Math.max(0, songIdx), 0],
+      // Turned on part-way down, it's from there they'll sing.
+      at: [Math.max(0, songIdx), slideInView()],
       onTrack,
       onWords: setHeardWords,
       onKey,
+      onRecorded: () => setRecorded(true),
       onState: (s, why) => {
+        if (s !== "listening") setRecorded(false);
         if (s === "off" && listener.current === l) listener.current = null;
         setState(s);
         setProblem(why);
@@ -174,11 +186,14 @@ export function useListen({
   };
 
   const onHand = useCallback(() => {
+    // Said once for each scroll, not for every step of it.
+    if (Date.now() - readAt.current > 1000) log({ type: "hand" });
     readAt.current = Date.now();
     setFollowing(false);
   }, []);
   const onReached = useCallback(() => {
     if (latest.current.following) return;
+    log({ type: "reached" });
     reachedAt.current = Date.now();
     setFollowing(true);
   }, []);
@@ -188,5 +203,5 @@ export function useListen({
   // Once another key is picked, or the chart fixed, what was heard before says nothing.
   const playedShift = heard && heard.shown === song!.transpose && heard.chords === now.chords[songIdx] ? heard.shift : null;
 
-  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, words: heardWords, playedShift, tap, onHand, onReached };
+  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, words: heardWords, playedShift, recorded, log, tap, onHand, onReached };
 }

@@ -291,8 +291,13 @@ class LiveFollowers:
                 log.warning("follower trace %s not written: %s", path, exc)
 
     def _log(self, **row) -> None:
-        if self._trace is not None:
+        if self._trace is None:
+            return
+        try:
             self._trace.write(json.dumps(row, separators=(",", ":")) + "\n")
+        except OSError as exc:  # following goes on without it
+            self._trace = None
+            log.warning("follower trace stopped: %s", type(exc).__name__)
 
     @property
     def active(self) -> SongFollower | None:
@@ -881,6 +886,12 @@ class LiveFollowers:
                 slides=sorted(known),
                 ms=round(ms, 1),
             )
+
+    def note_flow(self, track: dict) -> None:
+        """Trace the scrolling position the session gave out."""
+        with self._lock:
+            keys = ("item_idx", "word", "rate_wps", "correction", "settle_seconds", "limit", "jump")
+            self._log(e="flow", t=self.audio_now, track={k: track[k] for k in keys})
 
     def take_flow(self) -> FlowEvidence | None:
         """The latest position for continuous mode, once."""

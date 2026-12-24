@@ -61,8 +61,22 @@ enum GlideMap {
         return lines.last.map { $0.top + $0.height }
     }
 
+    /// The slide being read, for the listener to begin from: 0 while the first is
+    /// in sight, since the song is probably about to begin (the web's `slideInView`).
+    @MainActor
+    static func slide(_ sung: [SungLine], _ frames: [LineID: CGRect], words: Bool, top: CGFloat, eye: CGFloat) -> Int {
+        let real = sung.filter { $0.to > $0.from }
+        let placed = real.compactMap { l in lines([l], frames, words: words).first.map { (slide: Int(l.slide), line: $0) } }
+        guard let first = placed.first?.slide,
+              let end = placed.last(where: { $0.slide == first })?.line, end.top + end.height <= top else { return 0 }
+        // The chart shows a chorus once however often it's sung: its first time.
+        let above = placed.filter { $0.line.top <= eye }
+        guard let lowest = above.map(\.line.top).max() else { return 0 }
+        return above.first { $0.line.top == lowest }?.slide ?? 0
+    }
+
     /// A part of the song on the screen: all under one heading.
-    struct Part { var id: Int; var top: CGFloat; var bottom: CGFloat }
+    struct Part { var top: CGFloat; var bottom: CGFloat }
 
     /// The part being sung. A track waiting at the end of a slide (`limit`) is still on
     /// that slide, not the one it's waiting for.
@@ -82,7 +96,7 @@ enum GlideMap {
             }
         }
         guard let top = boxes.map(\.minY).min(), let bottom = boxes.map(\.maxY).max() else { return nil }
-        return Part(id: words ? from : Int(section ?? 0), top: top, bottom: bottom)
+        return Part(top: top, bottom: bottom)
     }
 }
 
@@ -112,20 +126,20 @@ final class GlideView: UIView {
     /// Before rounding to the screen's pixels, or a slow glide stands still.
     private var position: CGFloat?
     private var onScreen = true
+    /// The word it stands at: the last one while words were heard.
+    private var stood: (item: String, word: Double)?
+    /// The listener has been told where on the chart this began.
+    private var begun = false
     /// Beside the part being sung, while words are heard.
     private let bar = UIView()
-    /// The part the bar is beside, and the one being sung since when.
-    private var marked: Int?
-    private var sungPart: (id: Int, since: CFTimeInterval)?
-    /// Where one part meets the next the place wavers: the bar moves to
-    /// another once it's been the one sung for this long.
-    private static let settled = 1.2
 
     /// Where the sung line sits, from the top: the next lines are what's needed.
     private static let anchor: CGFloat = 0.3
     private static let ease = 0.45
     private static let handRest = 1.2
     private static let reached: CGFloat = 24
+    /// The singer is this little behind the page, or less: it waits.
+    private static let back: CGFloat = 32
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -136,18 +150,12 @@ final class GlideView: UIView {
         addSubview(bar)
     }
 
-    /// The bar fades in and out where it is.
-    private func mark(_ part: GlideMap.Part?, at now: CFTimeInterval) {
-        if let part {
-            if sungPart?.id != part.id { sungPart = (part.id, now) }
-            if marked == nil || now - (sungPart?.since ?? now) >= Self.settled { marked = part.id }
-            if marked == part.id { bar.frame = CGRect(x: 7, y: part.top, width: 3, height: part.bottom - part.top) }
-        } else {
-            marked = nil
-        }
+    /// The bar goes where the scroll goes, at once, and fades in and out where it is.
+    private func mark(_ part: GlideMap.Part?) {
+        if let part { bar.frame = CGRect(x: 7, y: part.top, width: 3, height: part.bottom - part.top) }
         let alpha: CGFloat = part == nil ? 0 : 1
         guard bar.alpha != alpha else { return }
-        UIView.animate(withDuration: 0.7, delay: 0, options: .beginFromCurrentState) { self.bar.alpha = alpha }
+        UIView.animate(withDuration: 0.3, delay: 0, options: .beginFromCurrentState) { self.bar.alpha = alpha }
     }
 
     @available(*, unavailable)
@@ -181,23 +189,34 @@ final class GlideView: UIView {
     }
 
     private func step(_ link: CADisplayLink) {
-        guard let glide, let scroller, glide.listener.on else { position = nil; return mark(nil, at: link.timestamp) }
+        guard let glide, let scroller, glide.listener.on else { position = nil; stood = nil; return mark(nil) }
         let listener = glide.listener
+        if !begun {
+            begun = true
+            let top = scroller.contentOffset.y + scroller.adjustedContentInset.top
+            let height = scroller.bounds.height - scroller.adjustedContentInset.top - scroller.adjustedContentInset.bottom
+            listener.begin(slide: GlideMap.slide(glide.sung, glide.frames.frames, words: glide.words, top: top, eye: top + height * Self.anchor))
+        }
         mark(listener.words ? listener.track(for: glide.itemId).flatMap {
             GlideMap.part(glide.sung, glide.frames.frames, words: glide.words, starts: glide.starts, word: $0.word(at: .now), limit: $0.limit)
-        } : nil, at: link.timestamp)
+        } : nil)
         let now = link.timestamp
         if scroller.isTracking || scroller.isDragging || scroller.isDecelerating {
             handAt = now
             position = nil
             // A finger resting on the chart isn't a scroll.
             // Every time: someone still scrolling is still reading.
-            if scroller.isDragging { listener.hand() }
+            // Nor is one on a chart that all fits: there's nowhere to go.
+            let inset = scroller.adjustedContentInset
+            let room = scroller.bounds.height - inset.top - inset.bottom
+            if scroller.isDragging, scroller.contentSize.height > room + 1 { listener.hand() }
             return
         }
         guard let track = listener.track(for: glide.itemId) else { return }
         let lines = GlideMap.lines(glide.sung, glide.frames.frames, words: glide.words)
-        let word = track.word(at: .now)
+        // No words heard: the chart stands still, as the bar goes.
+        if listener.words || stood?.item != glide.itemId { stood = (glide.itemId, track.word(at: .now)) }
+        let word = stood?.word ?? track.word(at: .now)
         let still = UIAccessibility.isReduceMotionEnabled
         guard let y = still ? (lines.first { word < $0.to } ?? lines.last)?.top : GlideMap.y(lines, word) else { return }
 
@@ -214,6 +233,7 @@ final class GlideView: UIView {
             return
         }
         let from = position ?? top
+        if target < from, from - target <= Self.back { return }
         // Further than a screen (back to the first verse): straight there.
         let far = abs(target - from) > height
         let dt = min(0.1, link.targetTimestamp - link.timestamp)
@@ -232,7 +252,7 @@ struct ListenBar: View {
     var body: some View {
         let away = listener.on && !listener.following
         HStack(spacing: 12) {
-            if let text = listener.state == .reconnecting ? "Not listening. Reconnecting" : listener.problem {
+            if let text = listener.state == .reconnecting ? "Not listening. Reconnecting" : listener.problem ?? (listener.recorded ? "Recorded" : nil) {
                 Text(text).font(.footnote)
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(.regularMaterial, in: Capsule())

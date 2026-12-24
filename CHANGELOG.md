@@ -26,6 +26,8 @@ refuses to release a version that has no entry here.
 - New: the iPhone app has them too, in **Account**.
 - New: **help on the website,** at churchslides.app/docs: a Quickstart and short step-by-step articles. Open it from the Help menu on a Mac, or from Settings → Other.
 - New: while Listen follows you in the web or iPhone app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
+- Improved: **Listen keeps steadier.** It stays with the chorus you're on when the same words come again further down, and it no longer rushes off to another part on a guess. The green bar now arrives with the page, not a couple of seconds after it.
+- Fixed: turning Listen on or off no longer moves the page. It begins from the part you're looking at.
 - New: on the iPhone app, "Fits next" suggests songs that follow well, by key and tempo: under a song, and when adding to a service. One that's suggested in another key opens, or is added, in that key.
 - Improved: on the iPhone app, anyone can try a song from a service in another key, just for themselves. Before, the key button did nothing for people who can't change the service.
 - Fixed: when you change the slide just as the AI does, yours stays. Before, a move the AI had already decided on could land on top of it.

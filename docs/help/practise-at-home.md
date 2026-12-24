@@ -15,7 +15,7 @@ covers:
 You'll see the words and chords in the key and order for that service.
 
 :::details[Make it scroll as I sing]
-Press **Listen** and allow the microphone. The chart follows your singing, and opens the next song when you start it. If you scroll away, **Follow** takes you back.
+Press **Listen** and allow the microphone. The chart follows your singing, and opens the next song when you start it. Press it part-way through a song, and it begins from there. If you scroll away, **Follow** takes you back.
 
 It follows singing, so playing on its own won't move it. You need to be signed in to an organization whose plan includes it. The sound and the songs' words go to our server to find your place. The sound isn't kept.
 :::

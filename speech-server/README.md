@@ -18,6 +18,7 @@ Whisper on the processor).
 | `app.py` | The Modal app: image, GPUs, scaling |
 | `server.py` | The websocket (FastAPI), runs anywhere |
 | `practice.py` | Following one person practising, `/practice`: an engine process for each |
+| `recorder.py` | Recordings of our own practices (below) |
 | `tokens.py` | Speech tokens: minting and checking |
 | `serve_local.py` | The server on a Mac's GPU, for checking the protocol |
 | `requirements.txt` | The image's packages, pinned |
@@ -151,7 +152,7 @@ and everyone else's practice still connect.
 
 | Direction | Message |
 |---|---|
-| client → server | `{"type": "start", "songs": [{"title", "slides": [[<word>, …], …], "sections": ["verse:1", …], "chords": [<24 counts>]}, …], "at": [<song>, <slide>]}` within 10 s |
+| client → server | `{"type": "start", "songs": [{"title", "slides": [[<word>, …], …], "sections": ["verse:1", …], "chords": [<24 counts>]}, …], "at": [<song>, <slide>], "shows_recorded": true}` within 10 s. `shows_recorded`: this app says so on screen when it's recorded (below) |
 | server → client | `{"type": "listening"}`: send audio from now on |
 | client → server | binary: 16 kHz mono int16 little-endian PCM |
 | server → client | `{"type": "track", "item", "word", "rate", "correction", "settle", "limit", "jump", "confidence"}` every second or so while singing is heard: where the singing is and how fast it's moving, as `FlowTrack` in `src/lib/presentation/flow.ts` reads it |
@@ -159,6 +160,8 @@ and everyone else's practice still connect.
 | server → client | `{"type": "words", "on"}`: words are being heard, or none have been for 3 seconds (and the time one takes to be heard). The place in the song stands either way |
 | server → client | `{"type": "key", "item", "shift"}`: the key being played, 0 to 11 semitones up from the song's `chords`. Only once it's sure, and again if it changes |
 | client → server | `{"type": "here", "item", "slide"}`: the person opened another song by hand |
+| server → client | `{"type": "recorded"}` just before `listening`, so before any sound is kept: this practice is being recorded (below). The app says so on screen |
+| client → server | `{"type":"log","events":[{…}, …]}`: what the app did (scrolls, taps), up to 20,000 characters, about once a second. Only after `recorded`; ignored otherwise. It must begin exactly so |
 | client → server | `{"type": "end"}` |
 
 `chords` is optional: how often the song's chart writes each chord, in the
@@ -176,6 +179,40 @@ like any other key: the app decides what to offer (`src/lib/practice/useListen.t
 | 4408 | three hours: someone left it on |
 | 4410 | no sound sent for 60 s (other messages don't count), or nothing louder than a quiet room for five minutes |
 | 4429 | the Church Slides server: the organization's places are taken. Reason `practising somewhere else`: their newer connection took this one's |
+
+### Recording our own practices
+
+A practice is kept only when its token says `"rec": true` and its `start`
+says `"shows_recorded": true` (both exactly). The Church Slides server signs
+the first for the accounts listed in its `DEV_RECORDING_EMAILS`, and never
+for a service; nothing in the messages can ask for it. The second keeps an
+app from before this, which can't show "Recorded", from being recorded.
+
+**Only the developers' own accounts go on that list, never a tester's or an
+organization's, without changing the privacy page first**: it says Listen's
+sound isn't kept.
+
+`recorder.py` keeps the sound, the songs, every message, the app's own `log`
+events and the engine's trace in a folder for each connection, on the Modal
+Volume `church-slides-practice-recordings` of that environment (`meta.json`
+holds ids, never an email). A failing disk ends the recording, not the
+practice, and one that can't begin is never announced or kept. Those over 30
+days old are deleted once a day (`expire_recordings`), and as a recording starts;
+the job fails if any is left. **An older build has no such job**: before going
+back to one, delete the recordings (`list` marks those past their time). Copies
+fetched to a computer are yours to delete. Only the web app sends `log` events;
+an iPhone's recording has none.
+
+```sh
+scripts/practice_recordings.py production list
+scripts/practice_recordings.py production get --latest    # audio.wav, recording.json
+scripts/practice_recordings.py show <folder>
+scripts/practice_recordings.py production delete <name>
+```
+
+They hold real songs and voices: never put one in this repository.
+`PRACTICE_RECORDINGS_DIR=<folder>` does the same for `serve_local.py`, with
+a token minted with `rec=True`.
 
 The engine processes reach `/stream` through a loopback port of their own
 (`Beside`), since on Modal the app has no address on its own computer. The
@@ -201,7 +238,7 @@ carries the totals; a report it refuses (400 or 401) stops the stream.
 
 ## What it keeps
 
-Nothing. It holds a stream's last 8 s of audio and the span texts it was
+Nothing, but for our own practices (above). It holds a stream's last 8 s of audio and the span texts it was
 sent (song words) only while the stream is open. It logs connections
 (organization id, duration, seconds of audio, GPU seconds, scoring
 included), timings and failures, never words, songs or audio, and
