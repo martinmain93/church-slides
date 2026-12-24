@@ -15,8 +15,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { asDisplayPref, cacheDisplayPref, loadDisplayPref } from "@/lib/displayPrefs";
 import { isInTauri } from "@/lib/invoke";
 import { DEFAULT_LOOK, lookForItem, normalizeLook, parseLook, type DisplayLook } from "@/lib/look";
+import type { DisplayPref } from "@/lib/presentation/flow";
 import { getLibraryLook, listLibraries, setLibraryLook } from "@/lib/tauri";
 
 // The look itself (types, options, style) is shared with every client.
@@ -53,6 +55,12 @@ export function saveDisplayLook(look: DisplayLook): void {
   void storeInLibrary();
 }
 
+/** Slides or scrolling, for the open library. */
+export function saveDisplayPref(pref: DisplayPref): void {
+  cacheDisplayPref(pref);
+  void storeInLibrary();
+}
+
 export function useDisplayLook(): DisplayLook {
   const [look, setLook] = useState<DisplayLook>(loadDisplayLook);
   useEffect(() => {
@@ -67,7 +75,7 @@ export function useDisplayLook(): DisplayLook {
 // --- style overrides -------------------------------------------------------
 //
 // One style system: the look above is the default for everything on screen.
-// Scripture may have its own (Settings → Scripture → Override default style,
+// Scripture may have its own (Settings → Bible → Override default style,
 // kept per device like the default), and any song or passage in a setlist may
 // have its own for that service (`setlist_items.look`). The most specific wins.
 
@@ -104,13 +112,24 @@ export function saveScriptureLook(look: DisplayLook | null): void {
 // The look belongs to the open library (migration 013), so everyone showing
 // an organization's library projects the same one. This window keeps a copy
 // in local storage so the first frame draws in it before the library answers.
+// Slides or scrolling goes with it, as `lyrics` beside the look's own fields:
+// other apps read the look and leave that alone.
 
 async function storeInLibrary(): Promise<void> {
   if (!isInTauri()) return;
   const scripture = loadScriptureLook();
-  await setLibraryLook(JSON.stringify(loadDisplayLook()), scripture ? JSON.stringify(scripture) : null).catch(
+  const display = JSON.stringify({ ...loadDisplayLook(), lyrics: loadDisplayPref() });
+  await setLibraryLook(display, scripture ? JSON.stringify(scripture) : null).catch(
     () => undefined,
   );
+}
+
+function lyricsIn(display: string | null): DisplayPref {
+  try {
+    return asDisplayPref((JSON.parse(display ?? "null") as { lyrics?: unknown } | null)?.lyrics);
+  } catch {
+    return asDisplayPref(null);
+  }
 }
 
 /**
@@ -130,9 +149,11 @@ export async function loadLibraryLook(): Promise<void> {
   }
   if (stored) {
     cacheDisplayLook(parseLook(stored.display) ?? DEFAULT_LOOK);
+    cacheDisplayPref(lyricsIn(stored.display));
     cacheScriptureLook(parseLook(stored.scripture));
   } else if (libraries.find((l) => l.open)?.kind === "organization") {
     cacheDisplayLook(DEFAULT_LOOK);
+    cacheDisplayPref(lyricsIn(null));
     cacheScriptureLook(null);
   } else {
     await storeInLibrary();

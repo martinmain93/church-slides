@@ -9,7 +9,7 @@ Services are run by volunteers. Every option we add is a decision someone has
 to make on a Sunday morning, so we would rather be slightly restrictive and
 obvious than limitlessly flexible.
 
-- **Fewer concepts.** Reuse what exists — the library, the service (setlist),
+- **Fewer concepts.** Reuse what exists — the library, the service,
   the song text format, the display look — before inventing a new noun, page
   or mode.
 - **One way to do a thing.** No parallel paths to the same result.

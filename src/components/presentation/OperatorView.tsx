@@ -81,6 +81,7 @@ import {
 } from "@/lib/scripture/liveScripture";
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
+import { addSongAfter, keepOnScreen, savedIds } from "@/lib/presentation/addSongAfter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { LiveScripturePanel } from "@/components/scripture/LiveScripturePanel";
@@ -96,7 +97,7 @@ import { useDisplayPref } from "@/lib/displayPrefs";
 import { useItemLooks, useScreenLook, type DisplayLook } from "@/lib/displayLook";
 import { DisplayLookDialog } from "./DisplayLookDialog";
 import { ScreensDialog } from "./ScreensDialog";
-import { monitorCount } from "@/lib/presentation/projection";
+import { useMonitorCount } from "@/lib/presentation/useMonitorCount";
 import { anchorForItem } from "@/lib/presentation/flow";
 import { firstVerseLines, isBlankSlide } from "@/lib/slideSequence";
 import {
@@ -123,6 +124,7 @@ import { useToast } from "@/lib/toast";
 import { operatorStartAiMode } from "@/lib/aiPrefs";
 import { dismissAssistSuggestion, useAssistSuggestion } from "@/lib/assist";
 import { AIStatusPill } from "./AIStatusPill";
+import { AiHelpQuestion } from "./AiHelpQuestion";
 import { AssistNotice, slideTile, type PlaceDescription } from "./AssistNotice";
 import { AiHealthNotice, AiHealthProvider } from "./AiHealthIndicator";
 import { AudioWaveformIndicator } from "./AudioWaveformIndicator";
@@ -175,6 +177,12 @@ export function OperatorView({
 
   const itemKinds = useMemo(() => ctx.items.map((i) => i.kind), [ctx.items]);
   const displayPref = useDisplayPref();
+  // A song taken out on another computer stays while it's the one up.
+  const keepUp = (fresh: SetlistDetail, removed?: string) =>
+    keepOnScreen(fresh, detail.items, ctx.items[state.itemIdx]?.itemId, removed);
+  const keepUpRef = useRef(keepUp);
+  keepUpRef.current = keepUp;
+
   const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "operator",
@@ -193,6 +201,7 @@ export function OperatorView({
     onSetlistMutated: (fresh) => {
       setDetail(fresh);
     },
+    keepUp,
     // On unless the AI is switched off beside "Start service" (or in
     // Settings), and "on" here means Assist unless the operator last chose
     // Auto. The status pill in the top bar switches it for this service.
@@ -210,12 +219,16 @@ export function OperatorView({
   // A passage put up live, by hand or by voice.
   const scriptureSettings = useScriptureSettings();
   const onScreen = useScriptureOnScreen(scriptureSettings);
+  // The audience screen blanks while nobody is singing, as well as when asked.
+  const screen = useAutoBlank(state.blankMode, liveAiMode === "active", useLiveScripture() !== null);
   // What the keyboard, the grid and the band leader drive. A person moving
   // the slide takes a full-screen passage down; the AI (fed `actions` above)
   // does not.
   const humanActions = useHumanActions(actions, personMoved);
   // The grid and the arrow keys: moving the slide also lifts a blank screen.
-  const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode);
+  const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode, screen.lift);
+  // The leader's taps leave the operator's blank up, but not an automatic one.
+  const leaderActions = useLiftBlankOnMove(humanActions, "none", screen.lift);
   // A passage asked for (typed or out loud) that the service already has
   // prepared: go to those slides, as a person moving the screen would.
   // One too long for a screen joins the service as a reading after the
@@ -269,8 +282,6 @@ export function OperatorView({
   const onDismissSuggestion = useCallback((id: number) => {
     void dismissAssistSuggestion(id).catch(() => undefined);
   }, []);
-  // The audience screen blanks while nobody is singing, as well as when asked.
-  const screen = useAutoBlank(state.blankMode, liveAiMode === "active", useLiveScripture() !== null);
 
   // Projection: mirror the current slide to the audience window.
   // A song's or passage's own style for this service wins over scripture's,
@@ -311,9 +322,10 @@ export function OperatorView({
 
   // Re-fetch the setlist after a DB mutation, rebuild the context (the
   // controller reconciles position by item id), and re-sync the AI matcher.
-  const applyMutation = useCallback(async () => {
-    const fresh = await getSetlist(detail.id);
-    if (!fresh) return;
+  const applyMutation = useCallback(async (removed?: string) => {
+    const saved = await getSetlist(detail.id);
+    if (!saved) return;
+    const fresh = keepUpRef.current(saved, removed);
     setDetail(fresh);
     recording.updateSetlistContent(buildSetlistContent(fresh), itemIdxRef.current);
   }, [detail.id, recording]);
@@ -335,14 +347,9 @@ export function OperatorView({
   const addSongHere = useCallback(
     async (songId: string): Promise<string | null> => {
       try {
-        const newItemId = await addSetlistItem(detail.id, songId);
-        // It appended at the tail; move it directly after the current song.
-        const ids = itemsRef.current.map((i) => i.id);
-        const insertAt = Math.min(itemIdxRef.current + 1, ids.length);
-        ids.splice(insertAt, 0, newItemId);
-        await reorderSetlist(detail.id, ids);
+        const { itemId } = await addSongAfter(detail.id, songId, itemsRef.current[itemIdxRef.current]?.id);
         await applyMutation();
-        return newItemId;
+        return itemId;
       } catch (err) {
         toast.error(`Add failed: ${err instanceof Error ? err.message : err}`);
         return null;
@@ -383,11 +390,12 @@ export function OperatorView({
     itemIdx: state.itemIdx,
     slideIdx: state.slideIdx,
     blankMode: state.blankMode,
-    jumpTo: humanActions.jumpTo,
+    jumpTo: leaderActions.jumpTo,
     addSong: addSongHere,
     lastMove,
     lastMoveAt,
     toggleBlank: actions.toggleBlank,
+    liftBlank: screen.lift,
     setKey: handleKeyChange,
   });
 
@@ -404,8 +412,9 @@ export function OperatorView({
       });
       if (!ok) return;
       try {
-        await removeSetlistItem(detail.id, item.id);
-        await applyMutation();
+        // Gone already when another computer took it out (`keepOnScreen`).
+        if ((await savedIds(detail.id)).has(item.id)) await removeSetlistItem(detail.id, item.id);
+        await applyMutation(item.id);
       } catch (err) {
         toast.error(`Remove failed: ${err instanceof Error ? err.message : err}`);
       }
@@ -538,9 +547,10 @@ export function OperatorView({
         scrollToSong(newIdx);
       });
       try {
+        const saved = await savedIds(detail.id);
         await reorderSetlist(
           detail.id,
-          reordered.map((i) => i.id),
+          reordered.map((i) => i.id).filter((id) => saved.has(id)),
         );
         await applyMutation();
       } catch (err) {
@@ -707,6 +717,7 @@ export function OperatorView({
             onGo={onAssistGo}
             onDismiss={onDismissSuggestion}
           />
+          <AiHelpQuestion />
         </div>
 
         {/* Search panel: songs, and verses to put up now */}
@@ -760,10 +771,7 @@ function ProjectionBar({
   const [peerSignal, setPeerSignal] = useState(0);
   const [screensOpen, setScreensOpen] = useState(false);
   // Only worth offering with somewhere else to put a screen.
-  const [displays, setDisplays] = useState(1);
-  useEffect(() => {
-    void monitorCount().then(setDisplays);
-  }, [open]);
+  const displays = useMonitorCount() ?? 1;
   const toast = useToast();
 
   return (
@@ -826,7 +834,7 @@ function ProjectionBar({
             Band screens…
           </MoreItem>
           <MoreItem icon={<Radio />} onSelect={() => setPeerSignal((n) => n + 1)}>
-            Send or get a setlist…
+            Send or get a service…
           </MoreItem>
           <MenuSeparator />
           {open ? (
@@ -1356,7 +1364,7 @@ function RightPanel({ songs, translation }: { songs: React.ReactNode; translatio
                 : "border-transparent text-muted-foreground hover:text-foreground",
             )}
           >
-            {id === "songs" ? "Songs" : "Scripture"}
+            {id === "songs" ? "Songs" : "Bible"}
           </button>
         ))}
       </div>

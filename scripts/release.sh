@@ -59,6 +59,24 @@ WRANGLER=(pnpm --package=wrangler@4.157.0 dlx wrangler)
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# The help, at /docs/ and at each version's own address (docs-site/). Earlier
+# versions are built from their tags, and a deploy replaces the whole site: a
+# checkout without the tags would take those versions down.
+build_help() {
+  [[ "$(git rev-parse --is-shallow-repository)" == "false" ]] \
+    || die "this is a shallow clone, without the earlier versions of the help: git fetch --unshallow --tags"
+  git fetch --quiet --tags origin || die "couldn't fetch the release tags, which the earlier versions of the help are built from"
+  pnpm --dir docs-site install --frozen-lockfile --silent && pnpm --dir docs-site --silent build \
+    || die "couldn't build the help"
+}
+
+# Deploying outside a release publishes the articles as they are here.
+note_newer_help() {
+  local version; version="$(current_version)"
+  [[ -z "$(git status --porcelain -- docs/help)" ]] && git diff --quiet "v$version" -- docs/help 2>/dev/null \
+    || say "Note: the help here isn't the help released with v$version, and people on v$version will read it (docs/RELEASING.md, \"Help\")"
+}
+
 # Stage the page with this version stamped into it. index.html keeps the
 # version of the last release so a local preview still reads sensibly.
 build_site() {
@@ -70,6 +88,8 @@ build_site() {
   pnpm -s exec vite build --config relay/vite.band.config.ts --logLevel warn \
     || die "couldn't build the band page"
   cp relay/dist/band/band.js relay/dist/band/band.css "$SITE_OUT/live/"
+  build_help
+  rsync -a docs-site/dist/ "$SITE_OUT/docs/"
   # The touch icon comes from the app's own icons, so a new icon reaches the page.
   # The favicon is the bare window (site/favicon.*), not the app icon's square.
   cp src-tauri/icons/128x128@2x.png "$SITE_OUT/icon.png"
@@ -122,6 +142,7 @@ current_version() {
 mode="${1:-release}"
 if [[ "$mode" == "--site-only" ]]; then
   version="$(current_version)"
+  note_newer_help
   build_site "$version"
   deploy_site "Page only, v$version"
   exit 0
@@ -194,6 +215,7 @@ if [[ "$mode" == "--windows" ]]; then
   gh release upload "$tag" -R "$RELEASES_REPO" --clobber \
     "$setup" "$win/latest.json" "$win/SHA256SUMS.txt" ${perf_files[@]+"${perf_files[@]}"}
 
+  note_newer_help
   build_site "$(current_version)"
   deploy_site "Windows installer for $tag"
   say "Added the Windows installer to $tag"
@@ -236,15 +258,9 @@ else
   sha="$(git rev-parse HEAD)"
   python3 scripts/changelog.py has "$version" \
     || die "CHANGELOG.md has no entry for $version (bump_version.sh names the Unreleased section)"
-  # A major release (X.Y.0) needs the privacy and terms pages reviewed for it
-  # (docs/RELEASING.md, "Privacy and terms").
-  if [[ "$version" == *.0 ]]; then
-    for page in site/privacy.html site/terms.html; do
-      reviewed="$(sed -n 's/.*<meta name="reviewed-for" content="\([^"]*\)".*/\1/p' "$page")"
-      [[ "$reviewed" == "${version%.*}" ]] \
-        || die "$page was reviewed for ${reviewed:-no version}, not ${version%.*}: review it (docs/RELEASING.md) and set its reviewed-for"
-    done
-  fi
+  # A major release (X.Y.0) needs the privacy and terms pages, and the help,
+  # reviewed for it (docs/RELEASING.md).
+  scripts/check_reviewed.sh "$version" || die "not reviewed for $version yet"
 
   # Already published from this commit? Then a re-push (say, after the page
   # deploy failed and refused the push) only redoes the page.
@@ -262,6 +278,13 @@ if [[ -z "${SKIP_TESTS:-}" ]]; then
   say "Running tests"
   pnpm test
   (cd sidecar && uv run pytest -q -x)
+fi
+
+# The page is built after the installers are published. A help that doesn't
+# build should stop the release now, not leave it half done.
+if [[ "$mode" != "--build-only" ]]; then
+  say "Checking the help builds"
+  build_help
 fi
 
 # --- Build -------------------------------------------------------------------

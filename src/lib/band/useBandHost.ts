@@ -79,6 +79,8 @@ export interface BandHostOptions {
   addSong?: (songId: string) => Promise<string | null>;
   /** The view's blank toggle — the leader's blank/show goes through it. */
   toggleBlank?: (mode: Exclude<BlankMode, "none">) => void;
+  /** Take off the automatic blank (`useAutoBlank`) — a leader's Show does. */
+  liftBlank?: () => void;
   /**
    * Save a song's key for this service (null: its own key) — the same change
    * as the key badge in the view. The leader's transpose goes through it, so
@@ -254,7 +256,7 @@ const noMoves = () => 0;
 const never = () => Number.NEGATIVE_INFINITY;
 
 export function useBandHost(opts: BandHostOptions): BandHostApi {
-  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, setKey, jumpHold, lastMove = noMoves, lastMoveAt = never } = opts;
+  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, liftBlank, setKey, jumpHold, lastMove = noMoves, lastMoveAt = never } = opts;
   const server = useBandServer();
   const { info } = server;
 
@@ -405,6 +407,8 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
   addSongRef.current = addSong;
   const toggleBlankRef = useRef(toggleBlank);
   toggleBlankRef.current = toggleBlank;
+  const liftBlankRef = useRef(liftBlank);
+  liftBlankRef.current = liftBlank;
   const blankModeRef = useRef(blankMode);
   blankModeRef.current = blankMode;
   const setKeyRef = useRef(setKey);
@@ -469,6 +473,7 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
       const current = blankModeRef.current;
       if (action.on && current !== "black") toggleBlankRef.current?.("black");
       else if (!action.on && current !== "none") toggleBlankRef.current?.(current);
+      if (!action.on) liftBlankRef.current?.();
       // Two taps can come together after a stall: the second must see what
       // the first did, or it would undo it.
       blankModeRef.current = action.on ? "black" : "none";

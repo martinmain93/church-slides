@@ -7,17 +7,18 @@ history.
 ## Running a service
 
 - **Present** a service from one workspace: songs on the left, every
-  slide in the middle, library and scripture on the right. The same layout
+  slide in the middle, library and Bible on the right. The same layout
   is used before and during the service.
 - **Audience, band and leader screens.** The app assigns displays by itself;
   Screens… in the operator menu corrects it.
   ([ORIGINAL_PLAN](done/ORIGINAL_PLAN.md), [PHASE_2](done/PHASE_2.md))
 - **Display looks**: themes, fonts and sizes, including an overhead-projector
-  style and a continuous scroll mode.
+  style and a continuous scroll mode. Slides by default; the last choice
+  stays with the library, and an organization's look says it reaches everyone.
 - **Blank slide**: by hand, or automatically while nobody is singing.
 - **Keys**: arrows, Page Up/Down and Space (presentation clickers) move the
-  slides; 1–9 jump to a slide of the song; B or "." blanks; any key hides the one-screen bar; Esc leaves full
-  screen and F5 goes back in; "?" on the operator screen lists them. On the
+  slides; 1–9 jump to a slide of the song; B or "." blanks; any key hides the one-screen bar; a one-screen
+  service fills the screen, and Esc ends it; "?" on the operator screen lists them. On the
   computer, ⌘F or "/" finds, ↓ and Enter pick a result, and ⌘N makes a new
   song or service; on a Mac these are in the menu bar too, and on iPad in
   its menu bar (⌘N, ⇧⌘N, ⌘F).
@@ -57,7 +58,7 @@ computers present by hand.
   (DeepSeek V4.1 Flash through the organization's AI).
   ([SPOKEN_INSTRUCTIONS](done/SPOKEN_INSTRUCTIONS.md),
   [SPOKEN_REQUESTS_2026_12](research/SPOKEN_REQUESTS_2026_12.md))
-- **Songs not in the setlist** are found from the whole library.
+- **Songs not in the service** are found from the whole library.
   ([PHASE_8](done/PHASE_8.md))
 - **No moves on talk**: sermons and announcements don't change slides.
 
@@ -88,12 +89,15 @@ computers present by hand.
 - **Ask**, the assistant in the app, on the web, and on iPhone and iPad: type,
   say, or photograph what you want done to the library or a service; it asks
   before deleting. A text chord sheet shared into the phone app is added from
-  its words.
-  ([ASSISTANT](roadmap/ASSISTANT.md))
+  its words. In the app and on the web it also sees long jobs through and can
+  carry on later, fixes a song's words from its sheet (never from memory),
+  answers how-to questions, builds a service from a bulletin, and suggests
+  what's useful where you are.
+  ([ASSISTANT](roadmap/ASSISTANT.md), [ASSISTANT_NEXT](roadmap/ASSISTANT_NEXT.md))
 - **AI assistants** (Claude Desktop and others) can read and edit the library
-  and build setlists through the app's MCP server.
+  and build services through the app's MCP server.
 
-## Scripture
+## Bible passages
 
 - **Bible passages** live or prepared ahead in a service, from ~110
   public-domain translations or a Bible the church imports.

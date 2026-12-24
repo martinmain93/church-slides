@@ -80,7 +80,7 @@ impl Library {
             // rather than carry on and mix the two.
             if self.calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
                 bail!(
-                    "The app switched to another library since your last step. Look songs and setlists up again before changing anything."
+                    "The app switched to another library since your last step. Look songs and services up again before changing anything."
                 );
             }
         } else {
@@ -380,7 +380,11 @@ impl Library {
                 Some(_) => bail!("title must not be empty"),
                 None => cur.title.clone(),
             },
-            body_text: opt_str(args, "body_text")?.unwrap_or(cur.body_text.clone()),
+            body_text: match opt_str(args, "body_text")? {
+                Some(b) if !b.trim().is_empty() => b,
+                Some(_) => bail!("body_text can't be empty: leave it out to keep the words"),
+                None => cur.body_text.clone(),
+            },
             ccli: patch("ccli", cur.ccli.clone())?,
             author: patch("author", cur.author.clone())?,
             copyright: patch("copyright", cur.copyright.clone())?,
@@ -512,7 +516,7 @@ impl Library {
     fn update_setlist(&self, args: &Map<String, Value>) -> Result<Value> {
         let id = req_str(args, "id")?;
         if setlists::get_setlist(&self.db, &id)?.is_none() {
-            bail!("no setlist with id {id}");
+            bail!("no service with id {id}");
         }
         let name = opt_str(args, "name")?;
         let songs = setlist_songs_arg(args)?;
@@ -541,7 +545,7 @@ impl Library {
     fn delete_setlist(&self, args: &Map<String, Value>) -> Result<Value> {
         let id = req_str(args, "id")?;
         let detail = setlists::get_setlist(&self.db, &id)?
-            .ok_or_else(|| anyhow!("no setlist with id {id}"))?;
+            .ok_or_else(|| anyhow!("no service with id {id}"))?;
         self.snapshot()?;
         setlists::delete_setlist(&self.db, &id)?;
         Ok(json!({ "deleted": detail.setlist.name, "backup": self.backup_note() }))
@@ -615,19 +619,19 @@ impl Library {
             Some(v) => key_arg(v, "key")?,
         };
         let detail = setlists::get_setlist(&self.db, &setlist_id)?
-            .ok_or_else(|| anyhow!("no setlist with id {setlist_id}"))?;
+            .ok_or_else(|| anyhow!("no service with id {setlist_id}"))?;
         // An item id, or a song id when the song is in the setlist once.
         let item = match (opt_str(args, "item_id")?, opt_str(args, "song_id")?) {
             (Some(item_id), _) => detail
                 .items
                 .iter()
                 .find(|i| i.item.id == item_id)
-                .ok_or_else(|| anyhow!("no item with id {item_id} in this setlist"))?,
+                .ok_or_else(|| anyhow!("no item with id {item_id} in this service"))?,
             (None, Some(song_id)) => {
                 let mut hits = detail.items.iter().filter(|i| i.item.song_id.as_deref() == Some(song_id.as_str()));
-                let first = hits.next().ok_or_else(|| anyhow!("song {song_id} isn't in this setlist"))?;
+                let first = hits.next().ok_or_else(|| anyhow!("song {song_id} isn't in this service"))?;
                 if hits.next().is_some() {
-                    bail!("song {song_id} is in this setlist more than once — pass the item_id instead");
+                    bail!("song {song_id} is in this service more than once — pass the item_id instead");
                 }
                 first
             }
@@ -649,7 +653,7 @@ impl Library {
             return Ok(());
         }
         let detail = setlists::get_setlist(&self.db, setlist_id)?
-            .ok_or_else(|| anyhow!("no setlist with id {setlist_id}"))?;
+            .ok_or_else(|| anyhow!("no service with id {setlist_id}"))?;
         let items = detail.items.iter().filter(|i| i.item.kind == "song");
         for (item, (song_id, key)) in items.zip(songs) {
             if let Some(key) = key {
@@ -673,7 +677,7 @@ impl Library {
 
     fn setlist_view(&self, id: &str) -> Result<Value> {
         let d = setlists::get_setlist(&self.db, id)?
-            .ok_or_else(|| anyhow!("no setlist with id {id}"))?;
+            .ok_or_else(|| anyhow!("no service with id {id}"))?;
         let charts = charts::list_chart_meta(&self.db)?;
         let usual = church_slides_core::song_keys::list_usual_keys(&self.db)?;
         let items: Vec<Value> = d
@@ -832,7 +836,7 @@ pub fn specs() -> Value {
             "description": "Search songs by title or lyric words (prefix match, all words must appear). \
                 Omit query to list the whole library alphabetically. Returns ids, titles, first line, \
                 key and whether it has chords, and how often/recently each song was used in a \
-                setlist — not the lyrics (use get_song for those). Pages of 50: pass next_offset as \
+                service — not the lyrics (use get_song for those). Pages of 50: pass next_offset as \
                 offset for the next page.",
             "inputSchema": {
                 "type": "object",
@@ -856,7 +860,7 @@ pub fn specs() -> Value {
         {
             "name": "find_songs",
             "title": "Find a list of songs",
-            "description": "Look up a whole list of songs at once — a setlist someone pasted or \
+            "description": "Look up a whole list of songs at once — a service someone pasted or \
                 typed. For each, the library songs it could be, best first, with a score and \
                 confident true when one clearly fits. Split each line into the title and a hint: \
                 a lyric the user quoted (\"chorus: what can wash away my sin\"), which tells \
@@ -963,7 +967,7 @@ pub fn specs() -> Value {
         {
             "name": "delete_song",
             "title": "Delete a song",
-            "description": "Permanently delete a song. It is also removed from every setlist it's in.",
+            "description": "Permanently delete a song. It is also removed from every service it's in.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "id": id("song") },
@@ -975,7 +979,7 @@ pub fn specs() -> Value {
         {
             "name": "merge_songs",
             "title": "Merge duplicate songs",
-            "description": "Fold a duplicate song into the one to keep, then delete the duplicate. Setlists that used the duplicate use the kept song (with their keys and any slide edits made for that service), and its chords, lead sheets and credits move over where the kept song has none. The kept song's words don't change: fix them first with update_song if the duplicate's are better.",
+            "description": "Fold a duplicate song into the one to keep, then delete the duplicate. Services that used the duplicate use the kept song (with their keys and any slide edits made for that service), and its chords, lead sheets and credits move over where the kept song has none. The kept song's words don't change: fix them first with update_song if the duplicate's are better.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "keep_id": id("song"), "duplicate_id": id("song") },
@@ -986,15 +990,15 @@ pub fn specs() -> Value {
         },
         {
             "name": "list_setlists",
-            "title": "List setlists",
-            "description": "All setlists, most recently presented first, with song counts.",
+            "title": "List services",
+            "description": "All services, most recently presented first, with song counts.",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": read,
         },
         {
             "name": "get_setlist",
-            "title": "Read a setlist",
-            "description": "A setlist's songs in running order, each with its key for this service \
+            "title": "Read a service",
+            "description": "A service's songs in running order, each with its key for this service \
                 (key, the chart's own original_key, and transpose — how far that moves it, e.g. \
                 \"+2\") and whether it has chords for the band.",
             "inputSchema": {
@@ -1007,8 +1011,8 @@ pub fn specs() -> Value {
         },
         {
             "name": "create_setlist",
-            "title": "Create a setlist",
-            "description": "Create a setlist, optionally filled with songs in running order and \
+            "title": "Create a service",
+            "description": "Create a service, optionally filled with songs in running order and \
                 each one's key for this service. Every song must already be in the library — \
                 create_song first if not.",
             "inputSchema": {
@@ -1037,11 +1041,11 @@ pub fn specs() -> Value {
         },
         {
             "name": "update_setlist",
-            "title": "Edit a setlist",
-            "description": "Rename a setlist and/or replace its song list. songs is the complete new \
+            "title": "Edit a service",
+            "description": "Rename a service and/or replace its song list. songs is the complete new \
                 running order (a song may appear twice), and can set each song's key for this \
                 service in the same call — so reordering and re-keying a set is one call. Songs \
-                already in the setlist keep any setlist-only edits made in the app. Scripture and \
+                already in the service keep any edits made for this service in the app. Scripture and \
                 text items aren't songs and aren't listed: they stay, each after the song it followed.",
             "inputSchema": {
                 "type": "object",
@@ -1070,11 +1074,11 @@ pub fn specs() -> Value {
         },
         {
             "name": "add_scripture_to_setlist",
-            "title": "Add a Bible passage to a setlist",
+            "title": "Add a Bible passage to a service",
             "description": "Add a Bible passage the pastor wants on screen — the sermon reading, a \
-                verse they'll cite — as its own item in a setlist. Give one passage per call, as a \
+                verse they'll cite — as its own item in a service. Give one passage per call, as a \
                 reference like \"John 3:1-21\" or \"Romans 5:8\". The app fills in the verse text \
-                from its installed Bible and splits it into slides when the setlist is next opened.",
+                from its installed Bible and splits it into slides when the service is next opened.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1090,8 +1094,8 @@ pub fn specs() -> Value {
         },
         {
             "name": "add_text_to_setlist",
-            "title": "Add text slides to a setlist",
-            "description": "Add one-off text slides to a setlist: sermon points, announcements, a welcome, \
+            "title": "Add text slides to a service",
+            "description": "Add one-off text slides to a service: sermon points, announcements, a welcome, \
                 names for a baptism, a responsive reading. Plain words only — no formatting, images \
                 or layout; the church's lyrics style decides how they look.",
             "inputSchema": {
@@ -1110,7 +1114,7 @@ pub fn specs() -> Value {
         {
             "name": "set_song_key_for_setlist",
             "title": "Set a song's key for one service",
-            "description": "Play a song in a different key in this setlist only — the library song \
+            "description": "Play a song in a different key in this service only — the library song \
                 and other services keep theirs. The band and leader screens transpose the chord chart \
                 to it. Pass \"original\" to go back to the chart's own key. get_setlist shows each \
                 song's key, original_key and transpose. To change several songs' keys, or keys and \
@@ -1119,7 +1123,7 @@ pub fn specs() -> Value {
                 "type": "object",
                 "properties": {
                     "setlist_id": id("setlist"),
-                    "song_id": { "type": "string", "description": "The song's id, when it's in the setlist once" },
+                    "song_id": { "type": "string", "description": "The song's id, when it's in the service once" },
                     "item_id": { "type": "string", "description": "The song's item_id in get_setlist, for a song that's in it twice" },
                     "key": {
                         "type": ["string", "null"],
@@ -1168,8 +1172,8 @@ pub fn specs() -> Value {
         },
         {
             "name": "delete_setlist",
-            "title": "Delete a setlist",
-            "description": "Permanently delete a setlist. The songs stay in the library.",
+            "title": "Delete a service",
+            "description": "Permanently delete a service. The songs stay in the library.",
             "inputSchema": {
                 "type": "object",
                 "properties": { "id": id("setlist") },
@@ -1620,6 +1624,8 @@ mod tests {
         assert_eq!(s["author"], "Someone");
         assert_eq!(s["slide_order"], "V1, C, C");
         l.call("update_song", &json!({ "id": id, "slide_order": null })).unwrap();
+        // Words are never blanked by accident.
+        assert!(l.call("update_song", &json!({ "id": id, "body_text": " " })).is_err());
         let s = l.call("get_song", &json!({ "id": id })).unwrap();
         assert_eq!(s["slide_order"], Value::Null);
         assert_eq!(s["author"], "Someone");

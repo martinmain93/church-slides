@@ -261,7 +261,7 @@ export async function importPdfFile(
       ...s,
       warnings: [...s.warnings, `Some letters weren't readable in the PDF and were guessed: ${guessed.join(", ")}`],
     });
-  if (songs.length === 0) return { fileName, songs: [], error: "No lyrics or chords found in this PDF" };
+  if (songs.length === 0) return { fileName, songs: [], error: "No lyrics or chords found in this PDF", text };
   // A sheet whose music, words and chords are drawn as shapes (SongSelect's
   // lead sheets from some printers) has only its title and small print as
   // text. Judged on the PDF's own text, not on what the reader made of it:
@@ -277,6 +277,7 @@ export async function importPdfFile(
   const medley = isMedleySheet(pages);
   return {
     fileName,
+    text,
     songs: songs.map((s) => {
       // A medley changing key between its songs: the key it opens in (the
       // general guess, later, wants one key for the whole song).

@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/invoke", () => ({ isInTauri: () => true }));
 
 import { SongHistoryDialog } from "@/components/library/SongHistoryDialog";
-import { DEFAULT_LOOK, loadDisplayLook, loadLibraryLook, saveDisplayLook } from "@/lib/displayLook";
+import { DEFAULT_LOOK, loadDisplayLook, loadLibraryLook, saveDisplayLook, saveDisplayPref } from "@/lib/displayLook";
+import { loadDisplayPref } from "@/lib/displayPrefs";
 import * as tauri from "@/lib/tauri";
 
 const library = (kind: "computer" | "organization"): tauri.LibraryInfo[] => [{ id: "x", name: "X", kind, open: true }];
@@ -20,7 +21,7 @@ describe("the library's look", () => {
     vi.spyOn(tauri, "listLibraries").mockResolvedValue(library("computer"));
     const set = vi.spyOn(tauri, "setLibraryLook").mockResolvedValue();
     await loadLibraryLook();
-    expect(set).toHaveBeenCalledWith(JSON.stringify(mine), null);
+    expect(set).toHaveBeenCalledWith(JSON.stringify({ ...mine, lyrics: "slide" }), null);
   });
 
   it("an organization's library without one shows the defaults and sends nothing", async () => {
@@ -40,7 +41,30 @@ describe("the library's look", () => {
     await loadLibraryLook();
     expect(loadDisplayLook()).toEqual(mine);
     saveDisplayLook(DEFAULT_LOOK);
-    await waitFor(() => expect(set).toHaveBeenCalledWith(JSON.stringify(DEFAULT_LOOK), null));
+    await waitFor(() => expect(set).toHaveBeenCalledWith(JSON.stringify({ ...DEFAULT_LOOK, lyrics: "slide" }), null));
+  });
+});
+
+describe("slides or scrolling", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("is slides until chosen, then the open library's last choice", async () => {
+    expect(loadDisplayPref()).toBe("slide");
+    const get = vi.spyOn(tauri, "getLibraryLook").mockResolvedValue(null);
+    vi.spyOn(tauri, "listLibraries").mockResolvedValue(library("organization"));
+    const set = vi.spyOn(tauri, "setLibraryLook").mockResolvedValue();
+    saveDisplayPref("continuous");
+    await waitFor(() => expect(set).toHaveBeenCalled());
+    const saved = set.mock.calls[0]![0];
+
+    // Another organization that never chose, then back.
+    await loadLibraryLook();
+    expect(loadDisplayPref()).toBe("slide");
+    get.mockResolvedValue({ display: saved, scripture: null });
+    await loadLibraryLook();
+    expect(loadDisplayPref()).toBe("continuous");
+    expect(loadDisplayLook()).toEqual(DEFAULT_LOOK);
   });
 });
 

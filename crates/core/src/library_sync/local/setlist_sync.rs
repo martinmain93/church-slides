@@ -225,6 +225,26 @@ fn remember(conn: &Connection, setlist_id: &str, item: &Map<String, Value>) -> R
     Ok(())
 }
 
+/// Put an item on the wait list when its song isn't in this file. False when
+/// the song is here, or in this computer's own library (nothing arrives there).
+pub(super) fn park_without_song(
+    conn: &Connection,
+    setlist_id: &str,
+    item: &Map<String, Value>,
+) -> Result<bool> {
+    let Some(song) = song_of(item) else {
+        return Ok(false);
+    };
+    if item_id(item).is_none()
+        || !super::is_installed(conn)
+        || row_exists(conn, "SELECT EXISTS(SELECT 1 FROM songs WHERE id = ?1)", song)?
+    {
+        return Ok(false);
+    }
+    remember(conn, setlist_id, item)?;
+    Ok(true)
+}
+
 pub(super) fn clear_pending(conn: &Connection, setlist_id: &str) -> Result<()> {
     // This computer's own library has no sync tables (an undo writes there too).
     if !super::is_installed(conn) {

@@ -59,6 +59,11 @@ scripts/deploy_speech.sh staging  # the speech server (speech-server/README.md)
   keeps or shows people's data differently updates `site/privacy.html` in
   the same change; one that changes what people may do updates
   `site/terms.html`. Major releases review both first (`docs/RELEASING.md`).
+- **Keep the help true.** A change to what people see or do updates its
+  article in `docs/help/` in the same change, and retakes its picture.
+  `node scripts/help_for_changes.mjs` lists the articles to look at, and the
+  `update-docs` skill does the whole job. How to write one:
+  [docs/help/README.md](docs/help/README.md).
 - **Don't reset files to undo one edit.** Never use `git checkout -- <file>` or
   `git restore` to undo one experimental change in a file that also has
   other uncommitted work.

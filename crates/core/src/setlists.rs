@@ -237,7 +237,7 @@ pub fn update_setlist_date(db: &Arc<Db>, id: &str, service_date: Option<&str>) -
         params![id, service_date],
     )?;
     if n == 0 {
-        return Err(anyhow!("no setlist with id {id}"));
+        return Err(anyhow!("no service with id {id}"));
     }
     Ok(())
 }
@@ -249,7 +249,7 @@ pub fn update_setlist_name(db: &Arc<Db>, id: &str, name: &str) -> Result<()> {
         params![id, name],
     )?;
     if n == 0 {
-        return Err(anyhow!("no setlist with id {id}"));
+        return Err(anyhow!("no service with id {id}"));
     }
     Ok(())
 }
@@ -333,7 +333,7 @@ pub fn add_setlist_item(db: &Arc<Db>, setlist_id: &str, song_id: &str) -> Result
         params![setlist_id],
         |_| Ok(()),
     )
-    .map_err(|_| anyhow!("no setlist with id {setlist_id}"))?;
+    .map_err(|_| anyhow!("no service with id {setlist_id}"))?;
     tx.query_row(
         "SELECT 1 FROM songs WHERE id = ?1",
         params![song_id],
@@ -381,7 +381,7 @@ pub fn add_service_item(
         params![setlist_id],
         |_| Ok(()),
     )
-    .map_err(|_| anyhow!("no setlist with id {setlist_id}"))?;
+    .map_err(|_| anyhow!("no service with id {setlist_id}"))?;
 
     let after: Option<i64> = match after_item_id {
         Some(after) => Some(
@@ -390,7 +390,7 @@ pub fn add_service_item(
                 params![after, setlist_id],
                 |row| row.get(0),
             )
-            .map_err(|_| anyhow!("no item with id {after} in setlist {setlist_id}"))?,
+            .map_err(|_| anyhow!("no item with id {after} in service {setlist_id}"))?,
         ),
         None => None,
     };
@@ -436,7 +436,7 @@ pub fn set_setlist_item_content(
     )?;
     if n == 0 {
         return Err(anyhow!(
-            "no scripture or text item {item_id} in setlist {setlist_id}"
+            "no scripture or text item {item_id} in service {setlist_id}"
         ));
     }
     Ok(())
@@ -458,7 +458,7 @@ pub fn duplicate_setlist(
         params![source_id],
         |_| Ok(()),
     )
-    .map_err(|_| anyhow!("no setlist with id {source_id}"))?;
+    .map_err(|_| anyhow!("no service with id {source_id}"))?;
     let id = format!("setlist_{}", ulid::Ulid::new().to_string().to_lowercase());
     tx.execute(
         "INSERT INTO setlists (id, name, created_at, service_date) VALUES (?1, ?2, ?3, ?4)",
@@ -571,7 +571,7 @@ pub fn remove_setlist_item(db: &Arc<Db>, setlist_id: &str, item_id: &str) -> Res
         params![item_id, setlist_id],
     )?;
     if n == 0 {
-        return Err(anyhow!("no item with id {item_id} in setlist {setlist_id}"));
+        return Err(anyhow!("no item with id {item_id} in service {setlist_id}"));
     }
     Ok(())
 }
@@ -692,7 +692,7 @@ pub fn restore_setlist_items(
             params![index as i64, id, setlist_id],
         )?;
         if n == 0 {
-            return Err(anyhow!("item {id} does not belong to setlist {setlist_id}"));
+            return Err(anyhow!("item {id} does not belong to service {setlist_id}"));
         }
     }
     tx.commit()?;
@@ -716,7 +716,7 @@ pub fn set_setlist_item_look(
         params![item_id, setlist_id, look],
     )?;
     if n == 0 {
-        return Err(anyhow!("no item with id {item_id} in setlist {setlist_id}"));
+        return Err(anyhow!("no item with id {item_id} in service {setlist_id}"));
     }
     Ok(())
 }
@@ -745,7 +745,7 @@ pub fn set_setlist_item_key(
     )?;
     if n == 0 {
         return Err(anyhow!(
-            "no song item with id {item_id} in setlist {setlist_id}"
+            "no song item with id {item_id} in service {setlist_id}"
         ));
     }
     let song_id: String = tx.query_row("SELECT song_id FROM setlist_items WHERE id = ?1", [item_id], |r| r.get(0))?;
@@ -791,7 +791,7 @@ pub fn set_setlist_item_slides(
         params![item_id, setlist_id, slides_override],
     )?;
     if n == 0 {
-        return Err(anyhow!("no item with id {item_id} in setlist {setlist_id}"));
+        return Err(anyhow!("no item with id {item_id} in service {setlist_id}"));
     }
     Ok(())
 }
@@ -813,7 +813,7 @@ pub fn reorder_setlist(db: &Arc<Db>, setlist_id: &str, item_ids: &[String]) -> R
         return Err(anyhow!("The same item appears twice in the order."));
     }
     if let Some(id) = item_ids.iter().find(|id| !current.contains(id)) {
-        return Err(anyhow!("item {id} does not belong to setlist {setlist_id}"));
+        return Err(anyhow!("item {id} does not belong to service {setlist_id}"));
     }
     for (i, id) in item_ids
         .iter()

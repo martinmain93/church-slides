@@ -233,6 +233,10 @@ class Director:
         self._state = "tracking"
         self._broadcast_status()
 
+    def report_status(self) -> None:
+        """Say the status again, for a change the director doesn't hold."""
+        self._broadcast_status()
+
     def _broadcast_status(self) -> None:
         status = AIStatus(
             mode=self.mode,

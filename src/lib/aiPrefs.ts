@@ -110,6 +110,15 @@ export function operatorOnMode(): AIOnMode {
   return "assist";
 }
 
+/** Whether someone has chosen between Assist and Auto on this computer. */
+export function operatorModeChosen(): boolean {
+  try {
+    return localStorage.getItem(OPERATOR_ON_KEY) !== null;
+  } catch {
+    return true; // Can't be remembered, so don't ask at every service.
+  }
+}
+
 export function saveOperatorOnMode(mode: AIOnMode): void {
   try {
     localStorage.setItem(OPERATOR_ON_KEY, mode === "assist" ? "assist" : "active");

@@ -101,18 +101,24 @@ def _interpreter() -> AssistInterpreter | None:
 
 
 def _config() -> AssistConfig:
-    """The eager defaults; on a slower computer (the Assist-only tier) without
-    the "next slide is due" pulse."""
-    from auto_presenter.server_follower import assist_tier
+    """The eager defaults; on a slower computer (the Assist-only tier, or one
+    standing in for the speech server) without the "next slide is due" pulse."""
+    from auto_presenter.server_follower import assist_tier, slow_stand_in
 
-    return AssistConfig(next_tier=not assist_tier())
+    return AssistConfig(next_tier=not (assist_tier() or slow_stand_in()))
+
+
+def refresh_config() -> None:
+    """The computer began or stopped standing in for the speech server."""
+    if _interp is not None:
+        _interp.config = _config()
 
 
 def _stale() -> bool:
     """A slower computer's engine is running too far behind to suggest."""
-    from auto_presenter.server_follower import assist_tier
+    from auto_presenter.server_follower import assist_tier, slow_stand_in
 
-    return _state.pipeline_lag_s > ASSIST_TIER_MAX_LAG_S and assist_tier()
+    return _state.pipeline_lag_s > ASSIST_TIER_MAX_LAG_S and (assist_tier() or slow_stand_in())
 
 
 def _start_ticker() -> None:

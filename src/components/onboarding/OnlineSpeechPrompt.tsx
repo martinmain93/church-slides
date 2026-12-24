@@ -76,9 +76,9 @@ export function OnlineSpeechPrompt({
   return <Ask onAskingChange={onAskingChange} onAnswered={() => setAsking(false)} />;
 }
 
-/** The question itself, once the computer can run the AI at all (the machine
- * check and the speech model): asking about something it can't use would be
- * a decision with no effect. */
+/** The question itself, once the engine is up and online speech would let the
+ * AI run here: asking about something it can't use would be a decision with
+ * no effect. */
 function Ask({
   onAskingChange,
   onAnswered,
@@ -88,7 +88,7 @@ function Ask({
 }) {
   const { availability } = useAiAvailability();
   // Assist-only computers too: the AI listens there as well
-  const ready = availability.kind === "ready";
+  const ready = availability.kind === "ready" || (availability.kind === "too_slow" && availability.online === true);
   const [saving, setSaving] = useState(false);
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -125,7 +125,7 @@ function Ask({
           Let the AI listen online?
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          The AI follows songs better online on this computer. While the AI is on, the
+          On this computer the AI follows songs by listening online. While the AI is on, the
           service&rsquo;s audio is sent to our speech server to be turned into words. The audio
           isn&rsquo;t kept.
         </p>
@@ -141,7 +141,7 @@ function Ask({
         </p>
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="outline" disabled={saving} onClick={() => void answer(false)}>
-            Keep it on this computer
+            Not now
           </Button>
           <Button ref={primary} type="button" disabled={saving} onClick={() => void answer(true)}>
             Use online

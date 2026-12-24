@@ -652,6 +652,9 @@ class AIStatusEvent(_Base):
     state: AIState
     last_decision_t_seconds: float | None = None
     last_override_t_seconds: float | None = None
+    #: In Assist only while a slow computer stands in for the speech server:
+    #: the person chose Auto, and it resumes when the server is back.
+    resumes_active: bool = False
 
 
 class SlideRef(BaseModel):

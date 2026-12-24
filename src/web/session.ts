@@ -43,7 +43,7 @@ const AFTER_SIGN_IN_KEY = "church-slides.web.after-sign-in";
 
 /** Go to sign in, remembering the page asked for: signing in comes back to
  * the site's root, without it. */
-export const startWebSignIn = (server = webServer()) => {
+export const startWebSignIn = (invite?: string, server = webServer()) => {
   try {
     // A page from an earlier, abandoned sign-in mustn't win over this one.
     if (window.location.hash.length > 2) sessionStorage.setItem(AFTER_SIGN_IN_KEY, window.location.hash);
@@ -51,7 +51,7 @@ export const startWebSignIn = (server = webServer()) => {
   } catch {
     // Storage off: back to the start page.
   }
-  return startSignIn(WEB_APP, server);
+  return startSignIn(WEB_APP, server, invite);
 };
 
 /** Just signed in: back to the page that was asked for, if any. */

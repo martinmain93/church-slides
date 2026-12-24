@@ -20,8 +20,17 @@ import { useConfirm } from "@/lib/confirm";
 import { downloadText, pickFiles, timestampedFilename } from "@/lib/files";
 import { detectOtherApps, type DetectedApp } from "@/lib/otherApps";
 import { looksLikeProPresenterExport, parseProPresenterExport, toLibraryExport } from "@/lib/propresenterImport";
-import { exportLibrary, importLibrary, type ImportMode } from "@/lib/tauri";
+import { exportLibrary, importLibrary, type ImportSummary } from "@/lib/tauri";
 import { useToast } from "@/lib/toast";
+
+/** "Added 12 songs and 3 services, updated 2 songs." */
+export function importedMessage(s: ImportSummary): string {
+  const count = (n: number, one: string) => (n ? [`${n} ${one}${n === 1 ? "" : "s"}`] : []);
+  const added = [...count(s.songs_added, "song"), ...count(s.services_added, "service")].join(" and ");
+  const updated = [...count(s.songs_updated, "song"), ...count(s.services_updated, "service")].join(" and ");
+  const parts = [added && `added ${added}`, updated && `updated ${updated}`].filter(Boolean).join(", ");
+  return parts ? `${parts[0]!.toUpperCase()}${parts.slice(1)}.` : "There was nothing in that file to import.";
+}
 
 export function useDesktopLibraryTools({ onImported }: { onImported: (songIds?: string[]) => void }): LibraryTools {
   const toast = useToast();
@@ -64,8 +73,7 @@ export function useDesktopLibraryTools({ onImported }: { onImported: (songIds?: 
       // ProPresenter `.txt` exports start with `Title:` (possibly after a
       // BOM); a Church Slides backup starts with `{`. A ProPresenter export
       // is turned into the backup's shape for `import_library`.
-      let jsonToImport: string;
-      let detected: "library" | "propresenter";
+      let jsonToImport = text;
       if (looksLikeProPresenterExport(text)) {
         const report = parseProPresenterExport(text);
         if (report.songs.length === 0) {
@@ -87,23 +95,16 @@ export function useDesktopLibraryTools({ onImported }: { onImported: (songIds?: 
         });
         if (!proceed) return;
         jsonToImport = JSON.stringify(toLibraryExport(report));
-        detected = "propresenter";
       } else {
-        jsonToImport = text;
-        detected = "library";
+        const proceed = await confirm({
+          title: "Import this library?",
+          message:
+            "Its songs and services are added to this library. Any that are already here go back to how they were when the file was made. Nothing is deleted.",
+          confirmLabel: "Import",
+        });
+        if (!proceed) return;
       }
-
-      const replace = await confirm({
-        title: "Replace your existing library?",
-        message: "Replace wipes the current library; Merge adds or updates rows. Merge is usually what you want.",
-        confirmLabel: "Replace",
-        cancelLabel: "Merge",
-        variant: "destructive",
-      });
-      const mode: ImportMode = replace ? "replace" : "merge";
-      const summary = await importLibrary(jsonToImport, mode);
-      const prefix = detected === "propresenter" ? "ProPresenter import: " : "";
-      toast.success(`${prefix}imported ${summary.songs_imported} new song(s), updated ${summary.songs_replaced}.`);
+      toast.success(importedMessage(await importLibrary(jsonToImport)));
       onImported();
     } catch (err) {
       toast.error(`Import failed: ${err instanceof Error ? err.message : err}`);
@@ -162,7 +163,7 @@ export function useDesktopLibraryTools({ onImported }: { onImported: (songIds?: 
       </Menu>
     ),
     menuItems: (
-      <MenuItem icon={<Download />} onSelect={handleExport} hint="Every song in one file — a backup, or to move to another computer">
+      <MenuItem icon={<Download />} onSelect={handleExport} hint="Songs with their chords, and services, in one file — a backup, or to move to another computer">
         Export library…
       </MenuItem>
     ),

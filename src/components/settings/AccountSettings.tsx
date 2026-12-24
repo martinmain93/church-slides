@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { AssistantMemories, AssistantModelSetting, useAssistant } from "@/assistant/Assistant";
+import { AssistantMemories, useAssistant } from "@/assistant/Assistant";
 import { Invitations } from "@/components/Invitations";
 import { OrganizationTeam } from "@/components/settings/OrganizationTeam";
 import { Button } from "@/components/ui/button";
@@ -388,7 +388,6 @@ export function AccountSettings() {
       </div>
       {assistant.available && (
         <div className="flex flex-col gap-4 border-t border-border pt-4">
-          <AssistantModelSetting />
           <AssistantMemories />
         </div>
       )}

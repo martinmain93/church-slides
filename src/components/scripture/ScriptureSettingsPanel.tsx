@@ -214,7 +214,7 @@ export function ScriptureSettingsPanel() {
         <DisplayLookDialog
           onClose={() => setStyling(false)}
           override={{
-            title: "Scripture look",
+            title: "Bible look",
             description:
               "How a Bible passage looks on screen, in every service on this computer. A song's or passage's own style in a service still wins.",
             value: scriptureLook ?? defaultLook,
@@ -244,7 +244,7 @@ export function ScriptureSettingsPanel() {
 
       <Row
         label="Style"
-        hint={scriptureLook ? "Scripture has its own style." : "The same style as the lyrics."}
+        hint={scriptureLook ? "Bible passages have their own style." : "The same style as the lyrics."}
       >
         <div className="flex gap-2">
           <Button type="button" variant="outline" size="sm" onClick={() => setStyling(true)}>

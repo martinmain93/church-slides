@@ -11,7 +11,7 @@ to ship a fix before you publish anything.
 Worth knowing when you look:
 
 - The app runs services offline. Its network surfaces are the band and leader
-  screens on the local network, laptop-to-laptop setlist sharing, the online
+  screens on the local network, laptop-to-laptop service sharing, the online
   band relay (`relay/`), the in-app updater, and opt-in error reports and
   usage statistics.
 - Updates are signed; the app installs only updates signed by the project's

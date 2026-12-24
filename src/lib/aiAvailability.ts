@@ -20,7 +20,8 @@ import { useCallback, useEffect, useState } from "react";
 import { loadAudioInputPrefs, resolveLiveAsr } from "@/lib/audioInputPrefs";
 import { type ModelDownloadEvent, useModelDownloadProgress } from "@/lib/modelDownload";
 import { requestSidecar } from "@/lib/sidecarClient";
-import { type AiEngineStatus, getAiEngineStatus } from "@/lib/tauri";
+import { useSessionListensOnline } from "@/lib/pipelineHealth";
+import { type AiEngineStatus, getAiEngineStatus, getSettings, hostedAiStatus, SETTINGS_CHANGED } from "@/lib/tauri";
 import type { ModelStatusResponse } from "@/types/generated";
 
 export type AiAvailability =
@@ -39,14 +40,23 @@ export type AiAvailability =
   | { kind: "checking_machine" }
   /** The check found this computer too slow for live AI at full accuracy,
    * so live AI isn't offered here (presenting by hand is unaffected). */
-  | { kind: "too_slow"; reason: string }
+  /** `online`: its organization's plan has online speech, which it could use
+   * instead (Settings → AI → Listen online), but that's switched off. */
+  | { kind: "too_slow"; reason: string; online?: boolean }
   /** The check couldn't judge (Low Power Mode, say): `reason` says why. */
   | { kind: "check_unavailable"; reason: string }
   /** Ready. `hosted` means it needs internet for the whole service;
    * `checked`, that this computer passed its machine check (off Apple silicon);
    * `assistOnly`, that it passed only Assist's lighter bar: the AI may point
-   * out where the band went (operator view), never change slides itself. */
-  | { kind: "ready"; model: string; hosted: boolean; checked?: boolean; assistOnly?: boolean };
+   * out where the band went (operator view), never change slides itself;
+   * `online`, that the organization's speech server listens, and this computer
+   * stands in when that's away. */
+  | { kind: "ready"; model: string; hosted: boolean; checked?: boolean; assistOnly?: boolean; online?: boolean };
+
+/** Listening online, on a computer that can't run live AI by itself: `on`
+ * (agreed to, and in the plan), `offered` (in the plan, not agreed to) or
+ * `none`. `null` until it's known. */
+export type OnlineSpeech = "on" | "offered" | "none" | null;
 
 /** The machine check's verdict (`assess_machine`), as the hook keeps it. */
 export type MachineVerdict =
@@ -56,6 +66,14 @@ export type MachineVerdict =
   | { state: "failed"; reason: string };
 
 const POLL_MS = 3000;
+/** The plan arrives with the AI key, within a minute of signing in. */
+const ONLINE_POLL_MS = 60_000;
+const ONLINE_OFFERED = "This computer needs to listen online for the AI. Turn on Listen online in Settings → AI.";
+
+async function onlineSpeech(): Promise<OnlineSpeech> {
+  if ((await hostedAiStatus()).speech !== true) return "none";
+  return (await getSettings()).online_speech === true ? "on" : "offered";
+}
 /** A first-time download of the largest model on a slow connection. */
 const PREPARE_TIMEOUT_MS = 60 * 60 * 1000;
 
@@ -64,6 +82,7 @@ export function describeAiAvailability(
   model: ModelStatusResponse | null,
   progress: ModelDownloadEvent | null,
   machine: MachineVerdict = { state: "not_needed" },
+  online: OnlineSpeech = "none",
 ): AiAvailability {
   if (!engine || engine.state === "starting") return { kind: "checking" };
   if (engine.state === "failed") return { kind: "engine_unavailable", reason: engine.reason };
@@ -73,20 +92,28 @@ export function describeAiAvailability(
     return { kind: "ready", model: model.model_size, hosted: true };
   }
   // Off Apple silicon the engine's machine check decides first, before any
-  // download is offered: live AI runs only on Apple silicon (the engine says
-  // so at once), so there is nothing to fetch on a computer that can't use it.
-  switch (machine.state) {
+  // download is offered: by itself live AI runs only on Apple silicon (the
+  // engine says so at once), so there is nothing to fetch on a computer that
+  // can't use it. Listening online, it needs only the model that stands in.
+  const listensOnline = machine.state !== "not_needed" && online === "on";
+  if (!listensOnline) switch (machine.state) {
     case "running":
       return { kind: "checking_machine" };
     case "failed":
       return { kind: "check_unavailable", reason: machine.reason };
     case "done":
-      if (machine.verdict === "insufficient") return { kind: "too_slow", reason: machine.reason };
+      if (machine.verdict === "insufficient") {
+        if (online === null) return { kind: "checking_machine" };
+        return online === "offered"
+          ? { kind: "too_slow", reason: ONLINE_OFFERED, online: true }
+          : { kind: "too_slow", reason: machine.reason };
+      }
       if (machine.verdict === "unknown") {
         return { kind: "check_unavailable", reason: machine.reason };
       }
   }
   if (model.downloaded) {
+    if (listensOnline) return { kind: "ready", model: model.model_size, hosted: false, online: true };
     if (machine.state === "done" && machine.verdict === "assist") {
       return { kind: "ready", model: model.model_size, hosted: false, checked: true, assistOnly: true };
     }
@@ -225,12 +252,35 @@ export function useAiAvailability(): AiAvailabilityApi {
     };
   }, [needsCheck, machineNonce]);
 
+  // A service that's listening online keeps the AI, even when the key can't be
+  // renewed (no internet): this computer stands in until it can.
+  const sessionOnline = useSessionListensOnline();
+  const [online, setOnline] = useState<OnlineSpeech>(null);
+  useEffect(() => {
+    if (!needsCheck) return;
+    let cancelled = false;
+    const check = () =>
+      void onlineSpeech()
+        .catch((): OnlineSpeech => "none")
+        .then((v) => {
+          if (!cancelled) setOnline(v);
+        });
+    check();
+    const id = window.setInterval(check, ONLINE_POLL_MS);
+    window.addEventListener(SETTINGS_CHANGED, check);
+    return () => {
+      cancelled = true;
+      window.clearInterval(id);
+      window.removeEventListener(SETTINGS_CHANGED, check);
+    };
+  }, [needsCheck]);
+
   const recheck = useCallback(async () => {
     setMachineNonce((n) => n + 1);
   }, []);
 
   return {
-    availability: describeAiAvailability(engine, model, latest, machine),
+    availability: describeAiAvailability(engine, model, latest, machine, sessionOnline ? "on" : online),
     prepare,
     recheck,
   };
@@ -260,6 +310,7 @@ export function availabilitySummary(a: AiAvailability): string {
     case "check_unavailable":
       return a.reason;
     case "ready":
+      if (a.online) return "Ready, listening online. If the internet drops, this computer listens until it's back.";
       if (a.assistOnly) {
         return (
           "Ready for Assist — this computer keeps up with the AI pointing out where the band " +

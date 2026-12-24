@@ -157,7 +157,8 @@ titles and a two-column medley sheet.
   load; Ask names each step as it works ("Looking up songs…"), uses a name
   the person gives, makes a new service when asked for a new one, says when
   it changed a song other services use, and asks for missing sheets to be
-  dropped on it; the model choice reads Careful or Quick.
+  dropped on it; the model choice read Careful or Quick
+  (removed 2026-12-22: always Careful).
 - **Noticed, left:** learned timings (the engine's own store) aren't moved
   by a merge; letters lost to fi/fl ligatures in some PDFs ("fnished");
   two songs with one title look alike in the search; the network popover

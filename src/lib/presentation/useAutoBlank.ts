@@ -16,7 +16,13 @@
  *     is driving, and the screen is theirs.
  *   - Never over a passage a person put up: someone reading Jeremiah 29:11
  *     aloud is exactly "nobody singing", and the verse is the point.
+ *   - A person moving the slide means "show this" (`lift`): the words stay up
+ *     until someone has sung and gone quiet again. So does taking their own
+ *     blank off (the button, B, or a leader's Show): the room may have been
+ *     quiet for long enough under it that this one would keep the screen black.
  */
+
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { BlankMode } from "@/lib/presentation/state";
 import { useSingingState } from "@/lib/singingState";
@@ -26,6 +32,8 @@ export interface AutoBlank {
   blankMode: BlankMode;
   /** Blank only because nobody is singing — for the operator's indicator. */
   auto: boolean;
+  /** A person moved the slide: show it. Does nothing when not blanked. */
+  lift: () => void;
 }
 
 export function useAutoBlank(
@@ -34,7 +42,21 @@ export function useAutoBlank(
   passageUp: boolean,
 ): AutoBlank {
   const singing = useSingingState();
-  if (manual !== "none") return { blankMode: manual, auto: false };
-  const auto = aiActive && singing.blanking && !passageUp;
-  return { blankMode: auto ? "black" : "none", auto };
+  const [lifted, setLifted] = useState(false);
+  const blankingRef = useRef(singing.blanking);
+  blankingRef.current = singing.blanking;
+  useEffect(() => {
+    if (!singing.blanking) setLifted(false);
+  }, [singing.blanking]);
+  const lift = useCallback(() => {
+    if (blankingRef.current) setLifted(true);
+  }, []);
+  const wasManual = useRef(manual);
+  useEffect(() => {
+    if (wasManual.current !== "none" && manual === "none") lift();
+    wasManual.current = manual;
+  }, [manual, lift]);
+  if (manual !== "none") return { blankMode: manual, auto: false, lift };
+  const auto = aiActive && singing.blanking && !lifted && !passageUp;
+  return { blankMode: auto ? "black" : "none", auto, lift };
 }

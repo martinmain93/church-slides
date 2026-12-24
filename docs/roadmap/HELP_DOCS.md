@@ -1,8 +1,13 @@
 # Help docs: one set of articles for the website, search and Ask
 
-**Status (2026-12-22):** planned, nothing built. The layout (a home page of
-cards, classic docs inside) is agreed. Everything else here is proposed;
-what still needs a decision is under [Open questions](#open-questions).
+**Status (2026-12-22):** built: the site (`docs-site/`), its search and checks
+(`src/help/`), the first articles and their pictures (`docs/help/`), versions,
+and what keeps them up to date. Ask answers from the same articles (`src/help/ask.ts`). The
+[questions at the end](#open-questions) are open.
+
+**Kept small on purpose.** There are no users yet, so nobody has asked
+anything frequently: there's no FAQ, and "Fix a problem" has only what the app
+is known to do. Articles are added when real people get stuck, not before.
 
 ## User story
 
@@ -23,7 +28,7 @@ else is made from them:
 | The help site | `churchslides.app/docs/` |
 | Its search box | An index file, searched in the browser |
 | Ask's answers to "how do I…" | The same articles and search, built into each app |
-| Older versions | The articles as they were at each release's tag |
+| Older versions | The articles as they were at each 0.x's last tag |
 
 `docs/help/` is for people using the app. The rest of `docs/` stays as it is,
 for people working on it.
@@ -32,24 +37,23 @@ for people working on it.
 
 - **Top bar:** logo, search box, version picker.
 - **Home page:** "How can we help?" and six cards: Quickstart, It's Sunday,
-  Bring your songs in, Set up the band, Something's not working, Common
-  questions.
-- **Left tabs,** in the order a church meets them. One opens at a time and
-  shows its articles. On a phone they fold into a menu.
+  Plan a service, Bring your songs in, Set up the band, Something's not
+  working.
+- **Left tabs,** in the order a church meets them. The one with the
+  article being read is open. On a phone they fold into a menu.
 
 | Tab | Articles to start with |
 | --- | --- |
-| **Start here** | Quickstart · Common questions · What computer do I need? |
-| **On Sunday** | Start a service and the screens · Keys and clickers · Let the AI change the slides · Ask for a slide out loud |
+| **Start here** | Quickstart · What computer do I need? |
+| **On Sunday** | Start a service · Keys and clickers · Let the AI change the slides · Ask for a slide out loud |
 | **Plan a service** | Build the order · Change a song for one service · Bible passages and text slides · How the slides look |
 | **Songs** | Bring your songs in · Which files can I import? · Chords and keys · Ask, the assistant |
-| **Band and team** | Band and leader screens · Add people · Practise at home · Use another computer · Which library am I in? |
-| **Fix a problem** | The slides aren't following · A tablet won't connect · Nothing on the projector · My songs are missing |
-| **Under the hood** | How the AI follows · Song text format · Connect an AI assistant · Networks and the band relay · Privacy and your data · Build from source |
+| **Band and team** | Band and leader screens · Add people · Practise at home · Use another computer |
+| **Fix a problem** | Nothing on the projector · The slides aren't following · A tablet won't connect · My songs are missing |
 
-"Under the hood" is always last. Its pages are short and link to
-[ARCHITECTURE](../ARCHITECTURE.md) and [SONG_FORMAT](../SONG_FORMAT.md)
-instead of repeating them.
+Technical pages ("Under the hood": song text format, networks, building from
+source) can come later as a last tab. Today the detail is folded into each
+article, with links to [ARCHITECTURE](../ARCHITECTURE.md).
 
 ### Quickstart
 
@@ -103,8 +107,8 @@ covers:
 - `covers`: the code it describes, so a change there points at this article.
 - **Bold** names something on screen, and a test checks that it exists.
 
-The exact syntax for expandable parts is settled in phase 1. It has to become
-a plain HTML `<details>`, which works without JavaScript.
+`:::details` becomes a plain HTML `<details>`, which works without JavaScript.
+[docs/help/README.md](../help/README.md) is the guide for writing one.
 
 ## Search
 
@@ -114,25 +118,24 @@ a plain HTML `<details>`, which works without JavaScript.
   text. It matches the start of a word, and forgives one wrong letter in
   words of four letters or more.
 - Nothing typed leaves the browser, so there's no search service or cost.
-- No match offers the home page cards and **Send feedback**.
+- No match says so and points to **Send feedback**.
 - It searches only the version being read.
 
-It starts from the scoring already written for Ask (`src/assistant/help.ts`
-on `claude/ask-finish`), so the site and Ask find the same article. Starlight's
+Ask uses the same search, so the site and Ask find the same article. Starlight's
 own search is switched off: it knows nothing about `words`.
 
 ## Ask
 
-`claude/ask-finish` has a `help` tool with 15 hand-written topics, and tests
-for it. Keep the tool; replace the hand-written topics with the articles.
+Ask's `help` tool reads the articles (`src/help/ask.ts`; `helpForAsk.test.ts`
+asks it real questions).
 
 - The build turns `docs/help/` into data inside the desktop and web apps, so
   Ask's answers match the version the person has, and looking an article up
   needs no internet. (Ask itself still does.)
 - The tool returns the steps of the best three articles, plus the closed
-  parts of the first, without "Technical details" unless asked for.
-- Each result carries the article's address, and Ask shows it as an **Open the
-  full article** link to that version.
+  parts of the first, without "Technical details".
+- Each result carries the article's address for that version, for Ask to link
+  to.
 - When nothing fits, Ask says so and doesn't guess at a button. That's the
   tool's rule today.
 - The iPhone's Ask is separate Swift code and comes later.
@@ -157,13 +160,15 @@ know what they just changed. So, in order of how much each catches:
 3. **Checks in `pnpm test`,** which fail when: a **bold** name isn't in the
    app's text any more, a link is broken, an article lacks its title, summary
    or words, or a `covers` path matches nothing.
-4. **A note on pull requests:** "these articles cover files you changed".
-   It never blocks; most code changes don't change what people see.
+4. **A list of articles to look at:** `scripts/help_for_changes.mjs` says
+   which ones cover the files a change touched. The pull request checklist
+   asks for it. It never blocks; most code changes don't change what people
+   see.
 5. **A release gate:** `release.sh` refuses an X.Y.0 until the help is marked
-   reviewed for X.Y, the same way as privacy and terms. For a patch it prints
-   the list from step 4.
+   reviewed for X.Y, the same way as privacy and terms.
 
-Only the button-name check notices wording that's gone, and it can't notice
+Only the button-name check notices wording that's gone. It's weak on common
+one-word names ("Songs" is on many screens), and it can't notice
 steps that changed order. The skill and the release review are for that.
 
 A GitHub Action that runs Claude on every merge is possible
@@ -172,10 +177,10 @@ and Actions minutes. Consider it only if articles still fall behind.
 
 ### Pictures
 
-Pictures go out of date first. A script takes them from the running app with
-a sample library, so they can all be retaken at once. The sample library has
-only public-domain hymns and invented names. The skill says which pictures
-belong to screens that changed.
+Pictures go out of date first. `docs-site/scripts/pictures.mjs` takes them all
+from the interface with a sample library, in about 15 seconds. The sample
+library has only the hymns the app comes with and invented names. Each picture
+is named for its article, so the list above says which to retake.
 
 ## Versions
 
@@ -184,15 +189,16 @@ belong to screens that changed.
 - **Addresses:** `/docs/0.6/…` for each version, and `/docs/…` always shows
   the newest. The app links to its own version. Search engines are pointed at
   `/docs/…`.
-- **Built from tags.** On each deploy, `release.sh` takes `docs/help/` from
-  the newest tag of each 0.x and builds it with today's site design. No copies
-  of old articles are kept in the repo.
-- **Correcting a released article:** normally wait for the next patch. For an
-  urgent one, a small file on `main` can point a version at another commit.
+- **The newest is the checkout; the rest are built from tags.** On each
+  deploy, `docs-site/scripts/build.mjs` takes `docs/help/` from the last tag of
+  each earlier 0.x and builds it with today's site design. No copies of old
+  articles are kept in the repo.
+- **Correcting an article:** the newest version's go out with any deploy.
+  Earlier versions stay as they were.
 - **Older versions say so,** with a link to the same article in the newest.
 - **The picker stays hidden until there are two versions.** History starts at
-  the first release that has `docs/help/`; nothing is written for 0.5 and
-  before.
+  the first release that has `docs/help/`; nothing is written for the ones
+  before it.
 - **The web app updates separately.** Its Ask always matches it, but the
   site can be behind on a web-only change until the next release.
 
@@ -204,14 +210,14 @@ app. It gives the left tabs, phone menu, dark mode and page structure, and
 [lets us replace](https://starlight.astro.build/reference/overrides/) its
 header and search. It takes the site's colours and Fraunces headings.
 
-Known snags, for phase 1:
+Snags, all dealt with in phase 1:
 
 - Its loader reads only `src/content/docs/`, so the build copies the articles
   in first. Versions need that step anyway.
 - Astro's `base` setting isn't added to our links for us, so the build
   rewrites links between articles to include the version.
-- Astro needs Node 22.23.4 or later. The release Mac has 22.18.0, so it needs
-  updating first.
+- Astro needs Node 22.23.4 or later. `docs-site/.npmrc` has pnpm fetch it for
+  that folder only.
 - The [versions add-on](https://github.com/HiDeoo/starlight-versions) says
   it's in early development. We don't use it.
 
@@ -245,25 +251,16 @@ A `churchslides.app` to `75.2.60.5`, CNAME `www` to
 
 Each one is a pull request that's useful by itself.
 
-**Before starting:** `claude/ask-finish` lands. Its help topics and tool are
-uncommitted in that worktree, and this builds on them.
-
-1. **The site.** `docs-site/`, the layout, search, the article format and its
-   checks, Quickstart, Common questions, and the 15 topics as articles.
-   `--site-only` can deploy it. *Done when* someone who hasn't used the app
-   gets a hymn on a projector from the Quickstart alone, on Mac and Windows.
-2. **Ask and the app.** Ask's `help` reads the articles and links to them.
-   Help links in the Help menu and Settings, none on the core screens. *Done
-   when* the existing help tests pass on the articles, plus 20 real questions
-   that find the right one.
-3. **Staying current.** The `AGENTS.md` rule, the `update-docs` skill, the
-   pull request note, the release gate, `docs/RELEASING.md`. *Done when* the
-   skill, run on a past release's changes, finds the articles it affected.
-4. **The rest of the articles.** Every tab filled, "Under the hood" included,
-   and pictures from the script.
-5. **Versions.** Build from tags, the picker, the older-version notice. Ships
-   with the second 0.x release that has help. The versioned addresses exist
-   from phase 1, so the app's links never break.
+1. **The site.** Built. *Done when* someone who hasn't used the app gets a hymn
+   on a projector from the Quickstart alone, on Mac and Windows: not tried yet.
+2. **Ask and the app.** Help links are in the Mac's Help menu, Settings and the
+   web app's Account page, none on the core screens. Ask reads the same
+   articles.
+3. **Staying current.** Built: the `AGENTS.md` rule, the `update-docs` skill,
+   the list of articles to look at, the release gate.
+4. **Pictures.** Built, for the seven articles where one helps.
+5. **Versions.** Built, and tried with made-up releases. The picker appears
+   with the second 0.x that has help.
 
 Later: the iPhone's Ask, and other languages.
 

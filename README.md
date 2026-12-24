@@ -6,11 +6,11 @@ run the screens on a Sunday.
 
 **Free forever, and open source (MIT).** Everything that runs on the church's
 own computer is in this repo and stays free: presenting, the song library and
-setlists, imports from other presentation apps, display looks, scripture, the
+services, imports from other presentation apps, display looks, Bible passages, the
 AI that follows the band, and band and leader screens on the local network.
 
 An optional paid service adds features that need a server, such as accounts,
-sync across a team's devices, sending a setlist to the whole team, and hosted
+sync across a team's devices, sending a service to the whole team, and hosted
 AI for slower computers. It's built separately and never takes away anything
 from this free app.
 

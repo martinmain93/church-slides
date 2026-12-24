@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { requestSidecar } from "@/lib/sidecarClient";
+import { liftWithoutEngine } from "@/lib/singingState";
 import { getSharedConnection } from "@/lib/sidecarConnection";
 import { type SidecarConnection } from "@/lib/ws";
 import type { AIMode } from "@/lib/aiPrefs";
@@ -192,6 +193,7 @@ export function useRecordingSession(
     };
 
     const reportFailure = async (err: unknown) => {
+      if (!cancelled) liftWithoutEngine();
       // Browser dev mode has no sidecar at all, and that is expected — but
       // this used to swallow *every* failure, including the service session
       // losing a contention race to the debug panel's transcript stream.
@@ -247,6 +249,7 @@ export function useRecordingSession(
           // not the service's AI failing.
           if (cancelled || msg.setlist_id !== setlistId) return;
           if (msg.state === "error") {
+            liftWithoutEngine();
             setStartFailure({
               message: msg.error || "the audio session stopped with an error",
               retry: () => void attempt(),

@@ -81,6 +81,8 @@ export interface ImportFileResult {
   leadSheet?: ImportedLeadSheet | null;
   /** Set when the file couldn't be read as any known format. */
   error: string | null;
+  /** The file's own text (a PDF's laid out as lines), where it has some. */
+  text?: string;
   /** For an unreadable file: its shape, never its contents (`fileSignature`). */
   signature?: string;
 }

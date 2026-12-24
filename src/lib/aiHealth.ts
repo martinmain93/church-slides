@@ -125,7 +125,7 @@ export function describeAiHealth(i: AiHealthInputs): AiHealth {
 
 const AVAILABILITY_TITLES = {
   engine_unavailable: "The AI isn't available",
-  too_slow: "This computer is too slow for the AI",
+  too_slow: "This computer can't run the AI by itself",
   check_unavailable: "The AI needs a computer check",
   download_failed: "The speech model couldn't download",
   needs_download: "The AI's speech model isn't downloaded",

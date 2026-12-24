@@ -1,0 +1,323 @@
+/* The website's colours (site/index.html) and Fraunces headings on Starlight's
+   layout, with larger type and wider targets than its defaults. */
+@font-face {
+  font-family: "Fraunces";
+  /* Served by the website itself, beside /docs/. */
+  src: url("/fonts/fraunces-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+:root {
+  --sl-color-accent-low: #3a2d16;
+  --sl-color-accent: #f6c453;
+  --sl-color-accent-high: #f6c453;
+  --sl-color-white: #fbf7f2;
+  --sl-color-gray-1: #f1ebe4;
+  --sl-color-gray-2: #e2d9d3;
+  --sl-color-gray-3: #b3a6a9;
+  --sl-color-gray-4: #6d5f72;
+  --sl-color-gray-5: #3b3042;
+  --sl-color-gray-6: #1e1620;
+  --sl-color-black: #140e15;
+  --sl-color-text-invert: #221322;
+
+  --sl-text-body: 1.125rem;
+  --sl-text-h1: 2.25rem;
+  --sl-text-h2: 1.5rem;
+  --sl-line-height: 1.65;
+  --sl-content-width: 44rem;
+  --sl-menu-button-size: 2.75rem;
+}
+
+/* Its icon stays in the middle of the bigger button. */
+.sl-menu-button {
+  align-items: center;
+  justify-content: center;
+}
+
+:focus-visible {
+  outline: 2px solid var(--sl-color-text-accent);
+  outline-offset: 2px;
+}
+.site-title {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  align-items: center;
+}
+
+:root[data-theme="light"] {
+  --sl-color-accent-low: #f7e6bd;
+  --sl-color-accent: #7a4f00;
+  --sl-color-accent-high: #5f3d00;
+  --sl-color-white: #221322;
+  --sl-color-gray-1: #2e2230;
+  --sl-color-gray-2: #3d303f;
+  --sl-color-gray-3: #665869;
+  --sl-color-gray-4: #94879a;
+  --sl-color-gray-5: #d3c8c6;
+  --sl-color-gray-6: #efe8e1;
+  --sl-color-gray-7: #f6f1eb;
+  --sl-color-black: #fffcf8;
+  --sl-color-text-accent: #7a4f00;
+  --sl-color-text-invert: #fffcf8;
+}
+
+h1,
+.sl-markdown-content :is(h2, h3),
+.site-title {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+/* Narrower than its column on a tablet: in the middle, not to one side. */
+.content-panel .sl-container {
+  margin-inline: auto;
+}
+
+/* --- An article ---------------------------------------------------------- */
+
+.help-summary {
+  font-size: 1.25rem;
+  color: var(--sl-color-gray-1);
+}
+.sl-markdown-content .help-devices {
+  margin-top: 0.5rem;
+  color: var(--sl-color-gray-3);
+  font-size: 1rem;
+}
+.sl-markdown-content ol > li {
+  padding-inline-start: 0.35rem;
+}
+.sl-markdown-content ol > li::marker {
+  color: var(--sl-color-text-accent);
+  font-weight: 700;
+}
+.sl-markdown-content ol > li + li {
+  margin-top: 0.7rem;
+}
+.sl-markdown-content strong {
+  color: var(--sl-color-white);
+}
+
+.sl-markdown-content img {
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.625rem;
+  margin-top: 1.5rem;
+}
+
+/* The whole line opens it, and it looks like something to press. */
+.sl-markdown-content details {
+  margin-top: 0.75rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.625rem;
+  padding: 0;
+}
+.sl-markdown-content details:first-of-type {
+  margin-top: 2rem;
+}
+.sl-markdown-content details > summary {
+  /* A title of two lines keeps clear of its arrow. */
+  padding: 0.8rem 1rem 0.8rem 2.25rem;
+  text-indent: -1.25rem;
+  margin: 0;
+  border-radius: 0.625rem;
+  color: var(--sl-color-gray-1);
+  font-weight: 600;
+  cursor: pointer;
+}
+.sl-markdown-content details > summary:hover {
+  background: var(--sl-color-gray-6);
+}
+.sl-markdown-content details > :not(summary) {
+  margin-inline: 1rem;
+}
+.sl-markdown-content details > :last-child:not(summary) {
+  margin-bottom: 1rem;
+}
+.sl-markdown-content table {
+  display: table;
+  width: 100%;
+}
+.sl-markdown-content details > table {
+  width: calc(100% - 2rem);
+}
+.sl-markdown-content :is(td, th) {
+  vertical-align: top;
+}
+
+/* --- The left tabs -------------------------------------------------------- */
+
+.sidebar-content a,
+.sidebar-content summary {
+  padding-block: 0.45rem;
+}
+.sidebar-content a {
+  font-size: 1rem;
+}
+
+/* --- The home page -------------------------------------------------------- */
+
+:root:has(.help-home) h1 {
+  text-align: center;
+  font-size: clamp(2rem, 6vw, 3rem);
+}
+:root:has(.help-home) .content-panel + .content-panel {
+  border-top: 0;
+  padding-top: 0;
+}
+/* One search box is enough: the big one. */
+:root:has(.help-home) header help-search {
+  display: none;
+}
+.help-home help-search {
+  max-width: 38rem;
+  margin: 0 auto 2.5rem;
+}
+.help-home help-search input {
+  height: 3.5rem;
+  font-size: 1.25rem;
+}
+.help-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.help-cards a {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  height: 100%;
+  padding: 1.25rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.875rem;
+  background: var(--sl-color-gray-6);
+  color: var(--sl-color-gray-2);
+  text-decoration: none;
+}
+.help-cards a:hover {
+  border-color: var(--sl-color-text-accent);
+}
+.help-cards strong {
+  color: var(--sl-color-white);
+  font-size: 1.25rem;
+}
+
+/* --- Versions ------------------------------------------------------------- */
+
+help-version select {
+  height: 2.5rem;
+  padding: 0 0.6rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.625rem;
+  background: var(--sl-color-black);
+  color: var(--sl-color-white);
+  font: inherit;
+  font-size: 1rem;
+}
+.sl-banner {
+  font-size: 1rem;
+}
+
+/* --- Search ---------------------------------------------------------------- */
+
+help-search {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 26rem;
+}
+help-search[hidden] {
+  display: none;
+}
+header .header > div:has(help-search) {
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+}
+help-search input {
+  width: 100%;
+  height: 2.5rem;
+  padding: 0 0.9rem;
+  border: 1px solid var(--sl-color-gray-4);
+  border-radius: 0.625rem;
+  background: var(--sl-color-black);
+  color: var(--sl-color-white);
+  /* 16px or more: iPhones zoom the page in on anything smaller. */
+  font: inherit;
+  font-size: 1rem;
+}
+help-search input::placeholder {
+  color: var(--sl-color-gray-3);
+  opacity: 1;
+}
+.help-results {
+  position: absolute;
+  z-index: 30;
+  inset-inline: 0;
+  top: calc(100% + 0.4rem);
+  max-height: min(32rem, calc(100dvh - 6rem));
+  overflow-y: auto;
+  padding: 0.4rem;
+  border: 1px solid var(--sl-color-gray-5);
+  border-radius: 0.75rem;
+  background: var(--sl-color-gray-6);
+  box-shadow: var(--sl-shadow-md);
+  text-align: start;
+}
+.help-results[hidden] {
+  display: none;
+}
+.help-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.help-results a {
+  display: flex;
+  flex-direction: column;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.5rem;
+  color: var(--sl-color-gray-2);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.help-results a strong {
+  color: var(--sl-color-white);
+  font-size: 1.0625rem;
+}
+.help-results a small {
+  color: var(--sl-color-gray-3);
+}
+.help-results li[aria-selected="true"] a,
+.help-results a:hover {
+  background: var(--sl-color-gray-5);
+}
+.help-none {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+}
+.help-none:empty {
+  display: none;
+}
+
+@media (max-width: 49.99rem) {
+  /* On a phone the logo, the search box and the menu share one row. */
+  .site-title span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .page > header .help-results {
+    position: fixed;
+    inset-inline: 0.75rem;
+    top: calc(var(--sl-nav-height) + 0.25rem);
+  }
+}

@@ -161,7 +161,7 @@ function footer(reference: string, abbreviation: string | undefined): string {
 }
 
 /** A passage without its verses, on the slides computer. */
-const NO_VERSES_HERE = "The verse text isn't available — check the Bible is installed in Settings → Scripture.";
+const NO_VERSES_HERE = "The verse text isn't available — check the Bible is installed in Settings → Bible.";
 
 /**
  * A passage as slides: verses kept whole where they fit, each slide ending
