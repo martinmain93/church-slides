@@ -35,7 +35,8 @@ const DEVICE_NAMES: Record<Device, string> = {
 
 /** Reads an article. Throws on a line it doesn't know, so a typo is noticed. */
 export function parseArticle(slug: string, source: string): Article {
-  const parts = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source);
+  // A Windows checkout may end its lines with \r\n.
+  const parts = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(source.replace(/\r\n/g, "\n"));
   if (!parts) throw new Error(`${slug}: no front matter`);
   const one: Record<string, string> = {};
   const lists: Record<string, string[]> = {};

@@ -11,16 +11,22 @@ is the list of things a script can't judge.
    pop-up, the release notes and the site's changelog page.
 2. **Tests pass on main**, and anything previewable was seen working in the
    app.
-3. **Bump and push:** `scripts/bump_version.sh X.Y.Z`, then
+3. **Servers first.** The new app and leader page may need them. Not during a
+   service:
+   - The server (accounts, organizations, online leaders and Ask): deploy its
+     main to production (see the server repo's README).
+   - The speech server, if `sidecar/` or `speech-server/` changed:
+     `scripts/deploy_speech.sh production`, from the merged commit.
+4. **Bump and push:** `scripts/bump_version.sh X.Y.Z`, then
    `git push origin main vX.Y.Z`. The pre-push hook runs `release.sh`: tests,
    Apple-silicon and Intel builds, signing, the GitHub release, the update
    feed and the website. About 20 minutes; Low Power Mode off, plugged in.
-4. **Windows:** `scripts/release.sh --windows vX.Y.Z` (about 30 minutes on
+5. **Web app:** `pnpm web:build && pnpm web:deploy`, from the tag. After the
+   website, which has the help and the privacy page it points to.
+6. **Windows:** `scripts/release.sh --windows vX.Y.Z` (about 30 minutes on
    GitHub's Windows runner).
-5. **Check it's out:** the update feed (`latest.json` on the releases repo)
+7. **Check it's out:** the update feed (`latest.json` on the releases repo)
    lists the version for every platform, and churchslides.app shows it.
-6. **Server first.** If the release uses a server change, deploy the server to
-   production before releasing the app (see the server repo's README).
 
 ## Privacy and terms
 
@@ -59,8 +65,8 @@ the server as they are, not as remembered:
 - [ ] **Dates and changelog.** "Last updated" is today on any page that
       changed, and a significant change has a line in `CHANGELOG.md`.
 - [ ] **Mark it reviewed:** set `<meta name="reviewed-for" content="X.Y">` in
-      both pages. `release.sh` refuses an X.Y.0 release until both say X.Y,
-      so the review can't be skipped by accident.
+      both pages. `bump_version.sh` and `release.sh` refuse an X.Y.0 release
+      until both say X.Y, so the review can't be skipped by accident.
 
 The pages promise little on purpose: say what's true and what we can keep
 doing, not more.
@@ -85,5 +91,5 @@ node scripts/help_for_changes.mjs --release
 
 **Before a major release** (X.Y.0), read every article against the app, retake
 the pictures (`pnpm --dir docs-site pictures`), then set `reviewedFor` in
-`docs/help/contents.json` to X.Y. `release.sh` refuses the release until it
-says so. The `update-docs` skill does both.
+`docs/help/contents.json` to X.Y. `bump_version.sh` and `release.sh` refuse the
+release until it says so. The `update-docs` skill does both.

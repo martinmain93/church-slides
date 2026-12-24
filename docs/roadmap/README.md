@@ -23,7 +23,7 @@ today.
 | **Local pilot** (continues) | 3–5 churches of different sizes run real services, one of them with nobody as the regular operator, and their pain points get fixed | This repo |
 | **Server** (live) | A church signs in, invites its team, and shares setlists across devices. The app still runs a whole service with the server unreachable | A separate server; the app gains optional sign-in |
 | **Paid tier** (hosted AI in pilot) | Hosted features worth paying for: team sync, sending a setlist to the whole team, a hosted band relay, hosted AI for slow computers, CCLI reporting | The server. Nothing in this app is locked |
-| **Public beta** | A few dozen churches we don't know, on a wide range of computers | Both |
+| **Public beta** | A few dozen churches we don't know, on a wide range of computers. First, [device](DEVICE_TESTING.md) and [stress](STRESS_TESTING.md) testing pass | Both |
 | **Full launch** | Promote widely once a stranger's church can rely on it every week: no open show-stoppers, 99%+ of services without a crash | Both |
 
 ## Next up (set 2026-12-16)
@@ -35,15 +35,12 @@ microphone, its cost, and the other chips.
 
 In this order:
 
-1. **The score follower online** (below, under Following the band): built
-   2026-12-16 and checked on Modal staging, load included; release is left.
-2. **Mobile on a real iPhone.** Steps 0 to 3 of
+1. **Mobile on a real iPhone.** Steps 0 to 3 of
    [NATIVE_MOBILE](NATIVE_MOBILE.md) are built. Step 4 (TestFlight, Sign in
    with Apple, privacy labels) and notarised Mac builds both wait on an
    Apple Developer account. Then the stage microphone and display screen
    (steps 5–6), and Android (step 7).
-3. **Ask, the rest**: long tasks, help from the docs, fixing lyrics from a
-   source, and the smaller agreed points (sections 4–7 of
+2. **Ask on the iPhone**: what the app and web Ask gained (sections 1–7 of
    [ASSISTANT_NEXT](ASSISTANT_NEXT.md)).
 4. **Help docs**: one set of plain articles behind a help site, its search
    and Ask's answers, versioned with the app and kept current with each
@@ -51,9 +48,12 @@ In this order:
    articles once its help tool lands.
    [HELP_DOCS](HELP_DOCS.md)
 
-In 0.5.5 (2026-12-22): signing in opens the organization's
-library, and adding people by email.
-[FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 1 and 2.
+Built 2026-12-22, waiting for a release: the rest of Ask, sections 4–7.
+
+Released 2026-12-22 in 0.5.5: signing in opens the organization's library,
+and adding people by email
+([FIELD_NOTES_2026-12-20](FIELD_NOTES_2026-12-20.md), items 1 and 2). In
+0.5.3: the score follower online.
 
 In its own session alongside: **moves a person wouldn't make** (below).
 
@@ -148,6 +148,19 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
 - **Install without warnings**: notarised Mac builds and signed Windows
   installers.
 - **Linux packages.** Linux builds from source today but isn't packaged.
+
+### Ready for churches we don't know
+
+Added 2026-12-23, for the bigger release and before the public beta.
+
+- **Testing on every kind of device.** The web pages in real browsers on
+  every change; simulators and virtual computers before each release; and a
+  short list for real devices. [DEVICE_TESTING](DEVICE_TESTING.md)
+- **Stress testing the whole system.** Many organizations, several services
+  in each, and every kind of device, all changing things at once. Several
+  services in one organization needs story 2 of
+  [DEPENDABLE_ROOM](DEPENDABLE_ROOM.md) first.
+  [STRESS_TESTING](STRESS_TESTING.md)
 
 ### Later, with the server
 

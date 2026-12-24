@@ -11,6 +11,7 @@ export interface AIStatusEvent {
   state: "idle" | "tracking" | "following_human" | "uncertain";
   last_decision_t_seconds?: number | null;
   last_override_t_seconds?: number | null;
+  resumes_active?: boolean;
 }
 
 export interface AssessMachineRequest {

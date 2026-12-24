@@ -70,6 +70,14 @@ describe("AIStatusPill when live AI can't run", () => {
     expect(screen.queryByTestId("ai-toggle")).toBeNull();
   });
 
+  it("never takes Off away while the AI is on", () => {
+    mockStatus.mockReturnValue({ mode: "active", state: "tracking" });
+    mockAvailability.mockReturnValue({ kind: "too_slow", reason: "Too slow." });
+    render(<AIStatusPill />);
+    act(() => screen.getByTestId("ai-toggle").click());
+    expect(mockSetMode).toHaveBeenCalledWith("off");
+  });
+
   it("says when it's checking this computer", () => {
     mockStatus.mockReturnValue({ mode: "off", state: "idle" });
     mockAvailability.mockReturnValue({ kind: "checking_machine" });
@@ -280,6 +288,19 @@ describe("AIStatusPill in the operator view", () => {
     render(<AIStatusPill operator />);
     expect(screen.getByText("AI: assisting")).toBeTruthy();
     expect(screen.queryByText("AI: tracking")).toBeNull();
+  });
+
+  it("while Auto waits for listening online, says so, and lets Assist be chosen instead", async () => {
+    mockStatus.mockReturnValue({ mode: "assist", state: "tracking", resumesActive: true });
+    mockSetMode.mockResolvedValue();
+    render(<AIStatusPill operator />);
+    await act(async () => screen.getByTestId("ai-toggle").click());
+    expect(screen.getByText(/only assists until listening online is back/)).toBeTruthy();
+    await act(async () => screen.getByText("Change slides for me").click());
+    expect(mockSetMode).not.toHaveBeenCalled(); // already what comes back
+    await act(async () => screen.getByTestId("ai-toggle").click());
+    await act(async () => screen.getByText("Assist me").click());
+    expect(mockSetMode).toHaveBeenCalledWith("assist");
   });
 
   it("remembers Auto as what 'on' means next time", async () => {

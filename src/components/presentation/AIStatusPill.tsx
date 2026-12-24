@@ -39,7 +39,7 @@
  */
 
 import { cloneElement, isValidElement, useEffect, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { AudioLines } from "lucide-react";
 
 import { availabilitySummary, useAiAvailability } from "@/lib/aiAvailability";
 import { setAiMode, useAiStatus } from "@/lib/aiDecisions";
@@ -100,6 +100,8 @@ export function behindMessage(health: PipelineHealth): string {
  * operator, never a problem. (It may be away, or today's online time used
  * up, so no promise of when it's back.) */
 const OFFLINE_NOTE = "\n\nListening on this computer for now: listening online isn't available.";
+/** …and this computer is too slow to change slides by itself. */
+const RESUMES_NOTE = "The AI only assists until listening online is back, then it changes the slides again.";
 
 function OfflineTag() {
   return <span className="ml-1 text-xs font-normal normal-case opacity-80">on this computer</span>;
@@ -166,6 +168,10 @@ export function AIStatusPill({ operator = false }: {
   // itself here, so "on" is Assist (and outside the operator view, nothing).
   const assistOnly = availability.kind === "ready" && availability.assistOnly === true;
 
+  // Auto was chosen, though the AI only assists until listening online is back.
+  const resumes = status?.resumesActive === true;
+  const chosen: AIMode = resumes ? "active" : (status?.mode ?? "off");
+
   async function choose(requested: AIMode) {
     const target: AIMode = assistOnly && requested !== "off" ? "assist" : requested;
     if (startFailure && aiOffNow && target !== "off") {
@@ -175,7 +181,7 @@ export function AIStatusPill({ operator = false }: {
       setFailureSurfaced(true);
       return;
     }
-    if (!status || switching || target === status.mode) return;
+    if (!status || switching || target === chosen) return;
     setSwitching(true);
     setError(null);
     const turningOn = status.mode === "off";
@@ -224,7 +230,8 @@ export function AIStatusPill({ operator = false }: {
         </Pill>
       );
     }
-    if (availability.kind === "too_slow" || (assistOnly && !operator)) {
+    // Never while the AI is on: Off has to stay within reach.
+    if ((availability.kind === "too_slow" && !aiOn) || (assistOnly && !operator)) {
       return (
         <Pill
           className="border-border bg-background/80 text-muted-foreground"
@@ -333,7 +340,7 @@ export function AIStatusPill({ operator = false }: {
           onClick={onPillClick}
           busy={switching}
         >
-          <Sparkles className="size-3" />
+          <AudioLines className="size-3" />
           <span>{switching ? "Turning on…" : "Turn on AI tracking"}</span>
         </Pill>
       );
@@ -365,7 +372,8 @@ export function AIStatusPill({ operator = false }: {
           className="border-yellow-400/50 bg-yellow-400/15 text-yellow-100"
           title={
             "Assist: you change the slides. The AI listens and highlights the slide the band is on " +
-            "when the screen hasn't followed. Click to change how the AI helps."
+            "when the screen hasn't followed. Click to change how the AI helps." +
+            (resumes ? `\n\n${RESUMES_NOTE}` : "")
           }
           onClick={onPillClick}
           busy={switching}
@@ -475,7 +483,6 @@ export function AIStatusPill({ operator = false }: {
   };
 
   if (!operator) return renderPill(toggle);
-  const mode = status?.mode ?? "off";
   return (
     <Menu
       align="right"
@@ -491,26 +498,28 @@ export function AIStatusPill({ operator = false }: {
       }
     >
       <MenuItem
-        checked={mode === "assist"}
+        checked={chosen === "assist"}
         hint="You change the slides. The AI points out where the band has gone if the screen hasn't followed."
         onSelect={() => void choose("assist")}
       >
         Assist me
       </MenuItem>
       <MenuItem
-        checked={mode === "active" || mode === "shadow"}
+        checked={chosen === "active" || chosen === "shadow"}
         disabled={assistOnly}
         hint={
           assistOnly
             ? "This computer is too slow for the AI to change slides on time. It can still assist."
-            : "The AI follows the singing and changes the slides for you."
+            : resumes
+              ? RESUMES_NOTE
+              : "The AI follows the singing and changes the slides for you."
         }
         onSelect={() => void choose(aiOnMode())}
       >
         Change slides for me
       </MenuItem>
       <MenuItem
-        checked={mode === "off"}
+        checked={chosen === "off"}
         hint="No listening. You drive the slides."
         onSelect={() => void choose("off")}
       >

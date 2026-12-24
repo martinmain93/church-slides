@@ -14,7 +14,8 @@ export async function sendWebFeedback({ kind, message, contact }: Feedback, to =
   // Built from source, or the dev server.
   if (!parts) throw new Error("This copy of Church Slides can't send feedback itself.");
   const [, key, host, project] = parts;
-  const id = crypto.randomUUID().replaceAll("-", "");
+  // 32 hex digits. Not randomUUID: Safari 14 has none.
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
   const who = contact.trim();
   const event = JSON.stringify({
     event_id: id,
@@ -35,16 +36,21 @@ export async function sendWebFeedback({ kind, message, contact }: Feedback, to =
   });
   const envelope = [JSON.stringify({ event_id: id, dsn: to }), JSON.stringify({ type: "feedback" }), event].join("\n");
   let res: Response;
+  // Not AbortSignal.timeout: Safari has it only from 16.
+  const stop = new AbortController();
+  const late = setTimeout(() => stop.abort(), 20_000);
   try {
     res = await fetch(`https://${host}/api/${project}/envelope/?sentry_key=${key}&sentry_version=7`, {
       method: "POST",
       body: envelope,
       credentials: "omit",
       referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(20_000),
+      signal: stop.signal,
     });
   } catch {
     throw new Error("Couldn't reach the feedback service. Are you online?");
+  } finally {
+    clearTimeout(late);
   }
   if (!res.ok) throw new Error(`The feedback service said no (${res.status}).`);
 }

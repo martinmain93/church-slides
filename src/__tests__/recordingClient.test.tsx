@@ -59,6 +59,9 @@ import {
   useRecordingsList,
   useSessionStartFailure,
 } from "@/lib/recordingClient";
+import { useSingingState } from "@/lib/singingState";
+
+const blanking = () => renderHook(() => useSingingState()).result.current.blanking;
 
 function broadcast(kind: string, raw: unknown) {
   act(() => (handlers.get(kind) ?? []).forEach((h) => h(raw)));
@@ -222,6 +225,8 @@ describe("useRecordingSession when the microphone fails after the start reply", 
     });
     expect(result.current).toBeNull();
 
+    broadcast("singing_state", { singing: false, reason: "silence", blanking: true, score: 0 });
+    expect(blanking()).toBe(true);
     // A mic that fails in this service's own session — at start, or
     // unplugged mid-service — is.
     broadcast("audio_session_state", {
@@ -231,6 +236,7 @@ describe("useRecordingSession when the microphone fails after the start reply", 
       setlist_id: "s1",
     });
     expect(result.current?.message).toMatch(/Error opening InputStream/);
+    expect(blanking()).toBe(false); // nothing else would bring the words back
     // Carries the mode it started in, so the pill can stay quiet with the AI off.
     expect(result.current?.aiMode).toBe("shadow");
 

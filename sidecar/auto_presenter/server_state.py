@@ -145,6 +145,12 @@ class _ServerState:
         #: This session's online speech (`asr.remote_backend`), or None when
         #: it listens on this computer only.
         self.remote_speech: Any = None
+        #: The speech server is away and this computer is too slow to follow by
+        #: itself (`server_follower.slow_stand_in`, at the last check)...
+        self.slow_stand_in = False
+        #: ...and the AI was changing the slides, so it does again once the
+        #: server is back.
+        self.resume_active = False
         #: The session's audio clock at the last health report, and when
         #: (time.monotonic) it arrived: gives an operator's click a time on
         #: the session clock (`audio_now`).

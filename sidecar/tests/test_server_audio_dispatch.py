@@ -1000,3 +1000,37 @@ async def test_a_replaced_sessions_late_error_is_not_broadcast(monkeypatch):
     assert sent == ["starting", "running"]
     await current(StateUpdate(state="error", error="device gone"))
     assert sent == ["starting", "running", "error"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fast", "mlx", "light"), [(False, False, True), (True, False, False), (False, True, False)]
+)
+async def test_a_slow_computers_stand_in_gets_the_lighter_set_up(
+    fake_capture, fake_ws, monkeypatch, fast, mlx, light
+):
+    """Listening online: a computer too slow to follow by itself transcribes
+    in short passes, less often, whenever it stands in for the server."""
+    from auto_presenter.asr.machine_check import ASSIST_TRANSCRIBE_EVERY_S
+    from auto_presenter.asr.remote_backend import RemoteStreamingBackend
+
+    whisper = MockASRBackend(schedule=[], backend_name="fake-whisper")
+    monkeypatch.setattr(
+        server_mod, "_get_or_load_whisper_backend", lambda _s, *, progress_callback=None: whisper
+    )
+    monkeypatch.setattr(server_mod, "hosted_speech_url", lambda: "wss://speech.test")
+    monkeypatch.setattr(server_mod, "cpu_path_enabled", lambda: fast)
+    monkeypatch.setattr(server_mod, "assist_tier", lambda: False)
+    monkeypatch.setattr(
+        server_mod.MLXWhisperBackend, "is_available", staticmethod(lambda: mlx)
+    )
+    monkeypatch.setattr(RemoteStreamingBackend, "warm", lambda _self: None)
+    await server_mod._handle_start_audio(
+        fake_ws,
+        StartAudioSessionRequest(
+            id=1, backend="whisper", model_size="small.en", online_speech=True
+        ),
+    )
+    assert server_mod._state.remote_speech.fallback is whisper
+    assert whisper.min_step_seconds == (ASSIST_TRANSCRIBE_EVERY_S if light else 0.0)
+    assert (whisper.short_context_s is not None) is (light or fast)

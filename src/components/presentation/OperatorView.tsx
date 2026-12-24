@@ -81,6 +81,7 @@ import {
 } from "@/lib/scripture/liveScripture";
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
+import { addSongAfter, keepOnScreen, savedIds } from "@/lib/presentation/addSongAfter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { LiveScripturePanel } from "@/components/scripture/LiveScripturePanel";
@@ -176,6 +177,12 @@ export function OperatorView({
 
   const itemKinds = useMemo(() => ctx.items.map((i) => i.kind), [ctx.items]);
   const displayPref = useDisplayPref();
+  // A song taken out on another computer stays while it's the one up.
+  const keepUp = (fresh: SetlistDetail, removed?: string) =>
+    keepOnScreen(fresh, detail.items, ctx.items[state.itemIdx]?.itemId, removed);
+  const keepUpRef = useRef(keepUp);
+  keepUpRef.current = keepUp;
+
   const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "operator",
@@ -194,6 +201,7 @@ export function OperatorView({
     onSetlistMutated: (fresh) => {
       setDetail(fresh);
     },
+    keepUp,
     // On unless the AI is switched off beside "Start service" (or in
     // Settings), and "on" here means Assist unless the operator last chose
     // Auto. The status pill in the top bar switches it for this service.
@@ -314,9 +322,10 @@ export function OperatorView({
 
   // Re-fetch the setlist after a DB mutation, rebuild the context (the
   // controller reconciles position by item id), and re-sync the AI matcher.
-  const applyMutation = useCallback(async () => {
-    const fresh = await getSetlist(detail.id);
-    if (!fresh) return;
+  const applyMutation = useCallback(async (removed?: string) => {
+    const saved = await getSetlist(detail.id);
+    if (!saved) return;
+    const fresh = keepUpRef.current(saved, removed);
     setDetail(fresh);
     recording.updateSetlistContent(buildSetlistContent(fresh), itemIdxRef.current);
   }, [detail.id, recording]);
@@ -338,14 +347,9 @@ export function OperatorView({
   const addSongHere = useCallback(
     async (songId: string): Promise<string | null> => {
       try {
-        const newItemId = await addSetlistItem(detail.id, songId);
-        // It appended at the tail; move it directly after the current song.
-        const ids = itemsRef.current.map((i) => i.id);
-        const insertAt = Math.min(itemIdxRef.current + 1, ids.length);
-        ids.splice(insertAt, 0, newItemId);
-        await reorderSetlist(detail.id, ids);
+        const { itemId } = await addSongAfter(detail.id, songId, itemsRef.current[itemIdxRef.current]?.id);
         await applyMutation();
-        return newItemId;
+        return itemId;
       } catch (err) {
         toast.error(`Add failed: ${err instanceof Error ? err.message : err}`);
         return null;
@@ -391,6 +395,7 @@ export function OperatorView({
     lastMove,
     lastMoveAt,
     toggleBlank: actions.toggleBlank,
+    liftBlank: screen.lift,
     setKey: handleKeyChange,
   });
 
@@ -407,8 +412,9 @@ export function OperatorView({
       });
       if (!ok) return;
       try {
-        await removeSetlistItem(detail.id, item.id);
-        await applyMutation();
+        // Gone already when another computer took it out (`keepOnScreen`).
+        if ((await savedIds(detail.id)).has(item.id)) await removeSetlistItem(detail.id, item.id);
+        await applyMutation(item.id);
       } catch (err) {
         toast.error(`Remove failed: ${err instanceof Error ? err.message : err}`);
       }
@@ -541,9 +547,10 @@ export function OperatorView({
         scrollToSong(newIdx);
       });
       try {
+        const saved = await savedIds(detail.id);
         await reorderSetlist(
           detail.id,
-          reordered.map((i) => i.id),
+          reordered.map((i) => i.id).filter((id) => saved.has(id)),
         );
         await applyMutation();
       } catch (err) {

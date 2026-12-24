@@ -2,8 +2,7 @@
 
 **Status (2026-12-22):** built: the site (`docs-site/`), its search and checks
 (`src/help/`), the first articles and their pictures (`docs/help/`), versions,
-and what keeps them up to date. Ask's reader is built too (`src/help/ask.ts`)
-and is connected when `claude/ask-finish` lands. The
+and what keeps them up to date. Ask answers from the same articles (`src/help/ask.ts`). The
 [questions at the end](#open-questions) are open.
 
 **Kept small on purpose.** There are no users yet, so nobody has asked
@@ -122,17 +121,13 @@ covers:
 - No match says so and points to **Send feedback**.
 - It searches only the version being read.
 
-It starts from the scoring already written for Ask (`src/assistant/help.ts`
-on `claude/ask-finish`), so the site and Ask find the same article. Starlight's
+Ask uses the same search, so the site and Ask find the same article. Starlight's
 own search is switched off: it knows nothing about `words`.
 
 ## Ask
 
-`claude/ask-finish` has a `help` tool with 15 hand-written topics, and tests
-for it. Keep the tool; replace the hand-written topics with the articles:
-`src/help/ask.ts` has the same `help(question, app)`, so `localTools.ts` imports it
-from there, and `src/assistant/help.ts` and its tests go
-(`helpForAsk.test.ts` asks the same questions).
+Ask's `help` tool reads the articles (`src/help/ask.ts`; `helpForAsk.test.ts`
+asks it real questions).
 
 - The build turns `docs/help/` into data inside the desktop and web apps, so
   Ask's answers match the version the person has, and looking an article up
@@ -259,8 +254,8 @@ Each one is a pull request that's useful by itself.
 1. **The site.** Built. *Done when* someone who hasn't used the app gets a hymn
    on a projector from the Quickstart alone, on Mac and Windows: not tried yet.
 2. **Ask and the app.** Help links are in the Mac's Help menu, Settings and the
-   web app's Account page, none on the core screens. Ask's reader and its tests
-   are built; connecting it waits for `claude/ask-finish`.
+   web app's Account page, none on the core screens. Ask reads the same
+   articles.
 3. **Staying current.** Built: the `AGENTS.md` rule, the `update-docs` skill,
    the list of articles to look at, the release gate.
 4. **Pictures.** Built, for the seven articles where one helps.

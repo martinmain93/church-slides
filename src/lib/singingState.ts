@@ -61,6 +61,16 @@ pipeFromSidecar("singing_state", store, (msg, prev) => {
   };
 });
 
+/** The engine that blanked the screen is gone, or its session is: nothing would
+ * bring the words back, so they come back now. */
+export function liftWithoutEngine(): void {
+  if (store.get().blanking) store.set((prev) => ({ ...prev, blanking: false }));
+}
+
+void getSharedConnection()
+  .then((conn) => conn.onStatus((s) => s !== "open" && liftWithoutEngine()))
+  .catch(() => undefined); // No engine: nothing blanks either.
+
 export function useSingingState(): SingingState {
   return useLiveStore(store);
 }

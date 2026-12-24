@@ -9,10 +9,53 @@ them. Undo lasts a week. Not built yet: the iPhone's Ask (its own Swift loop) st
 one session in memory and has no undo; learning from what people change
 afterwards; the consolidation call (a full memory refuses a new note and
 asks the model to merge or forget instead); undo for imports, deletes and
-merges (those still ask first). Sections 4–7 are still to do.
+merges (those still ask first).
 Released in 0.5.0; 0.5.1 added what it's doing and for how long, a 2-minute
 limit on one answer, messages kept while it works ("Send now"), a message's
 time and Copy, and a reference on a failed request (in the server's log).
+
+**Status (2026-12-22):** sections 4–7 built for the desktop and web apps, not
+released. All of it runs in the app (`src/assistant/`), so the server doesn't
+change. What differs from the design below:
+
+- A request may take 24 rounds, or 100 with a plan, up to 20 minutes and
+  500,000 tokens. It's told to finish up before those, and the counts come
+  from the app, not the model.
+- Old tool output is cut by code. There's no model summary: the plan and the
+  report say where things stand.
+- The text of a sheet is kept **on the device**, for sheets given to Ask (the
+  latest 500), not with the song. Library → Import doesn't keep it.
+- The word check also covers public-domain hymns: Ask asks for the sheet.
+- Replies aren't streamed: they're one to four sentences, and it would need a
+  server change.
+- The service preview opens the service. Keys and order are changed there,
+  not in the chat.
+- A file or photo can't ask for a delete or merge; the person's own words
+  must. The Quick model had deleted three services because a file said to.
+
+**Measured** with `research/eval/ask` (21 requests on a library of 115 hymns
+and invented songs, through the desktop tools, scored on the library after):
+
+| Model | First run | After the delete rule | Cost of a run |
+| --- | --- | --- | --- |
+| Careful (Kimi K3.1 Pro) | 20 of 21 | 20 of 21 | $0.54 |
+| Quick (Qwen 3.5) | 14 of 21 | 18 of 21 | $0.24 |
+
+One run each, so a request or two either way is chance. Careful fixed 30
+broken songs of 115 in 1 min 13 s, changed nothing else, and reported 30.
+Two faults the second run showed, fixed after it and checked only on their
+own requests:
+
+- **Keys for three of a service's four songs took the fourth off**, on both
+  models. The prompt now says to keep the rest (Careful then kept it 6 of 6),
+  and the app questions such a change once, then asks the person. Quick no
+  longer loses the song, but in 2 of 3 runs it stopped to ask instead of
+  setting the keys.
+- **Quick said "I removed it" having changed nothing.** The app sends such a
+  reply back once, then says so under it. "Take the last one off" then worked
+  3 of 4 times; the fourth took a song off the wrong service.
+
+Quick also asks which song or service is meant where Careful works it out.
 
 Follow-on design for the assistant in [ASSISTANT.md](ASSISTANT.md), agreed
 with the maintainer in a design session. Everything here is agreed unless
@@ -126,6 +169,8 @@ A `help(question)` tool (or `guide(topic)`) over the app's own help text, so
 "how do I get the band screen on my iPad" gets a real answer. The same
 mechanism can load Ask's own task rules on demand (handwritten lists, import
 cleanup, song format) to keep the core prompt lean for the open models.
+It reads the same articles as the website (`src/help/ask.ts`), and says which
+device the steps are for when it isn't the one the person is on.
 
 ## 6. Lyrics: fix from the source, never from memory
 
@@ -165,8 +210,14 @@ MCP. Ask must allow those while never writing a song from memory.
   after use. No "Ask's files" area.
 - **Scheduled tasks:** not now. Friday-style warnings ("2 songs without
   chords") are plain-code checks shown as chips; the model runs only on a tap.
-- **Model picker:** "Qwen 3.5 / Kimi K3.1 Pro" is jargon. Remove it or rename
-  to something like "Standard / Careful".
+- **What comes next:** the first chip follows the last request (is the service
+  it made ready, fix what a check found), for three hours. The chat shows a
+  chip's label; the model gets its whole request.
+- **Suggested songs** (`suggest_songs`) are rows with a plus button. The tap
+  adds the song from this device, without the model, and has its own Undo.
+- **Model picker:** removed (2026-12-22). Everyone gets the careful model
+  (Kimi K3.1 Pro): it got more of the bench right, and choosing a model isn't
+  a planner's job.
 - **Keep our own loop** (no agent framework). If streaming and in-chat
   components get painful, borrow the Vercel AI SDK's message format and UI
   pieces, not its agent layer (check its licence first).

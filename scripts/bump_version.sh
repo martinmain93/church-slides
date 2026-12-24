@@ -10,6 +10,7 @@ version="${1:?usage: scripts/bump_version.sh X.Y.Z}"
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 [[ -z "$(git status --porcelain)" ]] || { echo "commit your changes first" >&2; exit 1; }
+scripts/check_reviewed.sh "$version"
 
 python3 - "$version" <<'PY'
 import json, re, sys
