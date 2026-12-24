@@ -81,7 +81,7 @@ import {
 } from "@/lib/scripture/liveScripture";
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
-import { addSongAfter, keepOnScreen } from "@/lib/presentation/addSongAfter";
+import { addSongAfter, keepOnScreen, savedIds } from "@/lib/presentation/addSongAfter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { LiveScripturePanel } from "@/components/scripture/LiveScripturePanel";
@@ -412,7 +412,8 @@ export function OperatorView({
       });
       if (!ok) return;
       try {
-        await removeSetlistItem(detail.id, item.id);
+        // Gone already when another computer took it out (`keepOnScreen`).
+        if ((await savedIds(detail.id)).has(item.id)) await removeSetlistItem(detail.id, item.id);
         await applyMutation(item.id);
       } catch (err) {
         toast.error(`Remove failed: ${err instanceof Error ? err.message : err}`);
@@ -546,9 +547,10 @@ export function OperatorView({
         scrollToSong(newIdx);
       });
       try {
+        const saved = await savedIds(detail.id);
         await reorderSetlist(
           detail.id,
-          reordered.map((i) => i.id),
+          reordered.map((i) => i.id).filter((id) => saved.has(id)),
         );
         await applyMutation();
       } catch (err) {

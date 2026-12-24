@@ -52,3 +52,8 @@ export function keepOnScreen(
   items.splice(before ? items.findIndex((i) => i.id === before.id) + 1 : 0, 0, up);
   return { ...fresh, items };
 }
+
+/** The items the saved service has: a kept one (`keepOnScreen`) isn't among them. */
+export async function savedIds(setlistId: string): Promise<Set<string>> {
+  return new Set((await getSetlist(setlistId))?.items.map((i) => i.id));
+}

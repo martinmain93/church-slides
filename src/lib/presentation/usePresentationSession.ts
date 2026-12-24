@@ -480,7 +480,14 @@ export function usePresentationSession(
         // isn't added after all, send the real one.
         const notAdded = () =>
           void getSetlist(setlistId)
-            .then((now) => now && recordingRef.current.updateSetlistContent(buildSetlistContent(keepUpRef.current?.(now) ?? now), positionRef.current.itemIdx))
+            .then((saved) => {
+              if (!saved) return;
+              // The view and the engine get the same list, or the engine's
+              // next move is counted in another one.
+              const now = keepUpRef.current?.(saved) ?? saved;
+              onSetlistMutatedRef.current?.(now);
+              recordingRef.current.updateSetlistContent(buildSetlistContent(now), positionRef.current.itemIdx);
+            })
             .catch(() => undefined);
         if (!standsRef.current(msg.source ?? "ai", msg.after_move)) return notAdded();
         if (msg.source === "voice") moves.person(steadyNow(), "voice");
