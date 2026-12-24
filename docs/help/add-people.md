@@ -6,6 +6,7 @@ devices: [computer, web]
 covers:
   - src/components/settings/OrganizationTeam.tsx
   - src/core/roles.ts
+  - src/web/JoinWithInvite.tsx
 ---
 
 You need to be an owner or admin.

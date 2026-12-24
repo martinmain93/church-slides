@@ -23,6 +23,7 @@ refuses to release a version that has no entry here.
 - Changed: it's **service** and **Bible** everywhere, in place of the last few "setlist"s and "Scripture"s.
 - Fixed: the web app's error reports now reach us. The browser was blocking them. You can turn them off under Account.
 - New: in the web app, **Send feedback** and **Join with an invite** are under Account. You can also join with an invite before signing in.
+- New: the iPhone app has them too, in **Account**.
 - New: **help on the website,** at churchslides.app/docs: a Quickstart and short step-by-step articles. Open it from the Help menu on a Mac, or from Settings → Other.
 - New: while Listen follows you in the web or iPhone app, it notices when you're playing in another key ("Sounds like you're in C"). One tap moves the chords there, just for you.
 - New: on the iPhone app, "Fits next" suggests songs that follow well, by key and tempo: under a song, and when adding to a service. One that's suggested in another key opens, or is added, in that key.

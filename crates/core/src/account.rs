@@ -831,6 +831,53 @@ pub async fn answer_invitation(app_data: &Path, id: &str, join: bool) -> Result<
     status
 }
 
+/// An error in words for a person: what the network library says (it holds the
+/// server's address) becomes one plain sentence.
+pub fn plain_message(e: &anyhow::Error) -> String {
+    match e.chain().find_map(|c| c.downcast_ref::<reqwest::Error>()) {
+        None => format!("{e:#}"),
+        Some(net) if net.is_status() || net.is_decode() => {
+            "Church Slides gave an answer this app can't use. Try again in a minute.".into()
+        }
+        Some(_) => "Couldn't reach Church Slides. Are you online?".into(),
+    }
+}
+
+/// What an invite did: the organization it's for, and whether this person
+/// joined just now (false: they were in it already, and keep their role).
+#[derive(Debug, Clone, PartialEq)]
+pub struct AcceptedInvite {
+    pub membership: Membership,
+    pub joined: bool,
+}
+
+/// Join an organization with an `invite` (a link or its code), signed in;
+/// the account as it stands after.
+pub async fn accept_invite(app_data: &Path, invite: &str) -> Result<(AccountStatus, AcceptedInvite)> {
+    let body = serde_json::json!({ "invite": invite.trim() });
+    let answer = api(app_data, "POST", "/invites/accept", Some(body))
+        .await
+        .map_err(|e| match e.downcast_ref::<ServerRefused>() {
+            Some(r) if r.status == 404 => anyhow!("That invite doesn't work. Ask for a new one."),
+            _ => e,
+        })?;
+    let membership: Membership = answer
+        .get("membership")
+        .cloned()
+        .and_then(|m| serde_json::from_value(m).ok())
+        .ok_or_else(|| anyhow!("The server didn't say what you joined"))?;
+    // They're in, even if the connection drops before the account can be
+    // read again.
+    if let Some(mut cfg) = load(app_data) {
+        if !cfg.memberships.iter().any(|m| m.org_id == membership.org_id) {
+            cfg.memberships.push(membership.clone());
+            save(app_data, &cfg)?;
+        }
+    }
+    let joined = answer.get("joined").and_then(Value::as_bool).unwrap_or(true);
+    Ok((refresh_status(app_data).await?, AcceptedInvite { membership, joined }))
+}
+
 /// Call the signed-in API at `path` (under the server's API root, e.g.
 /// `/orgs/{id}/members`). An expired access token is refreshed and the call
 /// retried once. A server error comes back as its readable message.
@@ -1046,6 +1093,21 @@ mod tests {
                 }),
             )
             .route(
+                "/v1/invites/accept",
+                post(|Json(body): Json<Value>| async move {
+                    if body["invite"] != "https://api.example/join/csi_abc" {
+                        return (
+                            axum::http::StatusCode::NOT_FOUND,
+                            Json(json!({ "error": { "code": "not_found", "message": "Not found." } })),
+                        );
+                    }
+                    (
+                        axum::http::StatusCode::OK,
+                        Json(json!({ "membership": { "orgId": "o1", "orgName": "Grace Chapel", "role": "operator" }, "joined": true })),
+                    )
+                }),
+            )
+            .route(
                 "/v1/orgs",
                 post(|headers: axum::http::HeaderMap, Json(body): Json<Value>| async move {
                     if headers.get("authorization").and_then(|v| v.to_str().ok()) != Some("Bearer access-1") {
@@ -1159,6 +1221,68 @@ mod tests {
             fake.lock().unwrap().invite.as_deref(),
             Some("https://api.example/join/csi_abc")
         );
+    }
+
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn offline_says_so_without_the_servers_address() {
+        const OFFLINE: &str = "Couldn't reach Church Slides. Are you online?";
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        let (base, _fake) = fake_server(true).await;
+        std::env::set_var("CHURCH_SLIDES_SERVER", &base);
+        let dir = tempfile::tempdir().unwrap();
+        sign_in(dir.path(), None, browser).await.unwrap();
+
+        // Joining, with the access token still good and with it run out.
+        let nowhere = "http://127.0.0.1:9";
+        let mut cfg = load(dir.path()).unwrap();
+        cfg.server = nowhere.into();
+        cfg.token_endpoint = format!("{nowhere}/oauth/token");
+        save(dir.path(), &cfg).unwrap();
+        for _ in 0..2 {
+            let err = accept_invite(dir.path(), "csi_abc").await.unwrap_err();
+            assert_eq!(plain_message(&err), OFFLINE);
+            *ACCESS.lock().unwrap() = None;
+        }
+        // Starting to sign in.
+        std::env::set_var("CHURCH_SLIDES_SERVER", nowhere);
+        let err = begin_sign_in("app:/back", None).await.unwrap_err();
+        assert_eq!(plain_message(&err), OFFLINE);
+        // Something there, but not our server.
+        std::env::set_var("CHURCH_SLIDES_SERVER", format!("{base}/elsewhere"));
+        let err = begin_sign_in("app:/back", None).await.unwrap_err();
+        assert!(!plain_message(&err).contains("127.0.0.1"), "{}", plain_message(&err));
+        // Our own words stay as they are.
+        assert_eq!(plain_message(&anyhow!("Sign-in was cancelled")), "Sign-in was cancelled");
+    }
+
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn joins_with_an_invite_while_signed_in() {
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        let (base, _fake) = fake_server(true).await;
+        std::env::set_var("CHURCH_SLIDES_SERVER", &base);
+        let dir = tempfile::tempdir().unwrap();
+        assert!(accept_invite(dir.path(), "csi_abc").await.is_err(), "signed out");
+        sign_in(dir.path(), None, browser).await.unwrap();
+        // As if not in it yet.
+        let mut cfg = load(dir.path()).unwrap();
+        cfg.memberships.clear();
+        save(dir.path(), &cfg).unwrap();
+
+        let err = accept_invite(dir.path(), "csi_old").await.unwrap_err();
+        assert_eq!(err.to_string(), "That invite doesn't work. Ask for a new one.");
+        assert!(status(dir.path()).memberships.is_empty());
+
+        let (st, accepted) = accept_invite(dir.path(), " https://api.example/join/csi_abc\n")
+            .await
+            .unwrap();
+        assert!(accepted.joined);
+        assert_eq!(accepted.membership.org_name, "Grace Chapel");
+        assert_eq!(st.memberships, vec![accepted.membership]);
+        assert_eq!(status(dir.path()).memberships.len(), 1, "remembered offline");
     }
 
     #[tokio::test]

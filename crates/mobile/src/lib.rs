@@ -14,12 +14,14 @@ use church_slides_core::{
 uniffi::setup_scaffolding!();
 
 mod chord_edit;
+mod feedback;
 mod fits_next;
 mod nearby;
 mod planning;
 mod practice;
 mod song_edit;
 pub use chord_edit::*;
+pub use feedback::*;
 pub use fits_next::*;
 pub use nearby::*;
 pub use planning::*;
@@ -35,7 +37,7 @@ pub enum CoreError {
 impl From<anyhow::Error> for CoreError {
     fn from(e: anyhow::Error) -> Self {
         CoreError::Failed {
-            message: format!("{e:#}"),
+            message: account::plain_message(&e),
         }
     }
 }
@@ -316,6 +318,15 @@ fn account_state(st: account::AccountStatus) -> AccountState {
     }
 }
 
+/// What an invite did, and the account as it stands after.
+#[derive(Debug, Clone, uniffi::Record)]
+pub struct JoinedOrganization {
+    pub account: AccountState,
+    pub organization: Organization,
+    /// False when this person was in it already (they keep their role).
+    pub joined: bool,
+}
+
 /// The address a phone's sign-in comes back to: the app's own link.
 pub const SIGN_IN_LINK: &str = "app.churchslides.mobile:/oauth/callback";
 
@@ -416,6 +427,20 @@ impl Account {
     /// Join an organization that added this person, or say no to it.
     pub async fn answer_invitation(&self, id: String, join: bool) -> Result<AccountState, CoreError> {
         Ok(account_state(account::answer_invitation(&self.app_data, &id, join).await?))
+    }
+
+    /// Join an organization with an invite (a link or its code), signed in.
+    pub async fn accept_invite(&self, invite: String) -> Result<JoinedOrganization, CoreError> {
+        let (status, accepted) = account::accept_invite(&self.app_data, &invite).await?;
+        Ok(JoinedOrganization {
+            account: account_state(status),
+            organization: Organization {
+                id: accepted.membership.org_id,
+                name: accepted.membership.org_name,
+                role: accepted.membership.role,
+            },
+            joined: accepted.joined,
+        })
     }
 
     /// Where to connect to follow the service: a one-use address, good for
@@ -1322,6 +1347,68 @@ mod tests {
         }
     }
 
+    /// The sign-in sheet: follow the server until it sends us to our own link.
+    async fn sign_in_sheet(url: &str, callback_scheme: &str) -> String {
+        let http = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let mut at = url.to_string();
+        loop {
+            let res = http.get(&at).send().await.unwrap();
+            let to = res
+                .headers()
+                .get("location")
+                .expect("a redirect")
+                .to_str()
+                .unwrap()
+                .to_string();
+            if to.starts_with(callback_scheme) {
+                return to;
+            }
+            at = if to.starts_with("http") {
+                to
+            } else {
+                format!("{}{to}", url_origin(&at))
+            };
+        }
+    }
+
+    /// Invites, on the same server. `INVITES` is two invite links, to two
+    /// organizations nobody new is in yet:
+    /// `CHURCH_SLIDES_SERVER=… INVITES="link link" cargo test joins_with -- --ignored`
+    #[tokio::test]
+    #[ignore = "needs a local server with its test sign-in, and two invites"]
+    async fn joins_with_invites_against_a_local_server() {
+        let server = std::env::var("CHURCH_SLIDES_SERVER").expect("set CHURCH_SLIDES_SERVER");
+        let invites = std::env::var("INVITES").expect("set INVITES");
+        let [first, second] = invites.split_whitespace().collect::<Vec<_>>()[..] else {
+            panic!("two links")
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let account = Account::new(
+            dir.path().to_string_lossy().into(),
+            Arc::new(MemoryStore(Default::default())),
+            Some(server),
+        );
+        // Signed out: signing in joins, and asking again says which one.
+        let start = account.begin_sign_in(Some(first.into())).await.unwrap();
+        let someone_new = format!("{}&dev_email={}@example.test", start.url, ulid::Ulid::new());
+        let reply = sign_in_sheet(&someone_new, &start.callback_scheme).await;
+        let state = account.finish_sign_in(reply).await.unwrap();
+        assert_eq!(state.organizations.len(), 1);
+        let again = account.accept_invite(first.into()).await.unwrap();
+        assert!(!again.joined);
+        assert_eq!(again.organization.id, state.organizations[0].id);
+        // Signed in: straight in, and a dud says so.
+        let joined = account.accept_invite(second.into()).await.unwrap();
+        assert!(joined.joined);
+        assert_eq!(joined.account.organizations.len(), 2);
+        let dud = account.accept_invite(format!("{second}x")).await.unwrap_err();
+        assert_eq!(dud.to_string(), "That invite doesn't work. Ask for a new one.");
+        account.sign_out().await;
+    }
+
     /// The phone's whole loop against a local server with its test sign-in
     /// (`pnpm dev:test-sign-in` in church-slides-server):
     /// `CHURCH_SLIDES_SERVER=http://localhost:8787 cargo test -- --ignored`
@@ -1337,30 +1424,7 @@ mod tests {
         );
         assert!(!account.state().signed_in);
         let start = account.begin_sign_in(None).await.unwrap();
-        // The sign-in sheet: follow the server until it sends us to our own link.
-        let http = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .unwrap();
-        let mut at = start.url.clone();
-        let reply = loop {
-            let res = http.get(&at).send().await.unwrap();
-            let to = res
-                .headers()
-                .get("location")
-                .expect("a redirect")
-                .to_str()
-                .unwrap()
-                .to_string();
-            if to.starts_with(&start.callback_scheme) {
-                break to;
-            }
-            at = if to.starts_with("http") {
-                to
-            } else {
-                format!("{}{to}", url_origin(&at))
-            };
-        };
+        let reply = sign_in_sheet(&start.url, &start.callback_scheme).await;
         let state = account.finish_sign_in(reply).await.unwrap();
         assert!(state.signed_in && !state.organizations.is_empty());
         let org = state

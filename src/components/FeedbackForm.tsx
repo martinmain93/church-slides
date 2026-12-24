@@ -188,7 +188,7 @@ export function FeedbackForm({
               <div className="mt-3 rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
                 <p>{status.message}</p>
                 <p className="mt-1 text-muted-foreground">
-                  You can try again when you&rsquo;re online, or send it by email instead.
+                  You can also send it by email.
                 </p>
               </div>
             )}
