@@ -5,6 +5,7 @@
 #
 #   scripts/build_mobile_core.sh            # release
 #   PROFILE=debug scripts/build_mobile_core.sh
+#   CHURCH_SLIDES_SENTRY_DSN= scripts/build_mobile_core.sh   # from source: no feedback address
 #
 # Needs: rustup target add aarch64-apple-ios aarch64-apple-ios-sim; Xcode.
 set -euo pipefail
@@ -16,11 +17,23 @@ out="../../build/mobile"
 lib="libchurch_slides_mobile"
 
 # Where Send feedback goes: from the environment or scripts/release.local.env
-# (git-ignored), as the web build does. Without it, the app offers email.
+# (git-ignored, so not in a work tree), as the web build does. Without it, the
+# app offers email. A release build has to have it, or say it's meant to have
+# none with CHURCH_SLIDES_SENTRY_DSN= (set, and empty).
+said_none=$([[ -n "${CHURCH_SLIDES_SENTRY_DSN+set}" && -z "$CHURCH_SLIDES_SENTRY_DSN" ]] && echo yes || true)
 if [[ -z "${CHURCH_SLIDES_SENTRY_DSN+set}" && -f ../../scripts/release.local.env ]]; then
   CHURCH_SLIDES_SENTRY_DSN="$(sed -nE "s/^CHURCH_SLIDES_SENTRY_DSN=[\"']?([^\"'[:space:]#]*).*/\1/p" ../../scripts/release.local.env | head -1)"
 fi
 export CHURCH_SLIDES_SENTRY_DSN="${CHURCH_SLIDES_SENTRY_DSN:-}"
+if [[ -n "$CHURCH_SLIDES_SENTRY_DSN" ]]; then
+  echo "feedback address: included"
+elif [[ "$profile" == release && -z "$said_none" ]]; then
+  echo "feedback address: none found. Put CHURCH_SLIDES_SENTRY_DSN in scripts/release.local.env," >&2
+  echo "or to build without one: CHURCH_SLIDES_SENTRY_DSN= scripts/build_mobile_core.sh" >&2
+  exit 1
+else
+  echo "feedback address: not included, so Send feedback offers email"
+fi
 
 # The app's minimum iOS (apps/ios/project.yml), so SQLite and the rest link
 # without "built for newer iOS" warnings.

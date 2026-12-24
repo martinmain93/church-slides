@@ -831,6 +831,18 @@ pub async fn answer_invitation(app_data: &Path, id: &str, join: bool) -> Result<
     status
 }
 
+/// An error in words for a person: what the network library says (it holds the
+/// server's address) becomes one plain sentence.
+pub fn plain_message(e: &anyhow::Error) -> String {
+    match e.chain().find_map(|c| c.downcast_ref::<reqwest::Error>()) {
+        None => format!("{e:#}"),
+        Some(net) if net.is_status() || net.is_decode() => {
+            "Church Slides gave an answer this app can't use. Try again in a minute.".into()
+        }
+        Some(_) => "Couldn't reach Church Slides. Are you online?".into(),
+    }
+}
+
 /// What an invite did: the organization it's for, and whether this person
 /// joined just now (false: they were in it already, and keep their role).
 #[derive(Debug, Clone, PartialEq)]
@@ -1209,6 +1221,40 @@ mod tests {
             fake.lock().unwrap().invite.as_deref(),
             Some("https://api.example/join/csi_abc")
         );
+    }
+
+    #[tokio::test]
+    #[allow(clippy::await_holding_lock)]
+    async fn offline_says_so_without_the_servers_address() {
+        const OFFLINE: &str = "Couldn't reach Church Slides. Are you online?";
+        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        let (base, _fake) = fake_server(true).await;
+        std::env::set_var("CHURCH_SLIDES_SERVER", &base);
+        let dir = tempfile::tempdir().unwrap();
+        sign_in(dir.path(), None, browser).await.unwrap();
+
+        // Joining, with the access token still good and with it run out.
+        let nowhere = "http://127.0.0.1:9";
+        let mut cfg = load(dir.path()).unwrap();
+        cfg.server = nowhere.into();
+        cfg.token_endpoint = format!("{nowhere}/oauth/token");
+        save(dir.path(), &cfg).unwrap();
+        for _ in 0..2 {
+            let err = accept_invite(dir.path(), "csi_abc").await.unwrap_err();
+            assert_eq!(plain_message(&err), OFFLINE);
+            *ACCESS.lock().unwrap() = None;
+        }
+        // Starting to sign in.
+        std::env::set_var("CHURCH_SLIDES_SERVER", nowhere);
+        let err = begin_sign_in("app:/back", None).await.unwrap_err();
+        assert_eq!(plain_message(&err), OFFLINE);
+        // Something there, but not our server.
+        std::env::set_var("CHURCH_SLIDES_SERVER", format!("{base}/elsewhere"));
+        let err = begin_sign_in("app:/back", None).await.unwrap_err();
+        assert!(!plain_message(&err).contains("127.0.0.1"), "{}", plain_message(&err));
+        // Our own words stay as they are.
+        assert_eq!(plain_message(&anyhow!("Sign-in was cancelled")), "Sign-in was cancelled");
     }
 
     #[tokio::test]

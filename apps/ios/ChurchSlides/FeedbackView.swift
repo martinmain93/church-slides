@@ -13,6 +13,7 @@ struct FeedbackView: View {
     @State private var status = Status.editing
     /// There's no mail app to open: show the address instead.
     @State private var noMailApp = false
+    @State private var askingToDiscard = false
     @FocusState private var writing: Bool
 
     private static let email = "martinmain93@gmail.com"
@@ -99,7 +100,7 @@ struct FeedbackView: View {
                         Button("Email instead", action: emailInstead).disabled(words.isEmpty)
                     }
                 } footer: {
-                    Text("You can try again when you're online, or send it by email instead.")
+                    Text("You can also send it by email.")
                 }
             }
         }
@@ -107,7 +108,12 @@ struct FeedbackView: View {
         .navigationTitle("Send feedback")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            ToolbarItem(placement: .cancellationAction) {
+                Button("Cancel") {
+                    if words.isEmpty { dismiss() } else { askingToDiscard = true }
+                }
+                .disabled(status == .sending)
+            }
             ToolbarItem(placement: .confirmationAction) {
                 if status == .sending {
                     ProgressView()
@@ -115,6 +121,10 @@ struct FeedbackView: View {
                     Button("Send") { Task { await send() } }.disabled(words.isEmpty)
                 }
             }
+        }
+        .alert("Discard your feedback?", isPresented: $askingToDiscard) {
+            Button("Discard", role: .destructive) { dismiss() }
+            Button("Keep writing", role: .cancel) {}
         }
         .onAppear { writing = true }
     }

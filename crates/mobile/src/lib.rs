@@ -37,7 +37,7 @@ pub enum CoreError {
 impl From<anyhow::Error> for CoreError {
     fn from(e: anyhow::Error) -> Self {
         CoreError::Failed {
-            message: format!("{e:#}"),
+            message: account::plain_message(&e),
         }
     }
 }

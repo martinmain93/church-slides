@@ -512,7 +512,8 @@ does. Signed out, the invite goes along with sign-in; signed in, the core
 calls `POST /invites/accept` (`account::accept_invite`). After either, the
 app shows that organization's library. Feedback goes to the same Sentry inbox
 from the core (`feedback.rs`), with email offered when it can't be sent.
-`scripts/build_mobile_core.sh` bakes in the address; a Debug build of the app
+`scripts/build_mobile_core.sh` bakes in the address and stops a release build
+that has none (`CHURCH_SLIDES_SENTRY_DSN=` builds without one); a Debug build of the app
 never uses it (`feedbackAddress` points one at a local stand-in).
 
 ### Milestone 1, user story

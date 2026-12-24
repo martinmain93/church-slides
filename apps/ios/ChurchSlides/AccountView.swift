@@ -10,6 +10,7 @@ struct AccountView: View {
     @State private var error: String?
     /// What an invite did, said once.
     @State private var joined: String?
+    @State private var joining = false
     @State private var askingForInvite = false
     @State private var invite = ""
     @State private var showFeedback = false
@@ -62,7 +63,7 @@ struct AccountView: View {
                         } label: {
                             HStack {
                                 Text("Sign in")
-                                if working { Spacer(); ProgressView() }
+                                if working, !joining { Spacer(); ProgressView() }
                             }
                         }
                         .disabled(working)
@@ -92,6 +93,7 @@ struct AccountView: View {
                             error = nil
                             Task { await store.signOut() }
                         }
+                        .disabled(working)
                     }
                 }
             }
@@ -102,6 +104,7 @@ struct AccountView: View {
                     .autocorrectionDisabled()
                 Button("Cancel", role: .cancel) {}
                 Button("Join") { Task { await join() } }
+                    .disabled(inviteLink.isEmpty)
             }
             .sheet(isPresented: $showFeedback) {
                 FeedbackView(contact: store.accountState.email ?? "")
@@ -113,15 +116,26 @@ struct AccountView: View {
     }
 
     private var joinWithInvite: some View {
-        Button("Join with an invite") { askingForInvite = true }
-            .disabled(working)
+        Button {
+            askingForInvite = true
+        } label: {
+            HStack {
+                Text("Join with an invite")
+                if joining { Spacer(); ProgressView() }
+            }
+        }
+        .disabled(working)
     }
+
+    private var inviteLink: String { invite.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     /// Signed out, sign in through the invite: a new person needs nothing
     /// else, and the server adds them as they sign in.
     private func join() async {
-        let link = invite.trimmingCharacters(in: .whitespacesAndNewlines)
+        let link = inviteLink
         guard !link.isEmpty else { return }
+        joining = true
+        defer { joining = false }
         if !store.accountState.signedIn {
             await signIn(invite: link)
             // Closed the sheet, or it failed (and says so).

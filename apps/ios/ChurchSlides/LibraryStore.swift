@@ -197,6 +197,9 @@ final class LibraryStore {
     func join(invite: String) async throws -> JoinedOrganization {
         let result = try await account.acceptInvite(invite: invite)
         accountState = result.account
+        guard result.account.signedIn else {
+            throw CoreError.Failed(message: "You joined \(result.organization.name), but this device was signed out. Sign in again.")
+        }
         if organizationId != result.organization.id { open(organization: result.organization.id) }
         return result
     }
