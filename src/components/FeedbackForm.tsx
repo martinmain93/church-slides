@@ -103,7 +103,7 @@ export function FeedbackForm({
         if (ev.target === ev.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-full w-full max-w-lg flex-col overflow-y-auto rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="flex max-h-full w-full max-w-lg flex-col overflow-y-auto rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         {status.kind === "sent" ? (
           <div className="space-y-3 py-4 text-center">
             <CheckCircle2 className="mx-auto size-8 text-emerald-500" />

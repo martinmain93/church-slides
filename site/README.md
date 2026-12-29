@@ -6,13 +6,20 @@ app on each release.
 
 `docs/` is the help, built from the articles in `docs/help/` by `docs-site/`.
 
-Two static pages: `index.html` (download buttons, system requirements, a short
+Every page shares four files, and so do the help and the web app: `theme.css` (the app's own
+colours and fonts; `src/styles/globals.css` imports it, so change them here), `theme.js` (light or
+dark, carried between the website and the web app), `shell.css` (the bar and footer, also the
+help's) and `site.css` (the website's pages only). The bar and footer's HTML is repeated in each page
+and in `docs-site/src/components/`: change them together. `screenshot-operator.webp` is taken by
+`pnpm --dir docs-site pictures homepage`. `404.html` answers any wrong address, the help's too.
+
+The main pages: `index.html` (download buttons, system requirements, a short
 description) and `changelog.html` (what's new in each version, with downloads of
 older ones; its release list is filled from `CHANGELOG.md` by `scripts/changelog.py`).
 No build step. The touch icon is copied from `src-tauri/icons` on each release. The favicon
 (`favicon.svg`, plus a 32px `favicon.png`) and the header logo (`logo.svg`) are copies of
 `brand/church-slides-mark-light.svg`, the favicon squared up with a wider viewBox. The
-heading font is Fraunces, self-hosted in `fonts/`. It's hosted on Cloudflare (`wrangler.jsonc`), like the web app; the
+font is Instrument Sans, self-hosted in `fonts/`. It's hosted on Cloudflare (`wrangler.jsonc`), like the web app; the
 installers are too big for that (25 MB a file) and live as GitHub release assets on the
 public repo `martinmain93/church-slides-releases`. The buttons link to
 `releases/latest/download/...`, so they always fetch the newest release.

@@ -100,7 +100,7 @@ describe("practising a service", () => {
       expect.stringContaining("Holy, Holy, Holy"),
     ]);
     expect(screen.getByTestId("song-facts")).toHaveTextContent("CCLI 22025");
-    expect(screen.getByTestId("song-facts")).toHaveTextContent(/Order: verse 1/i);
+    expect(screen.getByTestId("song-facts")).toHaveTextContent(/Verse order: verse 1/i);
   });
 
   it("moves to the next song, and tries another key just for you", async () => {

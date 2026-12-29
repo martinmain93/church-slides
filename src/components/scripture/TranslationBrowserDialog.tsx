@@ -80,7 +80,7 @@ export function TranslationBrowserDialog({
       aria-modal="true"
       aria-label="Find a translation"
     >
-      <div className="flex h-full max-h-[680px] w-full max-w-2xl flex-col rounded-lg border border-border bg-background shadow-2xl">
+      <div className="flex h-full max-h-[680px] w-full max-w-2xl flex-col rounded-lg bg-popover shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-3">
           <div>
             <div className="font-semibold">Find a translation</div>
@@ -111,7 +111,7 @@ export function TranslationBrowserDialog({
             aria-label="Language"
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
-            className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+            className="h-9 rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm"
           >
             <option value={ALL_LANGUAGES}>All languages</option>
             {allLanguages.map((l) => (

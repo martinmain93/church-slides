@@ -9,54 +9,33 @@
   <title>Privacy · Church Slides</title>
   <meta name="description" content="What Church Slides sends, where it goes, and how to turn it off.">
   <meta name="robots" content="noindex">
-  <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="icon" type="image/png" sizes="32x32" href="favicon.png">
-  <link rel="apple-touch-icon" href="icon.png">
   <!-- Keep in step with what the app sends: src/lib/usage.ts,
        src-tauri/src/telemetry.rs, src-tauri/src/feedback.rs and stats/. -->
-  <style>
-    @font-face {
-      font-family: "Fraunces";
-      font-weight: 600;
-      font-style: normal;
-      font-display: swap;
-      src: url("fonts/fraunces-latin-600-normal.woff2") format("woff2");
-    }
-    :root {
-      color-scheme: dark;
-      --bg: #140e15;
-      --surface: #1e1620;
-      --text: #f1ebe4;
-      --muted: #a89c9f;
-      --border: #33283a;
-      --link: #f6c453;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    main { max-width: 720px; margin: 0 auto; padding: 56px 16px 80px; }
-    h1 { font-family: "Fraunces", Georgia, serif; font-weight: 600; letter-spacing: -0.01em; font-size: 2.25rem; line-height: 1.15; margin: 0 0 4px; }
-    h2 { font-size: 1.2rem; margin: 40px 0 12px; }
-    h3 { font-size: 1rem; margin: 24px 0 6px; }
-    p { margin: 0 0 12px; }
-    ul { padding-left: 20px; margin: 0 0 12px; }
-    li { margin-bottom: 6px; }
-    a { color: var(--link); }
-    .small { font-size: 0.9rem; color: var(--muted); }
-    .summary { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px; margin: 24px 0; }
-    .summary ul { margin: 0; }
-    .switch { color: var(--muted); font-size: 0.95rem; }
-    footer { margin-top: 64px; color: var(--muted); font-size: 0.9rem; }
-    footer a { color: inherit; }
-  </style>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="preload" href="/fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/shell.css">
+  <link rel="stylesheet" href="/site.css">
+  <script src="/theme.js"></script>
+  <!-- Here, not in shell.css: read any later, Chrome sometimes skips the fade. -->
+  <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
 </head>
 <body>
+<header class="cs-bar">
+  <a class="cs-name" href="/"><img src="/logo.svg" alt="" width="19" height="28">Church Slides</a>
+  <nav class="cs-links" aria-label="Church Slides">
+    <a href="/docs/">Help</a>
+    <a href="https://app.churchslides.app/">Web app</a>
+    <button type="button" class="cs-theme" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark">
+      <svg class="cs-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      <svg class="cs-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    </button>
+  </nav>
+</header>
 <main>
-  <p class="small"><a href="./">← Church Slides</a></p>
   <h1>Privacy</h1>
   <p class="small">Last updated 29 December 2026</p>
 
@@ -72,7 +51,7 @@
       <li>Your songs, services, logs and any service recordings stay on your computer. The exceptions are the short log extract in an error report, and anything your church chooses to share through a Church Slides account (see below).</li>
       <li>Audio from the microphone or sound desk is never sent to us, unless you speak a request to Ask, tap Listen while practising, or your organization offers listening online and you turn it on. Then it’s turned into words and not kept (see below).</li>
       <li>The app doesn’t record services unless you turn recording on.</li>
-      <li>No advertising, no selling of data, and no cookies or tracking on this website.</li>
+      <li>No advertising, no selling of data, and no cookies or tracking on this website. If you choose light or dark, your browser remembers it.</li>
       <li>The app on your computer asks before it sends us anything automatically, and you can change your mind in Settings &rarr; Other &rarr; Privacy. The web app sends error reports unless you turn them off, under Account.</li>
     </ul>
   </div>
@@ -370,7 +349,13 @@
   <h2>Changes</h2>
   <p>If this changes, we’ll update this page and the date at the top. We’ll mention significant changes in the <a href="changelog.html">changelog</a>.</p>
 
-  <footer>Church Slides · <a href="./">Download</a> · <a href="docs/">Help</a> · <a href="changelog.html">Changelog</a> · <a href="terms.html">Terms of use</a></footer>
+<footer class="cs-foot">
+  <a href="/">Church Slides</a>
+  <a href="/docs/">Help</a>
+  <a href="/changelog.html">What’s new</a>
+  <a href="/privacy.html">Privacy</a>
+  <a href="/terms.html">Terms</a>
+</footer>
 </main>
 </body>
 </html>

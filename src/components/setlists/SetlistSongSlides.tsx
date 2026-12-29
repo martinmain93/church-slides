@@ -25,14 +25,14 @@ import {
 } from "@dnd-kit/sortable";
 import { ArrowDown, ArrowUp, BookOpen, ListOrdered, Music, Palette, Pencil, Plus, RotateCcw, Save, Trash2, Type, Undo2, X } from "lucide-react";
 
-import { sectionLabel, type ParsedSection } from "@/lib/parseSong";
+import { parseSong, sectionLabel, type ParsedSection } from "@/lib/parseSong";
 import { lookForItem, parseLook, type DisplayLook } from "@/lib/look";
 import {
-  resolveSlideSequence,
   serializeSlidesOverride,
   slidesToBody,
   sungSlides,
-  unknownOrderTags,
+  orderBlocks,
+  reorderBlocks,
   type OverrideSlide,
 } from "@/lib/slideSequence";
 import {
@@ -57,6 +57,7 @@ import { useConfirm } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/lib/toast";
 import { runUndo, useUndo } from "@/lib/undo";
+import { VerseOrder } from "@/components/VerseOrder";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
 import { MenuItem, MenuSeparator, useContextMenu } from "@/components/ui/Menu";
 import { splitAt } from "@/lib/slideSplit";
@@ -304,6 +305,12 @@ export function SetlistSongSlides({
     setHasOverride(!matchesLibrary(next));
     setSlides(next);
   }
+
+  const songBody = item.song?.body_text ?? "";
+  const blocks = useMemo(() => (orderOpen ? orderBlocks(slides, songBody) : []), [orderOpen, slides, songBody]);
+  /** The words changed for this service come along. */
+  const singInOrder = (order: ParsedSection[]) =>
+    mutate(reorderBlocks(blocks, order, songBody, (s) => ({ ...s, uid: nextUid() })));
 
   function selectIndex(idx: number) {
     setLocalSelectedIdx(idx);
@@ -751,7 +758,7 @@ export function SetlistSongSlides({
         )}
         {kind === "scripture" && (
           <>
-            <BookOpen className="size-4 self-center text-sky-600 dark:text-sky-400" aria-hidden />
+            <BookOpen className="size-4 self-center text-muted-foreground" aria-hidden />
             {readOnly || !scripture || scripture.own_text ? (
               <h3 className="text-xl font-bold tracking-tight">{scripture?.reference ?? "Bible passage"}</h3>
             ) : (
@@ -767,7 +774,7 @@ export function SetlistSongSlides({
         )}
         {kind === "text" && (
           <>
-            <Type className="size-4 self-center text-violet-600 dark:text-violet-400" aria-hidden />
+            <Type className="size-4 self-center text-muted-foreground" aria-hidden />
             {readOnly ? (
               <h3 className="text-xl font-bold tracking-tight">{textContent(item)?.title ?? "Text"}</h3>
             ) : (
@@ -783,7 +790,7 @@ export function SetlistSongSlides({
           <ServiceKeyBadge songId={item.song_id} originalKey={chartKey ?? null} serviceKey={item.song_key ?? null} onChange={onKeyChange} />
         ) : (
           (item.song_key ?? chartKey) && (
-            <KeyBadge songKey={(item.song_key ?? chartKey)!} className="size-5 self-center text-[10px]" />
+            <KeyBadge songKey={(item.song_key ?? chartKey)!} className="size-5 self-center text-xs" />
           )
         )}
 
@@ -805,7 +812,7 @@ export function SetlistSongSlides({
           )}
           {!readOnly && editsShowAsOverride && (
             <>
-              <span className="whitespace-nowrap rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
+              <span className="whitespace-nowrap rounded bg-amber-500/15 px-1.5 py-0.5 text-xs font-medium text-amber-700 dark:text-amber-400">
                 Edited for this service
               </span>
               <Button
@@ -841,12 +848,12 @@ export function SetlistSongSlides({
               variant="ghost"
               size="sm"
               onClick={() => setOrderOpen((o) => !o)}
-              title="Type the order to sing it in this service, like V1, C, V2, C"
+              title="Repeat, add or skip a section in this service"
               aria-expanded={orderOpen}
               className={HEADER_BUTTON}
             >
               <ListOrdered className="size-3.5" />
-              Order
+              Verse order
             </Button>
           )}
           {!readOnly && kind === "scripture" && scripture && (
@@ -873,11 +880,6 @@ export function SetlistSongSlides({
               Save to library
             </Button>
           )}
-          {!waiting && (
-            <span className="text-xs text-muted-foreground">
-              {slides.length} slide{slides.length === 1 ? "" : "s"}
-            </span>
-          )}
           {kind === "song" && item.song_id && onEditSong &&
             (openSongLabel === "Edit song" ? (
               <button
@@ -903,7 +905,7 @@ export function SetlistSongSlides({
               title={ownLook ? "Its own look in this service" : "Give this a look of its own in this service"}
               aria-label="Style"
               data-own-style={ownLook ? "true" : undefined}
-              className={`${HEADER_ACTION} hover:text-foreground ${ownLook ? "text-primary !opacity-100" : "text-muted-foreground"}`}
+              className={`${HEADER_ACTION} hover:text-foreground ${ownLook ? "text-foreground !opacity-100" : "text-muted-foreground"}`}
             >
               <Palette className="size-3.5" />
             </button>
@@ -941,20 +943,14 @@ export function SetlistSongSlides({
       )}
 
       {orderOpen && item.song && (
-        <OrderEditor
+        <VerseOrder
+          className="mb-3 rounded-md bg-foreground/[0.05] p-3"
+          order={blocks.map((b) => b.section)}
+          sections={parseSong(item.song.body_text).section_order}
           body={item.song.body_text}
-          songOrder={item.song.slide_order ?? null}
-          onSave={(order) => {
-            mutate(
-              resolveSlideSequence(item.song!.body_text, order).map((s) => ({
-                uid: nextUid(),
-                section: s.section,
-                lyrics: s.lyrics,
-              })),
-            );
-            setOrderOpen(false);
-          }}
-          onCancel={() => setOrderOpen(false)}
+          onRemove={(idx) => mutate(blocks.filter((_, i) => i !== idx).flatMap((b) => b.slides))}
+          onAdd={(section) => singInOrder([...blocks.map((b) => b.section), section])}
+          onType={singInOrder}
         />
       )}
 
@@ -976,7 +972,6 @@ export function SetlistSongSlides({
                 look={look}
                 // Songs label slides with their sections; a passage or text doesn't.
                 sectionLabel={kind === "song" ? sectionLabel(slide.section) : ""}
-                sectionType={slide.section.type}
                 lyrics={slide.lyrics}
                 emptyText="Empty slide"
                 selected={activeSelectedIdx === slideIdx}
@@ -1020,7 +1015,7 @@ export function SetlistSongSlides({
               <button
                 type="button"
                 onClick={handleAdd}
-                className="relative aspect-video w-full overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+                className="relative aspect-video w-full self-end overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
               >
                 <span className="absolute inset-0 flex items-center justify-center gap-1.5">
                   <Plus className="size-4" />
@@ -1081,7 +1076,7 @@ function OwnTextEditor({
   const hasVerses = (content.verses?.length ?? 0) > 0;
   const { own_text: _ownText, credit: _credit, ...bible } = content;
   return (
-    <div className="mb-3 space-y-2 rounded-md border border-border bg-muted/30 p-3">
+    <div className="mb-3 space-y-2 rounded-md bg-foreground/[0.05] p-3">
       <Textarea
         autoFocus
         value={text}
@@ -1162,53 +1157,5 @@ function ReferenceInput({ value, onCommit }: { value: string; onCommit: (referen
         </span>
       )}
     </span>
-  );
-}
-
-/** "This week we sing V1, C, C, B, C": the song's order for this service only. */
-function OrderEditor({
-  body,
-  songOrder,
-  onSave,
-  onCancel,
-}: {
-  body: string;
-  songOrder: string | null;
-  onSave: (order: string) => void;
-  onCancel: () => void;
-}) {
-  const [order, setOrder] = useState(songOrder ?? "");
-  const unknown = order.trim() ? unknownOrderTags(order, body) : [];
-  return (
-    <form
-      className="mb-3 flex max-w-xl flex-col gap-1.5 rounded-md border border-border p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (order.trim() && unknown.length === 0) onSave(order.trim());
-      }}
-    >
-      <label className="text-xs font-medium" htmlFor="service-order">
-        Order for this service
-      </label>
-      <div className="flex gap-2">
-        <Input
-          id="service-order"
-          autoFocus
-          value={order}
-          onChange={(e) => setOrder(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && onCancel()}
-          placeholder={songOrder ?? "V1, C, V2, C"}
-          autoCapitalize="characters"
-          aria-invalid={unknown.length > 0 || undefined}
-          className="h-9 [@media(pointer:coarse)]:h-11"
-        />
-        <Button type="submit" size="sm" disabled={!order.trim() || unknown.length > 0} className="h-9 [@media(pointer:coarse)]:h-11">
-          Use
-        </Button>
-      </div>
-      <span className={unknown.length ? "text-xs text-destructive" : "text-xs text-muted-foreground"} role={unknown.length ? "alert" : undefined}>
-        {unknown.length ? `Not in the words: ${unknown.join(", ")}` : "Like V1, C, V2, C. The song keeps its own order."}
-      </span>
-    </form>
   );
 }

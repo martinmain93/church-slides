@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { ChordLyrics, chordWords } from "@/components/band/ChordLyrics";
+import { ChordLyrics, chordWords, overhang } from "@/components/band/ChordLyrics";
 import { desktopPlatform } from "@/components/desktopPlatform";
 import { SongEditor as SharedSongEditor } from "@/components/library/SongEditor";
 import { PlatformProvider } from "@/components/platform";
@@ -356,17 +356,28 @@ describe("chords above lyrics that wrap", () => {
     expect(words.flat().some((p) => p.chord === "D")).toBe(true);
   });
 
-  it("renders one wrapping block per word, never a fixed-width row", () => {
+  it("lets a wide chord reach over words with no chord, and only then", () => {
+    const shape = (text: string, chords: { pos: number; chord: string }[]) =>
+      overhang(chordWords(text, chords)).map((w) => w.map((p) => `${p.over ? "~" : ""}${p.text}`).join(""));
+    expect(shape("I once was lost", [{ pos: 0, chord: "G" }])).toEqual(["~I once ", "was ", "lost"]);
+    // The next word has its own chord: it has to be pushed along.
+    expect(shape("I once", [{ pos: 0, chord: "G" }, { pos: 2, chord: "C" }])).toEqual(["I ", "~once"]);
+    // Nothing after it to reach over.
+    expect(shape("a", [{ pos: 0, chord: "Gmaj7" }])).toEqual(["a"]);
+  });
+
+  it("renders wrapping blocks of words, never a fixed-width row", () => {
     render(<ChordLyrics text="A long line of lyrics that would run off a phone" chords={[{ pos: 2, chord: "Gmaj7" }]} />);
     const line = screen.getByTestId("chord-line");
     expect(line.className).toContain("flex-wrap");
-    expect(line.children.length).toBe(11);
+    // One per word, but "long" takes "line" with it: Gmaj7 reaches over both.
+    expect(line.children.length).toBe(10);
     expect(line.textContent).toContain("Gmaj7");
   });
 });
 
 describe("SongEditor Fill from PDF / Chord Sheet button", () => {
-  it("renders Fill from PDF next to Raw text and fills title, author, CCLI, key, lyrics, and chords", async () => {
+  it("has Fill from PDF in the menu, and fills title, author, CCLI, key, lyrics, and chords", async () => {
     render(
       <ToastProvider>
         <ConfirmProvider>
@@ -375,10 +386,9 @@ describe("SongEditor Fill from PDF / Chord Sheet button", () => {
       </ToastProvider>,
     );
 
-    const fillBtn = screen.getByTestId("fill-from-pdf");
-    const rawBtn = screen.getByTestId("toggle-raw-text");
-    expect(fillBtn).toBeInTheDocument();
-    expect(rawBtn).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More options" }));
+    expect(screen.getByRole("menuitem", { name: /Fill from PDF/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Edit as text" })).toBeInTheDocument();
 
     const chordProContent = [
       "{title: Sunrise}",

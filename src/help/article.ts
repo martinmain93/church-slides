@@ -105,6 +105,11 @@ export function devicesLine(devices: Device[]): string {
   return names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names.at(-1)}` : (names[0] ?? "");
 }
 
+/** "I don't have an organization" → "i-dont-have-an-organization", to link to it. */
+function anchor(name: string): string {
+  return name.toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 /** The article as the page the site's framework reads. `base` is where this
  * version of the help lives ("/docs/", "/docs/0.6/"), `canonical` the address
  * search engines should list, and `extra` more lines for the page's settings. */
@@ -112,7 +117,7 @@ export function toPage(article: Article, { base, canonical, extra = "" }: { base
   const body = article.body
     .replace(/\]\(([\w-]+)\.md(#[\w-]*)?\)/g, (_, slug: string, hash = "") => `](${base}${slug}/${hash})`)
     // A plain <details>, so it opens without JavaScript.
-    .replace(/^:::details\[(.*)\]$/gm, (_, name: string) => `<details>\n<summary>${escapeHtml(name)}</summary>\n`)
+    .replace(/^:::details\[(.*)\]$/gm, (_, name: string) => `<details id="${anchor(name)}">\n<summary>${escapeHtml(name)}</summary>\n`)
     .replace(/^:::$/gm, "\n</details>");
   return `---
 title: ${JSON.stringify(article.title)}

@@ -127,7 +127,7 @@ export function TeamLibraryOpener({ held, onOpened }: { held: boolean; onOpened:
       aria-labelledby="team-library-title"
       onKeyDown={(e) => e.key === "Escape" && notNow()}
     >
-      <div className="w-full max-w-sm rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="w-full max-w-sm rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <h2 id="team-library-title" className="text-base font-semibold">
           Which library should this computer show?
         </h2>

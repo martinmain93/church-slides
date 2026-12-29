@@ -81,7 +81,7 @@ export function UsageConsentPrompt({
       aria-modal="true"
       aria-labelledby="usage-consent-title"
     >
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="w-full max-w-md rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <h2
           id="usage-consent-title"
           className="flex items-center gap-2 text-base font-semibold"
@@ -152,7 +152,7 @@ function Choice({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="mt-0.5 size-4 shrink-0 accent-emerald-500"
+        className="mt-0.5 size-4 shrink-0 accent-primary"
       />
       <span>
         <span className="block text-sm font-medium">{label}</span>

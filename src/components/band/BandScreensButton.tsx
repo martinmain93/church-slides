@@ -30,7 +30,7 @@ export function bandScreensMenuHint(band: BandHostApi): string | undefined {
 function HostedRoomNote({ hosted }: { hosted: NonNullable<BandHostApi["hosted"]> }) {
   const live = hosted.connection === "live";
   return (
-    <div className="rounded-md border border-border p-3 text-sm" data-testid="hosted-room-note">
+    <div className="rounded-md bg-foreground/[0.05] p-3 text-sm" data-testid="hosted-room-note">
       <p>
         {live ? "Live at " : "Connecting to "}
         <span className="font-medium">{hosted.org?.orgName}</span>
@@ -214,7 +214,7 @@ export function BandScreensButton({
           <Music className="size-4" />
           Band screens
           {(info || band.online?.room) && (
-            <span className="ml-1 rounded-full bg-emerald-600 px-1.5 text-[10px] font-semibold text-white">
+            <span className="ml-1 rounded-full bg-emerald-600 px-1.5 text-xs font-semibold text-white">
               {clients + (band.online?.clients ?? 0)}
             </span>
           )}
@@ -330,7 +330,7 @@ function OnlineRoomEntry({ online, onOpen }: { online: OnlineRoomApi; onOpen: ()
       <button
         type="button"
         onClick={onOpen}
-        className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-left text-xs hover:bg-muted"
+        className="flex items-center justify-between gap-2 rounded-md bg-foreground/[0.05] px-3 py-2 text-left text-xs hover:bg-muted"
         data-testid="online-entry"
       >
         <span className="flex items-center gap-1.5">

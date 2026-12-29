@@ -111,6 +111,31 @@ export function parseSlideOrder(spec: string | null | undefined): ParsedSection[
     .map((t) => parseSectionTag(t));
 }
 
+/** An order as someone types it, which may use the names the app shows ("Verse
+ * 1, Pre-chorus"). A song keeps the short form (`formatSlideOrder`), which is
+ * all `parseSlideOrder` and the core read. */
+export function parseTypedOrder(text: string): ParsedSection[] {
+  return orderTags(text).map((t) => parseSectionTag(t));
+}
+
+function orderTags(text: string): string[] {
+  const tags: string[] = [];
+  for (const part of text.split(/[,;\n]+/)) {
+    let tag = "";
+    for (const word of part.split(/\s+/).filter(Boolean)) {
+      const joins =
+        tag !== "" && ((/^\d+$/.test(word) && !/\d$/.test(tag)) || (/^pre$/i.test(tag) && /^chorus\d*$/i.test(word)));
+      if (joins) tag += ` ${word}`;
+      else {
+        if (tag) tags.push(tag);
+        tag = word;
+      }
+    }
+    if (tag) tags.push(tag);
+  }
+  return tags;
+}
+
 /**
  * Render a list of sections into the compact spec string. Used to show the
  * derived default ("auto") order in the editor. The number is dropped only when
@@ -305,11 +330,74 @@ export function slidesToBody(slides: OverrideSlide[]): string {
 /** Tags in an Order that name no section of the words, as typed. */
 export function unknownOrderTags(order: string, body: string): string[] {
   const have = new Set(parseSong(body).slides.map((s) => `${s.section.type}${s.section.number}`));
-  const tokens = order.split(/[,\s]+/).filter(Boolean);
-  const parsed = parseSlideOrder(order);
-  return tokens.filter((_, i) => {
-    const s = parsed[i];
-    return !s || !have.has(`${s.type}${s.number}`);
+  return orderTags(order).filter((t) => !have.has(sectionTagKey(t)));
+}
+
+function sectionTagKey(tag: string): string {
+  const s = parseSectionTag(tag);
+  return `${s.type}${s.number}`;
+}
+
+/** Each section once, in the order they're first given. */
+export function eachSectionOnce(sections: ParsedSection[]): ParsedSection[] {
+  const seen = new Set<string>();
+  return sections.filter((s) => {
+    const key = sectionKey(s);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** One singing of a section in a service, with its slides there. */
+export interface OrderBlock<T> {
+  section: ParsedSection;
+  slides: T[];
+}
+
+/**
+ * A service's slides as the sections they're sung in, one block each time a
+ * section is sung. The same section twice running is two blocks when its
+ * slides repeat (`body` says how many it has of its own).
+ */
+export function orderBlocks<T extends OverrideSlide>(slides: T[], body: string): OrderBlock<T>[] {
+  const written = new Map<string, number>();
+  for (const s of parseSong(body).slides) written.set(sectionKey(s.section), (written.get(sectionKey(s.section)) ?? 0) + 1);
+  const out: OrderBlock<T>[] = [];
+  for (let from = 0; from < slides.length; ) {
+    const section = slides[from]!.section;
+    let to = from;
+    while (to < slides.length && sectionKey(slides[to]!.section) === sectionKey(section)) to++;
+    const run = slides.slice(from, to);
+    const once = written.get(sectionKey(section)) ?? 1;
+    let size = run.length;
+    for (let n = once; n < run.length; n += once) {
+      if (run.length % n === 0 && run.every((s, i) => s.lyrics === run[i % n]!.lyrics)) {
+        size = n;
+        break;
+      }
+    }
+    for (let i = 0; i < run.length; i += size) out.push({ section, slides: run.slice(i, i + size) });
+    from = to;
+  }
+  return out;
+}
+
+/** The same blocks in another order. A section sung again, or for the first
+ * time, takes its slides from where it's sung already, else from the song. */
+export function reorderBlocks<T extends OverrideSlide>(
+  blocks: OrderBlock<T>[],
+  order: ParsedSection[],
+  body: string,
+  copy: (slide: OverrideSlide) => T,
+): T[] {
+  const left = [...blocks];
+  return order.flatMap((section) => {
+    const same = (b: OrderBlock<T>) => sectionKey(b.section) === sectionKey(section);
+    const at = left.findIndex(same);
+    if (at >= 0) return left.splice(at, 1)[0]!.slides;
+    const from: OverrideSlide[] = blocks.find(same)?.slides ?? parseSong(body).slides.filter((s) => sectionKey(s.section) === sectionKey(section));
+    return from.map((s) => copy({ section: { ...section }, lyrics: s.lyrics }));
   });
 }
 

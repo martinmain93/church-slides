@@ -111,7 +111,7 @@ export function IncomingSync({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6" role="dialog" aria-modal="true" data-testid="peer-prompt">
-      <div className="w-full max-w-md rounded-lg border border-border bg-background p-5 shadow-2xl">
+      <div className="w-full max-w-md rounded-lg bg-popover p-5 shadow-2xl">
         {current.kind === "offer" ? (
           <>
             <div className="flex items-center gap-2 font-semibold">

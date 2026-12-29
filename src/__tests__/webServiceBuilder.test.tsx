@@ -213,6 +213,26 @@ describe("the web service page is the desktop's builder", () => {
     expect(screen.queryByRole("tab", { name: "Slides" })).toBeNull();
   });
 
+  it("keeps the song pressed marked while the page moves to it, until the person scrolls", async () => {
+    screenWidth(1200);
+    const lib = await library();
+    const id = await lib.createSetlist("Sunday");
+    for (const title of ["First Song", "Last Song"]) await lib.addSong(id, await lib.createSong({ title, body_text: GRACE }));
+    await open(lib, id);
+    const items = (await lib.getSetlist(id))!.items;
+    const row = (n: number) => document.querySelector<HTMLElement>(`[data-rail-item-id="${items[n]!.id}"]`)!;
+    const marked = () => [0, 1].filter((n) => row(n).querySelector(".bg-primary"));
+    fireEvent.click(within(row(0)).getByTitle("First Song"));
+    // Nothing has a height here, so where the page is always says the last song.
+    const page = document.getElementById(`setlist-song-${items[0]!.id}`)!.closest(".overflow-y-auto")!;
+    await new Promise((r) => setTimeout(r, 750));
+    fireEvent.scroll(page);
+    expect(marked()).toEqual([0]);
+    fireEvent.wheel(page);
+    fireEvent.scroll(page);
+    expect(marked()).toEqual([1]);
+  });
+
   it("picks several slides with Cmd-click, deletes them together, and Cmd+Z puts them back", async () => {
     screenWidth(1400);
     const lib = await library();
@@ -227,7 +247,7 @@ describe("the web service page is the desktop's builder", () => {
     expect(words()).toEqual(["One", "Two", "Three", "Four"]);
     pick(0);
     pick(2, { metaKey: true });
-    expect(screen.getAllByTestId("setlist-slide-card").filter((c) => c.firstElementChild?.className.includes("ring-2"))).toHaveLength(2);
+    expect(screen.getAllByTestId("setlist-slide-card").filter((c) => c.querySelector('[aria-pressed="true"]'))).toHaveLength(2);
     fireEvent.keyDown(document.body, { key: "Delete" });
     await waitFor(() => expect(words()).toEqual(["Two", "Four"]));
     expect(await screen.findByText("Deleted 2 slides from Four.")).toBeInTheDocument();
@@ -249,7 +269,7 @@ describe("the web service page is the desktop's builder", () => {
     const cards = () => screen.getAllByTestId("setlist-slide-card");
     const pick = (i: number, mods: object = {}) =>
       fireEvent.click(within(cards()[i]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1, ...mods });
-    const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
+    const ringed = () => cards().map((c, i) => (c.querySelector('[aria-pressed="true"]') ? i : -1)).filter((i) => i >= 0);
     pick(0);
     pick(2, { metaKey: true });
     pick(4, { shiftKey: true });
@@ -286,7 +306,7 @@ describe("the web service page is the desktop's builder", () => {
     await open(lib, id);
 
     const cards = () => screen.getAllByTestId("setlist-slide-card");
-    const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
+    const ringed = () => cards().map((c, i) => (c.querySelector('[aria-pressed="true"]') ? i : -1)).filter((i) => i >= 0);
     fireEvent.click(within(cards()[0]!).getByRole("button", { name: /slide \d+ of \d+/ }), { detail: 1 });
     fireEvent.keyDown(document.body, { key: "ArrowRight", shiftKey: true });
     fireEvent.keyDown(document.body, { key: "ArrowRight", shiftKey: true });
@@ -346,7 +366,7 @@ describe("the web service page is the desktop's builder", () => {
     expect(screen.queryByRole("menuitem", { name: /Edit text/ })).toBeNull();
     fireEvent.click(screen.getByRole("menuitem", { name: "Duplicate 2 slides" }));
     await waitFor(() => expect(words()).toEqual(["One", "One", "Two", "Three", "Three"]));
-    const ringed = () => cards().map((c, i) => (c.firstElementChild?.className.includes("ring-2 ring-primary") ? i : -1)).filter((i) => i >= 0);
+    const ringed = () => cards().map((c, i) => (c.querySelector('[aria-pressed="true"]') ? i : -1)).filter((i) => i >= 0);
     await waitFor(() => expect(ringed()).toEqual([1, 4]));
     fireEvent.keyDown(document.body, { key: "Delete" });
     await waitFor(() => expect(words()).toEqual(["One", "Two", "Three"]));
@@ -602,12 +622,19 @@ describe("the web service page is the desktop's builder", () => {
     await lib.addSong(id, grace);
     await open(lib, id);
 
-    fireEvent.click(screen.getByRole("button", { name: "Order" }));
-    const box = screen.getByLabelText("Order for this service");
-    fireEvent.change(box, { target: { value: "V1, C" } });
-    expect(screen.getByRole("alert")).toHaveTextContent("Not in the words: C");
-    fireEvent.change(box, { target: { value: "V1, V1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verse order" }));
+    const pieces = () => within(screen.getByTestId("arrangement-order-pills")).getAllByRole("button").map((b) => b.title);
+    expect(screen.getByTestId("arrangement-order-pills")).toHaveTextContent("verse 1");
+    fireEvent.click(screen.getByRole("button", { name: "Type it" }));
+    const box = screen.getByRole("textbox", { name: "Verse order" });
+    expect(box).toHaveValue("V");
+    fireEvent.change(box, { target: { value: "Verse 1, Chorus" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("Not in the words: Chorus");
+    fireEvent.change(box, { target: { value: "Verse 1, Verse 1, V1" } });
     fireEvent.click(screen.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(3));
+    expect(pieces()).toEqual(["Take out verse 1", "Take out verse 1", "Take out verse 1"]);
+    fireEvent.click(screen.getAllByTitle("Take out verse 1")[0]!);
     await waitFor(() => expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(2));
     await waitFor(async () => expect(JSON.parse((await lib.getSetlist(id))!.items[0]!.slides_override ?? "[]")).toHaveLength(2));
     expect((await lib.getSong(grace))!.slide_order ?? null).toBeNull();
@@ -785,6 +812,22 @@ describe("a band member in a service", () => {
     fireEvent.click(within(screen.getByTestId("service-items")).getByRole("button", { name: /Amazing Grace/ }));
     await waitFor(() => expect(window.location.hash).toContain(`#/songs/${grace}`));
     expect(window.location.hash).toContain("key=A");
+  });
+});
+
+describe("a planner on a phone", () => {
+  it("opens a song's chords, with its slides under Slides", async () => {
+    const lib = await library();
+    const grace = await lib.createSong({ title: "Amazing Grace", body_text: GRACE });
+    const id = await lib.createSetlist("Sunday");
+    await lib.addSong(id, grace);
+    await open(lib, id);
+
+    fireEvent.click(within(screen.getByTestId("service-items")).getByRole("button", { name: /^(?!Remove|Move).*Amazing Grace/ }));
+    await waitFor(() => expect(window.location.hash).toContain(`#/songs/${grace}`));
+    fireEvent.click(screen.getByRole("tab", { name: "Slides" }));
+    await settle();
+    expect(screen.getAllByTestId("setlist-slide-card")).toHaveLength(1);
   });
 });
 

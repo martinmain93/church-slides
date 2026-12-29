@@ -1,7 +1,7 @@
 ---
 title: My songs are missing
 summary: They're probably in your other library.
-words: missing lost gone empty disappeared where library switch organization own computer songs deleted
+words: missing lost gone empty disappeared where library switch organization own computer songs deleted where did all go
 devices: [computer]
 covers:
   - src/components/LibrarySwitcher.tsx

@@ -208,7 +208,7 @@ is named for its article, so the list above says which to retake.
 own folder `docs-site/` with its own dependencies, so nothing is added to the
 app. It gives the left tabs, phone menu, dark mode and page structure, and
 [lets us replace](https://starlight.astro.build/reference/overrides/) its
-header and search. It takes the site's colours and Fraunces headings.
+header and search. It takes the site's colours and typeface.
 
 Snags, all dealt with in phase 1:
 

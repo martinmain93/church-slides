@@ -56,7 +56,7 @@ export function SongHistoryDialog({
       aria-labelledby="song-history-title"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="flex max-h-full w-full max-w-2xl flex-col gap-3 rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="flex max-h-full w-full max-w-2xl flex-col gap-3 rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <h2 id="song-history-title" className="text-base font-semibold">
           Earlier words
         </h2>
@@ -85,7 +85,7 @@ export function SongHistoryDialog({
             </ul>
             <pre
               data-testid="song-history-words"
-              className="max-h-96 min-h-40 flex-1 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-background p-3 font-sans text-sm"
+              className="max-h-96 min-h-40 flex-1 overflow-y-auto whitespace-pre-wrap rounded-md bg-foreground/[0.05] p-3 font-sans text-sm"
             >
               {picked?.value ?? <span className="text-muted-foreground">Pick one to see its words.</span>}
             </pre>

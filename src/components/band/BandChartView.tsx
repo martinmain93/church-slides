@@ -13,9 +13,10 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Monitor, MonitorOff } from "lucide-react";
+import { ChevronDown, ChevronRight, Monitor, MonitorOff } from "lucide-react";
 
 import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
+import { KeyBadge } from "@/components/KeyBadge";
 import { KeyChip } from "@/components/band/KeyChip";
 import { DOUBLE_TAP_MS, useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
@@ -170,6 +171,7 @@ export function BandChartView({
         <SongStrip
           songs={songs}
           currentIdx={songIdx}
+          live={live}
           pickedId={picked && picked.itemId !== song?.itemId ? picked.itemId : undefined}
           midSong={(strip.confirmMidSong ?? false) && midSong}
           onGo={strip.onGo}
@@ -193,7 +195,7 @@ export function BandChartView({
         )}
         <main
           ref={main}
-          className={`min-h-0 flex-1 overflow-y-auto px-4 pt-3 ${glide ? "[overflow-anchor:none]" : ""} ${room ? "" : "pb-24"}`}
+          className={`min-h-0 flex-1 overflow-y-auto pt-3 ${live ? "px-4" : "px-1 sm:px-3"} ${glide ? "[overflow-anchor:none]" : ""} ${room ? "" : "pb-24"}`}
         >
           {song && !empty && !live && songInfo?.(song)}
           {song && !empty ? (
@@ -212,6 +214,7 @@ export function BandChartView({
             empty
           )}
           {song && !empty && !live && afterSong}
+          {!empty && !live && strip && nextSong && <NextSong song={nextSong} onGo={() => strip.onGo(nextSong.itemId)} />}
           {/* Of the chart, not the screen, so the last line never leaves it. Not
               padding: that would hold the chart open, over what's below it. */}
           {room && <div className="h-[70%]" aria-hidden />}
@@ -303,10 +306,10 @@ function Header({
     // `relative`: the key menu hangs from the header's right edge, not the
     // key's — on a phone the key sits mid-header and a menu aligned to it
     // ran off the left of the screen.
-    <header className="relative flex items-center gap-3 border-b border-border px-4 py-2">
+    <header className="relative flex items-center gap-3 border-b border-border px-4 py-2 sm:px-6">
       <div className="min-w-0 flex-1">
         <div className="truncate text-[1.25em] font-semibold leading-tight">{song?.title ?? "—"}</div>
-        <div className="truncate text-[0.8em] text-muted-foreground">
+        <div className="truncate text-[0.875em] text-muted-foreground">
           {onNext ? (
             <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={onNext} data-testid="next-song">
               {next}
@@ -355,7 +358,7 @@ function Header({
       <button
         type="button"
         onClick={onSettings}
-        className="rounded-md border border-border px-2.5 py-1.5 text-sm [@media(pointer:coarse)]:min-h-11"
+        className="rounded-md bg-foreground/[0.05] px-2.5 py-1.5 text-sm hover:bg-foreground/[0.1] transition-colors [@media(pointer:coarse)]:min-h-11"
         aria-label="Display settings"
       >
         Aa
@@ -364,10 +367,33 @@ function Header({
   );
 }
 
+/** Practice, after the last line: on to the next song without scrolling back up. */
+function NextSong({ song, onGo }: { song: BandSong; onGo: () => void }) {
+  const key = displayKey(song.chart, song.transpose);
+  return (
+    <div className="mx-3 mt-10 max-w-3xl border-t border-border pt-4">
+      <button
+        type="button"
+        onClick={onGo}
+        className="-mx-2 flex min-h-12 w-[calc(100%+1rem)] items-center gap-3 rounded-md px-2 py-2 text-left hover:bg-accent/40"
+        data-testid="next-song-end"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-[0.875em] text-muted-foreground">Next</span>
+          <span className="block truncate">{song.title}</span>
+        </span>
+        {key && <KeyBadge songKey={key} className="size-7" />}
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+      </button>
+    </div>
+  );
+}
+
 /** The service's songs in a row: the current one kept in the middle. */
 function SongStrip({
   songs,
   currentIdx,
+  live,
   pickedId,
   midSong,
   onGo,
@@ -377,6 +403,8 @@ function SongStrip({
 }: {
   songs: BandSong[];
   currentIdx: number;
+  /** Green is what's on the projector; practising, the song open is only chosen. */
+  live: boolean;
   /** Live: the song just tapped, until it's on the projector. */
   pickedId?: string;
   /** Live, mid-song: a tap asks again before leaving. */
@@ -430,6 +458,7 @@ function SongStrip({
         {songs.map((s, i) => {
           const isCurrent = i === currentIdx;
           const asking = confirm.armed === s.itemId;
+          const key = displayKey(s.chart, s.transpose);
           return (
             <button
               key={s.itemId}
@@ -449,21 +478,23 @@ function SongStrip({
                 asking
                   ? "border-amber-400 bg-amber-400/20"
                   : isCurrent
-                    ? "border-emerald-500 bg-emerald-500/15"
+                    ? live
+                      ? "border-emerald-500 bg-emerald-500/15"
+                      : "border-transparent bg-primary text-primary-foreground"
                     : s.itemId === pickedId
                       ? "border-emerald-500"
-                      : "border-border bg-muted/30",
+                      : "border-transparent bg-card",
               ].join(" ")}
             >
               {asking ? (
-                <div className="text-[0.75em] font-semibold text-amber-300">Tap again to go</div>
+                <div className="flex h-[1.7em] items-center text-[0.75em] font-semibold text-amber-800 dark:text-amber-300">Tap again to go</div>
               ) : (
-                <div className="text-[0.75em] text-muted-foreground">{i + 1}</div>
+                <div className="flex h-[1.7em] items-center justify-between text-[0.875em] opacity-80">
+                  {i + 1}
+                  {key && <KeyBadge songKey={key} className="size-[1.7em] text-[1em]" />}
+                </div>
               )}
-              <div className="font-medium">{s.title}</div>
-              {displayKey(s.chart, s.transpose) && (
-                <div className="text-[0.75em] text-muted-foreground">{displayKey(s.chart, s.transpose)}</div>
-              )}
+              <div className="mt-0.5 font-medium">{s.title}</div>
             </button>
           );
         })}

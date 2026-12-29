@@ -1,7 +1,7 @@
 ---
 title: Ask, the assistant
 summary: Say what you want done to your songs or services, and Ask does it.
-words: ask ai assistant chat undo remember forget notes delete history photo list microphone privacy data
+words: ask ai assistant chat undo remember forget notes delete history photo list privacy data
 devices: [computer, web]
 covers:
   - src/assistant/**
@@ -20,7 +20,7 @@ It can't change slides during a service, or place chords over words.
 :::
 
 :::details[What Ask remembers]
-Ask keeps short notes on how you do things. They're kept on this device, and sent with what you ask. See them under **What Ask remembers** in your account, where you can delete any of them.
+Ask keeps short notes on how you do things. They're kept on this device, and sent with what you ask. To see or delete them, open **Settings**, then **Account**, and look for **What Ask remembers**. In the web app, open **Account**.
 :::
 
 :::details[Where my words go]

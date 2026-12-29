@@ -10,7 +10,7 @@ covers:
 
 1. Open a song under **Songs**.
 2. Press **Show chords**.
-3. Click a word to put a chord over it, or click a chord to change it.
+3. Click a word and choose a chord to put over it. Click a chord to change it.
 4. Beside **Chords written in**, choose the key.
 
 It saves by itself, and the band sees the chords on [their screens](band-and-leader-screens.md).
@@ -24,7 +24,7 @@ To move the chords for good, use **Transpose…** in the song.
 :::
 
 :::details[I have a chord sheet already]
-On the slides computer, open the song and press **Fill from PDF**. It reads other chord sheets too.
+Open the song, open "⋯" at the top and choose **Fill from PDF or chord sheet…**.
 :::
 
 :::details[Get chord ideas]
@@ -32,5 +32,5 @@ Press **Suggest**. It offers chords, better places to split slides, and an order
 :::
 
 :::details[Remember which keys suit your singers]
-Add them under **Keys that work** in the song. They stand out when anyone chooses a key.
+Press **Add keys that work** in the song. They stand out when anyone chooses a key.
 :::

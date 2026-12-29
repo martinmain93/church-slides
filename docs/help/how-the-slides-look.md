@@ -1,6 +1,6 @@
 ---
 title: How the slides look
-summary: Change the size, colours and typeface of the words on the screen.
+summary: Change the size, colours and font of the words on the screen.
 words: letters enlarge font bigger smaller text size colour color background theme style typeface look design readable dark light
 devices: [computer]
 covers:

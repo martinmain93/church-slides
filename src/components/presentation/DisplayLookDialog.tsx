@@ -69,7 +69,7 @@ export function DisplayLookControls({ footer }: { footer?: ReactNode }) {
             {DISPLAYS.map((o) => (
               <Choice key={o.value} checked={displayPref === o.value} onSelect={() => saveDisplayPref(o.value)}>
                 <span className="text-sm font-medium">{o.label}</span>
-                <span className="block text-[11px] text-muted-foreground">{o.hint}</span>
+                <span className="block text-xs text-muted-foreground">{o.hint}</span>
               </Choice>
             ))}
           </div>

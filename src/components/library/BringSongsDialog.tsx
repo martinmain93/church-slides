@@ -84,7 +84,7 @@ export function BringSongsDialog({
       aria-modal="true"
       aria-label="Bring your songs"
     >
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="w-full max-w-md rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-base font-semibold">Bring your songs</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground">
@@ -104,7 +104,7 @@ export function BringSongsDialog({
             {apps.length > 1 && (
               <div className="mt-4 grid gap-2" role="radiogroup" aria-label="App">
                 {apps.map((a) => (
-                  <label key={a.id} className="flex cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
+                  <label key={a.id} className="flex cursor-pointer items-center gap-2 rounded-md bg-foreground/[0.05] px-3 py-2 text-sm">
                     <input type="radio" name="other-app" checked={chosen?.id === a.id} onChange={() => setChosen(a)} />
                     {a.name}
                   </label>

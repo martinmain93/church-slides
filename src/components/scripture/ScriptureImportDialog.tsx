@@ -124,7 +124,7 @@ export function ScriptureImportDialog({
         if (file && phase.kind === "pick") void read(file);
       }}
     >
-      <div className="flex max-h-full w-full max-w-2xl flex-col rounded-lg border border-border bg-background shadow-2xl">
+      <div className="flex max-h-full w-full max-w-2xl flex-col rounded-lg bg-popover shadow-2xl">
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <div>
             <div className="font-semibold">Import a Bible</div>
@@ -297,7 +297,7 @@ function Review({
             value={name}
             disabled={disabled}
             onChange={(e) => onName(e.target.value)}
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
+            className="h-8 w-full rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm"
             placeholder="New International Version"
           />
         </Field>
@@ -308,7 +308,7 @@ function Review({
             disabled={disabled}
             maxLength={12}
             onChange={(e) => onAbbreviation(e.target.value)}
-            className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
+            className="h-8 w-full rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm"
             placeholder="NIV"
           />
         </Field>
@@ -323,19 +323,19 @@ function Review({
           disabled={disabled}
           onChange={(e) => onAttribution(e.target.value)}
           rows={2}
-          className="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+          className="w-full rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1.5 text-sm"
           placeholder="Scripture taken from … Used by permission. All rights reserved."
         />
       </Field>
 
-      <label className="flex items-start gap-2 rounded-md border border-border px-3 py-2 text-sm">
+      <label className="flex items-start gap-2 rounded-md bg-foreground/[0.05] px-3 py-2 text-sm">
         <input
           type="checkbox"
           aria-label="Our church has the right to use this translation"
           checked={rights}
           disabled={disabled}
           onChange={(e) => onRights(e.target.checked)}
-          className="mt-0.5 size-4 accent-emerald-500"
+          className="mt-0.5 size-4 accent-primary"
         />
         <span>
           <span className="font-medium">Our church has the right to use this translation.</span>

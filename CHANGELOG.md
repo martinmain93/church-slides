@@ -10,6 +10,26 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Changed: **a simpler look, the same everywhere:** the app, the web app, the website and the help. One typeface, fewer sizes and colours, and yellow for the thing to press or the thing picked. What the projector shows is as it was. On the web, choose light or dark in one place and the rest follow.
+- New: in the web app, **Help** and the light or dark button are in the sidebar, and under Account on a phone.
+- Changed: on a phone in the web app, pressing a song in a service opens its chords. Its slides are under **Slides**.
+- Improved: **the song editor is tidier.** Fill from PDF, Edit as text, sharps or flats, and chords as numbers are under the three dots.
+- Improved: on a phone or tablet, a slide has one small button in its corner instead of up to three over its words.
+- Fixed: adding the first song to a service no longer moves the song list under your pointer.
+- Fixed: pressing a song near the end of a service marks that song, not the one above it.
+- Improved: songs and services hold their place in grey while they load, instead of the word "Loading", and buttons in the web app respond the moment they're pressed.
+- Improved: a song changed for one service has a small pencil in the list instead of "edited", so its title has more room.
+- Improved: **Verse order** (it was **Order**) works the same in a service and in the song editor. Press × to take a part out, **Add** to sing one again, or type it by name, such as "Verse 1, Chorus".
+- Improved: **chords no longer push the words apart.** A chord wider than its word reaches over the next one, in the song editor, the web app and on band screens.
+- Improved: the chord editor is calmer: one line says what to do, and the keyboard shortcuts are behind its (i). On a phone, all its buttons are in view.
+- Improved: with the song search closed, **Add** under a service's list opens it, in place of two small icons.
+- Improved: in the list of songs, keys and slide counts line up.
+- Changed: the "Set leader" role is **Worship leader**.
+- Improved: a slide's name, such as Verse 1, sits above it instead of over its words.
+- Improved: practising from a service in the web app, a button after the last line opens the next song.
+- Changed: a song's key is a plain letter, and Verse, Chorus and Bridge are no longer in different colours. The words say it.
+- Improved: small writing is bigger, and easier to read in light and dark.
+
 ## 0.6.0 — 29 December 2026
 
 - Fixed: **Export library keeps everything.** The file now has your chords, keys, text slides and services as well as the words. Importing one adds to your library and can be cancelled; it never deletes a song or its chords. It also brings back a song your organization had deleted.

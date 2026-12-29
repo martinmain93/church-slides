@@ -6,10 +6,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Copy, GripVertical, MoreHorizontal, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
+import { ChevronDown, Copy, GripVertical, MoreHorizontal, Pencil, Scissors, Sparkles, Trash2 } from "lucide-react";
 
 import { isSongPaste } from "@/lib/arrangeLyrics";
-import { sectionLabel, sectionLabelClass, type ParsedSection, type SectionType } from "@/lib/parseSong";
+import { sectionLabel, type ParsedSection, type SectionType } from "@/lib/parseSong";
 import type { SongSuggestion } from "@/lib/chords/suggestions";
 import { stageThumbnailStyle } from "@/components/presentation/StageSurface";
 import { type DisplayLook } from "@/lib/look";
@@ -141,6 +141,27 @@ export function ProjectorSlideCard({
       data-expanded={expanded ? "true" : undefined}
       className="group relative w-full"
     >
+    {/* Above the picture, not on it: a slide of four lines fills the picture. */}
+    <div className="mb-1 flex text-xs">
+      {editable ? (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            setMenu((m) => (m === "section" ? null : "section"));
+          }}
+          title="Change section"
+          aria-label={`Section: ${sectionLabel(slide.section)}. Change section`}
+          aria-expanded={menu === "section"}
+          className={`inline-flex max-w-full items-center gap-0.5 rounded hover:underline [@media(pointer:coarse)]:min-h-10 [@media(pointer:coarse)]:pr-3 text-muted-foreground`}
+        >
+          <span className="inline-block truncate first-letter:uppercase">{sectionLabel(slide.section)}</span>
+          <ChevronDown className="size-3 shrink-0" aria-hidden />
+        </button>
+      ) : (
+        <span className={`inline-block truncate first-letter:uppercase text-muted-foreground`}>{sectionLabel(slide.section)}</span>
+      )}
+    </div>
     <div
       style={stageThumbnailStyle(look)}
       className={`relative w-full overflow-hidden rounded-md border shadow-xs transition-[border-color,box-shadow] duration-250 ease-out ${
@@ -160,31 +181,6 @@ export function ProjectorSlideCard({
           className={`pointer-events-none absolute inset-x-0 top-0 z-20 h-12 bg-gradient-to-b from-black/60 to-transparent ${REVEAL} ${showActions ? SHOWN : ""}`}
         />
       )}
-      {/* Top-left section badge (tappable when editable, to change the section) */}
-      <div className="absolute left-2 top-2 z-30">
-        {editable ? (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenu((m) => (m === "section" ? null : "section"));
-            }}
-            title="Change section"
-            aria-label={`Section: ${sectionLabel(slide.section)}. Change section`}
-            aria-expanded={menu === "section"}
-            className={`truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider transition-colors hover:bg-black/85 [@media(pointer:coarse)]:px-2.5 [@media(pointer:coarse)]:py-1.5 [@media(pointer:coarse)]:text-[11px] ${sectionLabelClass(slide.section.type, true)}`}
-          >
-            {sectionLabel(slide.section)}
-          </button>
-        ) : (
-          <span
-            className={`pointer-events-none truncate rounded bg-black/65 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${sectionLabelClass(slide.section.type, true)}`}
-          >
-            {sectionLabel(slide.section)}
-          </span>
-        )}
-      </div>
-
       {/* Slide actions, in the same order as a service's slide cards: Edit,
           Split, then the rest behind "⋯", and the drag handle. */}
       {editable && (
@@ -310,7 +306,7 @@ export function ProjectorSlideCard({
             <MiniSlide lyrics={editingDraft} look={look} empty="" onOverflow={setOverflows} />
           </div>
           {overflows && (
-            <span className="pointer-events-none absolute bottom-1.5 left-1/2 z-30 -translate-x-1/2 rounded bg-amber-500/90 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-zinc-950">
+            <span className="pointer-events-none absolute bottom-1.5 left-1/2 z-30 -translate-x-1/2 rounded bg-amber-500/90 px-1.5 py-0.5 font-sans text-xs font-semibold text-zinc-950">
               Too long for the screen
             </span>
           )}
@@ -334,7 +330,7 @@ export function ProjectorSlideCard({
                   onAcceptSuggestion(primary);
                 }}
                 title={`${primary.reason} — Click or press Tab to accept`}
-                className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-[11px] font-medium shadow-md backdrop-blur-xs transition-all ${
+                className={`inline-flex max-w-full items-center gap-1.5 truncate rounded-full border px-2.5 py-1 text-xs font-medium shadow-md backdrop-blur-xs transition-all ${
                   isPrimaryActive
                     ? "border-amber-400 bg-amber-950/90 text-amber-200 ring-1 ring-amber-400/60"
                     : "border-amber-400/50 bg-zinc-900/90 text-amber-300 hover:border-amber-400 hover:bg-amber-950/90"
@@ -343,7 +339,7 @@ export function ProjectorSlideCard({
                 <Sparkles className="size-3 shrink-0 text-amber-400" />
                 <span className="truncate">{primary.label}</span>
                 {isPrimaryActive && (
-                  <kbd className="shrink-0 rounded border border-amber-400/40 bg-amber-900/80 px-1 font-mono text-[9px] text-amber-100">
+                  <kbd className="shrink-0 rounded border border-amber-400/40 bg-amber-900/80 px-1 font-mono text-xs text-amber-100">
                     Tab
                   </kbd>
                 )}
@@ -359,7 +355,7 @@ export function ProjectorSlideCard({
         <div
           role="menu"
           onClick={(e) => e.stopPropagation()}
-          className="absolute left-2 top-9 z-50 flex w-max min-w-48 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl"
+          className="absolute left-0 top-5 z-50 flex w-max [@media(pointer:coarse)]:top-10 min-w-48 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-xl"
         >
           {SECTION_CHOICES.map((choice) => (
             <div key={choice.type} className="flex items-center justify-between gap-1">
@@ -386,7 +382,7 @@ export function ProjectorSlideCard({
                         onChangeSection({ type: choice.type, number: num });
                         setMenu(null);
                       }}
-                      className="flex size-7 items-center justify-center rounded font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:size-9 [@media(pointer:coarse)]:text-xs"
+                      className="flex size-7 items-center justify-center rounded font-mono text-xs text-muted-foreground hover:bg-accent hover:text-foreground [@media(pointer:coarse)]:size-9 [@media(pointer:coarse)]:text-xs"
                     >
                       {num}
                     </button>
@@ -401,7 +397,7 @@ export function ProjectorSlideCard({
         <div
           role="menu"
           onClick={(e) => e.stopPropagation()}
-          className="absolute right-2 top-10 z-50 min-w-36 rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-xl [@media(pointer:coarse)]:top-14"
+          className="absolute right-2 top-[3.75rem] z-50 min-w-36 rounded-md border border-border bg-popover p-1 text-sm text-popover-foreground shadow-xl [@media(pointer:coarse)]:top-24"
         >
           <MenuItem
             label="Duplicate"

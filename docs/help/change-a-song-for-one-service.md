@@ -5,18 +5,19 @@ words: spelling mistake typo arrangement order repeat chorus skip verse edit sli
 devices: [computer, web]
 covers:
   - src/components/setlists/SetlistSongSlides.tsx
+  - src/components/VerseOrder.tsx
   - src/components/ServiceKeyBadge.tsx
 ---
 
 The song in your library stays as it was.
 
-1. Open the service and click the song.
-2. Press **Order** and type the order you'll sing it in, such as `V1, C, V2, C, C`. V is a verse, C the chorus and B the bridge. To skip a verse, leave it out.
-3. Press **Use**.
+1. Open the service and click the song. On a phone, press **Slides** and scroll to it.
+2. Press **Verse order**. Press × to skip a part, or **Add** to sing one again at the end.
+3. For any other order, press **Type it**, write it out, such as `Verse 1, Chorus, Verse 2, Chorus`, and press **Use**.
 
 To fix a word instead, click its slide and press the pencil.
 
-![The Order box open above a song's slides, with V1, V2, V7 typed in it.](pictures/change-a-song-for-one-service.webp)
+![The verse order open above a song's slides, with a × on each verse and Add and Type it after them.](pictures/change-a-song-for-one-service.webp)
 
 :::details[Play it in another key]
 Press the key beside the song's name in the service, and choose another. The band's chords change to match, for this service only.

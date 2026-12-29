@@ -21,6 +21,7 @@ import { groupServices, lastService, serviceRowDate, serviceRowItems } from "@/l
 export { formatRelative } from "@/lib/setlistName";
 import { useToast } from "@/lib/toast";
 import { useLibrary, useLibraryVersion, usePermissions } from "@/library/context";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const RECENT_LIMIT = 6;
 
@@ -149,10 +150,10 @@ export function ServiceList({
   }
 
   return (
-    <section className="space-y-3" aria-label="Services">
+    <section className="space-y-4" aria-label="Services">
       <div className={`flex flex-wrap items-center gap-2 ${heading ? "justify-between" : "justify-end"}`}>
         {/* Shown where the page has no title of its own (the web); the slides computer's page says it already. */}
-        <h2 className={heading ? "text-base font-semibold" : "sr-only"}>Services</h2>
+        <h2 className={heading ? "text-2xl font-semibold" : "sr-only"}>Services</h2>
         <div className="flex flex-wrap items-center gap-2">
           {headerActions}
           {onCopy && lastHeld && (
@@ -180,9 +181,9 @@ export function ServiceList({
           )}
         </div>
       </div>
-      {services === null && <div className="rounded-lg bg-card px-4 py-8 text-center text-sm text-muted-foreground">Loading…</div>}
+      {services === null && <Skeleton label="Loading services…" shape="tiles" />}
       {services?.length === 0 && (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card/50 px-6 py-10 text-center">
+        <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed border-border bg-card px-6 py-10 text-center">
           <div className="max-w-md text-sm text-muted-foreground">{emptyHint}</div>
           {onCreate && (
             <Button onClick={onCreate} size="sm">
@@ -193,7 +194,7 @@ export function ServiceList({
         </div>
       )}
       {services && services.length > 0 && (
-        <div className="space-y-2" onKeyDown={resultKeys}>
+        <div className="space-y-6" onKeyDown={resultKeys}>
           {services.length > 3 && (
             <div className="relative">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -210,7 +211,7 @@ export function ServiceList({
             </div>
           )}
           {groups && groups.upcoming.length + groups.past.length === 0 ? (
-            <div className="rounded-lg border border-border bg-card px-4 py-6 text-center text-xs text-muted-foreground">
+            <div className="rounded-lg bg-card px-4 py-6 text-center text-xs text-muted-foreground">
               No services match &ldquo;{searchQuery}&rdquo;.
             </div>
           ) : (
@@ -224,9 +225,9 @@ export function ServiceList({
               ] as const
             ).map(([label, list], _i, all) =>
               list.length === 0 ? null : (
-                <div key={label} className="space-y-1.5" aria-label={label} role="group">
-                  {all.filter(([, l]) => l.length > 0).length > 1 && <div className="px-1 text-xs text-muted-foreground">{label}</div>}
-                  <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+                <div key={label} className="space-y-2" aria-label={label} role="group">
+                  {all.filter(([, l]) => l.length > 0).length > 1 && <div className="text-xs text-muted-foreground">{label}</div>}
+                  <ul className="space-y-2">
                     {list.map((sl) => (
                       <ServiceRowItem
                         key={sl.id}
@@ -284,7 +285,7 @@ function ServiceRowItem({
   return (
     <li
       data-service-id={sl.id}
-      className={cn("group flex items-center gap-2 pr-3", ctx.open && "bg-accent/60")}
+      className={cn("group flex items-center gap-2 overflow-hidden rounded-lg bg-card pr-3", ctx.open && "bg-accent/60")}
       onContextMenu={ctx.onContextMenu}
     >
       {ctx.menu}
@@ -296,7 +297,7 @@ function ServiceRowItem({
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <span className="truncate font-medium">{sl.name || "Untitled service"}</span>
+            <span className="truncate text-base font-medium">{sl.name || "Untitled service"}</span>
             <span className="shrink-0 text-xs text-muted-foreground">
               {serviceRowDate(sl)}
             </span>

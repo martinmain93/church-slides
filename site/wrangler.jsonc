@@ -11,7 +11,8 @@
 {
   "name": "church-slides-site",
   "compatibility_date": "2026-11-10",
-  "assets": { "directory": "../build/site" },
+  // A wrong address, anywhere on the site or in the help, shows 404.html.
+  "assets": { "directory": "../build/site", "not_found_handling": "404-page" },
   "routes": [{ "pattern": "churchslides.app", "custom_domain": true }],
   "workers_dev": false,
   "env": {

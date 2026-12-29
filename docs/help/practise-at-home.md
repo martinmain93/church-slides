@@ -9,7 +9,7 @@ covers:
 ---
 
 1. On your phone, tablet or computer, open [app.churchslides.app](https://app.churchslides.app/).
-2. Sign in with the email address your team [added](add-people.md).
+2. Sign in with the email address your team [added](add-people.md). Sign-in is through Google.
 3. Open the service, then a song.
 
 You'll see the words and chords in the key and order for that service.

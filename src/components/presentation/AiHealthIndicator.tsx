@@ -61,7 +61,7 @@ export function AiHealthCorner() {
   if (kind === "starting") {
     label = "The AI is getting ready";
     mark = (
-      <span className="block size-4 animate-spin rounded-full border-2 border-sky-400/25 border-t-sky-400" />
+      <span className="block size-4 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground" />
     );
   } else if (kind === "ok" && tick) {
     label = "The AI is listening";

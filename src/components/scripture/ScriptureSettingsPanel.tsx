@@ -159,7 +159,7 @@ export function ScriptureSettingsPanel() {
           </div>
         </div>
         {installed.length > 0 && (
-          <ul className="divide-y divide-border rounded-md border border-border">
+          <ul className="divide-y divide-border rounded-md bg-foreground/[0.05]">
             {installed.map((t) => (
               <li key={t.id} className="flex items-center gap-3 px-3 py-1.5">
                 <div className="min-w-0 flex-1">
@@ -313,7 +313,7 @@ function Select({
       aria-label={ariaLabel}
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="h-8 rounded-md border border-input bg-background px-2 text-sm"
+      className="h-8 rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm"
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -339,7 +339,7 @@ function Check({
       aria-label={ariaLabel}
       checked={value}
       onChange={(e) => onChange(e.target.checked)}
-      className="size-4 accent-emerald-500"
+      className="size-4 accent-primary"
     />
   );
 }
