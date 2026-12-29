@@ -381,10 +381,13 @@ class Page:
         if self._elsewhere and self._elsewhere[0] in [(item, i) for i in copies]:
             return self._elsewhere[0][1]
         word = self.word(now)
-        left = max(END_WORDS, len(song[shown]) / 2)
+        again = song[after] == song[shown]  # half of it says nothing of which
+        left = END_WORDS if again else max(END_WORDS, len(song[shown]) / 2)
         done = word is None or word >= self._offsets[item][shown + 1] - left
-        # or it went on from a copy of the one shown, as the page should
-        done = done or song[self._before(item, slide)] == song[shown]
+        # or it went on from a copy of the one shown, as the page should: not
+        # back to the one just left, nor among parts that are all the same
+        if slide != self._before(item, shown) and song[slide] != song[shown]:
+            done = done or song[self._before(item, slide)] == song[shown]
         for near in (after, shown) if done else (shown,):
             if near in copies:
                 return near
@@ -402,7 +405,9 @@ class Page:
         # with nobody singing, staying says nothing, unless they sang it first
         since = was[1] if stays and (heard or self._sang(item, slide, was[1])) else now
         self._elsewhere = ((item, slide), since)
-        if now - since >= STAYED_S and not self._against(item, slide, now - RECENT_WORDS_S):
+        # in a silence, all that was said since: the last of it grows old
+        said = now - RECENT_WORDS_S if heard else since
+        if now - since >= STAYED_S and not self._against(item, slide, said):
             return True
         new = now - RECENT_WORDS_S
         if slide == self._before(item, shown):

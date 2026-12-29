@@ -218,10 +218,13 @@ and 20 public recordings, twice each), what a page would have done:
   verse just begun, the engine reading back to the one before used to bring up
   the one after, over the verse (found in review, 2026-12-23). The copy after
   now counts as next only once the part shown is half sung; until then it's the
-  one before, and has to be believed like any other move. None of the
-  recordings has the fault, so their numbers are the same with the fix.
+  one before, and has to be believed like any other move. A part followed by
+  more of the same words is left only near its end, as half of it says nothing of
+  which one is sung. None of the recordings has the fault, so their numbers are
+  the same with the fix.
 - A tag whose words are all on the page already has only the engine staying there
-  to go by. That now runs on into a silence, if its words were heard since.
+  to go by. That now runs on into a silence, if its words were heard since and
+  most of what was heard wasn't from elsewhere.
 - While the engine is sure of its place it sends no more tracks, so a move not
   believed yet is asked about again four times a second.
 - Waiting costs a little, as the last rows say. Jump by jump, half are followed

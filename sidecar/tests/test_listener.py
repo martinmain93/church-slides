@@ -318,6 +318,51 @@ def test_a_chorus_really_sung_again_is_the_one_before_the_verse():
     assert seen[0] == 4 and seen[-1] == 2 and set(seen) == {4, 2}
 
 
+def test_a_verse_sung_twice_isnt_leapt_over_either():
+    """Both choruses then follow the same words, so that says nothing."""
+    page = listener.Page([[[], HYMN[1], HYMN[4], HYMN[1], HYMN[4]]], (0, 2))
+    song = page._songs[0]
+    o = listener._offsets(song)
+
+    def at(slide: int, t: float) -> int:
+        page.follow({**engine_at(1), "word": o[slide] + 1.0, "limit": float(o[slide + 1])}, t)
+        return page.at[1]
+
+    assert [at(2, 100.0), at(3, 101.0)] == [2, 3]
+    assert [at(2, 102.0 + i / 2) for i in range(4)] == [3] * 4
+    assert at(3, 104.0) == 3
+
+
+def test_a_chorus_three_times_over_is_left_near_its_end():
+    """Though the engine is on the last of them from the start."""
+    song = [[], HYMN[1], HYMN[4], HYMN[4], HYMN[4]]
+    o = listener._offsets(song)
+    page = listener.Page([song], (0, 1))
+    seen = []
+    for i in range(12):  # eight words, two a second
+        track = {**engine_at(1), "word": o[4] + i / 2 + 0.5, "limit": float(o[5]), "rate_wps": 2.0}
+        page.follow({**track, "word": min(track["word"], o[5] - 0.5)}, 100.0 + i / 4)
+        seen.append(page.at[1])
+    assert seen[:10] == [2] * 10 and seen[-1] > 2
+
+
+def test_words_shared_with_a_wrong_part_dont_take_the_page_in_a_silence():
+    song = [
+        [],
+        "all my days i will sing of the glory of your name".split(),
+        HYMN[1],
+        "i will rise when the morning comes".split(),
+    ]
+    o = listener._offsets(song)
+    page = listener.Page([song], (0, 1))
+    page.follow({**engine_at(1), "limit": float(o[2])}, 100.0)
+    page.follow({**engine_at(1), "word": o[3] + 1.0, "limit": float(o[4])}, 102.0)
+    page.hear([(101.5 + i / 2, w) for i, w in enumerate(song[1][3:])], 103.0)
+    for i in range(160):
+        page.again(103.0 + i / 4, heard=i < 16)
+    assert page.at == (0, 1)
+
+
 def test_a_short_tag_sung_before_a_silence_is_gone_to():
     """Its words are all on the page already, so only staying there says so."""
     song = [[], "praise him praise him all the day".split(), HYMN[1], HYMN[4], "praise him".split()]
