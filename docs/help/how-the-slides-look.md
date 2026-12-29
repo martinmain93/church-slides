@@ -12,7 +12,7 @@ This changes every service. In an organization, it changes for everyone, right a
 
 1. Open a service. Open "⋯" at the top and choose **Display look…**.
 2. Choose the colours and typeface.
-3. Scroll down and open **Size and spacing**. Move **Size** until people at the back can read it.
+3. Scroll down, open **Size and spacing**, and move the **Size** slider until people at the back can read it.
 4. Press **Done**.
 
 You can do this during a service too. The projector changes as you go.
@@ -28,5 +28,5 @@ Click it in the service, then press **Style** (the palette). Everything else kee
 :::
 
 :::details[Split long lines evenly]
-Under **Size and spacing**, turn on **Even out lines**. It also keeps a song's slides looking alike.
+Open **Size and spacing** and turn on **Even out lines**. It also keeps a song's slides looking alike.
 :::

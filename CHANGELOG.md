@@ -29,6 +29,9 @@ refuses to release a version that has no entry here.
 - Improved: practising from a service in the web app, a button after the last line opens the next song.
 - Changed: a song's key is a plain letter, and Verse, Chorus and Bridge are no longer in different colours. The words say it.
 - Improved: small writing is bigger, and easier to read in light and dark.
+
+## 0.6.0 — 29 December 2026
+
 - Fixed: **Export library keeps everything.** The file now has your chords, keys, text slides and services as well as the words. Importing one adds to your library and can be cancelled; it never deletes a song or its chords. It also brings back a song your organization had deleted.
 - Fixed: **clicking a slide brings the words back** after the AI blanks the screen because nobody was singing.
 - Fixed: **Listen online can be turned on for Windows and Intel computers,** which can't run the live AI by themselves. Your organization's plan has to include it.
