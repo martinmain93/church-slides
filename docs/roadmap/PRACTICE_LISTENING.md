@@ -214,6 +214,14 @@ and 20 public recordings, twice each), what a page would have done:
   while somebody sings and most of the words heard aren't from elsewhere. For
   one part back, only words heard since the page left it count. The engine
   isn't told: it goes on as it was measured.
+- The nearest copy isn't always the next one. With a chorus on both sides of a
+  verse just begun, the engine reading back to the one before used to bring up
+  the one after, over the verse (found in review, 2026-12-23). The copy after
+  now counts as next only once the part shown is half sung; until then it's the
+  one before, and has to be believed like any other move. None of the
+  recordings has the fault, so their numbers are the same with the fix.
+- A tag whose words are all on the page already has only the engine staying there
+  to go by. That now runs on into a silence, if its words were heard since.
 - While the engine is sure of its place it sends no more tracks, so a move not
   believed yet is asked about again four times a second.
 - Waiting costs a little, as the last rows say. Jump by jump, half are followed
@@ -222,12 +230,16 @@ and 20 public recordings, twice each), what a page would have done:
   had moved on again; of 114 public ones, 26.
 - Also tried: three words in a row, a stay of 1.5 to 6 s, only new words for
   every move (steadier, but slower to follow), and not waiting for a part already
-  on the screen (no gain). The settings were picked on these same recordings, so
-  expect a little less from others.
+  on the screen (no gain). The settings were picked on these same recordings.
+  On 33 hymns that weren't used for it (one run each, on the older Whisper
+  engine): moves away and back 19 -> 6, long wrong moves 38 -> 19, time on the
+  wrong part 23.4% -> 24.2%, a real jump followed after 3.7 -> 4.3 s, and 3 of
+  92 missed.
 - The replay works from the engine's read-outs, so it leaves out the glide
   within a part.
 - The bar is drawn from the same place as the scroll, in the same frame, and
-  the page reaching a part lights it. It goes off as before when nothing is sung,
+  the page reaching a part lights it, unless no words have come for 20 s: then
+  it may be the band alone. It goes off as before when nothing is sung,
   and the page then stands still: it used to coast on, and slide back.
 - The apps say "part 1, slide 1" for a song not begun. That put the engine inside
   the first verse, so it set off through the introduction. Begun on the blank, it

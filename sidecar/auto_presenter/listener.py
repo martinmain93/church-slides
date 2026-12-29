@@ -217,6 +217,9 @@ STAYED_S = 4.0
 AGAINST_WORDS = 3
 #: This near a part's end, it's about to be followed by the next.
 END_WORDS = 2
+#: No words for this long: the page moving on doesn't mean that anybody sings.
+#: Less than this put out the bar, and so held the page, in slow singing.
+ALONE_S = 20.0
 
 
 def _plain(word: str) -> str:
@@ -231,7 +234,8 @@ class Page:
     a flicker. On a page both are a long scroll away from the words being sung
     and back. So the page:
 
-    - stays with the nearest copy of words that come more than once;
+    - stays with the nearest copy of words that come more than once, and takes
+      the one after the next part for it only once this part is half sung;
     - goes on to the next part at once, but anywhere else only when that
       part's own words are heard, or the engine has stayed there a while, with
       somebody singing and not mostly words from elsewhere. For
@@ -365,18 +369,27 @@ class Page:
 
     def _nearest(self, item: int, slide: int, shown: int, now: float) -> int:
         """The copy of this slide's words to show: the one shown, or the one
-        coming next once that's done, else the closest."""
+        coming next once it's half sung, else the closest. Sooner than that,
+        the next would leap over the part just begun."""
         song = self._songs[item]
         copies = [i for i, words in enumerate(song) if words == song[slide]]
         after = self._after(item, shown)
         # the engine's own next step is a step, though the words are the same
         if slide in (shown, after):
             return slide
+        # still the copy it was when it was first said to be there
+        if self._elsewhere and self._elsewhere[0] in [(item, i) for i in copies]:
+            return self._elsewhere[0][1]
         word = self.word(now)
-        done = word is None or word >= self._offsets[item][shown + 1] - END_WORDS
-        for near in (after, shown) if done else (shown, after):
+        left = max(END_WORDS, len(song[shown]) / 2)
+        done = word is None or word >= self._offsets[item][shown + 1] - left
+        # or it went on from a copy of the one shown, as the page should
+        done = done or song[self._before(item, slide)] == song[shown]
+        for near in (after, shown) if done else (shown,):
             if near in copies:
                 return near
+        # `slide` is one, so there's always another
+        copies = [i for i in copies if i != after]
         return min(copies, key=lambda i: (abs(i - shown), -i))
 
     def _believed(self, item: int, slide: int, shown: int, now: float, heard: bool) -> bool:
@@ -386,8 +399,8 @@ class Page:
         was = self._elsewhere
         # going on from there is staying there
         stays = was and (was[0] == (item, slide) or slide in self._onward(item, was[0][1]))
-        # with nobody singing, staying says nothing
-        since = was[1] if stays and heard else now
+        # with nobody singing, staying says nothing, unless they sang it first
+        since = was[1] if stays and (heard or self._sang(item, slide, was[1])) else now
         self._elsewhere = ((item, slide), since)
         if now - since >= STAYED_S and not self._against(item, slide, now - RECENT_WORDS_S):
             return True
@@ -395,6 +408,14 @@ class Page:
         if slide == self._before(item, shown):
             new = max(new, self._since + WORDS_LATE_S)
         return self._sung(item, slide, page, new)
+
+    def _sang(self, item: int, slide: int, since: float) -> bool:
+        """Whether words from here came since then, though the page may have
+        them too: a short tag's often do."""
+        there = self._songs[item][slide]
+        n = min(HEARD_RUN, len(there))
+        words = tuple(w for _, w, came in self._words if came >= since)
+        return bool(_runs(words, n) & _runs(there, n))
 
     def _against(self, item: int, slide: int, since: float) -> bool:
         """Whether the words that came since then are mostly from elsewhere."""
@@ -450,6 +471,8 @@ class Client:
         self._last_word = -1.0
         self._doubted: list[float] = []
         self._heard_at = 0.0
+        #: When words last came.
+        self._news_at = -math.inf
         self._words_on = False
         self._keys = keys
         self._unheard = unheard
@@ -500,9 +523,11 @@ class Client:
         """The page's own track, and where that puts it."""
         if self._page.at != was:
             # What moved the page heard them before the words came: the part
-            # being sung is marked as the page gets there, not after.
-            self._heard_at = now
-            self._words(True)
+            # being sung is marked as the page gets there, not after. After
+            # long enough without any, it may be the band alone.
+            if now - self._news_at < ALONE_S:
+                self._heard_at = now
+                self._words(True)
         self._show(track)
         if self._page.at != was:
             item, slide = self._page.at
@@ -533,7 +558,7 @@ class Client:
                 self._doubted.append(end)
         if len(self._doubted) >= 2:
             self._last_word, self._doubted = max(self._doubted), []
-            self._heard_at = time.monotonic()
+            self._heard_at = self._news_at = time.monotonic()
             self._words(True)
 
     def _words(self, on: bool) -> None:

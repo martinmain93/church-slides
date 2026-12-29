@@ -287,7 +287,55 @@ def test_the_page_stays_with_the_chorus_its_on():
     assert slides_of(page, [1, 2, 5, 6, 2, 3]) == [1, 2, 2, 3, 3, 3]
     # after another verse it's the second one, whichever the engine says
     page = listener.Page([HYMN], (0, 4))
-    assert slides_of(page, [4, 2, 3, 7]) == [4, 5, 6, 7]
+    page.follow({**engine_at(4), "word": listener._offsets(HYMN)[5] - 1.0}, 99.0)
+    assert slides_of(page, [2, 3, 7]) == [5, 6, 7]
+
+
+@pytest.mark.parametrize("stays", [1, 8, 20])
+def test_a_verse_just_begun_isnt_leapt_over_to_the_next_copy(stays):
+    """The engine reads back to the chorus just left: the one after the verse
+    has the same words, but it isn't being sung yet."""
+    page = listener.Page([HYMN], (0, 3))
+    assert slides_of(page, [3, 4]) == [3, 4]
+    seen = slides_of(page, [2] * stays + [4])
+    assert set(seen) <= {4, 2} and seen[-1] in (4, 2)
+    assert seen[: min(stays, 8)] == [4] * min(stays, 8)
+    if stays < 9:
+        assert seen[-1] == 4
+
+
+def test_a_chorus_really_sung_again_is_the_one_before_the_verse():
+    """However far the verse would have got meanwhile."""
+    page = listener.Page([HYMN], (0, 3))
+    page.follow(engine_at(3), 98.0)
+    page.follow({**engine_at(4), "rate_wps": 2.0}, 99.0)
+    heard, seen = "joy to the world the lord is come".split(), []
+    for i in range(12):
+        t = 100.0 + i / 2
+        page.hear([(t - 2, heard[i % len(heard)])], t)
+        page.follow(engine_at(2), t)
+        seen.append(page.at[1])
+    assert seen[0] == 4 and seen[-1] == 2 and set(seen) == {4, 2}
+
+
+def test_a_short_tag_sung_before_a_silence_is_gone_to():
+    """Its words are all on the page already, so only staying there says so."""
+    song = [[], "praise him praise him all the day".split(), HYMN[1], HYMN[4], "praise him".split()]
+    o = listener._offsets(song)
+
+    def ends(words: list[str]) -> int:
+        page = listener.Page([song], (0, 1))
+        page.follow({**engine_at(1), "limit": float(o[2])}, 100.0)
+        tag = {**engine_at(1), "word": o[4] + 0.5, "limit": float(o[5]), "rate_wps": 0.0}
+        assert page.follow(tag, 101.0) is None
+        page.hear([(100.5 + i / 2, w) for i, w in enumerate(words)], 102.5)
+        for i in range(20):
+            page.again(102.5 + i / 4, heard=i < 4)
+        return page.at[1]
+
+    assert ends(["praise", "him"]) == 4
+    assert ends(["praise"]) == 1  # one word isn't enough
+    assert ends([]) == 1
 
 
 def test_a_chorus_sung_twice_over_isnt_left_early():
@@ -536,18 +584,31 @@ def test_the_bar_comes_on_as_the_page_gets_to_a_part(monkeypatch):
     def track(slide: int) -> None:
         asyncio.run(client.send(json.dumps({"kind": "flow_position", **engine_at(slide)})))
 
+    def sing(t: float) -> None:
+        words = [{"text": "la", "t_start": t + i, "t_end": t + i + 0.4} for i in range(2)]
+        asyncio.run(client.send(json.dumps({"kind": "transcript_partial", "words": words})))
+
+    sing(0.0)
+    now[0] += 5
+    client.sync()
+    assert [m["on"] for m in got if m["type"] == "words"] == [True, False]
+    got.clear()
     track(1)
     assert [m["type"] for m in got] == ["words", "track", "at"]
     now[0] += 6
     client.sync()
     assert got[-1] == {"type": "words", "on": False}  # nobody sang it
-    now[0] += 6
+    now[0] += 12
     track(1)
     assert got[-1]["type"] == "track"  # still there: nothing new to mark
+    # an instrumental: the page's place changes, and nothing is lit
     track(2)
-    assert [m["type"] for m in got[-3:]] == ["words", "track", "at"] and got[-3]["on"]
-    track(7)  # not believed yet, and nothing more said
-    assert got[-1] == {"type": "at", "item": 0, "slide": 1}
+    assert [m["type"] for m in got[-2:]] == ["track", "at"] and not client._words_on
+    sing(20.0)
+    assert client._words_on
+    got.clear()
+    track(7)  # not believed yet, and nothing said
+    assert got == []
     now[0] += 4.1
     client.sync()
     assert got[-1] == {"type": "at", "item": 0, "slide": 6}
