@@ -251,18 +251,17 @@ export function BandView({ member, className }: { member?: MemberView; className
           : undefined
       }
       className={className}
+      leader={role === "leader"}
+      notice={<NetworkFallback conn={conn} hosted={hosted} />}
       above={
-        <>
-          {member?.onLeave && (
+        member?.onLeave && (
             <div className="flex items-center justify-between gap-3 border-b border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm">
               <span className="font-medium">Following the service live</span>
               <button type="button" className="rounded-md border border-border px-3 py-1.5 [@media(pointer:coarse)]:min-h-11" onClick={member.onLeave}>
                 Back to practice
               </button>
             </div>
-          )}
-          <NetworkFallback conn={conn} hosted={hosted} />
-        </>
+        )
       }
       afterHeader={
         <>

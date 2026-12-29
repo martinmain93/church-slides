@@ -1,0 +1,150 @@
+# Alongside ProPresenter, and charts that don't need following
+
+Status: **story 2 built (approved 2026-12-29); story 1 not approved yet**.
+Two stories, from a church that runs ProPresenter for announcements and the
+sermon and Church Slides for the songs. Nothing has been tried against a
+running ProPresenter yet.
+
+## What goes wrong on a Sunday
+
+1. The volunteers change between two programs several times a service. Each
+   change is a hunt for a window, on the computer the room is looking at.
+2. When they fall back to ProPresenter for the songs too, the band's screens
+   stop. The chart is still there, but it's laid out to be scrolled for you:
+   one narrow column, with the controls always on.
+
+## What ProPresenter allows
+
+From its [published network interface](https://openapi.propresenter.com/swagger.json).
+Someone turns on **Enable Network** once, in ProPresenter's Network settings
+(7.9 or later).
+
+| We could | How |
+| --- | --- |
+| Know the words on its screen, and the next ones | `/v1/status/slide`: text of this slide and the next |
+| Know which presentation and slide is up | `/v1/presentation/active`, `/v1/presentation/slide_index` |
+| Turn its audience screens on or off | `/v1/status/audience_screens` |
+| Clear its slide, or press its next and previous | `/v1/clear/layer/slide`, `/v1/trigger/next` |
+| Put a chosen slide up | `/v1/presentation/{id}/{slide}/trigger` |
+
+It can't be given slides to show: there's nothing in it to make or edit a
+presentation.
+
+Not known yet: whether it asks for any password (none is described), whether
+every plan includes it, and how quickly a slide change reaches us.
+
+## Story 1: one button between the two
+
+> As a volunteer, I press one button to hand the screen to ProPresenter, and the
+> same button to take it back, and the band's screens keep up either way.
+
+**On screen.** When ProPresenter is running on the same computer, the live
+bar has one more button: **ProPresenter**. It's hidden for everyone else.
+
+- **Pressed:** our projector window steps aside and ProPresenter's, already
+  running under it on the same projector, shows. The button turns into
+  **Church Slides**, and the AI can't change our slides meanwhile.
+- **Pressed again:** our window comes back at the slide it was on.
+- **Clickers and arrows** go to whichever is showing, so a volunteer at our
+  window needn't change programs to step through announcements.
+- If ProPresenter doesn't answer, the button still swaps the windows. Only
+  the clicker and the next part need its network setting.
+
+**The band follows ProPresenter.** While it's showing, we read the words on
+its screen. When they match a song in the service, the band's charts go to
+that song and part. No listening is involved: it's the slide's own text. Words
+that match nothing (the sermon, a notice) leave the charts where they are.
+
+This also works when the team never comes back to us for the songs, which is
+the case that failed on Sunday.
+
+**Not in it:** showing our slides inside ProPresenter, importing its
+announcement slides, and two computers on one projector (that needs the
+church's video switcher, or our projector output off).
+
+**First, a check** on a real ProPresenter: that our window
+stepping aside shows its output cleanly on a Mac and on Windows, that the slide
+text arrives within half a second, and that it matches the songs when the two
+programs split their slides differently. If the first of these fails, the
+button turns ProPresenter's own audience screens on and off instead.
+
+### The other way: do everything here
+
+Announcements and sermon points as text slides exist today. Designed ones
+don't, and we've decided not to build an editor for them. The gap could be
+closed by **bringing in slides as pictures** (a PDF or images, exported from
+ProPresenter, PowerPoint or Canva) as an item in the service. It fits our own
+rule: design it elsewhere and bring it in. It's worth its own story later. It
+won't help a pastor who uses video or builds, so it doesn't replace the button.
+
+## Story 2: a chart that stands still
+
+> As a musician, I see the whole song at once and can play it without touching
+> the screen, whether or not anything is following.
+
+**On screen.**
+
+- **Columns.** The song fills the width of the screen, in as many columns as
+  fit at a readable size: one on a phone, two or three on a tablet on its
+  side. A part is never split across two columns.
+- **It fits if it can.** The text shrinks to fit the whole song on one page, but
+  never below a size that reads from a music stand. If it still doesn't fit,
+  it turns by the page, not by scrolling.
+- **A part sung again is written once.** The order goes along the top (V1 C
+  V2 C B C), and that alone often saves half the page.
+- **No controls.** Only the title, key and order stay. A tap brings back
+  the rest, and they go again after a few seconds. The edges turn the page, then
+  the song.
+- **Following still works, quietly.** When something is driving, the part being
+  sung is marked where it is, and the page turns only if that part isn't on it.
+  When nothing is, there's no mark and nothing moves.
+
+**Where.** Band screens on a tablet or larger get this instead of the
+scrolling chart, with no setting for it. A phone keeps the scroll: there's room
+for one column. The leader's screen keeps tap-a-slide as it is.
+
+**Why the default, not a second mode.** The product has one way to do a thing,
+and a musician who practises with one layout shouldn't meet another on Sunday.
+It also makes the following less risky: if it's wrong or stops, the song is
+still in front of you.
+
+**The risk** is that following a repeat is less obvious when a chorus is
+written once: the mark goes back up the page. The order along the top marks
+where in the song you are, to make up for it.
+
+### As built
+
+`src/lib/band/stillChart.ts` finds the parts and fills the columns;
+`src/components/band/StillChart.tsx` measures and draws.
+
+- **Where:** 700 px wide and 500 high, or more. Not the leader's screen.
+- **Size:** 16 px at the smallest, which is what the scrolling chart uses, times
+  the text size in **Aa**. The fewest pages come first, then the largest text
+  with the fewest broken lines. A part is split only if no column could hold it.
+- **A part sung differently** the next time is written out too, and marked with
+  a star in both places (C*).
+- **Turned by hand,** the page stays until the next part begins. In practice
+  with Listen, it stays until the singing reaches it or **Follow** is pressed,
+  as scrolling did.
+- **Another song** can be turned to while the service is on this one, which is
+  what makes the chart usable when nothing is driving it. "Back to" returns.
+- **Page-turner pedals** work: they send arrow or Page Up and Down keys.
+- **The order repeats an instrumental** after every chorus if the chart writes it
+  after the chorus, as the scrolling chart does: the chart doesn't say which.
+
+## Order
+
+1. **Story 2 first.** It helps every Sunday, whatever the tech team does,
+   needs nothing from ProPresenter, and is the smaller of the two.
+2. **The ProPresenter check**, then the button and the band following.
+3. Slides as pictures, if the button isn't enough.
+
+## Decided (2026-12-29)
+
+1. A part sung again is **written once**, with the order along the top.
+2. The still chart is **the default** on tablets and larger, with no setting.
+3. In the booth, ProPresenter and Church Slides run on the **same computer**.
+4. **Story 2 is approved**, and practice in the web app gets the same chart:
+   there, Listen marks the part and turns the page instead of scrolling.
+
+Story 1 isn't approved yet. The check comes first.

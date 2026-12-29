@@ -85,6 +85,9 @@ function measure(el: HTMLElement): ChartLine[] {
 /** The slide being read on a chart, for the listener to begin from: 0 while
  * the first is in sight, since the song is probably about to begin. */
 export function slideInView(root: ParentNode = document): number {
+  // A still chart doesn't scroll: it says what its page begins with.
+  const page = root.querySelector<HTMLElement>("[data-still-slide]");
+  if (page) return Number(page.dataset.stillSlide);
   const parts = [...root.querySelectorAll<HTMLElement>("[data-slide]")];
   const el = parts[0]?.closest("main");
   if (!el) return 0;

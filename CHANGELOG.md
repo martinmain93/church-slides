@@ -10,6 +10,8 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Changed: **on a tablet or larger, the band's chart stands still.** The whole song shows in columns, as large as fits, with the order along the top and each part written once. The part being sung is marked, and the page turns only when it has to. Tap the middle for the controls, and the edges to turn the page or change song; page-turner pedals work too. Practising in the web app looks the same. Phones and the leader's screen haven't changed.
+
 ## 0.6.0 — 29 December 2026
 
 - Fixed: **Export library keeps everything.** The file now has your chords, keys, text slides and services as well as the words. Importing one adds to your library and can be cancelled; it never deletes a song or its chords. It also brings back a song your organization had deleted.
