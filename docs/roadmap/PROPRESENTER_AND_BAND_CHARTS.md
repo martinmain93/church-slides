@@ -129,6 +129,9 @@ where in the song you are, to make up for it.
 - **Another song** can be turned to while the service is on this one, which is
   what makes the chart usable when nothing is driving it. "Back to" returns.
 - **Page-turner pedals** work: they send arrow or Page Up and Down keys.
+- **The mark waits a second before it goes back** to an earlier part, so a
+  brief wrong turn while listening doesn't flip the page.
+- **A song with no part names** shows each slide as its own part, in order.
 - **The order repeats an instrumental** after every chorus if the chart writes it
   after the chorus, as the scrolling chart does: the chart doesn't say which.
 
@@ -147,4 +150,8 @@ where in the song you are, to make up for it.
 4. **Story 2 is approved**, and practice in the web app gets the same chart:
    there, Listen marks the part and turns the page instead of scrolling.
 
-Story 1 isn't approved yet. The check comes first.
+Story 1 isn't approved yet. The check comes first, and it hasn't been run
+(2026-12-29). It's waiting on a yes to two things on the test computer: opening
+ProPresenter (22 is installed there), and turning on **Enable Network** in its
+Network settings. The Windows half also needs a Windows computer with
+ProPresenter on it.
