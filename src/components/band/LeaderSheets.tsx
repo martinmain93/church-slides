@@ -20,6 +20,7 @@ import {
 import { fitsNext } from "@/lib/band/fitsNext";
 import { displayKey } from "@/lib/chords/chart";
 import { KeyBadge } from "@/components/KeyBadge";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** Two taps this close together are one, by accident. */
 export const DOUBLE_TAP_MS = 400;
@@ -129,7 +130,7 @@ export function SetSheet({
               // Must switch screens and focus inside this tap (see
               // `openAndFocus`) or phones won't raise the keyboard.
               onClick={onOpenLibrary}
-              className="flex w-full items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 py-3 font-medium"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-foreground/[0.05] py-3 hover:bg-foreground/[0.1] transition-colors font-medium"
               data-testid="open-library"
             >
               <Library className="size-5" />
@@ -255,13 +256,13 @@ export function LibrarySheet({
             setQuery(e.target.value);
             setOpen(null);
           }}
-          className="w-full rounded-md border border-border bg-muted/40 px-3 py-2 text-base"
+          className="w-full rounded-md bg-foreground/[0.05] px-3 py-2 text-base"
         />
       }
       onClose={onClose}
     >
       {!index ? (
-        <div className="p-6 text-center text-sm text-muted-foreground">Loading the library…</div>
+        <Skeleton label="Loading the library…" className="p-4" />
       ) : (
         <>
           {!hits && fits.length > 0 && (
@@ -320,7 +321,7 @@ export function LibrarySheet({
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <div className="px-4 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{children}</div>
+    <div className="px-4 pb-1 pt-3 text-xs font-semibold text-muted-foreground">{children}</div>
   );
 }
 

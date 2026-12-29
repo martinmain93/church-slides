@@ -51,6 +51,48 @@ export function chordWords(text: string, chords: PlacedChord[]): Piece[][] {
   return words;
 }
 
+/** Roughly how wide some text is, in ems: enough to tell what fits over what. */
+export function roughWidth(text: string): number {
+  let w = 0;
+  for (const ch of text) w += /[iljtfrI.,'’!;:|\s]/.test(ch) ? 0.27 : /[mwMW]/.test(ch) ? 0.85 : /[A-Z0-9#]/.test(ch) ? 0.68 : 0.54;
+  return w;
+}
+
+/** Clear space after a chord, in ems. */
+const CHORD_GAP = 0.35;
+
+/**
+ * Let a chord wider than its syllable reach over the words after it, when
+ * they have no chord of their own: "I once was lost" keeps its spacing under
+ * a G. Those words join it, so they wrap together. A chord marked `over`
+ * takes no room; the rest push the next chord along. Exported for tests.
+ */
+export function overhang(words: Piece[][]): (Piece & { over?: boolean })[][] {
+  const out: (Piece & { over?: boolean })[][] = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i]!;
+    const last = word[word.length - 1]!;
+    if (!last.chord) {
+      out.push(word);
+      continue;
+    }
+    const needed = roughWidth(last.chord) + CHORD_GAP;
+    let room = roughWidth(last.text);
+    let end = i;
+    while (room < needed && words[end + 1]?.every((p) => !p.chord)) {
+      end++;
+      room += roughWidth(words[end]!.map((p) => p.text).join(""));
+    }
+    if (room < needed) {
+      out.push(word);
+      continue;
+    }
+    out.push([...word.slice(0, -1), { ...last, over: true }, ...words.slice(i + 1, end + 1).flat()]);
+    i = end;
+  }
+  return out;
+}
+
 export function ChordLyrics({
   text,
   chords,
@@ -78,13 +120,13 @@ export function ChordLyrics({
   }
   return (
     <div className="flex flex-wrap items-end" data-testid="chord-line">
-      {chordWords(text, chords).map((word, wi) => (
+      {overhang(chordWords(text, chords)).map((word, wi) => (
         <span key={wi} className="inline-flex items-end">
           {word.map((p, pi) => (
             <span key={pi} className="inline-flex flex-col">
               {/* Padding only under a chord, so a chord wider than its
                   syllable pushes the next one along instead of touching it. */}
-              <span className={`min-h-[1.25em] whitespace-pre leading-tight ${p.chord ? `pr-[0.35em] ${chordClassName}` : ""}`}>
+              <span className={`min-h-[1.25em] whitespace-pre leading-tight ${p.chord ? `${p.over ? "w-0" : "pr-[0.35em]"} ${chordClassName}` : ""}`}>
                 {p.chord ?? "\u200b"}
               </span>
               <span className="whitespace-pre leading-snug">{p.text}</span>

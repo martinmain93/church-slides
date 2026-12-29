@@ -202,13 +202,13 @@ export function LiveScripturePanel({
       {live && (
         <div
           data-testid="live-scripture-banner"
-          className="border-b border-border bg-sky-500/10 px-3 py-2.5"
+          className="border-b border-border bg-muted px-3 py-2.5"
         >
           <div className="flex items-start gap-2">
-            <BookOpen className="mt-0.5 size-4 shrink-0 text-sky-400" />
+            <BookOpen className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
               <div className="text-sm font-semibold">{live.passage.reference}</div>
-              <div className="text-[11px] text-muted-foreground">
+              <div className="text-xs text-muted-foreground">
                 On screen · {live.display === "full" ? "full screen" : "beside lyrics"}
                 {live.source === "voice" && " · asked for out loud"}
               </div>
@@ -284,7 +284,7 @@ export function LiveScripturePanel({
             onChange={(e) =>
               setSessionTranslation(e.target.value === defaultTranslation ? null : e.target.value)
             }
-            className="h-9 max-w-[7rem] rounded-md border border-input bg-background px-2 text-xs"
+            className="h-9 max-w-[7rem] rounded-md border border-transparent bg-foreground/[0.06] px-2 text-xs"
             title="Translation for this service. The default is set in Settings."
           >
             {installedList.map((t) => (
@@ -394,7 +394,7 @@ function MessagePassages({
               <button
                 type="button"
                 onClick={() => onAdd([p])}
-                className="ml-auto text-[11px] text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                className="ml-auto text-xs text-muted-foreground opacity-0 hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
               >
                 Add just this
               </button>
@@ -404,7 +404,7 @@ function MessagePassages({
         ))}
       </ul>
       {found.unresolved.length > 0 && (
-        <p className="px-2 text-[11px] text-amber-400">
+        <p className="px-2 text-xs text-amber-400">
           Not found in this Bible: {found.unresolved.join(", ")}
         </p>
       )}
@@ -431,7 +431,7 @@ function PassageResult({
       data-testid="live-scripture-result"
       className={cn(
         "group rounded-md px-3 py-2 hover:bg-accent/40",
-        live && "bg-sky-500/10",
+        live && "bg-muted",
       )}
     >
       <div className="flex items-baseline gap-2">
@@ -440,7 +440,7 @@ function PassageResult({
           <span className="min-w-0 truncate text-xs text-muted-foreground">{passage.heading}</span>
         )}
         {first && (
-          <span className="text-[10px] text-muted-foreground">Enter</span>
+          <span className="text-xs text-muted-foreground">Enter</span>
         )}
       </div>
       <p className="mt-0.5 line-clamp-3 text-xs text-muted-foreground">{passage.text}</p>

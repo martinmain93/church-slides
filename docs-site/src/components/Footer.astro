@@ -1,0 +1,28 @@
+---
+// The next and previous articles, then the website's own footer.
+import Pagination from "virtual:starlight/components/Pagination";
+---
+
+<Pagination />
+<footer class="cs-foot">
+  <a href="/">Church Slides</a>
+  <a href="/docs/">Help</a>
+  <a href="/changelog.html">What’s new</a>
+  <a href="/privacy.html">Privacy</a>
+  <a href="/terms.html">Terms</a>
+</footer>
+
+<script is:inline>
+  // A link to a "Which role should I choose?" opens it, not just goes to it.
+  (function () {
+    function open() {
+      var at = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+      if (at && at.tagName === "DETAILS") {
+        at.open = true;
+        at.scrollIntoView();
+      }
+    }
+    open();
+    addEventListener("hashchange", open);
+  })();
+</script>

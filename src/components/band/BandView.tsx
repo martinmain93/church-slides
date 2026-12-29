@@ -104,7 +104,7 @@ function NetworkFallback({ conn, hosted }: { conn: BandConnection; hosted: boole
       <span>Can&apos;t reach the {unanswered ? "slides computer" : "internet"}. On the church&apos;s Wi-Fi?</span>
       <button
         type="button"
-        className="shrink-0 rounded-md border border-border px-3 py-1"
+        className="shrink-0 rounded-md bg-foreground/[0.05] px-3 py-1 hover:bg-foreground/[0.1] transition-colors"
         onClick={() => {
           const safe = safeLanUrl(lanUrl);
           if (safe) window.location.href = `${safe.split("#")[0]}#back=${encodeURIComponent(window.location.href)}`;
@@ -208,11 +208,11 @@ export function BandView({ member, className }: { member?: MemberView; className
             {/* In the web app, practice is still there; signing in again is
                 its own business (and signing out would clear the library). */}
             {member.onLeave ? (
-              <button type="button" className="mt-2 min-h-11 rounded-md border border-border px-3 text-sm" onClick={member.onLeave}>
+              <button type="button" className="mt-2 min-h-11 rounded-md bg-foreground/[0.05] px-3 text-sm hover:bg-foreground/[0.1] transition-colors" onClick={member.onLeave}>
                 Back to practice
               </button>
             ) : (
-              <button type="button" className="mt-2 rounded-md border border-border px-3 py-1.5 text-sm" onClick={member.onSignOut}>
+              <button type="button" className="mt-2 rounded-md bg-foreground/[0.05] px-3 py-1.5 hover:bg-foreground/[0.1] transition-colors text-sm" onClick={member.onSignOut}>
                 Sign in again
               </button>
             )}
@@ -257,7 +257,7 @@ export function BandView({ member, className }: { member?: MemberView; className
         member?.onLeave && (
             <div className="flex items-center justify-between gap-3 border-b border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm">
               <span className="font-medium">Following the service live</span>
-              <button type="button" className="rounded-md border border-border px-3 py-1.5 [@media(pointer:coarse)]:min-h-11" onClick={member.onLeave}>
+              <button type="button" className="rounded-md bg-foreground/[0.05] px-3 py-1.5 hover:bg-foreground/[0.1] transition-colors [@media(pointer:coarse)]:min-h-11" onClick={member.onLeave}>
                 Back to practice
               </button>
             </div>
@@ -364,7 +364,7 @@ function SettingsExtras({
   hosted: boolean;
   member?: MemberView;
 }) {
-  const btn = "rounded-md border border-border px-3 py-1.5 text-sm";
+  const btn = "rounded-md bg-foreground/[0.05] px-3 py-1.5 hover:bg-foreground/[0.1] transition-colors text-sm";
   const local = localBandWindowLabel() !== null;
   const [inviting, setInviting] = useState(false);
   return (
@@ -422,7 +422,7 @@ function Invite({ url }: { url: string }) {
       {canShare && (
         <button
           type="button"
-          className="rounded-md border border-border px-3 py-1.5 text-sm"
+          className="rounded-md bg-foreground/[0.05] px-3 py-1.5 hover:bg-foreground/[0.1] transition-colors text-sm"
           onClick={() => void navigator.share({ title: "Band screen", url }).catch(() => {})}
         >
           Share link
@@ -460,7 +460,7 @@ function PinPrompt({
       <input
         inputMode="numeric"
         autoComplete="off"
-        className="w-24 rounded-md border border-border bg-background px-2 py-1 text-center tracking-widest"
+        className="w-24 rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1 text-center tracking-widest"
         value={value}
         onChange={(e) => setValue(e.target.value)}
         aria-label="Leader PIN"

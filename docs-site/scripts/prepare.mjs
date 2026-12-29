@@ -67,6 +67,7 @@ import Home from "../../components/Home.astro";
     join(here, "src/help.json"),
     JSON.stringify({
       contents,
+      titles: Object.fromEntries(articles.map((a) => [a.slug, a.title])),
       version: version.name,
       versions: versions.map(({ name, base: to, slugs }) => ({ name, base: to, slugs })),
     }),

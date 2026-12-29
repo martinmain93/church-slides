@@ -14,16 +14,16 @@ If not, put both on the same Wi-Fi:
 1. Open Church Slides on both computers.
 2. On the one that has the service, open it. Then open "⋯" at the top and choose **Send or get a service…**.
 3. Find the other computer in the list and press **Send this service**.
-4. On the other computer, check it and accept it.
+4. On the other computer, press **Review**, check it, then press **Import service**. If that computer is in a service, it asks when the service ends.
 
-**Send my whole library** sends every song.
+**Send my whole library** sends every song, but not your services.
 
 :::details[The other computer isn't in the list]
 Both computers show a network code. If the codes are different, they're on different Wi-Fi. If they match, the network may be keeping them apart: open **Other computer not showing up?** and type the address the other one shows.
 :::
 
 :::details[Carry it on a USB stick]
-In **Songs**, open "⋯" and choose **Export library…**. Copy that file across, and open it with **Import** on the other computer. This carries your songs, chords, keys and services, and the songs already there stay.
+In **Songs**, open "⋯" and choose **Export library…**. Copy that file across, and open it with **Import** on the other computer. This carries your songs, chords, keys and services. Nothing on the other computer is deleted, but any of the same songs and services there go back to how they were when you made the file.
 :::
 
 :::details[Technical details]

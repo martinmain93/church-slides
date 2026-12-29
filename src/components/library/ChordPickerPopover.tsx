@@ -83,7 +83,7 @@ export function ChordPickerPopover({
       data-testid="chord-picker-popover"
       className="absolute left-0 top-full z-40 mt-1 w-64 rounded-lg border border-border bg-popover p-2.5 text-popover-foreground shadow-xl"
     >
-      <div className="mb-1.5 flex items-center justify-between text-[11px] font-medium text-muted-foreground">
+      <div className="mb-1.5 flex items-center justify-between text-xs font-medium text-muted-foreground">
         <span>
           {activeWord.isTrailing ? (
             <>Trailing chord after line</>
@@ -100,7 +100,7 @@ export function ChordPickerPopover({
               onClick={() => setAppendPassingMode((v) => !v)}
               data-testid="chord-picker-add-passing"
               title="Add a second / passing chord on this same syllable or word"
-              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-xs font-medium transition-colors ${
                 appendPassingMode
                   ? "bg-amber-500/25 text-amber-800 dark:text-amber-300 ring-1 ring-amber-400/60"
                   : "text-sky-700 dark:text-sky-400 hover:bg-sky-500/15"
@@ -115,7 +115,7 @@ export function ChordPickerPopover({
               type="button"
               onClick={() => onApplyChord(null, { keepOpen: isMultiSyllable })}
               data-testid="chord-picker-remove"
-              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[11px] text-destructive hover:bg-destructive/15"
+              className="inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-xs text-destructive hover:bg-destructive/15"
             >
               <X className="size-3" />
               Remove
@@ -128,9 +128,9 @@ export function ChordPickerPopover({
       {isMultiSyllable && (
         <div
           data-testid="syllable-selector"
-          className="mb-2 flex items-center gap-1 rounded border border-border/70 bg-muted/30 px-2 py-1"
+          className="mb-2 flex items-center gap-1 rounded bg-foreground/[0.05] px-2 py-1"
         >
-          <span className="mr-1 text-[10px] uppercase tracking-wider text-muted-foreground">
+          <span className="mr-1 text-xs text-muted-foreground">
             Syllable
           </span>
           <div className="flex flex-wrap items-center gap-0.5">
@@ -154,7 +154,7 @@ export function ChordPickerPopover({
                   <span>{syl.text}</span>
                   {sylChordStr && (
                     <span
-                      className={`text-[10px] ${
+                      className={`text-xs ${
                         isSelected ? "text-sky-100" : "text-sky-700 dark:text-sky-400"
                       }`}
                     >
@@ -188,7 +188,7 @@ export function ChordPickerPopover({
               title={`Press ${item.shortcutDigit ?? ""} or click to set ${item.chord} (${item.number})`}
             >
               <span className="font-semibold">{primaryLabel}</span>
-              <span className="text-[10px] font-normal text-muted-foreground">
+              <span className="text-xs font-normal text-muted-foreground">
                 {secondaryLabel}
               </span>
             </button>
@@ -212,7 +212,7 @@ export function ChordPickerPopover({
             onChange={(e) => setCustomChord(e.target.value)}
             placeholder="Chord(s) or # (e.g. G Gsus2, 1/3)"
             data-testid="chord-custom-input"
-            className="h-7 min-w-0 flex-1 rounded border border-input bg-background px-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+            className="h-7 min-w-0 flex-1 rounded border border-transparent bg-foreground/[0.06] px-2 font-mono text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
           />
           <button
             type="submit"
@@ -225,7 +225,7 @@ export function ChordPickerPopover({
           resolvedCustomPreview.resolved.toLowerCase() !== customChord.trim().toLowerCase() && (
             <div
               data-testid="nashville-preview"
-              className="flex items-center justify-between px-1 text-[10px] text-sky-700 dark:text-sky-400"
+              className="flex items-center justify-between px-1 text-xs text-sky-700 dark:text-sky-400"
             >
               <span>
                 Number <strong className="font-mono">{customChord.trim()}</strong> &rarr;{" "}

@@ -13,7 +13,6 @@ import { Check, Pencil, Plus, Scissors, Sparkles, Trash2 } from "lucide-react";
 import {
   parseSong,
   sectionLabel,
-  sectionLabelClass,
   type ParsedSection,
 } from "@/lib/parseSong";
 import { resolveSlideSequence, slidesToBody, type OverrideSlide } from "@/lib/slideSequence";
@@ -29,7 +28,9 @@ import {
 import { resolveChordInput } from "@/lib/chords/editorText";
 import { chordColor, numberColumns, numberedChords, paletteColumns, shouldStamp, type StampWord } from "@/lib/chords/stampPalette";
 import type { SongSuggestion } from "@/lib/chords/suggestions";
-import { ChordLyrics } from "@/components/band/ChordLyrics";
+import { cn } from "@/lib/utils";
+import { InfoTip } from "@/components/ui/InfoTip";
+import { ChordLyrics, roughWidth } from "@/components/band/ChordLyrics";
 import { DEFAULT_LOOK, type DisplayLook } from "@/lib/look";
 import { Textarea } from "@/components/ui/textarea";
 import { ChordPaletteBar } from "@/components/library/ChordPaletteBar";
@@ -226,6 +227,24 @@ interface DragState {
 }
 
 /** What a new slide holds in the song text until its words are typed. */
+/** Whether a word's last chord fits over the words after it (`overhang`), so
+ * its badge need not push them along. */
+function badgeFits(
+  tokens: { segments: { text: string; chord: string | null }[] }[],
+  at: number,
+  shown: (chord: string) => string,
+): boolean {
+  const last = tokens[at]!.segments[tokens[at]!.segments.length - 1];
+  if (!last?.chord) return false;
+  // The badge is 14px bold in 12px of padding, over 16px words.
+  const needed = roughWidth(last.chord.split(/\s+/).map(shown).join(" ")) * 0.875 + 0.9;
+  let room = roughWidth(last.text);
+  for (let i = at + 1; room < needed && tokens[i]?.segments.every((s) => !s.chord); i++) {
+    room += roughWidth(tokens[i]!.segments.map((s) => s.text).join("")) + 0.25;
+  }
+  return room >= needed;
+}
+
 const NEW_SLIDE_STAND_IN = "New slide lyrics…";
 
 const INSTRUMENTAL_LABELS = ["Intro", "Turnaround", "Interlude", "Instrumental", "Outro"];
@@ -764,12 +783,12 @@ export function SongPreview({
             type="button"
             data-testid="add-first-slide-btn"
             onClick={handleAddSlide}
-            className="relative aspect-video w-full overflow-hidden rounded-md border border-dashed border-border bg-muted/20 text-xs text-muted-foreground transition-colors hover:border-primary/60 hover:bg-muted/40 hover:text-foreground"
+            className="relative aspect-video w-full overflow-hidden rounded-md border border-dashed border-border bg-card text-xs text-muted-foreground transition-colors hover:border-primary/60 hover:bg-muted/40 hover:text-foreground"
           >
             <span className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 px-4 text-center">
-              <Plus className="size-5 text-primary" />
+              <Plus className="size-5" />
               <span className="font-medium text-foreground">Add first slide</span>
-              <span className="text-[11px] text-muted-foreground">Or paste lyrics</span>
+              <span className="text-xs text-muted-foreground">Or paste lyrics</span>
             </span>
           </button>
         </div>
@@ -1000,7 +1019,7 @@ export function SongPreview({
                   data-testid="add-slide-card-btn"
                   onClick={handleAddSlide}
                   // One column (a phone): a slim row, not a whole empty slide.
-                  className="relative h-12 w-full overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground sm:aspect-video sm:h-auto"
+                  className="relative h-12 w-full self-end overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground sm:aspect-video sm:h-auto"
                 >
                   <span className="absolute inset-0 flex items-center justify-center gap-1.5">
                     <Plus className="size-4" />
@@ -1019,42 +1038,13 @@ export function SongPreview({
   return (
     <div ref={containerRef} className="flex flex-col gap-3">
       {interactive && (
-        <div
-          data-testid="chord-shortcut-legend"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-sky-500/25 bg-sky-500/10 px-3.5 py-2 text-xs text-sky-800 dark:text-sky-200"
-        >
-          <span className="font-medium text-sky-800 dark:text-sky-300">
-            Click or tap a word to put a chord over it &middot; Drag a chord to move it
-          </span>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-sky-800 dark:text-sky-200/80 [@media(pointer:coarse)]:hidden">
-            <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
-                1–7
-              </kbd>
-              Number chord
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
-                Tab
-              </kbd>
-              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
-                ←/→/↑/↓
-              </kbd>
-              Move
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
-                Enter
-              </kbd>
-              Custom / <code className="text-sky-800 dark:text-sky-300">6m</code> <code className="text-sky-800 dark:text-sky-300">1/3</code>
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <kbd className="rounded border border-sky-400/30 bg-sky-100 dark:bg-sky-950/60 px-1 py-0.5 font-mono text-[10px] text-sky-800 dark:text-sky-200">
-                ⌫
-              </kbd>
-              Remove
-            </span>
-          </div>
+        <div data-testid="chord-shortcut-legend" className="flex items-center gap-1.5 text-sm text-muted-foreground">
+          Click a word to add a chord. Drag a chord to move it.
+          {/* A touch screen has none of these keys. */}
+          <InfoTip label="Keys for chords" className="[@media(pointer:coarse)]:hidden">
+            With a word picked: <b>1</b> to <b>7</b> puts that chord of the key over it, <b>Tab</b> or the arrow keys go to
+            another word, <b>Enter</b> takes a chord you typed, and <b>Backspace</b> removes one.
+          </InfoTip>
         </div>
       )}
 
@@ -1072,7 +1062,7 @@ export function SongPreview({
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                  <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                     {run.label || "Intro"}
                   </span>
                   {isEditingThis ? (
@@ -1089,7 +1079,7 @@ export function SongPreview({
                           setEditingInst({ ...editingInst, label: e.target.value })
                         }
                         aria-label="Instrumental section type"
-                        className="h-7 rounded border border-input bg-background px-1.5 text-xs text-foreground"
+                        className="h-7 rounded border border-transparent bg-foreground/[0.06] px-1.5 text-xs text-foreground"
                       >
                         {INSTRUMENTAL_LABELS.map((lbl) => (
                           <option key={lbl} value={lbl}>
@@ -1106,7 +1096,7 @@ export function SongPreview({
                         placeholder="Chords or numbers (e.g. G D Em C or 1 5 6m 4)"
                         data-testid="instrumental-chords-input"
                         autoFocus
-                        className="h-7 w-56 rounded border border-input bg-background px-2 font-mono text-xs text-foreground"
+                        className="h-7 w-56 rounded border border-transparent bg-foreground/[0.06] px-2 font-mono text-xs text-foreground"
                       />
                       <button
                         type="submit"
@@ -1150,7 +1140,7 @@ export function SongPreview({
                         })
                       }
                       data-testid="edit-instrumental-btn"
-                      className="rounded px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                      className="rounded px-2 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                     >
                       Edit
                     </button>
@@ -1177,7 +1167,7 @@ export function SongPreview({
                 }}
                 className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2"
               >
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                   Add
                 </span>
                 <select
@@ -1186,7 +1176,7 @@ export function SongPreview({
                     setEditingInst({ ...editingInst, label: e.target.value })
                   }
                   aria-label="Instrumental section type"
-                  className="h-7 rounded border border-input bg-background px-1.5 text-xs text-foreground"
+                  className="h-7 rounded border border-transparent bg-foreground/[0.06] px-1.5 text-xs text-foreground"
                 >
                   {INSTRUMENTAL_LABELS.map((lbl) => (
                     <option key={lbl} value={lbl}>
@@ -1203,7 +1193,7 @@ export function SongPreview({
                   placeholder="Chords or numbers (e.g. G D Em C or 1 5 6m 4)"
                   data-testid="instrumental-chords-input"
                   autoFocus
-                  className="h-7 w-64 rounded border border-input bg-background px-2 font-mono text-xs text-foreground"
+                  className="h-7 w-64 rounded border border-transparent bg-foreground/[0.06] px-2 font-mono text-xs text-foreground"
                 />
                 <button
                   type="submit"
@@ -1233,7 +1223,7 @@ export function SongPreview({
                       text: "",
                     })
                   }
-                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2.5 py-1 text-[11px] text-muted-foreground transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300"
+                  className="inline-flex items-center gap-1 rounded-md border border-dashed border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-amber-500/40 hover:bg-amber-500/10 hover:text-amber-800 dark:hover:text-amber-300"
                 >
                   <Plus className="size-3" />
                   Add Intro chords
@@ -1267,11 +1257,11 @@ export function SongPreview({
           return (
             <div
               key={slide.id}
-              className="relative rounded-lg border border-border bg-muted/25 p-3.5 shadow-2xs"
+              className="relative rounded-lg bg-card p-3.5"
               data-testid="preview-slide"
             >
-              <div className="mb-2 flex items-center justify-between gap-2 border-b border-border/50 pb-1.5">
-                <div className={`text-xs font-semibold uppercase tracking-wider ${sectionLabelClass(slide.section.type)}`}>
+              <div className="mb-2 flex items-center justify-between gap-2 pb-1">
+                <div className="text-xs font-semibold text-muted-foreground first-letter:uppercase">
                   {sectionLabel(slide.section)}
                 </div>
                 <div className="flex flex-wrap items-center gap-1">
@@ -1347,8 +1337,8 @@ export function SongPreview({
                     data-testid="inline-chord-lyrics-textarea"
                     className="min-h-[96px] resize-y font-sans text-base leading-relaxed"
                   />
-                  <div className="text-[11px] text-muted-foreground">
-                    Done when finished<kbd className="ml-1 rounded border px-1 font-mono text-[10px]">Esc</kbd>. Chords stay attached to matching words.
+                  <div className="text-xs text-muted-foreground">
+                    Done when finished<kbd className="ml-1 rounded border px-1 font-mono text-xs">Esc</kbd>. Chords stay attached to matching words.
                   </div>
                 </div>
               ) : interactive ? (
@@ -1389,6 +1379,7 @@ export function SongPreview({
                     return (
                       <div key={li} className="group/line flex flex-wrap items-end gap-y-1" data-testid="chord-line">
                         {tokens.map((tok, wi) => {
+                          const over = badgeFits(tokens, wi, formatChordForDisplay);
                           const wordKey = `${i}-${li}-${wi}`;
                           const isOpen = activeWord?.wordKey === wordKey;
                           const ghostSuggestion = slideChordSuggestions.find((s) => {
@@ -1455,7 +1446,7 @@ export function SongPreview({
                                       : formatChordForDisplay(ghostSuggestion.chord)}
                                   </span>
                                   {isActiveGhost && (
-                                    <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-sans text-[9px] font-semibold text-amber-800 dark:text-amber-200">
+                                    <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-sans text-xs font-semibold text-amber-800 dark:text-amber-200">
                                       Tab
                                     </kbd>
                                   )}
@@ -1532,6 +1523,7 @@ export function SongPreview({
                                           : ""
                                       }`}
                                     >
+                                      <span className={cn("flex", over && si === tok.segments.length - 1 && "relative z-10 w-0")}>
                                       <span
                                         onPointerDown={
                                           seg.chord
@@ -1553,7 +1545,7 @@ export function SongPreview({
                                             : undefined
                                         }
                                         data-testid={seg.chord ? "chord-badge" : undefined}
-                                        className={`min-h-[1.3em] whitespace-pre text-sm font-bold leading-tight select-none ${
+                                        className={`min-h-[1.3em] shrink-0 whitespace-pre text-sm font-bold leading-tight select-none ${
                                           seg.chord
                                             ? `cursor-grab rounded px-1.5 text-white active:cursor-grabbing ${isDraggedTarget ? "ring-2 ring-white" : ""}`
                                             : si === 0 && !tok.primaryChord
@@ -1563,6 +1555,7 @@ export function SongPreview({
                                         style={seg.chord ? { backgroundColor: chordColor(seg.chord) } : undefined}
                                       >
                                         {displayedChord ?? (si === 0 && !tok.primaryChord ? "+" : "\u200b")}
+                                      </span>
                                       </span>
                                       <span className="inline-flex items-baseline whitespace-pre leading-snug">
                                         {Array.from(seg.text).map((ch, ci) => {
@@ -1614,7 +1607,8 @@ export function SongPreview({
                           data-slide-idx={i}
                           data-line-idx={li}
                           data-word-start={tailStart}
-                          className="relative ml-1 inline-flex items-end gap-1"
+                          // Empty, it takes no room: alone on a row of its own it left a gap in the words.
+                          className={cn("relative inline-flex items-end gap-1", trailingChords.length > 0 ? "ml-1" : "w-0 whitespace-nowrap")}
                         >
                           {trailingChords.map((tc, tci) => {
                             const itemKey = `${i}-${li}-tail-${tci}`;
@@ -1741,7 +1735,7 @@ export function SongPreview({
                         <Sparkles className="size-3.5 text-amber-700 dark:text-amber-400" />
                         <span className="font-medium">{slideLyricSuggestion.label}:</span>
                         {slideLyricSuggestion.lyricDiffPreview && (
-                          <span className="font-mono text-[11px] text-amber-800 dark:text-amber-300/90">
+                          <span className="font-mono text-xs text-amber-800 dark:text-amber-300/90">
                             &ldquo;{slideLyricSuggestion.lyricDiffPreview.from}&rdquo; &rarr; &ldquo;
                             {slideLyricSuggestion.lyricDiffPreview.to}&rdquo;
                           </span>
@@ -1750,11 +1744,11 @@ export function SongPreview({
                       <button
                         type="button"
                         onClick={() => onAcceptSuggestion?.(slideLyricSuggestion)}
-                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/35"
+                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/35"
                       >
                         Accept
                         {slideLyricSuggestion.id === activeSuggestionId && (
-                          <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-[9px]">Tab</kbd>
+                          <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-xs">Tab</kbd>
                         )}
                       </button>
                     </div>
@@ -1772,11 +1766,11 @@ export function SongPreview({
                       <button
                         type="button"
                         onClick={() => onAcceptSuggestion?.(slideSplitSuggestion)}
-                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/35"
+                        className="inline-flex items-center gap-1 rounded bg-amber-500/25 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200 hover:bg-amber-500/35"
                       >
                         Split slide
                         {slideSplitSuggestion.id === activeSuggestionId && (
-                          <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-[9px]">Tab</kbd>
+                          <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-xs">Tab</kbd>
                         )}
                       </button>
                     </div>
@@ -1794,7 +1788,7 @@ export function SongPreview({
                         className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded border border-amber-500/25 bg-amber-500/5 px-2.5 py-1.5"
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+                          <span className="text-xs font-semibold text-amber-700 dark:text-amber-400">
                             {run.label || "Instrumental"}
                           </span>
                           {isEditingThis ? (
@@ -1811,7 +1805,7 @@ export function SongPreview({
                                   setEditingInst({ ...editingInst, label: e.target.value })
                                 }
                                 aria-label="Instrumental section type"
-                                className="h-6 rounded border border-input bg-background px-1 text-xs text-foreground"
+                                className="h-6 rounded border border-transparent bg-foreground/[0.06] px-1 text-xs text-foreground"
                               >
                                 {INSTRUMENTAL_LABELS.map((lbl) => (
                                   <option key={lbl} value={lbl}>
@@ -1828,7 +1822,7 @@ export function SongPreview({
                                 placeholder="e.g. Em C G D or 6m 4 1 5"
                                 data-testid="instrumental-chords-input"
                                 autoFocus
-                                className="h-6 w-48 rounded border border-input bg-background px-2 font-mono text-xs text-foreground"
+                                className="h-6 w-48 rounded border border-transparent bg-foreground/[0.06] px-2 font-mono text-xs text-foreground"
                               />
                               <button
                                 type="submit"
@@ -1865,7 +1859,7 @@ export function SongPreview({
                                 })
                               }
                               data-testid="edit-instrumental-btn"
-                              className="rounded px-1.5 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
+                              className="rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
                             >
                               Edit
                             </button>
@@ -1899,7 +1893,7 @@ export function SongPreview({
                           setEditingInst({ ...editingInst, label: e.target.value })
                         }
                         aria-label="Instrumental section type"
-                        className="h-6 rounded border border-input bg-background px-1 text-xs text-foreground"
+                        className="h-6 rounded border border-transparent bg-foreground/[0.06] px-1 text-xs text-foreground"
                       >
                         {INSTRUMENTAL_LABELS.map((lbl) => (
                           <option key={lbl} value={lbl}>
@@ -1916,7 +1910,7 @@ export function SongPreview({
                         placeholder="Chords or numbers (e.g. Em C G D or 6m 4 1 5)"
                         data-testid="instrumental-chords-input"
                         autoFocus
-                        className="h-6 w-52 rounded border border-input bg-background px-2 font-mono text-xs text-foreground"
+                        className="h-6 w-52 rounded border border-transparent bg-foreground/[0.06] px-2 font-mono text-xs text-foreground"
                       />
                       <button
                         type="submit"

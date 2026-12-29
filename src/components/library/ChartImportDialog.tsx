@@ -143,7 +143,7 @@ export function ChartImportDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-6 max-sm:p-0" role="dialog" aria-modal="true" aria-label="Import songs">
       {/* The whole screen on a phone: the per-song table needs the width. */}
-      <div className="flex max-h-full w-full max-w-4xl flex-col rounded-lg border border-border bg-background shadow-2xl max-sm:h-full max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)]">
+      <div className="flex max-h-full w-full max-w-4xl flex-col rounded-lg bg-popover shadow-2xl max-sm:h-full max-sm:rounded-none max-sm:border-0 max-sm:pt-[env(safe-area-inset-top)]">
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <div>
             <div className="font-semibold">Import songs</div>
@@ -235,7 +235,7 @@ export function ChartImportDialog({
                     </td>
                     <td className="px-5 py-2 align-top max-sm:col-span-3 max-sm:p-0 max-sm:pt-1">
                       <select
-                        className="w-full min-w-32 rounded-md border border-input bg-background px-2 py-1 text-sm max-sm:h-11"
+                        className="w-full min-w-32 rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1 text-sm max-sm:h-11"
                         value={value}
                         onChange={(e) => {
                           const v = e.target.value;
@@ -365,7 +365,7 @@ function LeadSheetTable({
                 </td>
                 <td className="px-5 py-2 align-top">
                   <select
-                    className="w-full min-w-32 rounded-md border border-input bg-background px-2 py-1 text-sm"
+                    className="w-full min-w-32 rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1 text-sm"
                     value={value}
                     onChange={(e) => {
                       const v = e.target.value;

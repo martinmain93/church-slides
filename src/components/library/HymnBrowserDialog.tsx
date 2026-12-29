@@ -25,7 +25,7 @@ import { useToast } from "@/lib/toast";
 const STATUS_STYLE: Record<string, string> = {
   public_domain: "border-emerald-500/40 bg-emerald-500/10 text-emerald-400",
   public_domain_us: "border-amber-500/40 bg-amber-500/10 text-amber-400",
-  free_for_worship: "border-sky-500/40 bg-sky-500/10 text-sky-400",
+  free_for_worship: "border-transparent bg-muted text-foreground",
   check: "border-border bg-muted text-muted-foreground",
 };
 
@@ -112,7 +112,7 @@ export function HymnBrowserDialog({
       aria-modal="true"
       aria-label="Add hymns"
     >
-      <div className="flex h-full max-h-[720px] w-full max-w-5xl flex-col rounded-lg border border-border bg-background shadow-2xl">
+      <div className="flex h-full max-h-[720px] w-full max-w-5xl flex-col rounded-lg bg-popover shadow-2xl">
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-3">
           <div>
             <div className="font-semibold">Add hymns</div>
@@ -153,7 +153,7 @@ export function HymnBrowserDialog({
                   checked={everywhereOnly}
                   onChange={(e) => setEverywhereOnly(e.target.checked)}
                   aria-label="Only hymns that are public domain everywhere"
-                  className="size-3.5 accent-emerald-500"
+                  className="size-3.5 accent-primary"
                 />
                 Only hymns that are public domain everywhere
                 {everywhereOnly && hiddenCount > 0 && <span>({hiddenCount} more hidden)</span>}
@@ -222,7 +222,7 @@ export function HymnBrowserDialog({
                   )}
                   {detail && (
                     <>
-                      <div className="mt-2 space-y-1.5 rounded-md border border-border p-3 text-xs">
+                      <div className="mt-2 space-y-1.5 rounded-md bg-foreground/[0.05] p-3 text-xs">
                         <StatusBadge status={detail.status ?? "check"} label={detail.status_label ?? ""} />
                         <p>{detail.explanation}</p>
                         {detail.copyright && <p className="text-muted-foreground">{detail.copyright}</p>}
@@ -266,7 +266,7 @@ export function HymnBrowserDialog({
 function StatusBadge({ status, label }: { status: string; label: string }) {
   return (
     <span
-      className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-[11px] font-medium ${
+      className={`mt-1 inline-block rounded border px-1.5 py-0.5 text-xs font-medium ${
         STATUS_STYLE[status] ?? STATUS_STYLE.check
       }`}
     >
@@ -289,7 +289,7 @@ function SongText({ body, order }: { body: string; order: string }) {
       {order && <div className="text-xs text-muted-foreground">Sung as: {order}</div>}
       {sections.map((s, i) => (
         <div key={i}>
-          <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{s.label}</div>
+          <div className="text-xs font-medium text-muted-foreground">{s.label}</div>
           <p className="whitespace-pre-line text-sm leading-relaxed">{s.text}</p>
         </div>
       ))}

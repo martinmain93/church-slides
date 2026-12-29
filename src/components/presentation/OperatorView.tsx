@@ -53,7 +53,7 @@ import {
   X,
 } from "lucide-react";
 
-import { sectionLabel, type ParsedSlide, type SectionType } from "@/lib/parseSong";
+import { sectionLabel, type ParsedSlide } from "@/lib/parseSong";
 import { usePresentationController } from "@/lib/presentation/hook";
 import {
   addSlide as addSlideOp,
@@ -627,9 +627,9 @@ export function OperatorView({
         minSizes={[180, 320, 260]}
         storageKey="setlist_workspace_panels_v1"
       >
-        <div className="flex h-full min-h-0 flex-col bg-muted/20">
+        <div className="flex h-full min-h-0 flex-col bg-card">
           <div className="flex items-center justify-between border-b border-border px-3 py-2">
-            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <span className="text-xs font-semibold text-muted-foreground">
               Service
             </span>
             <span className="text-xs tabular-nums text-muted-foreground">
@@ -647,7 +647,7 @@ export function OperatorView({
               onRemoveSong={onRemoveSongAt}
             />
           </div>
-          <div className="border-t border-border bg-muted/20 p-2">
+          <div className="border-t border-border bg-card p-2">
             <Button
               variant={state.blankMode === "black" ? "default" : "outline"}
               onClick={() => actions.toggleBlank("black")}
@@ -996,7 +996,7 @@ function SortableMinimapRow({
           "group flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors",
           isDragging && "cursor-grabbing",
           active
-            ? "bg-accent font-semibold text-accent-foreground"
+            ? "bg-primary font-semibold text-primary-foreground"
             : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
         )}
       >
@@ -1012,7 +1012,7 @@ function SortableMinimapRow({
           <span className="min-w-0">
             <span className="block truncate">{title}</span>
             {maybe && (
-              <span className="block truncate text-[11px] font-normal text-muted-foreground/70">
+              <span className="block truncate text-xs font-normal text-muted-foreground/70">
                 Maybe: {maybe}
               </span>
             )}
@@ -1184,7 +1184,6 @@ const SongBlock = memo(function SongBlock({
                   look={look}
                   suggested={suggestedSlideIdx === navIdx ? suggestedTier : null}
                   sectionLabel={showSections ? sectionLabel(slide.section) : ""}
-                  sectionType={slide.section.type}
                   lyrics={slide.lyrics}
                   active={currentSlideIdx === navIdx}
                   onNavigate={() => onNavigate(itemIdx, navIdx)}
@@ -1200,7 +1199,7 @@ const SongBlock = memo(function SongBlock({
             <button
               type="button"
               onClick={() => onAddSlide(itemIdx)}
-              className="relative aspect-video w-full overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+              className="relative aspect-video w-full self-end overflow-hidden rounded-md border border-dashed border-border text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
             >
               <span className="absolute inset-0 flex items-center justify-center gap-1.5">
                 <Plus className="size-4" />
@@ -1232,7 +1231,7 @@ function BlankCard({
       }}
       data-slide-key={slideKey}
       data-testid="operator-blank-card"
-      className={`relative aspect-video w-full scroll-mt-12 scroll-mb-4 overflow-hidden rounded-md border bg-black/95 text-xs uppercase tracking-wider text-white/40 transition-[border-color,box-shadow] duration-150 ${
+      className={`relative aspect-video w-full self-end scroll-mt-12 scroll-mb-4 overflow-hidden rounded-md border bg-black/95 text-xs text-white/40 transition-[border-color,box-shadow] duration-150 ${
         active
           ? "border-primary ring-2 ring-primary"
           : "border-border hover:border-primary/50 hover:ring-1 hover:ring-primary/50"
@@ -1258,7 +1257,6 @@ function SlideThumb({
   look,
   suggested,
   sectionLabel,
-  sectionType,
   lyrics,
   active,
   onNavigate,
@@ -1274,7 +1272,6 @@ function SlideThumb({
   look: DisplayLook;
   suggested: "next" | "place" | null;
   sectionLabel: string;
-  sectionType: SectionType;
   lyrics: string;
   active: boolean;
   onNavigate: () => void;
@@ -1313,7 +1310,6 @@ function SlideThumb({
       sortableId={id}
       look={look}
       sectionLabel={sectionLabel}
-      sectionType={sectionType}
       lyrics={lyrics}
       emptyText="(blank)"
       selected={active}

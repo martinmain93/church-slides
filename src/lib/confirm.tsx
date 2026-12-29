@@ -142,7 +142,7 @@ function ConfirmDialog({
       }}
     >
       <div
-        className="w-full max-w-sm rounded-lg border border-border bg-card p-5 shadow-2xl"
+        className="w-full max-w-sm rounded-lg bg-popover p-5 shadow-2xl"
         role="document"
       >
         {request.title && (

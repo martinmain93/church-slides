@@ -15,7 +15,7 @@ Church Slides is free, and you don't need an account. A few hymns come with it, 
 2. It asks a few things the first time. You can press **Skip** on the audio setup for now.
 3. Connect the projector or TV to this computer. In this help, we call it the slides computer.
 4. Press **New service**. In the search box on the right, type `amazing grace`, and press the + beside the song. It turns into a tick.
-5. Press **Start service**. The slides go to the projector, and the controls stay in front of you.
+5. Press **Start service**. The slides go to the projector, and the controls stay on your own screen.
 6. The projector starts blank. Press the right arrow key for the first words, and again for each slide. The left arrow goes back.
 7. When you're finished, press **Stop presenting**.
 

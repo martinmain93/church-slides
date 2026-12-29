@@ -36,6 +36,8 @@ export interface Glide {
   words?: boolean;
   onHand: () => void;
   onReached: () => void;
+  /** Back to what's being sung, asked for by hand. */
+  onFollow?: () => void;
   /** What the page did, for a practice that's being recorded. */
   log?: (event: object) => void;
 }

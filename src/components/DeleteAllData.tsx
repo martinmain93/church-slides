@@ -63,7 +63,7 @@ function Dialog({ children, onCancel }: { children: React.ReactNode; onCancel: (
       aria-labelledby="delete-all-title"
       onClick={(e) => e.target === e.currentTarget && onCancel()}
     >
-      <div className="w-full max-w-sm rounded-lg border border-border bg-card p-5 shadow-2xl">{children}</div>
+      <div className="w-full max-w-sm rounded-lg bg-popover p-5 shadow-2xl">{children}</div>
     </div>
   );
 }
@@ -82,7 +82,7 @@ function Choose({
   const option = (pick: "device" | "account", title: string, detail: string) => (
     <button
       type="button"
-      className="flex min-h-11 w-full flex-col items-start gap-0.5 rounded-md border border-border px-3 py-2 text-left hover:bg-muted"
+      className="flex min-h-11 w-full flex-col items-start gap-0.5 rounded-md bg-foreground/[0.05] px-3 py-2 text-left hover:bg-muted"
       onClick={() => onPick(pick)}
       data-testid={`delete-all-${pick}`}
     >

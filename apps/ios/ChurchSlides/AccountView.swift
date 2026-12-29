@@ -194,8 +194,8 @@ struct AccountView: View {
         switch role {
         case "owner": "Owner"
         case "admin": "Admin"
-        case "operator": "Runs services"
-        case "set_leader": "Plans services"
+        case "operator": "Operator"
+        case "set_leader": "Worship leader"
         default: "Member"
         }
     }

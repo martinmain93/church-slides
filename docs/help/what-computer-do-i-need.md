@@ -24,5 +24,5 @@ Open the Apple menu and choose "About This Mac". "Chip" followed by "Apple" mean
 :::
 
 :::details[Technical details]
-The AI's speech model runs on the graphics part of Apple's chips. The app downloads it once, about 2.2 GB, and then it works offline. Settings, then **AI**, shows what's ready under **What live AI needs on this computer**. The Intel version of the app can't use that chip, even on a Mac that has one, so download the right one.
+The AI's speech model needs an Apple chip. The app downloads it once, about 2.2 GB, and then it works offline. **Settings**, then **AI**, shows what's ready under **What live AI needs on this computer**. The Intel version of the app can't use that chip, even on a Mac that has one, so download the right one.
 :::

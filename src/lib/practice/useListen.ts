@@ -39,6 +39,8 @@ export interface Listen {
   tap: () => void;
   onHand: () => void;
   onReached: () => void;
+  /** Back to following, and never off: `tap` when it's not following. */
+  onFollow: () => void;
 }
 
 export function practiceSongs(songs: BandSong[]): PracticeSong[] {
@@ -198,10 +200,14 @@ export function useListen({
     setFollowing(true);
   }, []);
 
+  const onFollow = () => {
+    if (!latest.current.following) tap();
+  };
+
   const song = songs[songIdx];
   const heard = song && state !== "off" ? heardKeys[song.itemId] : undefined;
   // Once another key is picked, or the chart fixed, what was heard before says nothing.
   const playedShift = heard && heard.shown === song!.transpose && heard.chords === now.chords[songIdx] ? heard.shift : null;
 
-  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, words: heardWords, playedShift, recorded, log, tap, onHand, onReached };
+  return { state, problem, following, track: track?.itemIdx === songIdx ? track : null, words: heardWords, playedShift, recorded, log, tap, onHand, onReached, onFollow };
 }

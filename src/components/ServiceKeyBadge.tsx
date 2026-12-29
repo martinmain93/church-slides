@@ -69,10 +69,10 @@ export function ServiceKeyBadge({
         title={title}
         data-testid="service-key"
         className={cn(
-          "relative flex shrink-0 self-center rounded-full focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+          "relative flex shrink-0 self-center rounded-md hover:bg-foreground/10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
           // On touch, a 44px target around a small badge.
           "[@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:-inset-2.5 [@media(pointer:coarse)]:before:content-['']",
-          changed && "ring-2 ring-foreground/70 ring-offset-1 ring-offset-background",
+          changed && "underline decoration-primary decoration-2 underline-offset-4",
         )}
       >
         {shown ? (
@@ -82,7 +82,7 @@ export function ServiceKeyBadge({
             className={cn(
               // Hidden until the row is hovered: most songs without a chart never need a key.
               // On a touch screen, where nothing hovers, it always shows.
-              "inline-flex items-center justify-center rounded-full border border-dashed border-muted-foreground/50 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-hover/song:opacity-100 [@media(hover:none)]:opacity-100",
+              "inline-flex items-center justify-center text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-hover/song:opacity-100 [@media(hover:none)]:opacity-100",
               className,
             )}
           >

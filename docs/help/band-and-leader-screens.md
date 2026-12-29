@@ -10,7 +10,7 @@ covers:
 1. On the slides computer, open the service.
 2. Open "⋯" at the top and choose **Band screens…**.
 3. Press **Turn on band screens**. If the computer asks about incoming connections, allow it.
-4. Scan the **Band** code with each phone or tablet. They need to be on the same Wi-Fi. If one [won't connect](a-tablet-will-not-connect.md), it's usually on another.
+4. Scan the **Band** code with each phone or tablet. They need to be on the same Wi-Fi. If one [won't connect](a-tablet-will-not-connect.md), it's probably on a different Wi-Fi.
 
 The songs show as soon as the service starts. A tablet shows the whole song in columns, with the part being sung marked. A phone scrolls instead.
 
@@ -27,7 +27,7 @@ A part that's sung again is written once. The order along the top shows which ti
 :::
 
 :::details[Links that work from anywhere]
-If the computer is signed in to an organization, the same panel makes band links once the service has started. You can also make them in **Settings**, then **Account**, then **Team**, or in the web app under **Account**. A device opens its link once, and follows every service after that, on any internet connection. It follows services from the organization's library, not this computer's own songs.
+You need to be signed in to an organization. Open **Settings**, then **Account**, then **Team**, or **Account** in the web app. Press **Band link**, or **Leader link** for whoever leads, and send it to them. They open it once, and it follows every service after that, on any internet connection. It only follows services in the organization's library.
 :::
 
 :::details[Use a monitor plugged into the computer]

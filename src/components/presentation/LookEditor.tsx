@@ -91,7 +91,7 @@ export function LookDialog({
         if (ev.target === ev.currentTarget) onClose();
       }}
     >
-      <div className="flex max-h-full w-full max-w-xl flex-col overflow-y-auto rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="flex max-h-full w-full max-w-xl flex-col overflow-y-auto rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <h2 id="display-look-title" className="text-base font-semibold">
           {title}
         </h2>
@@ -260,12 +260,12 @@ export function LookControls({
           type="button"
           aria-expanded={textOpen}
           onClick={() => setTextOpen((open) => !open)}
-          className="flex w-full items-center gap-1.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:text-foreground"
+          className="flex w-full items-center gap-1.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
         >
           <ChevronRight className={cn("size-3.5 transition-transform", textOpen && "rotate-90")} />
           Size and spacing
           {!textOpen && changed && (
-            <span className="ml-1 truncate normal-case tracking-normal text-primary">· {changed}</span>
+            <span className="ml-1 truncate normal-case tracking-normal">· {changed}</span>
           )}
         </button>
         {textOpen && (
@@ -409,7 +409,7 @@ function LookSlider({
           className="look-slider absolute inset-0 z-20 h-6 w-full"
         />
       </div>
-      <div className="mt-0.5 flex justify-between text-[10px] text-muted-foreground">
+      <div className="mt-0.5 flex justify-between text-xs text-muted-foreground">
         <span>{ends[0]}</span>
         <span>{ends[1]}</span>
       </div>
@@ -420,7 +420,7 @@ function LookSlider({
 export function Section({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section className="mb-4">
-      <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">
         {label}
       </h3>
       {children}

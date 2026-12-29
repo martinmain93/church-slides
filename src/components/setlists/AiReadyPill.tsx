@@ -81,7 +81,7 @@ function useAudioChosen(): boolean {
 }
 
 const PILL =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium transition-colors";
+  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors";
 
 export function AiReadyPill({ className }: { className?: string }) {
   const enabled = useAiEnabled();
@@ -111,7 +111,7 @@ export function AiReadyPill({ className }: { className?: string }) {
         onClick={() => setAiEnabled(true)}
         className={cn(
           PILL,
-          "border-violet-400/60 bg-violet-500/15 text-violet-700 hover:bg-violet-500/30 dark:text-violet-100",
+          "border-transparent bg-muted text-foreground hover:bg-foreground/20",
           className,
         )}
         title="The AI is off — services run by hand. Click to let the AI follow the singing and change the slides."

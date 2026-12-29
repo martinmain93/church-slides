@@ -8,7 +8,7 @@ covers:
   - src-tauri/src/band.rs
 ---
 
-1. Check that the tablet and the slides computer are on the same Wi-Fi. Mobile data won't do.
+1. Check that the tablet and the slides computer are on the same Wi-Fi. Mobile data doesn't work here.
 2. Check it isn't the guest Wi-Fi. Guest networks often stop devices from reaching each other.
 3. On the slides computer, open "⋯" at the top, choose **Band screens…**, and scan the code again.
 4. If the panel offers to try another network address, press that and scan again.

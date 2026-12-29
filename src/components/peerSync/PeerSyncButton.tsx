@@ -240,7 +240,7 @@ export function PeerSyncButton({
           <Radio className="size-4" />
           Nearby
           {peers.length > 0 && (
-            <span className="ml-1 rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{peers.length}</span>
+            <span className="ml-1 rounded-full bg-primary px-1.5 text-xs font-semibold text-primary-foreground">{peers.length}</span>
           )}
           {waiting > 0 && (
             <span className="ml-1 size-2 rounded-full bg-amber-500" aria-label={`${waiting} waiting`} data-testid="peer-waiting" />
@@ -261,7 +261,7 @@ export function PeerSyncButton({
               <div className="font-medium">Services on {flow.peer.name}</div>
               <button
                 type="button"
-                className="flex w-full items-baseline gap-2 rounded border border-border px-3 py-2 text-left hover:bg-muted disabled:opacity-50"
+                className="flex w-full items-baseline gap-2 rounded bg-foreground/[0.05] px-3 py-2 text-left hover:bg-muted disabled:opacity-50"
                 disabled={busy !== null}
                 onClick={() => void pickLibrary(flow.peer)}
                 data-testid="peer-get-library"
@@ -278,7 +278,7 @@ export function PeerSyncButton({
               ) : flow.setlists.length === 0 ? (
                 <div className="text-muted-foreground">No services there yet.</div>
               ) : (
-                <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded border border-border">
+                <ul className="max-h-72 divide-y divide-border overflow-y-auto rounded bg-foreground/[0.05]">
                   {flow.setlists.map((s) => (
                     <li key={s.id}>
                       <button
@@ -391,7 +391,7 @@ export function PeerSyncButton({
                       onChange={(e) => setAddress(e.target.value)}
                       placeholder="192.168.1.20"
                       aria-label="Other computer's address"
-                      className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1 font-mono text-sm text-foreground"
+                      className="min-w-0 flex-1 rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1 font-mono text-sm text-foreground"
                     />
                     <Button type="submit" size="sm" variant="outline" className="h-8" disabled={!address.trim() || busy !== null}>
                       Connect

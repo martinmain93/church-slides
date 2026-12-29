@@ -8,7 +8,7 @@ import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 
 /** Finger-sized on a phone (the web app). */
-const selectClass = "h-8 max-sm:h-11 rounded-md border border-border bg-background px-2 text-sm";
+const selectClass = "h-8 max-sm:h-11 rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm";
 
 /**
  * One organization's team, opened from Settings → Account: who's in it and
@@ -209,7 +209,7 @@ export function OrganizationTeam({
   }
 
   return (
-    <div className="space-y-3 rounded-md border border-border p-3">
+    <div className="space-y-3 rounded-md bg-foreground/[0.05] p-3">
       {members === null ? (
         <p className="text-xs text-muted-foreground">Loading the team…</p>
       ) : (
@@ -217,8 +217,8 @@ export function OrganizationTeam({
           {members.map((m) => {
             const editable = manage && m.role !== "owner" && m.userId !== myUserId;
             return (
-              <li key={m.userId} className="flex items-center justify-between gap-3">
-                <div className="min-w-0">
+              <li key={m.userId} className="flex items-center justify-between gap-x-3 gap-y-1 max-sm:flex-wrap">
+                <div className={`min-w-0 ${editable ? "max-sm:basis-full" : ""}`}>
                   <p className="truncate">
                     {m.displayName ?? m.email}
                     {m.userId === myUserId && <span className="text-muted-foreground"> (you)</span>}
@@ -226,7 +226,7 @@ export function OrganizationTeam({
                   {manage && m.displayName && m.email && <p className="truncate text-xs text-muted-foreground">{m.email}</p>}
                 </div>
                 {editable ? (
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-between">
                     <select
                       aria-label={`Role for ${m.displayName ?? m.email}`}
                       value={m.role}
@@ -251,12 +251,12 @@ export function OrganizationTeam({
             );
           })}
           {pending?.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="break-all">{p.email}</p>
-                <p className="text-xs text-muted-foreground">Hasn&apos;t joined yet: signing in with this address joins them</p>
+            <li key={p.id} className="flex items-center justify-between gap-x-3 gap-y-1 max-sm:flex-wrap">
+              <div className="min-w-0 max-sm:basis-full">
+                <p className="truncate" title={p.email}>{p.email}</p>
+                <p className="text-xs text-muted-foreground">Hasn&apos;t joined yet</p>
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-between">
                 <select
                   aria-label={`Role for ${p.email}`}
                   value={p.role}
@@ -296,7 +296,7 @@ export function OrganizationTeam({
                 autoComplete="off"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="h-8 min-w-40 flex-1 max-sm:h-11 max-sm:basis-full rounded-md border border-border bg-background px-2 text-sm"
+                className="h-8 min-w-40 flex-1 max-sm:h-11 max-sm:basis-full rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm"
               />
             )}
             <select
@@ -335,7 +335,7 @@ export function OrganizationTeam({
                   aria-label="Invite link"
                   value={inviteUrl}
                   onFocus={(e) => e.currentTarget.select()}
-                  className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs"
+                  className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-foreground/[0.06] px-2 font-mono text-xs"
                 />
                 <Button type="button" size="sm" onClick={() => void copy(inviteUrl)}>
                   Copy

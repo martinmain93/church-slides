@@ -76,7 +76,7 @@ export function ChordPaletteBar({
               <button
                 type="button"
                 onClick={() => { setPickingKey(false); onUseNumbers?.(); }}
-                className="h-8 rounded border border-border px-2 text-sm font-medium"
+                className="h-8 rounded bg-foreground/[0.05] px-2 hover:bg-foreground/[0.1] transition-colors text-sm font-medium"
               >
                 Numbers
               </button>
@@ -95,7 +95,7 @@ export function ChordPaletteBar({
           )}
         </div>
       )}
-      <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted-foreground">
+      <div className="mb-1.5 flex items-center justify-between text-xs text-muted-foreground">
         <span>
           Chord on <strong className="text-foreground">“{wordLabel}”</strong>
         </span>
@@ -137,7 +137,7 @@ export function ChordPaletteBar({
                 </button>
               )}
               {expanded && (
-                <button type="button" onClick={() => setOpen(null)} className="text-[10px] text-muted-foreground">
+                <button type="button" onClick={() => setOpen(null)} className="text-xs text-muted-foreground">
                   Close
                 </button>
               )}
@@ -163,10 +163,10 @@ export function ChordPaletteBar({
           onChange={(e) => setCustomChord(e.target.value)}
           placeholder="Type a chord, or a number like 4"
           data-testid="chord-custom-input"
-          className="h-8 w-full rounded border border-input bg-background px-2 font-mono text-sm focus:outline-none focus:ring-1 focus:ring-ring"
+          className="h-8 w-full rounded border border-transparent bg-foreground/[0.06] px-2 font-mono text-sm focus:outline-none focus:ring-1 focus:ring-ring"
         />
         {resolvedCustomPreview && resolvedCustomPreview.resolved.toLowerCase() !== customChord.trim().toLowerCase() && (
-          <div data-testid="nashville-preview" className="px-1 text-[10px] text-sky-700 dark:text-sky-400">
+          <div data-testid="nashville-preview" className="px-1 text-xs text-sky-700 dark:text-sky-400">
             Number <strong className="font-mono">{customChord.trim()}</strong> → <strong className="font-mono">{resolvedCustomPreview.resolved}</strong>
             <span className="ml-1 font-mono text-muted-foreground">({resolvedCustomPreview.nash})</span>
           </div>
@@ -211,7 +211,7 @@ function ChordKey({
       style={{ backgroundColor: chordColor(symbol) }}
     >
       <span>{primary}</span>
-      {showOther && <span className="text-[10px] font-normal opacity-80">{secondary}</span>}
+      {showOther && <span className="text-xs font-normal opacity-80">{secondary}</span>}
     </button>
   );
 }

@@ -11,6 +11,7 @@ import { KeyBadge } from "@/components/KeyBadge";
 import { isMinorKey, KeyPopover, KeyRangeChoices, PlayedInLine, WrittenKeyChoices } from "@/components/KeyPicker";
 import type { SongKeys } from "@/core/songKeys";
 import { useLibrary, useLibraryVersion } from "@/library/context";
+import { InfoTip } from "@/components/ui/InfoTip";
 import { useToast } from "@/lib/toast";
 
 /** "Chords written in G": relabels the chart. */
@@ -30,7 +31,7 @@ export function WrittenKeyButton({ value, onChange }: { value: string | null; on
         title="The key the chords are written in. Changing it moves no chords; use Transpose for that."
         className="inline-flex h-7 items-center gap-1.5 rounded border border-input bg-background px-2 py-1 text-xs font-medium text-foreground transition-colors hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
-        {value ? <KeyBadge songKey={value} className="size-6 text-[11px]" /> : <span className="px-1 text-muted-foreground">Key</span>}
+        {value ? <KeyBadge songKey={value} className="size-6 text-xs" /> : <span className="px-1 text-muted-foreground">Key</span>}
         <ChevronDown className="size-3.5 text-muted-foreground" />
       </button>
       {anchor && (
@@ -60,7 +61,7 @@ export function TransposeButton({ from, onTranspose }: { from: string; onTranspo
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         data-testid="transpose-to"
-        className="h-6 rounded px-1.5 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="h-6 rounded px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
         title="Move every chord to another key"
       >
         Transpose…
@@ -124,6 +125,11 @@ export function SongKeysLine({ songId, writtenKey, canEdit }: { songId: string; 
             "Add keys that work"
           )}
         </button>
+      )}
+      {canEdit && (
+        <InfoTip label="About keys that work" className="-ml-2">
+          The keys that suit the people who lead this song. You can still pick any other key.
+        </InfoTip>
       )}
       {anchor && (
         <KeyPopover anchor={anchor} onClose={close} label="Keys that work">

@@ -135,7 +135,7 @@ export function UpdatePrompt({ held }: { held: boolean }) {
       aria-labelledby="update-title"
       data-testid="update-prompt"
     >
-      <div className="w-full max-w-md rounded-lg border border-border bg-background p-5 shadow-2xl">
+      <div className="w-full max-w-md rounded-lg bg-popover p-5 shadow-2xl">
         {phase.kind === "checking" && (
           <>
             <Title icon={<RotateCw className="size-5 animate-spin" />}>Checking for updates…</Title>

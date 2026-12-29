@@ -60,7 +60,7 @@ export function LibrarySwitcher({ onSwitched, sync }: { onSwitched: () => void; 
             setBusy(false);
           }
         }}
-        className="h-8 w-full truncate rounded-md border border-input bg-background px-2 text-sm font-medium"
+        className="h-8 w-full truncate rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm font-medium"
         data-testid="library-switcher"
       >
         {libraries.map((l) => (

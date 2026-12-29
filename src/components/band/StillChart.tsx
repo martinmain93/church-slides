@@ -52,9 +52,14 @@ export function useLargeScreen(): boolean {
   return large;
 }
 
+/** The listener often takes back a word or two. Only a slide it goes back to
+ * for this long is gone back to, or the page would turn back and forth. */
+const BACK_MS = 1_000;
+
 /** The slide Listen says is being sung, and whether words are heard there now. */
 export function useSungSlide(song: BandSong | undefined, glide: Glide | undefined): { slide: number; words: boolean } | null {
-  const [sung, setSung] = useState<{ slide: number; words: boolean } | null>(null);
+  const [sung, setSung] = useState<{ itemId: string; slide: number; words: boolean } | null>(null);
+  const behindSince = useRef<number | null>(null);
   const lines = useMemo(
     () =>
       song
@@ -66,19 +71,36 @@ export function useSungSlide(song: BandSong | undefined, glide: Glide | undefine
   );
   const track = glide?.track ?? null;
   const words = glide?.words ?? false;
+  const itemId = song?.itemId;
+  const at = useRef(sung);
   useEffect(() => {
-    if (!track) return setSung(null);
+    const say = (next: typeof sung) => {
+      if (next?.itemId === at.current?.itemId && next?.slide === at.current?.slide && next?.words === at.current?.words) return;
+      at.current = next;
+      setSung(next);
+    };
+    if (!track || itemId === undefined) {
+      behindSince.current = null;
+      return say(null);
+    }
     const look = () => {
+      const was = at.current?.itemId === itemId ? at.current : null;
       // No words heard: it stands where it was.
-      if (!words) return setSung((s) => (s?.words ? { ...s, words: false } : s));
+      if (!words) return say(was && { ...was, words: false });
       const slide = sungLine(lines, trackWordAt(track, Date.now()), track.limit)?.slide;
-      if (slide !== undefined) setSung((s) => (s?.slide === slide && s.words ? s : { slide, words: true }));
+      if (slide === undefined) return;
+      if (was && slide < was.slide && !track.jump) {
+        behindSince.current ??= steadyNow();
+        if (steadyNow() - behindSince.current < BACK_MS) return say({ ...was, words: true });
+      }
+      behindSince.current = null;
+      say({ itemId, slide, words: true });
     };
     look();
     const t = setInterval(look, TRACK_MS);
     return () => clearInterval(t);
-  }, [track, words, lines]);
-  return sung;
+  }, [track, words, lines, itemId]);
+  return sung?.itemId === itemId ? sung : null;
 }
 
 interface Place {
@@ -103,8 +125,9 @@ export function StillChart({
   before,
   after,
   onSong,
-  back,
-  trouble,
+  goBack,
+  badge,
+  log,
   controls,
   onControlsGone,
   hold = false,
@@ -130,10 +153,12 @@ export function StillChart({
   before?: string;
   after?: string;
   onSong: (itemId: string) => void;
-  /** Turned to another song while the service is on this one: the way back. */
-  back?: { title: string; go: () => void };
+  /** Turned away from what's being sung by hand: the way back to it. */
+  goBack?: { label: string; go: () => void };
   /** Shown while it matters: the connection is down. */
-  trouble?: ReactNode;
+  badge?: ReactNode;
+  /** What the page did, for a practice that's being recorded. */
+  log?: (event: object) => void;
   controls: ReactNode;
   onControlsGone?: () => void;
   /** Keep the controls up: something in them needs an answer. */
@@ -141,12 +166,14 @@ export function StillChart({
   /** Over the chart (the key you're playing in). */
   children?: ReactNode;
 }) {
-  const still = useMemo(() => stillSong(song, showChords), [song, showChords]);
+  // The operator sends the whole set again for any change to it: a song that
+  // reads the same is the same, and isn't measured again.
+  const still = useSame(useMemo(() => stillSong(song, showChords), [song, showChords]));
   const area = useRef<HTMLDivElement | null>(null);
   const measurer = useRef<HTMLDivElement | null>(null);
   const shownKey = song.chart?.key ? transposeKey(song.chart.key, shift) : null;
   const parts = useMemo(() => still.parts.map((p) => ({ ...p, lines: transposeLines(p.lines, shift, shownKey) })), [still, shift, shownKey]);
-  const fit = useFit(area, measurer, parts, scale);
+  const fit = useFit(area, measurer, parts, scale, showChords);
 
   // --- which page ---
   const [place, setPlace] = useState<Place & { end?: boolean }>({ itemId: song.itemId, part: 0, line: 0 });
@@ -176,6 +203,7 @@ export function StillChart({
   const canBack = page > 0 || before !== undefined;
   const canOn = page < pages.length - 1 || after !== undefined;
   const turn = (by: 1 | -1) => {
+    log?.({ type: "page", page: page + by, by: "hand" });
     const to = pages[page + by]?.[0]?.[0];
     if (to) {
       setPlace({ itemId: song.itemId, part: to.part, line: to.from });
@@ -200,7 +228,7 @@ export function StillChart({
     setShown(false);
     // A button that was tapped still has the keys: a pedal mustn't press it, unseen.
     const on = document.activeElement;
-    if (on instanceof HTMLElement && overlay.current?.contains(on) && !focusShown(on)) on.blur();
+    if (on instanceof HTMLElement && overlay.current?.contains(on)) on.blur();
     gone.current?.();
   }, []);
   useEffect(() => {
@@ -209,8 +237,11 @@ export function StillChart({
   useEffect(() => {
     if (!shown || hold) return;
     const t = setInterval(() => {
-      // A menu that's open is being read.
-      if (!overlay.current?.querySelector("[aria-expanded=true]")) hide();
+      // A menu that's open is being read, and a keyboard is still in there.
+      const el = overlay.current;
+      const on = document.activeElement;
+      if (el?.querySelector("[aria-expanded=true]") || (on && el?.contains(on) && focusShown(on))) return;
+      hide();
     }, CONTROLS_MS);
     return () => clearInterval(t);
   }, [shown, hold, touched, hide]);
@@ -237,25 +268,45 @@ export function StillChart({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // The first part on the page that has words, for Listen to begin from.
-  const reading = page === 0 ? 0 : still.slides.findIndex((s) => s !== null && still.order[s.at] === pages[page]?.[0]?.[0]?.part);
+  // The first slide on the page, for Listen to begin from.
+  const reading =
+    page === 0
+      ? 0
+      : ((pages[page] ?? [])
+          .flat()
+          .map((p) => still.slides.findIndex((s) => s !== null && still.order[s.at] === p.part && s.line >= p.from))
+          .find((i) => i >= 0) ?? 0);
   const singing = marked && now && place.itemId === song.itemId ? now.at : null;
   const singingPart = singing === null ? null : still.order[singing]!;
+  const sungSlide = singing === null ? null : slide;
+  const logged = useRef<number | null>(null);
+  useEffect(() => {
+    if (!log || logged.current === sungSlide) return;
+    logged.current = sungSlide;
+    log({ type: "bar", on: sungSlide !== null, slide: sungSlide });
+  }, [log, sungSlide]);
   const keyText = songKey && (capo ? `capo ${capo}: ${transposeKey(songKey, -capo)} shapes` : null);
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="still-chart" data-still-slide={Math.max(0, reading)}>
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="still-chart" data-still-slide={reading}>
       <div className="flex items-baseline gap-4 px-5 pb-1 pt-3 text-[clamp(16px,2.2vmin,28px)]" onClick={onMiddle}>
         <h1 className="max-w-[40%] shrink-0 truncate text-[1.25em] font-semibold leading-tight">{song.title}</h1>
         <Order still={still} at={singing} />
-        {pages.length > 1 && (
-          <span className="shrink-0 text-[0.9em] text-muted-foreground" data-testid="page-number" aria-label={`Page ${page + 1} of ${pages.length}`}>
+        {/* Its room is always kept: the text is fitted to what's left. */}
+        <span
+          className={`w-[2em] shrink-0 text-right text-[0.875em] text-muted-foreground ${pages.length > 1 ? "" : "invisible"}`}
+          data-testid={pages.length > 1 ? "page-number" : undefined}
+        >
+          <span aria-hidden>
             {page + 1}/{pages.length}
           </span>
-        )}
+          <span className="sr-only">
+            Page {page + 1} of {pages.length}
+          </span>
+        </span>
         {songKey && showChords && (
           <span className="shrink-0 text-right">
-            {keyText && <span className="mr-2 text-[0.9em] text-muted-foreground">{keyText}</span>}
+            {keyText && <span className="mr-2 text-[0.875em] text-muted-foreground">{keyText}</span>}
             <span className="text-[1.25em] font-bold">{songKey}</span>
           </span>
         )}
@@ -290,15 +341,15 @@ export function StillChart({
       {canBack && <Edge side="left" shown={shown} label={page > 0 ? "Previous page" : "Previous song"} onTurn={() => turn(-1)} />}
       {canOn && <Edge side="right" shown={shown} label={page < pages.length - 1 ? "Next page" : "Next song"} onTurn={() => turn(1)} />}
       {/* Over the chart, not in a row of their own: the text never moves for them. */}
-      {trouble && <div className="absolute bottom-2 left-5 z-10 rounded-full bg-background px-2 py-1">{trouble}</div>}
-      {back && (
+      {badge && <div className="absolute bottom-2 left-5 z-10 rounded-full bg-background px-2 py-1 text-xs text-muted-foreground">{badge}</div>}
+      {goBack && (
         <button
           type="button"
-          className="absolute bottom-3 left-1/2 z-10 min-h-11 max-w-[60%] -translate-x-1/2 truncate rounded-full border border-border bg-background px-4 text-sm font-medium shadow-lg dark:bg-muted"
-          onClick={back.go}
-          data-testid="back-to-live"
+          className="absolute bottom-3 right-5 z-10 min-h-11 max-w-[45%] truncate rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-lg"
+          onClick={goBack.go}
+          data-testid="go-back"
         >
-          Back to {back.title}
+          {goBack.label}
         </button>
       )}
       {children}
@@ -307,12 +358,18 @@ export function StillChart({
         className={`absolute inset-x-0 top-0 z-20 max-h-full overflow-y-auto bg-background transition-opacity duration-150 ${shown ? "" : "pointer-events-none opacity-0"}`}
         data-testid="chart-controls"
         data-shown={shown || undefined}
-        onFocus={() => {
+        // By a keyboard, not put there for one (the key chip, once answered).
+        onFocus={(e) => {
+          if (!focusShown(e.target)) return;
           setShown(true);
           touch();
         }}
         onPointerDown={touch}
-        onKeyDown={touch}
+        onKeyDown={(e) => {
+          if (["PageDown", "PageUp"].includes(e.key) || e.key.startsWith("Arrow")) return;
+          setShown(true);
+          touch();
+        }}
         onScroll={touch}
         onClickCapture={(e) => {
           if (e.detail > 0 && steadyNow() - shownAt.current < APPEAR_MS) {
@@ -329,6 +386,7 @@ export function StillChart({
 
 /** V1 C V2 C: what's played when, with where it is now. */
 function Order({ still, at }: { still: StillSong; at: number | null }) {
+  if (!still.named) return <span className="flex-1" />;
   return (
     <ol className="flex min-w-0 flex-1 flex-wrap gap-x-0.5 text-muted-foreground" aria-label="Order" data-testid="chart-order">
       {still.order.map((p, i) => (
@@ -336,7 +394,8 @@ function Order({ still, at }: { still: StillSong; at: number | null }) {
           key={i}
           aria-current={i === at ? "true" : undefined}
           aria-label={still.parts[p]!.label}
-          className={`rounded px-1.5 ${i === at ? "bg-emerald-500/20 font-semibold text-foreground" : ""}`}
+          // Not bolder: a wider order could take another row, and the chart would shrink.
+          className={`rounded px-1.5 ${i === at ? "bg-emerald-500/20 text-foreground" : ""}`}
         >
           {still.parts[p]!.short}
         </li>
@@ -350,16 +409,16 @@ function Part({ part, from, to, showChords, singing = false }: { part: StillPart
     <section
       data-size-part
       data-singing={singing || undefined}
-      aria-label={part.label}
+      aria-label={part.label || undefined}
       className="relative leading-snug before:absolute before:-left-2.5 before:inset-y-0 before:w-[3px] before:rounded-full before:bg-emerald-500 before:opacity-0 before:transition-opacity before:content-[''] data-[singing]:before:opacity-100"
     >
-      <div data-size-head className="pb-[0.15em] text-[0.75em] font-semibold text-muted-foreground">
+      <div data-size-head className={part.label ? "pb-[0.15em] text-[0.875em] font-semibold text-muted-foreground" : ""}>
         {part.label}
-        {from > 0 && ", continued"}
+        {part.label && from > 0 && ", continued"}
       </div>
       {part.lines.slice(from, to).map((line, i) => (
         <div key={i} data-size-line>
-          {line.heading && <div className="pt-[0.4em] text-[0.75em] font-semibold text-muted-foreground">{line.heading}</div>}
+          {line.heading && <div className="pt-[0.4em] text-[0.875em] font-semibold text-muted-foreground">{line.heading}</div>}
           <ChordLyrics text={line.text} chords={line.chords} showChords={showChords} chordClassName="font-bold text-sky-700 dark:text-sky-400" />
         </div>
       ))}
@@ -394,6 +453,16 @@ function focusShown(el: Element): boolean {
   }
 }
 
+/** The last one that said the same, so that what's made from it stays too. */
+function useSame<T>(value: T): T {
+  const kept = useRef({ value, text: "" });
+  return useMemo(() => {
+    const text = JSON.stringify(value);
+    if (text !== kept.current.text) kept.current = { value, text };
+    return kept.current.value;
+  }, [value]);
+}
+
 const NO_PAGES: Fit["pages"] = [[]];
 
 /** Measures the parts and fits them to the space, before they're painted.
@@ -403,6 +472,7 @@ function useFit(
   measurer: React.RefObject<HTMLDivElement | null>,
   parts: StillPart[],
   scale: number,
+  showChords: boolean,
 ): Fit | null {
   // The parts it was made for: another song's can't be drawn with these pages.
   const [fit, setFit] = useState<{ fit: Fit; parts: StillPart[] } | null>(null);
@@ -461,7 +531,7 @@ function useFit(
     });
     el.style.width = "0";
     setFit({ fit: next, parts });
-  }, [area, measurer, parts, scale, resized]);
+  }, [area, measurer, parts, scale, showChords, resized]);
 
   return fit?.parts === parts ? fit.fit : null;
 }

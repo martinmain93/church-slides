@@ -14,7 +14,6 @@ function renderCard(onDelete: () => void, opts: { selected: boolean; deleteOnKey
     sortableId: "s1",
     look: DEFAULT_LOOK,
     sectionLabel: "verse 1",
-    sectionType: "verse",
     lyrics: "Amazing grace",
     emptyText: "(blank)",
     selected: opts.selected,

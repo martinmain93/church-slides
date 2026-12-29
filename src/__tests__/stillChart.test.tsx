@@ -67,6 +67,39 @@ describe("a song's parts", () => {
   });
 });
 
+describe("songs that aren't written tidily", () => {
+  it("marks slide by slide when none is named", () => {
+    const slides = ["One line", "Another", "One line"].map((lyrics) => ({ section: sec("other"), lyrics }));
+    const s = stillSong({ slides: [BLANK, ...slides], chart: null }, true);
+    expect(s.named).toBe(false);
+    expect(s.parts.map((p) => p.label)).toEqual(["", "", ""]);
+    expect(s.slides.map((x) => x?.at ?? null)).toEqual([null, 0, 1, 2]);
+  });
+
+  it("keeps chords written under a chorus's words in the chorus", () => {
+    const c = chart(["Verse 1", [line("Morning on the river", [0, "G"]), line("Evening on the hill", [0, "C"])]], ["Chorus", [line("Sing it over", [0, "D"]), line("Sing it out", [0, "G"]), line("", [0, "C"], [1, "D"])]], ["Verse 2", [line("", [0, "Em"]), line("Winter in the valley", [0, "G"])]]);
+    const s = stillSong({ slides: [BLANK, ...V1, ...C, ...V2, ...C], chart: c }, true);
+    expect(new Set(names(s).split(" "))).toEqual(new Set(["V1", "C", "Inst", "V2"]));
+    expect(s.parts.find((p) => p.short === "C")!.lines).toHaveLength(3);
+    expect(s.parts.filter((p) => p.label.startsWith("Chorus"))).toHaveLength(1);
+  });
+
+  it("works where a browser has no Array.at (iOS 14)", () => {
+    const at = Array.prototype.at;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    delete (Array.prototype as any).at;
+    try {
+      const c = chart(["Verse 1", [line("Morning on the river", [0, "G"]), line("Evening on the hill", [0, "C"])]]);
+      const slides = [BLANK, V1[0]!, { ...V1[1]!, lyrics: "Evening upon the hill again" }];
+      expect(names(stillSong({ slides, chart: c }, true))).toBe("V1");
+      expect(packParts([part(3), part(3)], 50, 2, 5)).toHaveLength(1);
+    } finally {
+      // eslint-disable-next-line no-extend-native
+      Array.prototype.at = at;
+    }
+  });
+});
+
 const part = (n: number, h = 10): PartSize => ({ head: 10, lines: Array.from({ length: n }, () => h) });
 
 describe("filling the columns", () => {
@@ -159,7 +192,7 @@ describe("on a tablet", () => {
     fireEvent.click(screen.getByTestId("turn-right"));
     fireEvent.click(screen.getByText("Back to Song a"));
     expect(title()).toBe("Song a");
-    expect(screen.queryByTestId("back-to-live")).toBeNull();
+    expect(screen.queryByTestId("go-back")).toBeNull();
   });
 
   it("turns with a pedal's keys, even after a control was tapped", () => {
@@ -191,6 +224,33 @@ describe("on a tablet", () => {
     rerender(show({ glide: { ...glide, words: false } }));
     expect(singing()).toBeNull();
     expect(slideInView()).toBe(0);
+  });
+
+  it("practising: a word taken back doesn't take the mark back, singing it again does", () => {
+    const track = (word: number) => ({ itemIdx: 0, word, rateWps: 0, correction: 0, settleSeconds: 0, limit: word + 9, jump: false, receivedAtMs: Date.now() });
+    const glide = (word: number) => ({ track: track(word), following: true, words: true, onHand: vi.fn(), onReached: vi.fn() });
+    const { rerender } = render(show({ glide: glide(8) }));
+    expect(singing()).toBe("Chorus");
+    rerender(show({ glide: glide(7) }));
+    act(() => void vi.advanceTimersByTime(500));
+    expect(singing()).toBe("Chorus");
+    act(() => void vi.advanceTimersByTime(700));
+    expect(singing()).toBe("Verse 1");
+  });
+
+  it("practising: after turning by hand, Follow goes back, and the controls stay away", () => {
+    const onFollow = vi.fn();
+    const track = { itemIdx: 0, word: 1, rateWps: 0, correction: 0, settleSeconds: 0, limit: 9, jump: false, receivedAtMs: Date.now() };
+    render(show({ glide: { track, following: false, words: false, onHand: vi.fn(), onReached: vi.fn(), onFollow } }));
+    act(() => void vi.advanceTimersByTime(5_000));
+    expect(controls()).toBe(false);
+    fireEvent.click(screen.getByText("Follow"));
+    expect(onFollow).toHaveBeenCalled();
+  });
+
+  it("practising: says the service is live with the controls gone", () => {
+    render(show({ banner: <p>Live now</p> }));
+    expect(screen.getByTestId("chart-controls")).not.toContainElement(screen.getByText("Live now"));
   });
 
   it("practising: the edge opens the next song of the service", () => {

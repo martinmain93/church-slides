@@ -36,7 +36,7 @@ export function Invitations({
   return (
     <ul className="w-full space-y-2 text-left text-sm" aria-label="Invitations">
       {invitations.map((i) => (
-        <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+        <li key={i.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-card p-4">
           <p className="min-w-0 break-words">
             <span className="font-medium">{i.orgName}</span> wants to add you to its team as {roleLabel(i.role as Role).toLowerCase()}.
           </p>

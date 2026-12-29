@@ -41,7 +41,7 @@ export function JoinWithInvite({ onJoin }: { onJoin: (invite: string) => Promise
         placeholder="Paste the invite link"
         value={link}
         onChange={(e) => setLink(e.target.value)}
-        className="h-11 w-full rounded-md border border-border bg-background px-3 text-base"
+        className="h-11 w-full rounded-md border border-transparent bg-foreground/[0.06] px-3 text-base"
       />
       <div className="flex gap-2">
         <Button type="submit" className="h-11 px-4" disabled={busy || !link.trim()}>

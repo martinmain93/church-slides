@@ -7,7 +7,7 @@
 
 import type { BandSong } from "@/lib/band/protocol";
 import { alignRewordedSlides, type PlacedChord } from "@/lib/chords/chart";
-import { sectionLabel, type ParsedSection, type SectionType } from "@/lib/parseSong";
+import { parseSectionTag, sectionLabel, type ParsedSection, type SectionType } from "@/lib/parseSong";
 import { isBlankSlide } from "@/lib/slideSequence";
 
 export interface StillLine {
@@ -19,6 +19,7 @@ export interface StillLine {
 
 /** A part of the song, written once however often it's played. */
 export interface StillPart {
+  /** Empty in a song whose slides aren't named. */
   label: string;
   short: string;
   lines: StillLine[];
@@ -28,6 +29,8 @@ export interface StillSong {
   parts: StillPart[];
   /** Which part is played when. */
   order: number[];
+  /** The order can be read: its parts have names. */
+  named: boolean;
   /** Where each slide is: its place in the order, and its first line in that
    * part. Null for a slide with nothing to read. */
   slides: ({ at: number; line: number } | null)[];
@@ -93,6 +96,8 @@ export function stillSong(song: Pick<BandSong, "slides" | "chart">, showChords: 
   const at: StillSong["slides"] = slides.map(() => null);
 
   const play = (section: string, label: string, short: string, lines: StillLine[]): number => {
+    // With no name to say what comes when, a part is written out each time.
+    if (!label) return order.push(parts.push({ section, label, short, lines, words: "", exact: "" }) - 1) - 1;
     const words = JSON.stringify(lines.map((l) => [l.text, l.heading]));
     const exact = JSON.stringify(lines);
     const chorded = (ls: StillLine[]) => ls.some((l) => l.chords.length > 0);
@@ -114,7 +119,7 @@ export function stillSong(song: Pick<BandSong, "slides" | "chart">, showChords: 
   // Runs of one section's slides.
   const runs: { section: ParsedSection; from: number; to: number }[] = [];
   slides.forEach((s, i) => {
-    const last = runs.at(-1);
+    const last = runs[runs.length - 1];
     if (last && sectionKey(last.section) === sectionKey(s.section)) last.to = i + 1;
     else runs.push({ section: s.section, from: i, to: i + 1 });
   });
@@ -123,7 +128,10 @@ export function stillSong(song: Pick<BandSong, "slides" | "chart">, showChords: 
   for (const run of runs) {
     const key = sectionKey(run.section);
     const blank = isBlankSlide(run);
-    const unit = blank ? 1 : unitLength(wordsOf(run), runs.filter((r) => sectionKey(r.section) === key).map(wordsOf));
+    // Slides nobody named are all one "section": each is its own part.
+    const unnamed = run.section.type === "other";
+    const unit = blank || unnamed ? 1 : unitLength(wordsOf(run), runs.filter((r) => sectionKey(r.section) === key).map(wordsOf));
+    const own = <T extends { label: string }>(after: T[]) => after.filter((r) => !blank && sectionKey(parseSectionTag(r.label)) === key && !unnamed);
     for (let from = run.from; from < run.to; from += unit) {
       const to = from + unit;
       if (!blank) {
@@ -137,20 +145,28 @@ export function stillSong(song: Pick<BandSong, "slides" | "chart">, showChords: 
             for (const r of aligned[i]!.after) lines.push(...runLines(r).map((l, j) => (j === 0 ? { ...l, heading: r.label } : l)));
           }
         }
-        const place = play(key, capital(sectionLabel(run.section)), shortSection(run.section), lines);
+        // Chords written under its last line belong to it.
+        if (showChords) for (const r of own(aligned[to - 1]!.after)) lines.push(...runLines(r));
+        const place = play(key, unnamed ? "" : capital(sectionLabel(run.section)), unnamed ? "" : shortSection(run.section), lines);
         starts.forEach((line, j) => (at[from + j] = { at: place, line }));
       }
       if (!showChords) continue;
+      const mine = own(aligned[to - 1]!.after);
       for (const r of aligned[to - 1]!.after) {
-        const label = r.label || "Instrumental";
+        if (mine.includes(r)) continue;
+        // Chords before a section's first words carry its name, and aren't it.
+        const label = SUNG.has(parseSectionTag(r.label).type) || !r.label ? (blank ? "Intro" : "Instrumental") : r.label;
         const place = play(`run:${label}`, label, shortRun(label), runLines(r));
         // The song's opening slide is its intro.
         if (blank && at[from] === null) at[from] = { at: place, line: 0 };
       }
     }
   }
-  return { parts: parts.map(({ label, short, lines }) => ({ label, short, lines })), order, slides: at };
+  const named = slides.some((s) => s.section.type !== "other");
+  return { parts: parts.map(({ label, short, lines }) => ({ label, short, lines })), order, named, slides: at };
 }
+
+const SUNG = new Set<SectionType>(["verse", "chorus", "pre-chorus", "bridge", "tag"]);
 
 const shortRun = (label: string) => (/^inst/i.test(label) ? "Inst" : label.length <= 6 ? label : /^turn/i.test(label) ? "Turn" : /^inter/i.test(label) ? "Inter" : label.slice(0, 5));
 
@@ -181,7 +197,7 @@ export function packParts(sizes: PartSize[], height: number, columns: number, ga
     used = 0;
   };
   const put = (piece: Piece, h: number) => {
-    cols.at(-1)!.push(piece);
+    cols[cols.length - 1]!.push(piece);
     used += h + gap;
   };
   sizes.forEach((s, part) => {

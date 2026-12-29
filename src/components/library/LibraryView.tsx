@@ -31,6 +31,7 @@ import { useNarrow } from "@/lib/useNarrow";
 import { scrollBehavior } from "@/lib/scrollBehavior";
 import { copyHints } from "@/core/songCopies";
 import { SongTitle } from "@/components/SongTitle";
+import { Skeleton } from "@/components/ui/skeleton";
 
 interface Props {
   /** Title the page "Songs" (as Services is titled). */
@@ -253,8 +254,8 @@ export function LibraryView({
   return (
     <div className={cn("relative flex flex-col", className)} {...tools.dropProps} onKeyDown={resultKeys}>
       {tools.extra}
-      <header className="flex flex-wrap items-center gap-2 border-b border-border bg-background px-3 py-3 sm:gap-3 sm:px-6">
-        {title && <h1 className="mr-2 text-base font-semibold">Songs</h1>}
+      <header className="flex flex-wrap items-center gap-2 bg-background px-3 py-4 sm:gap-3 sm:px-6">
+        {title && <h1 className="mr-2 text-2xl font-semibold max-sm:w-full">Songs</h1>}
         <div className="relative min-w-[180px] max-w-md flex-1">
           <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -270,7 +271,7 @@ export function LibraryView({
           />
         </div>
         {readings.length > 0 && (
-          <div className="flex rounded-md border border-input p-0.5 text-xs" role="tablist">
+          <div className="flex rounded-lg bg-foreground/[0.06] p-0.5 text-xs" role="tablist">
             {(["songs", "readings"] as const).map((id) => (
               <button
                 key={id}
@@ -294,7 +295,7 @@ export function LibraryView({
             onChange={(e) => setSort(e.target.value as SongSort)}
             disabled={query.trim() !== ""}
             aria-label="Sort songs"
-            className="h-9 rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50 [@media(pointer:coarse)]:h-11"
+            className="h-9 rounded-md border border-transparent bg-foreground/[0.06] px-3 text-sm disabled:opacity-50 [@media(pointer:coarse)]:h-11"
             title={query.trim() !== "" ? "Clear search to change sort" : undefined}
           >
             {SORT_OPTIONS.map((o) => (
@@ -349,7 +350,7 @@ export function LibraryView({
             <ul className="divide-y divide-border" data-testid="library-readings">
               {visibleReadings.map((r) => (
                 <li key={r.id} className="group flex items-center gap-4 px-3 py-3 sm:px-6">
-                  <Type className="size-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden />
+                  <Type className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   <div className="min-w-0 flex-1">
                     <div className="truncate font-medium">{r.title}</div>
                     <div className="truncate text-xs text-muted-foreground">{firstLine(r.body_text)}</div>
@@ -370,7 +371,7 @@ export function LibraryView({
             </ul>
           </>
         )}
-        {!showReadings && shown === null && <div className="px-3 py-8 text-sm text-muted-foreground sm:px-6">Loading library…</div>}
+        {!showReadings && shown === null && <Skeleton label="Loading library…" className="px-3 sm:px-6" />}
         {!showReadings && shown?.length === 0 && !waiting && (
           <EmptyState
             onNewSong={canAddSongs ? () => onOpenSong(null) : undefined}
@@ -549,26 +550,27 @@ function SongRowItem({
           )}
         </div>
         {justImported && (
-          <span className="rounded bg-primary px-1.5 py-0.5 text-[11px] font-medium text-primary-foreground">Just imported</span>
+          <span className="rounded bg-primary px-1.5 py-0.5 text-xs font-medium text-primary-foreground">Just imported</span>
         )}
-        {hasChords && (
-          <span
-            className="rounded bg-sky-500/15 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-400"
-            title="Has a chord chart for band screens"
-          >
-            chords
-          </span>
-        )}
-        {usualKey && <KeyBadge songKey={usualKey} className="size-6 text-[11px]" />}
         {hasLeadSheet && (
           <span
-            className="rounded bg-violet-500/15 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:text-violet-400"
+            className="text-xs text-muted-foreground max-sm:hidden"
             title="Has a lead sheet: the AI can follow this song by its melody and chords"
           >
             lead sheet
           </span>
         )}
-        <div className="hidden text-xs text-muted-foreground sm:block">
+        {/* A key means it has chords; the word is for chords with no key. */}
+        {hasChords && !usualKey && (
+          <span className="text-xs text-muted-foreground max-sm:hidden" title="Has a chord chart for band screens">
+            chords
+          </span>
+        )}
+        {/* Fixed widths, so keys and counts each run down a column. */}
+        <span className={cn("flex w-8 shrink-0 justify-center", !usualKey && "max-sm:hidden")}>
+          {usualKey && <KeyBadge songKey={usualKey} className="size-6 text-xs" />}
+        </span>
+        <div className="hidden w-16 shrink-0 text-right text-xs tabular-nums text-muted-foreground sm:block">
           {slideCount} {slideCount === 1 ? "slide" : "slides"}
         </div>
       </button>

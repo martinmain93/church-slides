@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, LocateFixed, Mic, Pencil } from "lucide-react";
+import { ArrowLeft, ChevronRight, LocateFixed, Mic, Pencil } from "lucide-react";
 
 import { BandChartView } from "@/components/band/BandChartView";
 import { KeyBadge } from "@/components/KeyBadge";
@@ -102,13 +102,15 @@ export function SongPage({
       keyNote={song && tried[song.itemId] !== undefined ? "just for you" : "try another, just for you"}
       glide={listen.state === "off" ? undefined : listen}
       playedShift={listen.playedShift}
-      keepControls={listen.state === "starting" || listen.state === "reconnecting" || listen.problem !== null || (listen.state !== "off" && !listen.following)}
+      keepControls={listen.state === "starting" || listen.state === "reconnecting" || listen.problem !== null}
+      banner={live}
+      badge={listen.recorded ? "Recorded" : undefined}
       strip={from && songs.length > 1 ? { onGo: goTo } : undefined}
       above={
         <>
-          <div className="flex min-h-12 items-center gap-1 border-b border-border px-1 pt-[env(safe-area-inset-top)]">
+          <div className="flex min-h-12 items-center gap-1 border-b border-border px-1 sm:px-3 pt-[env(safe-area-inset-top)]">
             <a href={back} className={iconButtonClass} aria-label="Back">
-              <ChevronLeft className="size-5" />
+              <ArrowLeft className="size-5" />
             </a>
             <span className="min-w-0 flex-1 text-sm text-muted-foreground" aria-live="polite">
               {notListening(listen) ?? <span className="block truncate">{from ? set.name : "Songs"}</span>}
@@ -127,7 +129,6 @@ export function SongPage({
               </a>
             )}
           </div>
-          {live}
         </>
       }
       songInfo={(s, still) => <SongFacts song={s} withOrder={!still} serviceTranspose={set.songs.find((o) => o.itemId === s.itemId)?.transpose ?? 0} inService={!!from} />}
@@ -147,8 +148,8 @@ function FitsNext({ song }: { song: BandSong }) {
   const fits = useMemo(() => (library ? fitsAfter(playedMeta(song), library, new Set([song.songId])) : []), [library, song]);
   if (fits.length === 0) return null;
   return (
-    <section className="mx-auto mt-10 max-w-3xl border-t border-border pt-4" aria-labelledby="fits-next">
-      <h2 id="fits-next" className="text-[0.8em] font-medium text-muted-foreground">
+    <section className="mx-3 mt-10 max-w-3xl border-t border-border pt-4" aria-labelledby="fits-next">
+      <h2 id="fits-next" className="text-[0.875em] font-medium text-muted-foreground">
         Fits next
       </h2>
       <ul data-testid="fits-next">
@@ -160,7 +161,7 @@ function FitsNext({ song }: { song: BandSong }) {
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{f.song.title}</span>
-                <span className="block truncate text-[0.8em] text-muted-foreground">{f.reason}</span>
+                <span className="block truncate text-[0.875em] text-muted-foreground">{f.reason}</span>
               </span>
               {f.key && <KeyBadge songKey={f.key} className="size-7" />}
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
@@ -194,11 +195,11 @@ function ListenButton({ listen }: { listen: Listen }) {
       title={away ? "Back to the line being sung" : on ? "Stop listening" : "Scroll with your singing"}
       className={cn(
         "flex min-h-9 shrink-0 items-center gap-1.5 rounded-md border px-2.5 text-sm [@media(pointer:coarse)]:min-h-11",
-        away ? "border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-300" : on ? "border-emerald-500 bg-emerald-500/15" : "border-border",
+        away ? "border-primary" : on ? "border-primary bg-primary/15" : "border-border",
       )}
       data-testid="listen"
     >
-      {away ? <LocateFixed className="size-4" aria-hidden /> : <Mic className={cn("size-4", state === "listening" && "text-emerald-600 dark:text-emerald-400")} aria-hidden />}
+      {away ? <LocateFixed className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
       {away ? "Follow" : state === "listening" ? "Listening" : state === "starting" ? "Starting…" : "Listen"}
     </button>
   );
@@ -222,15 +223,15 @@ function SongFacts({ song, withOrder, serviceTranspose: moved, inService }: { so
   ].filter(Boolean);
   if (!serviceKey && !order && facts.length === 0 && !song.credits?.copyright) return null;
   return (
-    <div className="mx-auto mb-3 max-w-3xl space-y-0.5 text-[0.8em] text-muted-foreground" data-testid="song-facts">
+    <div className="mb-3 max-w-3xl space-y-0.5 px-[13px] text-[0.875em] text-muted-foreground" data-testid="song-facts">
       {serviceKey && (
         <div className="text-foreground">
           In {serviceKey} for this service (written in {written})
         </div>
       )}
-      {order && <div>Order: {order}</div>}
+      {order && <div>Verse order: {order}</div>}
       {facts.length > 0 && <div>{facts.join(" · ")}</div>}
-      {song.credits?.copyright && <div className="text-[0.9em]">{song.credits.copyright}</div>}
+      {song.credits?.copyright && <div>{song.credits.copyright}</div>}
     </div>
   );
 }

@@ -29,7 +29,7 @@ export function DiagnosticsExport() {
   }
 
   return (
-    <div className="space-y-2 rounded-md border border-border p-3" data-testid="diagnostics-export">
+    <div className="space-y-2 rounded-md bg-foreground/[0.05] p-3" data-testid="diagnostics-export">
       <div className="flex items-center gap-1.5 text-sm font-medium">
         Something not working?
         <InfoTip>

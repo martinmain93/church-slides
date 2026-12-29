@@ -28,6 +28,13 @@ const STAND_INS = [
   ["/src/components/presentation/AIStatusPill.tsx", /if \(!status && !startFailure\)/, "if (false)"],
 ];
 
+/** For the homepage: the AI switched on and following the song. */
+const AI_FOLLOWING = [
+  "/src/lib/aiDecisions.ts",
+  /(function useAiStatus\(\) \{\s*const \[snapshot, setSnapshot\] = useState)\(null\)/,
+  '$1({ mode: "active", state: "tracking", lastDecisionTSeconds: null, lastOverrideTSeconds: null, resumesActive: false })',
+];
+
 /** The hymns every new library starts with, from the app's own list. */
 function hymns() {
   const source = readFileSync(join(root, "crates/core/src/seed_hymns.rs"), "utf8");
@@ -95,8 +102,16 @@ const bandScreen = async (page) => {
   await page.locator("[data-testid=chart-controls]:not([data-shown])").waitFor({ state: "attached" });
 };
 
-/** Each picture is named for its article. */
+/** Each picture is named for its article; `to` puts one somewhere else. */
 const PICTURES = {
+  homepage: {
+    to: join(root, "site/screenshot-operator.webp"),
+    aiFollowing: true,
+    async show(page) {
+      await startService(page);
+      for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+    },
+  },
   "band-and-leader-screens": { show: bandScreen },
   quickstart: {
     order: ["song_amazing_grace"],
@@ -117,8 +132,8 @@ const PICTURES = {
   "change-a-song-for-one-service": {
     async show(page) {
       await openService(page);
-      await page.getByRole("button", { name: "Order", exact: true }).first().click();
-      await page.getByPlaceholder("V1, C, V2, C").fill("V1, V2, V7");
+      await page.getByRole("button", { name: "Verse order", exact: true }).first().click();
+      await page.getByTestId("add-to-order-btn").first().waitFor();
     },
   },
   "how-the-slides-look": {
@@ -159,9 +174,9 @@ try {
   }
   const browser = await chromium.launch({ channel: "chrome" });
   mkdirSync(out, { recursive: true });
-  const take = async ([name, { show, order = all, withChords = true, of }]) => {
+  const take = async ([name, { show, order = all, withChords = true, of, to, aiFollowing }]) => {
     const context = await browser.newContext({ viewport: { width: 1180, height: 740 }, deviceScaleFactor: 2, colorScheme: "dark" });
-    for (const [path, from, to] of STAND_INS) {
+    for (const [path, from, to] of aiFollowing ? [...STAND_INS, AI_FOLLOWING] : STAND_INS) {
       await context.route((url) => url.pathname === path, async (route) => {
         const response = await route.fetch();
         const text = await response.text();
@@ -184,7 +199,7 @@ try {
       await show(page);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(500);
-      await sharp(await (of ? page.locator(of).first() : page).screenshot({ animations: "disabled", caret: "hide" })).resize({ width: 1600, withoutEnlargement: true }).webp({ quality: 86 }).toFile(join(out, `${name}.webp`));
+      await sharp(await (of ? page.locator(of).first() : page).screenshot({ animations: "disabled", caret: "hide" })).resize({ width: 1600, withoutEnlargement: true }).webp({ quality: 86 }).toFile(to ?? join(out, `${name}.webp`));
       console.log(name);
     } catch (err) {
       failed.push(`${name}: ${err.message.split("\n").slice(0, 4).join(" ")}`);

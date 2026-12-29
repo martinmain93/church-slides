@@ -244,12 +244,12 @@ export function AIStatusPill({ operator = false }: {
     if (availability.kind === "checking_machine") {
       return (
         <Pill
-          className="border-sky-500/40 bg-sky-500/10 text-sky-100"
+          className="border-transparent bg-muted text-foreground"
           title={`${availabilitySummary(availability)} Presenting by hand works in the meantime.`}
         >
           <span className="relative flex size-1.5">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-sky-300 opacity-75" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-sky-300" />
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
           </span>
           AI: checking this computer
         </Pill>
@@ -268,12 +268,12 @@ export function AIStatusPill({ operator = false }: {
     if (availability.kind === "downloading") {
       return (
         <Pill
-          className="border-sky-500/40 bg-sky-500/10 text-sky-100"
+          className="border-transparent bg-muted text-foreground"
           title={`${availabilitySummary(availability)} Presenting by hand works in the meantime.`}
         >
           <span className="relative flex size-1.5">
-            <span className="absolute inline-flex size-full animate-ping rounded-full bg-sky-300 opacity-75" />
-            <span className="relative inline-flex size-1.5 rounded-full bg-sky-300" />
+            <span className="absolute inline-flex size-full animate-ping rounded-full bg-primary opacity-75" />
+            <span className="relative inline-flex size-1.5 rounded-full bg-primary" />
           </span>
           AI: downloading model
           {availability.mbDone !== null && availability.mb > 0
@@ -330,7 +330,7 @@ export function AIStatusPill({ operator = false }: {
     if (mode === "off") {
       return (
         <Pill
-          className="border-violet-400/60 bg-violet-500/15 text-violet-100 shadow-[0_0_12px_rgba(139,92,246,0.35)] hover:bg-violet-500/30"
+          className="border-transparent bg-muted text-foreground hover:bg-foreground/20"
           title={
             "The AI is off — you're driving the slides. Click to let the AI follow the singing and change slides for you. Click again any time to turn it off." +
             (availability.kind === "needs_download"
@@ -420,15 +420,15 @@ export function AIStatusPill({ operator = false }: {
       const remaining = Math.max(0, 1 - elapsed / COOLDOWN_SECONDS);
       return (
         <Pill
-          className="border-sky-500/40 bg-sky-500/15 text-sky-100"
+          className="border-transparent bg-muted text-foreground"
           title="You moved the slide, so the AI is following you for a moment. Click to turn the AI off."
           onClick={onPillClick}
           busy={switching}
         >
           <span>AI: following you</span>
-          <div className="ml-2 h-0.5 w-10 overflow-hidden rounded bg-sky-900/50">
+          <div className="ml-2 h-0.5 w-10 overflow-hidden rounded bg-foreground/10">
             <div
-              className="h-full bg-sky-300 transition-[width] duration-200"
+              className="h-full bg-primary transition-[width] duration-200"
               style={{ width: `${remaining * 100}%` }}
             />
           </div>

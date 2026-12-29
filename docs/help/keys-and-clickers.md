@@ -13,9 +13,9 @@ With a projector connected, press `?` during a service to see this list on your 
 | Press | To |
 | --- | --- |
 | Right arrow, Space or Page Down | Go to the next slide |
-| Left arrow or Page Up | Go back a slide |
+| Left arrow or Page Up | Go to the previous slide |
 | Down arrow | Go to the next song |
-| Up arrow | Go to the song before |
+| Up arrow | Go to the previous song |
 | 1 to 9 | Go to that slide of the song |
 | Home or End | Go to the start or end of the song |
 | B or full stop | Make the screen black. Press it again to bring the words back |
@@ -23,5 +23,5 @@ With a projector connected, press `?` during a service to see this list on your 
 Most presentation clickers work as they are: plug one in and try it before the service.
 
 :::details[Technical details]
-Clickers send Page Up, Page Down, a full stop, F5 and Escape. With one screen, Escape ends the service, and Home offers to carry on where you were. With a projector, Escape does nothing.
+Clickers send Page Up, Page Down, a full stop, F5 and Escape. With one screen, Escape ends the service. Press **Continue** on the **Services** page to carry on where you were. With a projector, Escape does nothing.
 :::

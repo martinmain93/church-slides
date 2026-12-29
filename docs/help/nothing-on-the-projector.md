@@ -8,9 +8,9 @@ covers:
   - src/components/presentation/ScreensDialog.tsx
 ---
 
-1. Press the right arrow key, or click a slide with words on it. The screen may only be blank.
+1. Start the service if you haven't. Then press the right arrow key, or click a slide with words on it. The screen may only be blank.
 2. Check that the projector is on, plugged in to this computer, and set to the right input.
-3. If you see **Open audience screen** at the top, press it.
+3. If you see **Open audience screen** or **Audience fullscreen** at the top, press it.
 4. Open "⋯" at the top and choose **Screens…**. Beside **Audience**, choose the projector.
 5. If **Screens…** isn't there, the computer can't see the projector. Unplug its cable and plug it in again. **Screens…** appears when the computer sees it.
 

@@ -1,0 +1,7 @@
+---
+// The website's own theme script, inlined so the page never flashes the wrong
+// one. Without `is:inline` Astro would move it to the end.
+import theme from "../../../site/theme.js?raw";
+---
+
+<script is:inline set:html={theme} />

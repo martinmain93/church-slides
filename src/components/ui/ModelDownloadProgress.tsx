@@ -46,7 +46,7 @@ export function ModelDownloadProgress() {
           ? "border-red-500/40 bg-red-500/10 text-red-200"
           : completed
           ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
-          : "border-sky-500/30 bg-sky-500/10 text-sky-100",
+          : "border-transparent bg-muted text-foreground",
       )}
       role="status"
       aria-live="polite"
@@ -68,12 +68,12 @@ export function ModelDownloadProgress() {
         </span>
       </div>
       {latest.detail && (
-        <div className="mt-0.5 text-[11px] opacity-80">{latest.detail}</div>
+        <div className="mt-0.5 text-xs opacity-80">{latest.detail}</div>
       )}
       {!failed && !completed && (
         <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-zinc-800">
           <div
-            className="h-full bg-sky-400 transition-[width] duration-200"
+            className="h-full bg-primary transition-[width] duration-200"
             style={{ width: `${fraction * 100}%` }}
           />
         </div>

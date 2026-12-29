@@ -58,7 +58,7 @@ export function LiveKeysHelp() {
         ref={card}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl outline-none"
+        className="w-full max-w-sm rounded-lg bg-popover p-5 text-foreground shadow-2xl outline-none"
       >
         <h2 id="live-keys-title" className="mb-3 text-base font-semibold">
           Keys during a service
@@ -68,7 +68,7 @@ export function LiveKeysHelp() {
             <div key={row.description} className="contents">
               <dt className="flex flex-wrap gap-1">
                 {row.keys.map((k) => (
-                  <kbd key={k} className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs">
+                  <kbd key={k} className="rounded bg-foreground/[0.05] px-1.5 py-0.5 font-mono text-xs">
                     {k}
                   </kbd>
                 ))}

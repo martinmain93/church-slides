@@ -1,0 +1,237 @@
+/* The bar at the top and the line at the bottom of every page: the website's
+   (site.css) and the help's (docs-site/). The web app's own sidebar uses the
+   same name, logo and colours. */
+/* The typeface (brand/README.md), kept here so no page asks anyone else for it. */
+@font-face {
+  font-family: "Instrument Sans Variable";
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+20, U+A0, U+100-107, U+10A-113, U+116-11B, U+11E-123, U+126-127, U+12A-12B, U+12E-130, U+132-133, U+136-137, U+139-13E, U+141-148, U+14A-14D, U+150-151, U+154-15B, U+15E-161, U+164-165, U+16A-17E, U+1CD-1CE, U+218-21B, U+237, U+2C7, U+2DD, U+300-301, U+303-304, U+308, U+1E80-1E85, U+1E9E, U+1EF2-1EF3;
+}
+@font-face {
+  font-family: "Instrument Sans Variable";
+  font-weight: 400 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("/fonts/instrument-sans-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+20-7E, U+A0-A3, U+A5, U+A7-AB, U+AE-B0, U+B4, U+B6-B8, U+BA-BB, U+BF-FF, U+131, U+152-153, U+2C6, U+2DA, U+2DC, U+300-301, U+303-304, U+308, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2191, U+2193, U+2212;
+}
+
+/* From page to page, only the words change: the old ones fade out, the new
+   ones fade in, and the bar (and the help's tabs) stay where they are. One
+   after the other, so two pages never show through each other. Each page asks
+   for it in its own <head>. */
+::view-transition {
+  /* What's behind the fade. Without it, white shows through in dark. */
+  background: hsl(var(--background));
+}
+::view-transition-old(root) {
+  animation: cs-fade-out 100ms ease-in both;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  animation: cs-fade-in 230ms ease-out 70ms both;
+  mix-blend-mode: normal;
+}
+::view-transition-group(root) {
+  /* Nothing moves. A press during it ends it (theme.js). */
+  animation: none;
+}
+/* On both pages: the new one is simply there. Only on one: it fades. */
+::view-transition-group(cs-bar),
+::view-transition-group(cs-search),
+::view-transition-group(cs-corner),
+::view-transition-group(cs-tabs) {
+  animation: none;
+}
+::view-transition-old(cs-bar),
+::view-transition-old(cs-search),
+::view-transition-old(cs-corner),
+::view-transition-old(cs-tabs) {
+  display: none;
+}
+::view-transition-new(cs-bar),
+::view-transition-new(cs-search),
+::view-transition-new(cs-corner),
+::view-transition-new(cs-tabs) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(cs-search):only-child,
+::view-transition-old(cs-corner):only-child,
+::view-transition-old(cs-tabs):only-child {
+  display: block;
+  animation: cs-fade-out 100ms ease-in both;
+}
+::view-transition-new(cs-search):only-child,
+::view-transition-new(cs-corner):only-child,
+::view-transition-new(cs-tabs):only-child {
+  animation: cs-fade-in 230ms ease-out 70ms both;
+}
+/* The same, when the browser doesn't do it (theme.js). */
+.cs-arrive main,
+.cs-arrive body > .cs-foot {
+  animation: cs-fade-in 230ms ease-out both;
+}
+@keyframes cs-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cs-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-arrive main,
+  .cs-arrive body > .cs-foot {
+    animation: none;
+  }
+}
+
+/* --- Pointing and pressing -------------------------------------------------- */
+
+/* Everything that can be pressed answers at once: a change when it's pointed
+   at (each kind has its own), and dimmer, a touch smaller if it's a button or
+   a tile, while it's held down. */
+:where(a[href], button, summary) {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 120ms, color 120ms, opacity 120ms, transform 120ms;
+}
+a[href]:active,
+button:active,
+summary:active {
+  opacity: 0.65;
+  transition-duration: 0s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn:active,
+  .help-cards a:active,
+  .pagination-links a:active,
+  .cs-theme:active {
+    transform: scale(0.98);
+  }
+}
+.cs-name:hover {
+  opacity: 0.75;
+}
+
+/* A picture on its way: its space, softly pulsing, then it fades in (theme.js). */
+img.cs-loading {
+  background: hsl(var(--muted));
+  color: transparent;
+  animation: cs-pulse 1.6s ease-in-out infinite;
+}
+img.cs-loaded {
+  animation: cs-fade-in 200ms ease-out;
+}
+@keyframes cs-pulse {
+  50% {
+    opacity: 0.5;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  img.cs-loading,
+  img.cs-loaded {
+    animation: none;
+  }
+}
+
+.cs-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 3.5rem;
+  padding: 0 clamp(1rem, 3vw, 2rem);
+  /* It stays put while the page under it changes. */
+  view-transition-name: cs-bar;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  font-family: var(--font-text);
+}
+.cs-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  color: inherit;
+  font: 600 var(--size-heading)/1 var(--font-text);
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.cs-name img {
+  display: block;
+  width: auto;
+  height: 1.75rem;
+}
+.cs-links {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-left: auto;
+}
+.cs-links a,
+.cs-theme {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.75rem;
+  border: 0;
+  border-radius: calc(var(--radius) - 2px);
+  background: none;
+  color: hsl(var(--muted-foreground));
+  font: 400 var(--size-small)/1 var(--font-text);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cs-links a:hover,
+.cs-links a[aria-current],
+.cs-theme:hover {
+  color: hsl(var(--foreground));
+}
+.cs-links a[aria-current] {
+  font-weight: 600;
+}
+.cs-theme {
+  padding: 0;
+}
+.cs-theme svg {
+  width: 1.125rem;
+  height: 1.125rem;
+}
+/* It shows what a press changes to. */
+.cs-theme .cs-sun,
+.dark .cs-theme .cs-moon {
+  display: none;
+}
+.dark .cs-theme .cs-sun {
+  display: block;
+}
+
+.cs-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-top: 4rem;
+  color: hsl(var(--muted-foreground));
+  font: var(--size-small)/1.5 var(--font-text);
+}
+.cs-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+.cs-foot a:hover {
+  color: hsl(var(--foreground));
+  text-decoration: underline;
+}

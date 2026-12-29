@@ -3,6 +3,7 @@
 
     scripts/changelog.py notes 0.0.4        the entry's bullets, as plain text
     scripts/changelog.py has 0.0.4          exit 0 if 0.0.4 has an entry
+    scripts/changelog.py date 0.0.4         the day it was released
     scripts/changelog.py page site/changelog.html [v0.0.5,v0.0.4 [PERF_DIR [PUBLISHED]]]
                                             fill the page's release list in place;
                                             the tags have a Windows installer,
@@ -299,6 +300,11 @@ def main(argv: list[str]) -> int:
             print("\n".join(f"- {b}" for b in e[2]))
         case ["has", version]:
             return 0 if find(version) and find(version)[2] else 1
+        case ["date", version]:
+            e = find(version)
+            if not e or not e[1]:
+                return 1
+            print(e[1])
         case ["page", path]:
             fill_page(Path(path))
         case ["page", path, tags]:

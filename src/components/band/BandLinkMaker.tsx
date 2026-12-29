@@ -57,7 +57,7 @@ export function BandLinkMaker({ orgId, api }: { orgId: string; api: OrgApi }) {
               aria-label={link.leader ? "Leader link" : "Band link"}
               value={link.url}
               onFocus={(e) => e.currentTarget.select()}
-              className="h-8 min-w-0 flex-1 rounded-md border border-border bg-background px-2 font-mono text-xs"
+              className="h-8 min-w-0 flex-1 rounded-md border border-transparent bg-foreground/[0.06] px-2 font-mono text-xs"
             />
             <Button type="button" size="sm" onClick={() => void copy(link.url)}>
               Copy
