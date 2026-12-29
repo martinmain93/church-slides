@@ -20,7 +20,7 @@ import re
 import subprocess
 import sys
 import wave
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 VOLUME = "church-slides-practice-recordings"
@@ -173,8 +173,8 @@ def timeline(d: Path) -> list[str]:
 
 def late(name: str) -> str:
     """The speech server deletes them; one with no such job (an older build) doesn't."""
-    made = datetime.strptime(name.split("-")[0], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
-    old = datetime.now(UTC) - made > timedelta(days=KEEP_DAYS + 2)
+    made = datetime.strptime(name.split("-")[0], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    old = datetime.now(timezone.utc) - made > timedelta(days=KEEP_DAYS + 2)
     return "  should be gone: delete it" if old else ""
 
 
