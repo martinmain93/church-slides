@@ -151,7 +151,8 @@ export function SongChart({
               // The bar shows beside the part being sung (useGlide marks it).
               <div
                 data-part
-                className="relative before:absolute before:-left-2 before:inset-y-0 before:w-[3px] before:rounded-full before:bg-emerald-500/50 before:opacity-0 before:transition-opacity before:duration-700 before:content-[''] data-[singing]:before:opacity-100"
+                data-slide={i}
+                className="relative before:absolute before:-left-2 before:inset-y-0 before:w-[3px] before:rounded-full before:bg-emerald-500/50 before:opacity-0 before:transition-opacity before:duration-300 before:content-[''] data-[singing]:before:opacity-100"
               >
                 <div className="mb-1 text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">
                   {sectionLabel(slide.section)}

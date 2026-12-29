@@ -39,6 +39,7 @@ def mint(
     user: str | None = None,
     *,
     kind: str | None = None,
+    rec: bool = False,
     now: float | None = None,
 ) -> str:
     claims: dict = {"exp": int((time.time() if now is None else now) + seconds)}
@@ -48,6 +49,8 @@ def mint(
         claims["user"] = user
     if kind is not None:  # "practice": a member at home, not a service
         claims["kind"] = kind
+    if rec:  # record this practice (recorder.py): one of our own accounts
+        claims["rec"] = True
     payload = _b64(json.dumps(claims, separators=(",", ":")).encode())
     return f"{payload}.{_sign(secret, payload)}"
 

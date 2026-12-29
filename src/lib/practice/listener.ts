@@ -44,12 +44,19 @@ export interface ListenerOptions {
   onWords?: (on: boolean) => void;
   /** The key being played, once it's sure. */
   onKey?: (key: HeardKey) => void;
+  /** This connection's practice is being recorded (only the accounts of the
+   * people who build this): say so on screen until it isn't listening. */
+  onRecorded?: () => void;
   random?: () => number;
 }
 
 /** Sound waiting to go up past this much: the connection isn't really there. */
 const STALLED_BYTES = 4 * PCM_RATE * 2;
 const RETRY_MS = [500, 1_000, 2_000, 4_000, 8_000];
+/** What the app did goes up this often, in messages of about this many
+ * characters: the server takes 20,000. */
+const LOG_MS = 1_000;
+const LOG_CHARS = 16_000;
 /** The server's longest word. */
 const MAX_WORD = 60;
 
@@ -86,6 +93,11 @@ export class PracticeListener {
   private at: [number, number];
   /** Another song was opened before it was listening: not told of it yet. */
   private moved = false;
+  /** The server said it's recording this connection. */
+  private recorded = false;
+  /** Events waiting to go up, as JSON. */
+  private events: string[] = [];
+  private logTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly o: ListenerOptions) {
     this.songs = o.songs;
@@ -121,6 +133,26 @@ export class PracticeListener {
     else this.moved = true;
   }
 
+  /** Something the app did, for a practice that's being recorded; dropped
+   * from any other. */
+  log(event: object): void {
+    if (!this.recorded) return;
+    const text = JSON.stringify({ ...event, at: Date.now() });
+    if (this.events.reduce((n, e) => n + e.length + 1, text.length) > LOG_CHARS) this.sendLog();
+    this.events.push(text);
+    this.logTimer ??= setTimeout(() => this.sendLog(), LOG_MS);
+  }
+
+  private sendLog(): void {
+    if (this.logTimer) clearTimeout(this.logTimer);
+    this.logTimer = null;
+    const events = this.events.splice(0);
+    const ws = this.ws;
+    // The sound comes first: with a second of it waiting, these are let go.
+    if (!events.length || ws?.readyState !== WebSocket.OPEN || ws.bufferedAmount > PCM_RATE * 2) return;
+    ws.send(`{"type":"log","events":[${events.join(",")}]}`);
+  }
+
   private sayWhere(): void {
     this.moved = false;
     this.ws?.send(JSON.stringify({ type: "here", item: this.at[0], slide: this.at[1] }));
@@ -154,6 +186,8 @@ export class PracticeListener {
   }
 
   private letGo(end = false): void {
+    this.sendLog();
+    this.recorded = false;
     const ws = this.ws;
     this.ws = null;
     this.o.onWords?.(false);
@@ -199,6 +233,8 @@ export class PracticeListener {
         JSON.stringify({
           type: "start",
           at: this.at,
+          // Without it the server never records: an older app couldn't say so.
+          shows_recorded: true,
           songs: this.songs.map((s) => ({ ...s, slides: s.slides.map((w) => w.map((x) => x.slice(0, MAX_WORD))) })),
         }),
       );
@@ -229,10 +265,21 @@ export class PracticeListener {
       this.tries = 0;
       this.set("listening");
       if (this.moved) this.sayWhere();
+    } else if (m.type === "recorded") {
+      this.recorded = true;
+      this.log({
+        type: "client",
+        version: import.meta.env.VITE_APP_VERSION ?? "dev",
+        userAgent: navigator.userAgent,
+        screen: [window.screen.width, window.screen.height],
+        pixelRatio: window.devicePixelRatio,
+      });
+      this.o.onRecorded?.();
     } else if (m.type === "at") this.at = [m.item, m.slide];
     else if (m.type === "words") this.o.onWords?.(m.on);
     else if (m.type === "key") this.o.onKey?.({ item: m.item, shift: m.shift });
     else if (m.type === "track") {
+      this.log({ type: "track", item: m.item, word: m.word });
       this.o.onTrack({
         itemIdx: m.item,
         word: m.word,

@@ -47,6 +47,15 @@ def songs_of(rec) -> list[dict]:
     return out
 
 
+def start_of(rec, at: list[int] | None = None) -> dict:
+    """The start message. One of our own practices fetched back says where it
+    began (scripts/practice_recordings.py)."""
+    config = getattr(rec, "config", None)
+    began = config.extra.get("practice_at") if config else None
+    at = at or (json.loads(began) if began else None)
+    return {"type": "start", "songs": songs_of(rec), **({"at": at} if at else {})}
+
+
 def pcm_of(path: Path) -> bytes:
     with wave.open(str(path)) as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2), path
@@ -67,7 +76,7 @@ def modal_proxy() -> dict:
     return {k: v for k, v in json.loads(Path(path).read_text()).items() if k.startswith("Modal-")} if path else {}
 
 
-def through_server(url: str, rec, pcm: bytes, seconds: float):
+def through_server(url: str, rec, pcm: bytes, seconds: float, at: list[int] | None = None):
     import tokens
     from websockets.sync.client import connect
 
@@ -80,7 +89,7 @@ def through_server(url: str, rec, pcm: bytes, seconds: float):
         open_timeout=180,  # a GPU may have to start
     )
     asked = time.monotonic()
-    ws.send(json.dumps({"type": "start", "songs": songs_of(rec)}))
+    ws.send(json.dumps(start_of(rec, at)))
     assert json.loads(ws.recv(timeout=90))["type"] == "listening"
     ready = time.monotonic() - asked
     got, stop = [], threading.Event()
@@ -101,7 +110,7 @@ def through_server(url: str, rec, pcm: bytes, seconds: float):
     return ready, got
 
 
-def on_this_mac(rec, pcm: bytes, seconds: float):
+def on_this_mac(rec, pcm: bytes, seconds: float, at: list[int] | None = None):
     """The listener with this Mac's own engine, in its own process."""
     p = subprocess.Popen(
         [sys.executable, __file__, "--child"],
@@ -115,7 +124,7 @@ def on_this_mac(rec, pcm: bytes, seconds: float):
         p.stdin.flush()
 
     asked = time.monotonic()
-    send(b"J", json.dumps({"type": "start", "songs": songs_of(rec)}).encode())
+    send(b"J", json.dumps(start_of(rec, at)).encode())
     assert json.loads(p.stdout.readline())["type"] == "listening"
     ready = time.monotonic() - asked
     got, stop = [], threading.Event()
@@ -157,6 +166,7 @@ def main() -> None:
     ap.add_argument("--desktop", action="store_true")
     ap.add_argument("--child", action="store_true")
     ap.add_argument("--seconds", type=float, default=1e9)
+    ap.add_argument("--at", type=int, nargs=2, metavar=("SONG", "SLIDE"), help="where the app says it begins: it sends 0 0")
     ap.add_argument("--out", type=Path)
     a = ap.parse_args()
     if a.child:
@@ -166,7 +176,7 @@ def main() -> None:
         rec = load_recording(d)
         pcm = pcm_of(d / "audio.wav")
         ready, got = (
-            on_this_mac(rec, pcm, a.seconds) if a.desktop else through_server(a.url, rec, pcm, a.seconds)
+            on_this_mac(rec, pcm, a.seconds, a.at) if a.desktop else through_server(a.url, rec, pcm, a.seconds, a.at)
         )
         # the recording's slides count the leading blank
         shift = [1 if i.slides and not i.slides[0] else 0 for i in rec.setlist_content]

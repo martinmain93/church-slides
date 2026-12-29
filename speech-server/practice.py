@@ -6,7 +6,8 @@ Each listener gets an engine process of their own
 It hears through this server's own `/stream`, as an app would, so the audio is
 transcribed, scored, counted and reported there once, like any other stream.
 
-Nothing here logs or keeps words or audio.
+Nothing here logs words or audio, or keeps them, except the practices of our
+own listed accounts (`recorder.py`), which the token names.
 """
 
 import asyncio
@@ -22,6 +23,7 @@ from pathlib import Path
 
 import numpy as np
 import tokens
+from recorder import Recording, Recordings
 
 log = logging.getLogger("speech_server")
 
@@ -47,6 +49,12 @@ MAX_WORDS = 30_000
 MAX_WORD_CHARS = 60
 MAX_START_CHARS = 1_000_000
 MAX_FRAME_BYTES = 32000
+#: A message once it's listening; and one of the app's own events (`log`),
+#: which are only for a recording, and only then read.
+MAX_TEXT_CHARS = 1000
+MAX_LOG_CHARS = 20_000
+MAX_LOG_EVENTS = 200
+LOG = '{"type":"log",'
 #: Audio may run this far ahead of the wall clock (a phone catching up).
 AHEAD_S = 10.0
 FASTER_THAN = 1.5
@@ -113,7 +121,7 @@ def read_start(text: str) -> dict:
     at = m.get("at")
     if at is not None:
         at = place(at[0], at[1], out)
-    return {"songs": out, "at": at}
+    return {"songs": out, "at": at, "shows_recorded": m.get("shows_recorded") is True}
 
 
 def place(item, slide, songs: list) -> list[int]:
@@ -168,16 +176,29 @@ class Beside:
         return f"ws://127.0.0.1:{sock.getsockname()[1]}"
 
 
+def log_events(text: str) -> list[dict]:
+    """The events in an app's `log` message; none if it isn't one."""
+    try:
+        events = json.loads(text).get("events")
+    except (ValueError, RecursionError):
+        return []
+    return [e for e in events[:MAX_LOG_EVENTS] if isinstance(e, dict)] if isinstance(events, list) else []
+
+
 def engine_command() -> list[str]:
     return [sys.executable, "-m", "auto_presenter.listener"]
 
 
-def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=engine_command) -> None:
+def add_practice(
+    api, *, secret: str, stream_url=None, reporter=None, command=engine_command, recordings: Recordings | None = None
+) -> None:
     """Add `/practice` to the speech server. `stream_url`: this same server, as
     a process beside it reaches it (`ws://127.0.0.1:<port>`); without one, it
     opens a port for them (`Beside`). `reporter`: where the time each listener
     held is counted (`server.UsageReporter`): their sound is counted by
-    `/stream`, but one that sends none holds a GPU all the same."""
+    `/stream`, but one that sends none holds a GPU all the same.
+    `recordings`: where a practice whose token says so is kept; without it,
+    none is."""
     from fastapi import WebSocket, WebSocketDisconnect
 
     beside = Beside(api)
@@ -206,6 +227,7 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
         opened = time.monotonic()
         listener = uuid.uuid4().hex
         engine = None
+        recording: Recording | None = None
         relay = recv = waiting = None
         code = 1000
         samples = 0
@@ -241,8 +263,16 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                 if m.get("type") == "failed":
                     return
                 if m.get("type") == "listening":
+                    # Before any sound: what they aren't told of isn't kept.
+                    if recording is not None and recording.on:
+                        await ws.send_text('{"type":"recorded"}')
+                        recording.told()
+                    elif recording is not None:
+                        recording.trace.unlink(missing_ok=True)  # what's heard goes nowhere
                     ready.set()
                 await ws.send_text(line.decode().rstrip("\n"))
+                if recording is not None:
+                    recording.event("out", m, samples)
 
         def to_engine(kind: bytes, body: bytes) -> None:
             engine.stdin.write(HEADER.pack(kind, len(body)) + body)
@@ -252,12 +282,22 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
             if first["type"] == "websocket.disconnect":
                 return
             start = read_start(first.get("text") or "")
+            # An app from before there were recordings couldn't say it's being
+            # recorded, so it never is.
+            shows = start.pop("shows_recorded")
             url = stream_url or await beside()
+            env = environment()
+            if recordings is not None and claims.get("rec") is True and shows:
+                try:
+                    recording = Recording(recordings, listener, org, user, start)
+                    env["AUTO_PRESENTER_FOLLOWER_TRACE"] = str(recording.trace)
+                except Exception as exc:
+                    log.warning("practice not recorded listener=%s: %s", listener, type(exc).__name__)
             engine = await asyncio.create_subprocess_exec(
                 *command(),
                 stdin=asyncio.subprocess.PIPE,
                 stdout=asyncio.subprocess.PIPE,
-                env=environment(),
+                env=env,
             )
             # its own token, for as long as a listener can last: the person's
             # was checked just now
@@ -279,7 +319,7 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                     msg = recv.result()
                     if msg["type"] == "websocket.disconnect":
                         return
-                    if len(msg.get("bytes") or b"") > MAX_FRAME_BYTES or len(early) >= 64:
+                    if len(msg.get("bytes") or b"") > MAX_FRAME_BYTES or len(msg.get("text") or "") > MAX_LOG_CHARS or len(early) >= 64:
                         raise ValueError("too much before it was listening")
                     early.append(msg)
                     recv = asyncio.ensure_future(ws.receive())
@@ -312,7 +352,16 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                 if messages > MESSAGES_PER_S * (time.monotonic() - began) + MESSAGES_AHEAD:
                     raise ValueError("too many messages")
                 if msg.get("text") is not None:
-                    m = json.loads(msg["text"][:1000])
+                    if len(msg["text"]) > MAX_LOG_CHARS:
+                        raise ValueError("a message too long")
+                    if msg["text"].startswith(LOG):
+                        if recording is not None and recording.on:
+                            for e in log_events(msg["text"]):
+                                recording.event("log", e, samples)
+                        continue
+                    m = json.loads(msg["text"][:MAX_TEXT_CHARS])
+                    if recording is not None and m.get("type") in ("here", "end"):
+                        recording.event("in", m, samples)
                     if m.get("type") == "end":
                         break
                     if m.get("type") == "here":
@@ -335,6 +384,8 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                 if samples / 16000 > FASTER_THAN * (time.monotonic() - began) + AHEAD_S:
                     raise ValueError("audio faster than real time")
                 to_engine(b"A", data)
+                if recording is not None:
+                    recording.sound(data)
                 await engine.stdin.drain()
         except (WebSocketDisconnect, asyncio.TimeoutError):
             pass  # they went away, or never began
@@ -369,6 +420,11 @@ def add_practice(api, *, secret: str, stream_url=None, reporter=None, command=en
                 except asyncio.CancelledError:
                     engine.kill()
                     raise
+                finally:
+                    if recording is not None:
+                        recording.close(code, samples)
+            elif recording is not None:
+                recording.close(code, samples)
             try:
                 await ws.close(code=code)
             except Exception:

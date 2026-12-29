@@ -266,9 +266,33 @@ image = (
     .add_local_file(HERE / "server.py", remote_path="/root/speech/server.py")
     .add_local_file(HERE / "tokens.py", remote_path="/root/speech/tokens.py")
     .add_local_file(HERE / "practice.py", remote_path="/root/speech/practice.py")
+    .add_local_file(HERE / "recorder.py", remote_path="/root/speech/recorder.py")
 )
 
 app = modal.App("church-slides-speech", image=image)
+
+#: The practices of our own listed accounts (recorder.py), one for each
+#: environment; scripts/practice_recordings.py fetches them.
+RECORDINGS = "/recordings"
+recordings_volume = modal.Volume.from_name("church-slides-practice-recordings", create_if_missing=True)
+
+
+@app.function(
+    image=modal.Image.debian_slim(python_version="3.12").add_local_file(
+        HERE / "recorder.py", remote_path="/root/speech/recorder.py"
+    ),
+    schedule=modal.Cron("41 4 * * *"),
+    volumes={RECORDINGS: recordings_volume},
+)
+def expire_recordings():
+    """Once a day, a few seconds without a GPU: the old ones go even if nobody
+    has practised since."""
+    sys.path.insert(0, "/root/speech")
+    from recorder import Recordings
+
+    if left := Recordings(Path(RECORDINGS), commit=recordings_volume.commit).expire():
+        raise RuntimeError(f"{left} old recordings not deleted")
+
 
 
 @app.cls(
@@ -281,6 +305,7 @@ app = modal.App("church-slides-speech", image=image)
     timeout=4 * 60 * 60,  # one websocket can last a whole service
     max_containers=MAX_CONTAINERS,
     secrets=[modal.Secret.from_name("church-slides-speech")],
+    volumes={RECORDINGS: recordings_volume},
 )
 # Steps run one at a time per container (the engine's GPU lock). 4 streams
 # keep final words under 2 s, with the next-line check on (2026-11-27);
@@ -310,6 +335,7 @@ class Speech:
     def web(self):
         sys.path.insert(0, "/root/speech")
         from practice import add_practice
+        from recorder import Recordings
         from server import UsageReporter, make_api
 
         from auto_presenter.follower import next_line
@@ -328,7 +354,9 @@ class Speech:
             scorer=self.scorer,
             reporter=reporter,
         )
-        add_practice(api, secret=secret, reporter=reporter)
+        build = os.environ.get("SPEECH_BUILD", "dev")
+        recordings = Recordings(Path(RECORDINGS), commit=recordings_volume.commit, build=build)
+        add_practice(api, secret=secret, reporter=reporter, recordings=recordings)
         return api
 
 

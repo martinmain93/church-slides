@@ -118,6 +118,11 @@ export function BandChartView({
   useLayoutEffect(() => {
     if (songKey !== undefined && main.current) main.current.scrollTop = 0;
   }, [songKey]);
+  // Room below the last line, so it can come up to where the eye is. Kept once
+  // Listen is off: taken away, a page near its end would jump back up.
+  const [roomFor, setRoomFor] = useState<string>();
+  if (glide && songKey !== undefined && roomFor !== songKey) setRoomFor(songKey);
+  const room = Boolean(glide) || (songKey !== undefined && roomFor === songKey);
   const midSong = Boolean(song && live && slideIdx > 0 && slideIdx < song.slides.length - 1);
 
   const ignoreSlip = useSlipGuard(live);
@@ -188,7 +193,7 @@ export function BandChartView({
         )}
         <main
           ref={main}
-          className={`min-h-0 flex-1 overflow-y-auto px-4 pt-3 ${glide ? "[overflow-anchor:none]" : "pb-24"}`}
+          className={`min-h-0 flex-1 overflow-y-auto px-4 pt-3 ${glide ? "[overflow-anchor:none]" : ""} ${room ? "" : "pb-24"}`}
         >
           {song && !empty && !live && songInfo?.(song)}
           {song && !empty ? (
@@ -207,9 +212,9 @@ export function BandChartView({
             empty
           )}
           {song && !empty && !live && afterSong}
-          {/* Following, the last line can still come up to where the eye is. Not
+          {/* Of the chart, not the screen, so the last line never leaves it. Not
               padding: that would hold the chart open, over what's below it. */}
-          {glide && <div className="h-[70dvh]" aria-hidden />}
+          {room && <div className="h-[70%]" aria-hidden />}
         </main>
       </div>
       {footer}

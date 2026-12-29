@@ -7,7 +7,9 @@
  * costs one React render rather than sixty a second.
  *
  * It also marks the part of the song being sung (`data-singing`, a bar beside
- * it), for as long as words are heard.
+ * it), for as long as words are heard: from the same place and in the same
+ * frame as the scroll, so the two never disagree. When no words are heard the
+ * mark goes and the chart stands still.
  */
 
 import { useEffect, useRef, type RefObject } from "react";
@@ -21,9 +23,11 @@ const EASE_SECONDS = 0.45;
 const HAND_REST_MS = 1_200;
 /** The singing has reached the reader's place when they're this close. */
 const REACHED_PX = 24;
-/** Where one part meets the next the place wavers: the bar moves to another
- * once it's been the one sung for this long. */
-const SETTLED_MS = 1_200;
+/** The singer is this little behind the page, or less: it waits, as sliding
+ * back by a line is only unsettling. */
+const BACK_PX = 32;
+/** How often a recorded practice notes where the page is. */
+const LOG_MS = 500;
 
 export interface Glide {
   track: FlowTrack | null;
@@ -32,6 +36,8 @@ export interface Glide {
   words?: boolean;
   onHand: () => void;
   onReached: () => void;
+  /** What the page did, for a practice that's being recorded. */
+  log?: (event: object) => void;
 }
 
 export interface TimedLine {
@@ -64,12 +70,29 @@ function mark(el: HTMLElement, part: Element | null | undefined): void {
   if (part && !part.hasAttribute("data-singing")) part.setAttribute("data-singing", "");
 }
 
-function measure(el: HTMLElement): TimedLine[] {
+interface ChartLine extends TimedLine {
+  part: Element | null;
+}
+
+function measure(el: HTMLElement): ChartLine[] {
   const top = el.getBoundingClientRect().top - el.scrollTop;
   return [...el.querySelectorAll<HTMLElement>("[data-from]")].map((line) => {
     const r = line.getBoundingClientRect();
-    return { from: Number(line.dataset.from), to: Number(line.dataset.to), top: r.top - top, height: r.height };
+    return { from: Number(line.dataset.from), to: Number(line.dataset.to), top: r.top - top, height: r.height, part: line.closest("[data-part]") };
   });
+}
+
+/** The slide being read on a chart, for the listener to begin from: 0 while
+ * the first is in sight, since the song is probably about to begin. */
+export function slideInView(root: ParentNode = document): number {
+  const parts = [...root.querySelectorAll<HTMLElement>("[data-slide]")];
+  const el = parts[0]?.closest("main");
+  if (!el) return 0;
+  const box = el.getBoundingClientRect();
+  const eye = box.top + box.height * ANCHOR;
+  if (parts[0]!.getBoundingClientRect().bottom > box.top) return 0;
+  const at = parts.filter((p) => p.getBoundingClientRect().top <= eye).pop();
+  return Number(at?.dataset.slide ?? 0);
 }
 
 export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide | undefined): void {
@@ -79,27 +102,16 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
   /** Whether the line sung was in view, last frame: kept from track to track,
    * since a jump to what's on the screen comes as a new one. */
   const onScreen = useRef(true);
+  /** The word it stands at: the last one while words were heard. */
+  const stood = useRef<{ itemIdx: number; word: number } | null>(null);
   const track = glide?.track ?? null;
-  const words = Boolean(glide?.words);
-  /** The part being sung, and since when. */
-  const sung = useRef<{ part: Element | null; since: number }>({ part: null, since: 0 });
+  // Nothing followed: nothing marked. While it is, `step` marks the part.
   useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    if (!track || !words) return mark(el, null);
-    const lines = [...el.querySelectorAll<HTMLElement>("[data-from]")]
-      .map((line) => ({ line, from: Number(line.dataset.from), to: Number(line.dataset.to) }))
-      .filter((l) => l.to > l.from);
-    const show = () => {
-      const now = Date.now();
-      const part = sungLine(lines, trackWordAt(track, now), track.limit)?.line.closest("[data-part]") ?? null;
-      if (part !== sung.current.part) sung.current = { part, since: now };
-      if (now - sung.current.since >= SETTLED_MS || !el.querySelector("[data-singing]")) mark(el, part);
-    };
-    show();
-    const timer = setInterval(show, 200);
-    return () => clearInterval(timer);
-  }, [scroller, track, words]);
+    if (!track) stood.current = null;
+    if (track || !scroller.current?.querySelector("[data-singing]")) return;
+    mark(scroller.current, null);
+    latest.current?.log?.({ type: "bar", on: false, slide: null });
+  }, [scroller, track]);
 
   useEffect(() => {
     const el = scroller.current;
@@ -112,6 +124,8 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
     let size = `${el.scrollHeight}:${el.clientHeight}`;
     let last = performance.now();
     let frame = 0;
+    let marked: Element | null | undefined;
+    let logged = 0;
 
     const hand = () => {
       handAt.current = performance.now();
@@ -134,7 +148,18 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
         hand();
         pos = left = el.scrollTop;
       }
-      const word = trackWordAt(track, Date.now());
+      const sung = trackWordAt(track, Date.now());
+      if (g.words !== false || stood.current?.itemIdx !== track.itemIdx) stood.current = { itemIdx: track.itemIdx, word: sung };
+      const { word } = stood.current;
+      const part = g.words ? sungLine(lines.filter((l) => l.to > l.from), word, track.limit)?.part : null;
+      if (part !== marked) {
+        mark(el, (marked = part));
+        g.log?.({ type: "bar", on: Boolean(part), slide: part ? Number(part.getAttribute("data-slide")) : null });
+      }
+      if (g.log && now - logged >= LOG_MS) {
+        logged = now;
+        g.log({ type: "scroll", top: Math.round(el.scrollTop), height: el.clientHeight, word: sung, following: g.following });
+      }
       const y = still ? (lines.find((l) => word < l.to) ?? lines[lines.length - 1]!).top : wordY(lines, word);
       const h = el.clientHeight;
       const target = Math.max(0, Math.min(el.scrollHeight - h, y - h * ANCHOR));
@@ -147,6 +172,7 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
         pos = left = el.scrollTop;
         return;
       }
+      if (target < pos && pos - target <= BACK_PX) return;
       // Further than a screen (back to the first verse): straight there, as
       // a screenful of lines rushing past helps nobody.
       const far = Math.abs(target - pos) > h;

@@ -171,9 +171,10 @@ function FitsNext({ song }: { song: BandSong }) {
   );
 }
 
-/** Beside the button while it isn't listening; null when there's nothing to say. */
-function notListening({ state, problem }: Listen): ReactNode {
-  const text = state === "reconnecting" ? "Not listening. Reconnecting" : problem;
+/** Beside the button: why it isn't listening, or that it's being recorded (only
+ * for the people who build this); null when there's nothing to say. */
+function notListening({ state, problem, recorded }: Listen): ReactNode {
+  const text = state === "reconnecting" ? "Not listening. Reconnecting" : (problem ?? (recorded ? "Recorded" : null));
   return text && <span className="line-clamp-2 text-xs leading-tight text-foreground">{text}</span>;
 }
 

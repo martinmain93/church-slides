@@ -1,6 +1,6 @@
-import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 import { FakeMic, installFakeMic } from "@/__tests__/fakeMic";
 import { LibraryProvider } from "@/library/context";
@@ -10,7 +10,7 @@ import { RecordStore } from "@/library/web/store";
 import { ConfirmProvider } from "@/lib/confirm";
 import { ToastProvider } from "@/lib/toast";
 import { PcmStream } from "@/lib/practice/pcm";
-import { sungLine, useGlide, wordY, type Glide } from "@/lib/practice/useGlide";
+import { slideInView, sungLine, useGlide, wordY, type Glide } from "@/lib/practice/useGlide";
 import type { BandSong } from "@/lib/band/protocol";
 import { useListen } from "@/lib/practice/useListen";
 import { PracticeListener, type PracticeSong } from "@/lib/practice/listener";
@@ -460,49 +460,101 @@ it("marks the part being sung while words are heard, and keeps its place when th
   act(() => FakeSocket.last.say(track()));
   expect(marked()).toBeNull();
   act(() => FakeSocket.last.say({ type: "words", on: true }));
-  expect(marked()).toContain("Amazing grace");
+  await waitFor(() => expect(marked()).toContain("Amazing grace"));
   act(() => FakeSocket.last.say({ type: "words", on: false }));
-  expect(marked()).toBeNull();
+  await waitFor(() => expect(marked()).toBeNull());
   // The place stood: it's marked again without another track.
   act(() => FakeSocket.last.say({ type: "words", on: true }));
-  expect(marked()).toContain("Amazing grace");
+  await waitFor(() => expect(marked()).toContain("Amazing grace"));
   fireEvent.click(button());
   expect(marked()).toBeNull();
 });
 
-it("moves the mark to another part once it's settled there", () => {
+it("keeps the room under the song when listening stops, so the page stays where it is", async () => {
+  await listening();
+  const room = () => document.querySelector("main > [aria-hidden]:last-child");
+  expect(room()).not.toBeNull();
+  fireEvent.click(button());
+  expect(room()).not.toBeNull();
+});
+
+it("marks the part the page scrolls to, in the same frame", () => {
   vi.useFakeTimers();
   const at = (word: number, limit: number): Glide => ({
-    track: { itemIdx: 0, word, rateWps: 0, correction: 0, settleSeconds: 2, limit, jump: false, receivedAtMs: Date.now() },
+    track: { itemIdx: 0, word, rateWps: 0, correction: 0, settleSeconds: 2, limit, jump: true, receivedAtMs: Date.now() },
     words: true,
     following: true,
     onHand: vi.fn(),
     onReached: vi.fn(),
   });
+  // Two lines, a screen and a half apart.
+  const box = (top: number, height: number) => () => ({ top, height, bottom: top + height }) as DOMRect;
   function Chart({ glide }: { glide: Glide }) {
     const ref = useRef<HTMLDivElement>(null);
+    useLayoutEffect(() => {
+      const el = ref.current!;
+      Object.defineProperties(el, { clientHeight: { value: 400 }, scrollHeight: { value: 2000 } });
+      el.getBoundingClientRect = box(0, 400);
+      el.querySelectorAll("p").forEach((p, i) => (p.getBoundingClientRect = box(600 * i - el.scrollTop, 20)));
+    });
     useGlide(ref, glide);
     return (
-      <div ref={ref}>
+      <div ref={ref} data-testid="scroller">
         <div data-part="1"><p data-from="0" data-to="6" /></div>
         <div data-part="2"><p data-from="6" data-to="12" /></div>
       </div>
     );
   }
   const marked = () => document.querySelector("[data-singing]")?.getAttribute("data-part");
-  const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
   const view = render(<Chart glide={at(5, 6)} />);
+  act(() => void vi.advanceTimersByTime(50));
   expect(marked()).toBe("1");
-  view.rerender(<Chart glide={at(7, 12)} />);
-  pass(800);
-  view.rerender(<Chart glide={at(5, 6)} />); // back again: it wavered
-  pass(800);
-  expect(marked()).toBe("1");
-  view.rerender(<Chart glide={at(7, 12)} />);
-  pass(800);
-  expect(marked()).toBe("1");
-  pass(800);
+  const page = screen.getByTestId("scroller");
+  expect(page.scrollTop).toBe(0);
+  view.rerender(<Chart glide={at(6, 12)} />);
+  act(() => void vi.advanceTimersByTime(50));
+  expect(page.scrollTop).toBeCloseTo(480, 0);
   expect(marked()).toBe("2");
+  // A little behind the page: it waits, rather than slide back by a line.
+  page.scrollTop = 500;
+  view.rerender(<Chart glide={at(6, 12)} />);
+  act(() => void vi.advanceTimersByTime(2000));
+  expect(page.scrollTop).toBe(500);
+  page.scrollTop = 480;
+  // Nobody heard: it stands still, wherever the track goes, until they are.
+  view.rerender(<Chart glide={{ ...at(6, 12), words: false }} />);
+  act(() => void vi.advanceTimersByTime(50));
+  view.rerender(<Chart glide={{ ...at(1, 6), words: false }} />);
+  act(() => void vi.advanceTimersByTime(3000));
+  expect(page.scrollTop).toBeCloseTo(480, 0);
+  expect(marked()).toBeUndefined();
+  view.rerender(<Chart glide={at(1, 6)} />);
+  act(() => void vi.advanceTimersByTime(50));
+  expect(page.scrollTop).toBe(0);
+  expect(marked()).toBe("1");
+});
+
+it("begins from the part being read, or before the song while its start is in sight", () => {
+  const main = document.createElement("main");
+  const box = (top: number, height: number) => () => ({ top, height, bottom: top + height }) as DOMRect;
+  main.getBoundingClientRect = box(100, 600);
+  const scrolled = (by: number) => {
+    // An instrumental (slide 1) has no words, so no part.
+    main.replaceChildren(
+      ...[0, 2, 3].map((slide, i) => {
+        const part = document.createElement("div");
+        part.dataset.slide = String(slide);
+        part.getBoundingClientRect = box(100 + 300 * i - by, 280);
+        return part;
+      }),
+    );
+    return slideInView(main);
+  };
+  expect(scrolled(0)).toBe(0);
+  expect(scrolled(200)).toBe(0); // the first is still partly there
+  expect(scrolled(290)).toBe(2);
+  expect(scrolled(500)).toBe(3);
+  expect(slideInView(document.createElement("div"))).toBe(0);
 });
 
 it("stays on the verse sung while waiting for the next one", () => {
