@@ -234,7 +234,7 @@ export function SettingsPage({
                           info={
                             <>
                               What went wrong, this computer&rsquo;s model and the app&rsquo;s recent
-                              log, which can include song titles and audio device names. Never audio,
+                              log, which can include song titles, lyrics and audio device names. Never audio,
                               or anything said into the microphone.
                             </>
                           }

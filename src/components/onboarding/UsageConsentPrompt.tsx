@@ -98,7 +98,7 @@ export function UsageConsentPrompt({
             checked={reports}
             onChange={setReports}
             label="Send error reports"
-            detail="When something goes wrong: what happened, this computer's model and the app's recent log, which can include song titles and audio device names. Never audio or anything said."
+            detail="When something goes wrong: what happened, this computer's model and the app's recent log, which can include song titles, lyrics and audio device names. Never audio or anything said."
           />
           <Choice
             checked={usage}
@@ -108,7 +108,7 @@ export function UsageConsentPrompt({
           />
         </div>
         <p className="mt-4 text-xs text-muted-foreground">
-          Change either any time in Settings &rarr; Privacy.{" "}
+          Change either any time in Settings &rarr; Other &rarr; Privacy.{" "}
           <button
             type="button"
             className={link}

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <!-- The version these words were last checked for; release.sh refuses an
        X.Y.0 release until it says X.Y. See docs/RELEASING.md. -->
-  <meta name="reviewed-for" content="0.5">
+  <meta name="reviewed-for" content="0.6">
   <title>Privacy · Church Slides</title>
   <meta name="description" content="What Church Slides sends, where it goes, and how to turn it off.">
   <meta name="robots" content="noindex">
@@ -58,7 +58,7 @@
 <main>
   <p class="small"><a href="./">← Church Slides</a></p>
   <h1>Privacy</h1>
-  <p class="small">Last updated 22 December 2026</p>
+  <p class="small">Last updated 29 December 2026</p>
 
   <p>
     Church Slides is made by Martin Main, an individual developer in Nova Scotia, Canada. This page
@@ -70,10 +70,10 @@
   <div class="summary">
     <ul>
       <li>Your songs, services, logs and any service recordings stay on your computer. The exceptions are the short log extract in an error report, and anything your church chooses to share through a Church Slides account (see below).</li>
-      <li>Audio from the microphone or sound desk is never sent to us, unless you speak a request to Ask, or your organization offers listening online and you turn it on. Then it’s turned into words and not kept (see below).</li>
+      <li>Audio from the microphone or sound desk is never sent to us, unless you speak a request to Ask, tap Listen while practising, or your organization offers listening online and you turn it on. Then it’s turned into words and not kept (see below).</li>
       <li>The app doesn’t record services unless you turn recording on.</li>
       <li>No advertising, no selling of data, and no cookies or tracking on this website.</li>
-      <li>The app asks before it sends us anything automatically, and you can change your mind in Settings &rarr; Other &rarr; Privacy.</li>
+      <li>The app on your computer asks before it sends us anything automatically, and you can change your mind in Settings &rarr; Other &rarr; Privacy. The web app sends error reports unless you turn them off, under Account.</li>
     </ul>
   </div>
 
@@ -100,7 +100,8 @@
     log can include song titles, lyrics and audio device names. Before a report leaves your
     computer, the app is designed to remove anything said into the microphone, your user name, the computer’s
     name, and people’s names in device names (such as “Sarah’s AirPods”). Reports carry a random
-    install number that doesn’t say who you are, plus a contact only if you type one in.
+    install number that doesn’t say who you are, plus a contact only if you type one in. If a song
+    file can’t be read, the report has its type, size and first few bytes, never its name.
   </p>
   <p class="switch">The app asks when you first open it, with error reports ticked; you can untick it then, or turn it off any time in Settings &rarr; Other &rarr; Privacy &rarr; Send error reports. Nothing is sent before you’ve answered.</p>
   <p>
@@ -115,8 +116,8 @@
   <h3>Usage statistics</h3>
   <p>
     Only if you say yes when the app asks. For each service: how long it ran, how many songs it had,
-    how long the AI was on, how many slide changes were made by the AI and how many by hand, and
-    which screen layout was used. Once a day: how many songs are in the library and whether the AI
+    how long the AI was on, how many slide changes were made by the AI, by hand and by a spoken
+    request, which screen layout was used and whether the words scrolled. Once a day: how many songs are in the library and whether the AI
     could start. Never song titles, lyrics, service names, or anything typed or said.
   </p>
   <p>
@@ -173,8 +174,10 @@
   <ul>
     <li><strong>Speech model download.</strong> The AI’s speech model is downloaded once from
       Hugging Face, which sees your computer’s internet address.</li>
-    <li><strong>Adding hymns.</strong> Library → Add hymns fetches hymns from the Open Hymnal
-      Project (openhymnal.org), which sees your computer’s internet address.</li>
+    <li><strong>Adding hymns.</strong> Songs → Import → Hymns from the Open Hymnal fetches hymns from
+      the Open Hymnal Project (openhymnal.org), which sees your computer’s internet address.</li>
+    <li><strong>Downloading a Bible.</strong> Free Bibles, and the list of them, come from eBible.org,
+      which sees your computer’s internet address.</li>
     <li><strong>AI assistants.</strong> If you connect Claude or another assistant to your library
       (this computer’s, or your organization’s through our server), the songs and services it reads go
       to that assistant’s provider under your own account. Changes it makes to an organization’s
@@ -208,19 +211,25 @@
       being signed in) joins you to it, and its team sees your name. If you’re in one already, you’re asked first.</li>
     <li><strong>The live set.</strong> When a service goes live through your organization, the
       service passes through our server to your band’s screens: the songs’ words and chords, the
-      service order and which slide is showing. If the AI is about to change songs, that song’s title
+      service order and which slide is showing, and the slides computer’s address on your network, so
+      nearby screens can reach it directly. If the AI is about to change songs, that song’s title
       goes to the worship leader’s screen (passed on, not kept). The rest is kept for up to six hours after the last screen
       disconnects.</li>
     <li><strong>A shared library</strong> (when your church turns it on). Your organization’s songs,
       chords and keys, services, the record of what was sung when, the display look, and the timing
       the AI learned from your services are kept on our server so every computer in the team has
       them. When two people change a song’s words at once, or Ask changes them for you, the earlier
-      words are kept too, with the name of the person whose change replaced them.</li>
+      words are kept too, with the name of the person whose change replaced them. A song
+      or service your team deletes disappears from everyone’s devices, but our server keeps a copy while
+      the organization exists.</li>
     <li><strong>The web app</strong> (app.churchslides.app). Signed in there, a browser keeps a copy
       of your organization’s library and your sign-in, so it opens quickly and works for a while
       offline. Signing out on that device removes both, and if someone else signs in on that browser
-      they start with a fresh copy. Nothing else is kept there except how you like to read charts (text size, chords shown, a capo), how wide you left the panels, and which organization you last opened,
-      and beyond signing in and the changes you make, the web app only asks, while a song is open, whether your organization’s service is live, and connects to it when you choose to follow it. Ask and Listen, below, and error reports (see above) are the only things that go further.</li>
+      they start with a fresh copy. Apart from Ask’s conversation and notes (below), nothing else is kept there except whether error reports are off, how you like to read charts (text size, chords shown, a capo), how wide you left the panels, and which organization you last opened,
+      and beyond signing in and the changes you make, the web app only asks, while a song is open, whether your organization’s service is live, and connects to it when you choose to follow it. Ask and Listen, below, and error reports and feedback (see above) are the only things that go further.</li>
+    <li><strong>The iPhone app</strong> keeps a copy of your organization’s library on the phone, and
+      puts its songs in the phone’s own search. The copy stays when you sign out; deleting the app
+      removes it.</li>
     <li><strong>AI through your organization.</strong> A computer signed in to an organization uses
       its AI allowance for spoken requests, finding Bible verses, and chord suggestions in the song
       editor. Then the text for each request (the words the AI heard, with the names of the songs and sections in
@@ -238,7 +247,7 @@
       read the photo a second time to check the words. What
       you say into its microphone goes through our server to Cloudflare’s Workers AI to be turned
       into words (in the app and the web app), and isn’t kept; on iPhone and iPad it’s turned into words by the device’s own speech recognition (Apple), and only when the device can do that without sending the audio anywhere. Either way the words come back to you to check before they’re sent. A chord sheet you share into the iPhone app is read on the phone, and its text is sent with your request so Ask can add the song; the phone doesn’t keep a copy of the file. The changes it
-      makes are yours, made with your role, and you can undo one request’s changes from Ask.
+      makes are yours, made with your role, and in the app and the web app you can undo one request’s changes from Ask.
       Your conversation with Ask, and the short notes it keeps on how you do things (for example,
       how your services are named), stay on your device: in the app on that computer, in the web
       app in that browser. They stay when you sign out, kept apart for each person so whoever
@@ -251,7 +260,7 @@
       web app, our server keeps a copy of each change Ask makes to the shared library, including
       what was there before it, so a dropped connection doesn’t make it twice. Copies over a day old are deleted with the next change
       to the library; if nothing in it changes, they stay until something does. We keep the same record
-      of each request as above, and a log line with its reference, how long it took and how large it was, for up to a week.</li>
+      of each request as above, and a log line with its reference, your organization, the AI model, how long it took and how large it was, for up to a week.</li>
     <li><strong>Listening online.</strong> Signed in to an organization whose plan includes it, the
       AI can listen online. On a computer without Apple silicon, where it follows songs better that
       way, the app asks first; on a Mac with Apple silicon it’s off unless you turn it on. Either way
