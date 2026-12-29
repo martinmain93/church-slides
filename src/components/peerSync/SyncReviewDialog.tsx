@@ -76,7 +76,7 @@ export function SyncReviewDialog({
       aria-modal="true"
       aria-label={wholeLibrary ? "Review library" : "Review service"}
     >
-      <div className="flex max-h-full w-full max-w-3xl flex-col rounded-lg border border-border bg-background shadow-2xl">
+      <div className="flex max-h-full w-full max-w-3xl flex-col rounded-lg bg-popover shadow-2xl">
         <header className="flex items-center justify-between border-b border-border px-5 py-3">
           <div>
             <div className="font-semibold">{wholeLibrary ? `${fromName}'s library` : `“${bundle.setlist_name}” from ${fromName}`}</div>
@@ -229,7 +229,7 @@ function LibrarySummary({
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section>
-      <h3 className="bg-muted/40 px-5 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</h3>
+      <h3 className="bg-muted/40 px-5 py-1.5 text-xs font-semibold text-muted-foreground">{title}</h3>
       <ul className="divide-y divide-border">{children}</ul>
     </section>
   );
@@ -307,7 +307,7 @@ function Words({ label, text, other }: { label: string; text: string; other: str
         {label}
         {changed > 0 && ` — ${changed} line${changed === 1 ? "" : "s"} not in the other`}
       </div>
-      <div className="max-h-64 overflow-auto rounded border border-border bg-muted/30 p-2 text-xs">
+      <div className="max-h-64 overflow-auto rounded bg-foreground/[0.05] p-2 text-xs">
         {lines.map((l, i) => (
           <div
             key={i}

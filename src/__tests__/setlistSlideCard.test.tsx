@@ -21,7 +21,6 @@ function renderCard(
           sortableId="s1"
           look={DEFAULT_LOOK}
           sectionLabel="verse 1"
-          sectionType="verse"
           lyrics={lyrics}
           emptyText="(blank)"
           selected={selected}
@@ -93,7 +92,6 @@ describe("a slide card with ALL CAPS on", () => {
       sortableId: "s1",
       look: { ...DEFAULT_LOOK, caps: true },
       sectionLabel: "verse 1",
-      sectionType: "verse" as const,
       lyrics: "Amazing grace",
       emptyText: "(blank)",
       selected: true,

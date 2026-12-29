@@ -6,11 +6,10 @@ import {
   Code2,
   FileUp,
   Music,
-  Plus,
   Sparkles,
   Trash2,
   Undo2,
-  X,
+  Hash,
 } from "lucide-react";
 
 import type { NewSongInput, SongRow } from "@/core/library";
@@ -20,11 +19,11 @@ import { useNarrow } from "@/lib/useNarrow";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem } from "@/components/ui/Menu";
+import { Menu, MenuItem, MenuSeparator } from "@/components/ui/Menu";
 import { Textarea } from "@/components/ui/textarea";
 import { SongPreview, type ChordDisplayMode } from "@/components/library/SongPreview";
 import { arrangeLyrics, isSongPaste, type ArrangedLyrics } from "@/lib/arrangeLyrics";
-import { parseSong, sectionLabel, sectionLabelClass, type ParsedSection } from "@/lib/parseSong";
+import { parseSong, sectionLabel, type ParsedSection } from "@/lib/parseSong";
 import { formatSlideOrder, parseSlideOrder } from "@/lib/slideSequence";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
@@ -68,7 +67,9 @@ import {
   type SuggestionSnapshot,
 } from "@/lib/chords/suggestions";
 import { KeyBadge } from "@/components/KeyBadge";
+import { VerseOrder } from "@/components/VerseOrder";
 import { SongKeysLine, TransposeButton, WrittenKeyButton } from "@/components/library/SongKeyControls";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * A song: its words as slides, its chords (tap a word to put one over it),
@@ -115,14 +116,13 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
   const inOrgLibrary = (platform.useHasSongHistory ?? noHistory)();
   const [historyOpen, setHistoryOpen] = useState(false);
   const SongHistory = platform.SongHistory;
-  // On a phone the toolbar is one row you swipe; its other buttons go in ⋯.
+  // On a phone the toolbar is two rows; its other buttons go in ⋯.
   const phone = useNarrow();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState("");
   const [ccli, setCcli] = useState("");
   const [slideOrder, setSlideOrder] = useState("");
-  const [orderOpen, setOrderOpen] = useState(false);
   const [loading, setLoading] = useState(songId !== null);
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -707,6 +707,15 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
     markDirty();
   }
 
+  /** Letters (G, C) or Nashville numbers (1, 4). */
+  function toggleNotation() {
+    const notation = displayMode === "numbers" ? "letters" : "numbers";
+    setDisplayMode(notation);
+    setChart({ ...(chart ?? emptyChart()), notation });
+    chartDirtyRef.current = true;
+    markDirty();
+  }
+
   function handleToggleAccidentals(nextFlats: boolean) {
     setPreferFlats(nextFlats);
     if (chart) {
@@ -840,10 +849,6 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
   }
 
   const parsedSong = useMemo(() => parseSong(body), [body]);
-  const derivedOrder = useMemo(
-    () => formatSlideOrder(parsedSong.section_order),
-    [parsedSong.section_order],
-  );
   const activeOrderSections = useMemo<ParsedSection[]>(() => {
     const custom = parseSlideOrder(slideOrder);
     return custom.length > 0 ? custom : parsedSong.section_order;
@@ -1154,8 +1159,8 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
 
   if (loading) {
     return (
-      <div className={`flex items-center justify-center text-sm text-muted-foreground ${className}`}>
-        Loading song…
+      <div className={className}>
+        <Skeleton label="Loading song…" className="p-6" />
       </div>
     );
   }
@@ -1191,38 +1196,45 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
             className="h-9 max-w-md text-base font-semibold"
           />
           {!showHarmonyControls && chart?.key && (
-            <KeyBadge songKey={chart.key} className="ml-1 size-6 text-[11px]" />
+            <KeyBadge songKey={chart.key} className="ml-1 size-6 text-xs" />
           )}
         </div>
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <SaveIndicator state={saveState} />
-          {(idRef.current !== null || phone) && (
-            <Menu label="More options">
-              {phone && (
-                <>
-                  <MenuItem icon={<Sparkles />} onSelect={handleToggleSuggest} disabled={!body.trim()}>
-                    Suggest
-                  </MenuItem>
-                  <MenuItem icon={<FileUp />} onSelect={() => fileInputRef.current?.click()} disabled={fillingFromPdf}>
-                    {fillingFromPdf ? "Filling…" : "Fill from PDF or chord sheet…"}
-                  </MenuItem>
-                  <MenuItem icon={<Code2 />} onSelect={toggleRawTextMode}>
-                    {rawTextMode ? "Edit as slides" : "Edit as text"}
-                  </MenuItem>
-                </>
-              )}
-              {inOrgLibrary && SongHistory && (
-                <MenuItem icon={<History />} onSelect={() => setHistoryOpen(true)}>
-                  Earlier words…
-                </MenuItem>
-              )}
-              {idRef.current !== null && editSongs && (
-                <MenuItem icon={<Trash2 />} onSelect={() => void handleDelete()} destructive>
-                  Delete song…
-                </MenuItem>
-              )}
-            </Menu>
-          )}
+          <Menu label="More options">
+            {phone && (
+              <MenuItem icon={<Sparkles />} onSelect={handleToggleSuggest} disabled={!body.trim()}>
+                Suggest
+              </MenuItem>
+            )}
+            <MenuItem icon={<FileUp />} onSelect={() => fileInputRef.current?.click()} disabled={fillingFromPdf}>
+              {fillingFromPdf ? "Filling…" : "Fill from PDF or chord sheet…"}
+            </MenuItem>
+            <MenuItem icon={<Code2 />} onSelect={toggleRawTextMode}>
+              {rawTextMode ? "Edit as slides" : "Edit as text"}
+            </MenuItem>
+            {showHarmonyControls && (
+              <MenuItem icon={<Music />} onSelect={() => handleToggleAccidentals(!preferFlats)}>
+                {preferFlats ? "Write chords with sharps (♯)" : "Write chords with flats (♭)"}
+              </MenuItem>
+            )}
+            {showHarmonyControls && !rawTextMode && chart?.key && parseChord(chart.key) && (
+              <MenuItem icon={<Hash />} onSelect={toggleNotation}>
+                {displayMode === "numbers" ? "Show chords as letters (G, C)" : "Show chords as numbers (1, 4)"}
+              </MenuItem>
+            )}
+            {((inOrgLibrary && SongHistory) || (idRef.current !== null && editSongs)) && <MenuSeparator />}
+            {inOrgLibrary && SongHistory && (
+              <MenuItem icon={<History />} onSelect={() => setHistoryOpen(true)}>
+                Earlier words…
+              </MenuItem>
+            )}
+            {idRef.current !== null && editSongs && (
+              <MenuItem icon={<Trash2 />} onSelect={() => void handleDelete()} destructive>
+                Delete song…
+              </MenuItem>
+            )}
+          </Menu>
         </div>
       </header>
 
@@ -1259,11 +1271,10 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
           "relative flex shrink-0 items-center justify-between gap-3 border-b border-border bg-muted/30 px-3 py-2 text-xs sm:px-6",
           // Touch: buttons big enough to tap.
           "[@media(pointer:coarse)]:[&_button]:min-h-10",
-          // A phone swipes the row sideways; its right edge fades to say there's more.
-          phone ? "overflow-x-auto [mask-image:linear-gradient(to_right,black_85%,transparent)] [scrollbar-width:none]" : "flex-wrap",
+          "flex-wrap",
         )}
       >
-        <div className={cn("flex items-center gap-2.5", phone ? "shrink-0" : "flex-wrap")}>
+        <div className={"flex flex-wrap items-center gap-2.5"}>
           <Button
             variant={showChords && !rawTextMode ? "default" : "outline"}
             size="sm"
@@ -1279,7 +1290,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
           {showHarmonyControls && (
             <>
               {/* Key & Transpose Control Group */}
-              <div className="flex items-center gap-1.5 rounded-md border border-border/80 bg-background/60 px-2 py-0.5">
+              <div className={cn("flex items-center gap-1.5 rounded-md bg-foreground/[0.05] px-2 py-0.5", phone && "order-1")}>
                 <WrittenKeyButton value={chart?.key || null} onChange={(k) => handleKeyChange(k ?? "", false)} />
                 {chart?.key && parseChord(chart.key) && (
                 <div
@@ -1293,7 +1304,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                     type="button"
                     data-testid="transpose-down"
                     onClick={() => handleStepTranspose(-1)}
-                    className="h-6 rounded px-1.5 font-mono text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="h-6 rounded px-1.5 font-mono text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     title="Transpose down 1 semitone (-1)"
                   >
                     &minus;1
@@ -1302,7 +1313,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                     type="button"
                     data-testid="transpose-up"
                     onClick={() => handleStepTranspose(1)}
-                    className="h-6 rounded px-1.5 font-mono text-[11px] font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    className="h-6 rounded px-1.5 font-mono text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                     title="Transpose up 1 semitone (+1)"
                   >
                     +1
@@ -1313,7 +1324,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
 
               {/* Tempo & time signature: library search reads them ("fast
                   songs", "in 6/8", "fits with …"); importers fill them. */}
-              <div className="flex items-center gap-1.5 rounded-md border border-border/80 bg-background/60 px-2 py-0.5">
+              <div className="flex items-center gap-1.5 rounded-md bg-foreground/[0.05] px-2 py-0.5">
                 <label className="inline-flex items-center gap-1 text-muted-foreground" title="Tempo in beats per minute">
                   <input
                     type="number"
@@ -1325,7 +1336,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                     placeholder="—"
                     value={chart?.tempo ?? ""}
                     onChange={(e) => handleTempoChange(e.target.value)}
-                    className="h-6 w-12 rounded border border-input bg-background px-1 text-right font-mono text-[11px] text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                    className="h-6 w-12 rounded border border-transparent bg-foreground/[0.06] px-1 text-right font-mono text-xs text-foreground [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
                   />
                   bpm
                 </label>
@@ -1335,7 +1346,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                   title="Time signature"
                   value={chart?.time ?? ""}
                   onChange={(e) => handleTimeChange(e.target.value)}
-                  className="h-6 rounded border border-input bg-background px-1 font-mono text-[11px]"
+                  className="h-6 rounded border border-transparent bg-foreground/[0.06] px-1 font-mono text-xs"
                 >
                   <option value="">time</option>
                   {TIME_SIGNATURES.map((t) => (
@@ -1346,93 +1357,11 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
                   {chart?.time && !TIME_SIGNATURES.includes(chart.time) && <option value={chart.time}>{chart.time}</option>}
                 </select>
               </div>
-
-              {/* Sharps / Flats Toggle */}
-              <div
-                role="group"
-                aria-label="Sharps or flats"
-                data-testid="accidental-toggle"
-                className="inline-flex h-8 items-center rounded-md border border-input bg-background p-0.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => handleToggleAccidentals(false)}
-                  data-testid="accidental-sharps"
-                  title="Spell chords and keys with sharps (♯)"
-                  className={`inline-flex h-full items-center justify-center rounded px-2.5 font-mono text-base font-extrabold leading-none transition-colors ${
-                    !preferFlats
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  &#9839;
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleAccidentals(true)}
-                  data-testid="accidental-flats"
-                  title="Spell chords and keys with flats (♭)"
-                  className={`inline-flex h-full items-center justify-center rounded px-2.5 font-mono text-base font-extrabold leading-none transition-colors ${
-                    preferFlats
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  &#9837;
-                </button>
-              </div>
-
-              {/* Chords vs Nashville Numbers (1-7) Display Toggle (Visual Chord Mode) */}
-              {!rawTextMode && chart?.key && parseChord(chart.key) && (
-                <div
-                  role="group"
-                  aria-label="Chord display notation"
-                  data-testid="chord-notation-toggle"
-                  className="inline-flex h-8 items-center rounded-md border border-input bg-background p-0.5 text-xs"
-                >
-                  <button
-                    type="button"
-                    data-testid="notation-letters"
-                    onClick={() => {
-                      setDisplayMode("letters");
-                      setChart({ ...(chart ?? emptyChart()), notation: "letters" });
-                      chartDirtyRef.current = true;
-                      markDirty();
-                    }}
-                    title="Show standard chord names (G, C, Em, D)"
-                    className={`h-full rounded px-2.5 text-xs font-medium transition-colors ${
-                      displayMode === "letters"
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Chords <span className="ml-0.5 font-mono opacity-75">G C</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="notation-numbers"
-                    onClick={() => {
-                      setDisplayMode("numbers");
-                      setChart({ ...(chart ?? emptyChart()), notation: "numbers" });
-                      chartDirtyRef.current = true;
-                      markDirty();
-                    }}
-                    title="Show Nashville Number System (1, 4, 6m, 5)"
-                    className={`h-full rounded px-2.5 text-xs font-medium transition-colors ${
-                      displayMode === "numbers"
-                        ? "bg-primary text-primary-foreground"
-                        : "text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    Numbers <span className="ml-0.5 font-mono opacity-75">1 4</span>
-                  </button>
-                </div>
-              )}
             </>
           )}
         </div>
 
-        {/* Suggest (AI / Next-Edit) + Fill from PDF / Chord Sheet + Independent Raw Text Mode Toggle */}
+        {/* Undo and Suggest. The rest is in the ⋯ menu. */}
         <div className="flex shrink-0 items-center gap-2">
           {undoSnapshot && (
             <Button
@@ -1459,7 +1388,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
               title="Suggest chords, slide splits and an order"
               className="h-8 gap-1.5 text-xs"
             >
-              <Sparkles className="size-3.5 text-amber-700 dark:text-amber-400" />
+              <Sparkles className="size-3.5" />
               Suggest
             </Button>
           )}
@@ -1477,33 +1406,11 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
               }
             }}
           />
-          {!phone && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              data-testid="fill-from-pdf"
-              disabled={fillingFromPdf}
-              onClick={() => fileInputRef.current?.click()}
-              title="Fill chords, lyrics, key, and song metadata from a PDF or chord/lead sheet file"
-              className="h-8 gap-1.5 text-xs"
-            >
-              <FileUp className="size-3.5" />
-              {fillingFromPdf ? "Filling…" : "Fill from PDF"}
-            </Button>
-          )}
-          {!phone && (
-            <Button
-              type="button"
-              variant={rawTextMode ? "default" : "outline"}
-              size="sm"
-              data-testid="toggle-raw-text"
-              onClick={toggleRawTextMode}
-              title="Edit the song and its chords as text (chords above the words, or [G] inline)"
-              className="h-8 gap-1.5 text-xs"
-            >
+          {/* The way back, in sight while it's on; turning it on is in the menu. */}
+          {rawTextMode && (
+            <Button type="button" size="sm" data-testid="toggle-raw-text" onClick={toggleRawTextMode} className="h-8 gap-1.5 text-xs">
               <Code2 className="size-3.5" />
-              {rawTextMode ? "Edit as slides" : "Edit as text"}
+              Edit as slides
             </Button>
           )}
         </div>
@@ -1536,7 +1443,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
               className="inline-flex h-7 items-center gap-1.5 rounded border border-amber-400/50 bg-amber-500/20 px-2.5 text-xs font-semibold text-amber-800 dark:text-amber-100 transition-colors hover:bg-amber-500/30"
             >
               <span>Accept next</span>
-              <kbd className="rounded border border-amber-400/40 bg-amber-100 dark:bg-amber-950/70 px-1 font-mono text-[10px] text-amber-800 dark:text-amber-200">
+              <kbd className="rounded border border-amber-400/40 bg-amber-100 dark:bg-amber-950/70 px-1 font-mono text-xs text-amber-800 dark:text-amber-200">
                 Tab
               </kbd>
             </button>
@@ -1559,7 +1466,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
               className="inline-flex h-7 items-center gap-1 rounded px-2 text-xs text-amber-800 dark:text-amber-200/75 transition-colors hover:bg-amber-500/15 hover:text-amber-800 dark:hover:text-amber-100"
             >
               Dismiss
-              <kbd className="rounded border border-amber-400/30 px-1 font-mono text-[10px]">
+              <kbd className="rounded border border-amber-400/30 px-1 font-mono text-xs">
                 Esc
               </kbd>
             </button>
@@ -1584,18 +1491,19 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
         ) : (
           <div className="flex-1 overflow-y-auto px-3 py-4 max-sm:overflow-visible sm:px-6">
             {/* Hidden sync textarea so programmatic/test raw-text input works seamlessly even when Visual mode is active */}
-            <Textarea
-              value={chordText || body}
-              onChange={(e) => editRawChordText(e.target.value)}
-              onPaste={onPasteBody}
-              placeholder={
-                "[verse 1]\nFirst slide line one\nFirst slide line two\n\n[chorus]\n…"
-              }
-              aria-label="Raw song text"
-              tabIndex={-1}
-              data-testid="song-body"
-              className="sr-only"
-            />
+            <div className="sr-only">
+              <Textarea
+                value={chordText || body}
+                onChange={(e) => editRawChordText(e.target.value)}
+                onPaste={onPasteBody}
+                placeholder={
+                  "[verse 1]\nFirst slide line one\nFirst slide line two\n\n[chorus]\n…"
+                }
+                aria-label="Raw song text"
+                tabIndex={-1}
+                data-testid="song-body"
+              />
+            </div>
             <SongPreview
               body={body}
               look={look}
@@ -1636,149 +1544,58 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
       {/* Footer: Visual Arrangement Order Bar + Metadata */}
       <div className="flex flex-col gap-2 border-t border-border bg-muted/30 px-3 py-2.5 text-xs sm:px-6 [@media(pointer:coarse)]:[&_button]:min-h-10">
         {parsedSong.section_order.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 border-b border-border/60 pb-2">
-            <span className="mr-1 uppercase tracking-wider text-muted-foreground">
-              Order
-            </span>
-            {orderOpen ? (
-              <div className="flex flex-1 items-center gap-2">
-                <Input
-                  value={slideOrder}
-                  onChange={(e) => {
-                    setSlideOrder(e.target.value);
+          <VerseOrder
+            className="border-b border-border/60 pb-2"
+            order={activeOrderSections}
+            sections={parsedSong.section_order}
+            body={body}
+            menuPlacement="above"
+            onRemove={handleRemoveOrderStep}
+            onAdd={handleAppendSectionToOrder}
+            onType={(order) => {
+              setSlideOrder(formatSlideOrder(order));
+              markDirty();
+            }}
+            onReset={
+              slideOrder.trim() === ""
+                ? undefined
+                : () => {
+                    setSlideOrder("");
                     markDirty();
-                  }}
-                  placeholder={derivedOrder ? derivedOrder : "e.g. V1, C, V2, C, B, C"}
-                  className="h-7 max-w-md font-mono text-xs"
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  onClick={() => setOrderOpen(false)}
-                  className="rounded px-2 py-1 text-xs font-medium text-primary hover:bg-accent"
-                >
-                  Done
-                </button>
-                {slideOrder.trim() !== "" && (
+                  }
+            }
+            extra={
+              arrangementGhostSections.length > 0 && (
                   <button
                     type="button"
+                    data-testid="ghost-arrangement-pill"
                     onClick={() => {
-                      setSlideOrder("");
-                      setOrderOpen(false);
-                      markDirty();
+                      const arrSug = activeSuggestions.find(
+                        (s) => s.category === "arrangement",
+                      );
+                      if (arrSug) handleAcceptSuggestion(arrSug);
                     }}
-                    className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                    title="Click or press Tab to accept suggested arrangement repeats"
+                    className="inline-flex items-center gap-1 rounded border border-dashed border-amber-400/60 bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-800 dark:text-amber-300 transition-colors hover:border-amber-400 hover:bg-amber-500/25"
                   >
-                    reset to automatic
-                  </button>
-                )}
-              </div>
-            ) : (
-              <>
-                <div
-                  className="flex flex-wrap items-center gap-1"
-                  data-testid="arrangement-order-pills"
-                >
-                  {activeOrderSections.map((sec, idx) => (
-                    <span
-                      key={`${sec.type}-${sec.number}-${idx}`}
-                      className="group/pill inline-flex items-center gap-1 rounded border border-border bg-background/80 px-2 py-0.5 text-[11px] font-medium"
-                    >
-                      <span className={sectionLabelClass(sec.type)}>
-                        {sectionLabel(sec)}
-                      </span>
-                      {activeOrderSections.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveOrderStep(idx)}
-                          title={`Remove ${sectionLabel(sec)} from arrangement order`}
-                          className="text-muted-foreground/60 hover:text-destructive"
-                        >
-                          <X className="size-2.5" />
-                        </button>
-                      )}
+                    <Sparkles className="size-3 text-amber-700 dark:text-amber-400" />
+                    <span>
+                      + {arrangementGhostSections.map((s) => sectionLabel(s)).join(" → ")}
                     </span>
-                  ))}
-                  {arrangementGhostSections.length > 0 && (
-                    <button
-                      type="button"
-                      data-testid="ghost-arrangement-pill"
-                      onClick={() => {
-                        const arrSug = activeSuggestions.find(
-                          (s) => s.category === "arrangement",
-                        );
-                        if (arrSug) handleAcceptSuggestion(arrSug);
-                      }}
-                      title="Click or press Tab to accept suggested arrangement repeats"
-                      className="inline-flex items-center gap-1 rounded border border-dashed border-amber-400/60 bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-800 dark:text-amber-300 transition-colors hover:border-amber-400 hover:bg-amber-500/25"
-                    >
-                      <Sparkles className="size-3 text-amber-700 dark:text-amber-400" />
-                      <span>
-                        + {arrangementGhostSections.map((s) => sectionLabel(s)).join(" → ")}
-                      </span>
-                      {activeSuggestion?.category === "arrangement" && (
-                        <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-[9px] text-amber-800 dark:text-amber-200">
-                          Tab
-                        </kbd>
-                      )}
-                    </button>
-                  )}
-                </div>
-
-                {/* Quick "+ Repeat section" menu */}
-                <Menu
-                  label="Add section to order"
-                  placement="above"
-                  align="left"
-                  trigger={(toggle) => (
-                    <button
-                      type="button"
-                      onClick={toggle}
-                      data-testid="add-to-order-btn"
-                      className="inline-flex h-6 items-center gap-0.5 rounded border border-dashed border-border px-2 text-[11px] text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
-                    >
-                      <Plus className="size-3" />
-                      Repeat section
-                    </button>
-                  )}
-                >
-                  {parsedSong.section_order.map((sec, i) => (
-                    <MenuItem
-                      key={`${sec.type}-${sec.number}-${i}`}
-                      onSelect={() => handleAppendSectionToOrder(sec)}
-                    >
-                      Add {sectionLabel(sec)}
-                    </MenuItem>
-                  ))}
-                </Menu>
-
-                <button
-                  type="button"
-                  onClick={() => setOrderOpen(true)}
-                  className="ml-1 text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                >
-                  edit text
-                </button>
-                {slideOrder.trim() !== "" && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSlideOrder("");
-                      markDirty();
-                    }}
-                    className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                  >
-                    reset
+                    {activeSuggestion?.category === "arrangement" && (
+                      <kbd className="rounded bg-amber-100 dark:bg-amber-950/80 px-1 font-mono text-xs text-amber-800 dark:text-amber-200">
+                        Tab
+                      </kbd>
+                    )}
                   </button>
-                )}
-              </>
-            )}
-          </div>
+                )
+            }
+          />
         )}
 
         <div className="flex flex-wrap items-center gap-4">
           <label className="flex items-center gap-2">
-            <span className="uppercase tracking-wider text-muted-foreground">Author</span>
+            <span className="text-muted-foreground">Author</span>
             <Input
               data-testid="song-author"
               value={author}
@@ -1790,7 +1607,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
             />
           </label>
           <label className="flex items-center gap-2">
-            <span className="uppercase tracking-wider text-muted-foreground">CCLI</span>
+            <span className="text-muted-foreground">CCLI</span>
             <Input
               data-testid="song-ccli"
               value={ccli}
@@ -1803,7 +1620,7 @@ export function SongEditor({ songId, onClose, backLabel = "Songs", onCreated, on
             />
           </label>
           <label className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="uppercase tracking-wider text-muted-foreground">Copyright</span>
+            <span className="text-muted-foreground">Copyright</span>
             <Input
               data-testid="song-copyright"
               value={copyright ?? ""}

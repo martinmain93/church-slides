@@ -147,7 +147,7 @@ export function BottomBar({
             {items.map((it, itemIdx) => (
               <Fragment key={it.itemId}>
                 {/* Which song the slides below belong to, once they run on. */}
-                <div className="truncate px-2 pt-1.5 text-[10px] font-medium text-white/40 first:pt-0">
+                <div className="truncate px-2 pt-1.5 text-xs font-medium text-white/40 first:pt-0">
                   {it.song.title}
                 </div>
                 {it.slides.map((slide, slideIdx) => {
@@ -196,7 +196,7 @@ function Column({
 }) {
   return (
     <div className="space-y-2">
-      <div className="text-[10px] uppercase tracking-wider text-white/50">{title}</div>
+      <div className="text-xs text-white/50">{title}</div>
       {/* `relative` so a row's offsetTop is measured from the column. */}
       <div ref={scrollRef} className="relative flex max-h-40 flex-col gap-1 overflow-y-auto pr-1">
         {children}
@@ -258,7 +258,7 @@ function SlidePill({
   const blank = isBlankSlide(slide);
   return (
     <Pill active={active} onClick={onClick}>
-      <span className="text-[10px] uppercase tracking-wider text-white/40">
+      <span className="text-xs text-white/40">
         {blank ? "Blank" : sectionLabel(slide.section.type, slide.section.number)}
       </span>{" "}
       {blank ? (

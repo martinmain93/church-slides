@@ -39,20 +39,20 @@ export function SpeechModelStatus() {
         : null;
     return (
       <section
-        className="space-y-2 rounded-lg border border-sky-500/30 bg-sky-500/10 p-4"
+        className="space-y-2 rounded-lg border border-transparent bg-muted p-4"
         data-testid="speech-model-status"
         data-state="downloading"
       >
         <div className="flex items-center gap-3">
-          <Loader2 className="size-4 shrink-0 animate-spin text-sky-300" aria-hidden />
+          <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
           <div className="flex-1 text-sm">
             {a.kind === "downloading" ? availabilitySummary(a) : "Starting the speech model download…"}
           </div>
-          {pct !== null && <div className="text-sm tabular-nums text-sky-200">{pct}%</div>}
+          {pct !== null && <div className="text-sm tabular-nums text-muted-foreground">{pct}%</div>}
         </div>
-        <div className="h-1 overflow-hidden rounded-full bg-sky-950">
+        <div className="h-1 overflow-hidden rounded-full bg-foreground/10">
           <div
-            className="h-full bg-sky-400 transition-[width] duration-300 ease-linear"
+            className="h-full bg-primary transition-[width] duration-300 ease-linear"
             style={{ width: `${pct ?? 0}%` }}
           />
         </div>
@@ -66,11 +66,11 @@ export function SpeechModelStatus() {
   if (a.kind === "checking_machine") {
     return (
       <section
-        className="flex items-center gap-3 rounded-lg border border-sky-500/30 bg-sky-500/10 p-4"
+        className="flex items-center gap-3 rounded-lg border border-transparent bg-muted p-4"
         data-testid="speech-model-status"
         data-state="checking"
       >
-        <Loader2 className="size-4 shrink-0 animate-spin text-sky-300" aria-hidden />
+        <Loader2 className="size-4 shrink-0 animate-spin text-muted-foreground" aria-hidden />
         <div className="flex-1 text-sm">{availabilitySummary(a)}</div>
       </section>
     );
@@ -79,7 +79,7 @@ export function SpeechModelStatus() {
   if (a.kind === "too_slow") {
     return (
       <section
-        className="flex items-start gap-4 rounded-lg border border-border bg-card p-4"
+        className="flex items-start gap-4 rounded-lg bg-card p-4"
         data-testid="speech-model-status"
         data-state="too_slow"
       >

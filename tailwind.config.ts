@@ -12,19 +12,20 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: [
-          "Inter",
-          "ui-sans-serif",
-          "system-ui",
-          "-apple-system",
-          "BlinkMacSystemFont",
-          "Segoe UI",
-          "Roboto",
-          "sans-serif",
-        ],
-        // The wordmark's typeface (brand/README.md); loaded in main.tsx.
-        brand: ["Fraunces", "Georgia", "serif"],
+        // In site/theme.css, shared with the website and the help; loaded in main.tsx.
+        sans: "var(--font-text)",
       },
+      // Four sizes and two weights, whatever a class is called: small, text,
+      // heading, title; normal and semibold (brand/README.md).
+      fontSize: {
+        xs: ["var(--size-small)", "1.25rem"],
+        sm: ["var(--size-small)", "1.25rem"],
+        base: ["var(--size-text)", "1.5rem"],
+        lg: ["var(--size-heading)", "1.625rem"],
+        xl: ["var(--size-heading)", "1.625rem"],
+        "2xl": ["var(--size-title)", { lineHeight: "1.1", letterSpacing: "var(--track-title)" }],
+      },
+      fontWeight: { medium: "600", semibold: "600", bold: "600" },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -58,6 +59,17 @@ export default {
         card: {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
+        },
+      },
+      // As text these need more contrast than as a button's background.
+      textColor: {
+        primary: {
+          DEFAULT: "hsl(var(--accent-ink))",
+          foreground: "hsl(var(--primary-foreground))",
+        },
+        destructive: {
+          DEFAULT: "hsl(var(--destructive-ink))",
+          foreground: "hsl(var(--destructive-foreground))",
         },
       },
       borderRadius: {

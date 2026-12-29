@@ -52,7 +52,7 @@ export function AiRequirements() {
     (availability.kind === "ready" && availability.checked === true);
 
   return (
-    <div className="space-y-2 rounded-md border border-border p-3" data-testid="ai-requirements">
+    <div className="space-y-2 rounded-md bg-foreground/[0.05] p-3" data-testid="ai-requirements">
       <div className="flex items-center gap-1.5 text-sm font-medium">
         What live AI needs on this computer
         <InfoTip>
@@ -185,7 +185,7 @@ function Row({
     ok: "text-emerald-400",
     warn: "text-amber-400",
     off: "text-muted-foreground",
-    busy: "text-sky-400 animate-spin",
+    busy: "text-muted-foreground animate-spin",
   }[tone];
   return (
     <div className="flex items-start gap-2 text-xs" data-tone={tone}>

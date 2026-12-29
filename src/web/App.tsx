@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, Check, Music, UserRound } from "lucide-react";
+import { CalendarDays, Check, CircleHelp, Moon, Music, Sun, UserRound } from "lucide-react";
 
 import { NotMemberError, SignedOutError, type Membership } from "@/lib/account/browserSignIn";
 import { LibraryProvider } from "@/library/context";
@@ -25,7 +25,7 @@ import { FeedbackForm } from "@/components/FeedbackForm";
 import { sendWebFeedback } from "@/lib/webFeedback";
 import { DeleteAllData } from "@/components/DeleteAllData";
 import { setWebErrorReports, webErrorReportsAvailable, webErrorReportsOn } from "@/lib/webErrorReports";
-import { helpUrl, PRIVACY_URL } from "@/lib/siteLinks";
+import { helpUrl, PRIVACY_URL, SITE_URL } from "@/lib/siteLinks";
 import { clearPageStorage } from "@/lib/wipe";
 import { practiceSocketUrl } from "@/lib/band/memberSignIn";
 import type { Whereabouts } from "@/assistant/conversation";
@@ -145,7 +145,7 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
     return (
       <div className={centred} data-testid="web-signed-out">
         <img src="/logo.svg" alt="" className="size-14" />
-        <h1 className="text-2xl font-semibold">Church Slides</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Church Slides</h1>
         <p className="w-full max-w-sm text-sm leading-relaxed text-muted-foreground">
           Plan services and keep your team&apos;s songs up to date from any device. They&apos;re ready on the slides computer on Sunday.
         </p>
@@ -154,6 +154,15 @@ export function WebApp({ persist }: { persist?: (name: string) => Promise<Persis
         </Button>
         <JoinWithInvite onJoin={(invite) => startWebSignIn(invite)} />
         {state.error && <p className="w-full max-w-sm text-sm text-red-600 dark:text-red-400">{state.error}</p>}
+        <div className="flex items-center text-sm text-muted-foreground">
+          <a href={SITE_URL} className="flex h-11 items-center px-3 hover:text-foreground">
+            About Church Slides
+          </a>
+          <a href={helpUrl()} className="flex h-11 items-center px-3 hover:text-foreground">
+            Help
+          </a>
+          <ThemeButton className="flex size-11 items-center justify-center hover:text-foreground" />
+        </div>
       </div>
     );
   }
@@ -422,12 +431,13 @@ function OrgLibrary({
                 "flex w-full flex-col pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0",
                 // A service and the song editor are the desktop's screens: the
                 // whole screen beside the tabs.
-                fullScreen(route) ? "h-dvh lg:min-w-0 lg:flex-1" : "mx-auto min-h-dvh max-w-2xl lg:max-w-3xl",
+                fullScreen(route) ? "h-dvh lg:min-w-0 lg:flex-1" : "min-h-dvh max-w-3xl",
               )}
             >
               <SyncNotice status={status} onRetry={() => void opened.sync.syncNow()} />
               <main className={cn("flex-1", fullScreen(route) && "min-h-0")}>
                 <PageBoundary resetKey={href(route)}>{page(route, { ...perms, owner: org.role === "owner" }, account(status.waiting), {
+                  orgName: org.orgName,
                   bar: live ? <LiveNowBar /> : null,
                   listenAddress: practice ? listenAddress : undefined,
                   view: <LivePage session={session} orgId={orgId} orgName={orgName} onSignOut={onSignOut} />,
@@ -459,7 +469,7 @@ function page(
   route: Route,
   perms: { editSongs: boolean; editServices: boolean; owner: boolean },
   account: ReactNode,
-  live: { bar: ReactNode; view: ReactNode; listenAddress?: () => Promise<string> },
+  live: { orgName: string; bar: ReactNode; view: ReactNode; listenAddress?: () => Promise<string> },
 ): ReactNode {
   switch (route.page) {
     case "songs":
@@ -481,7 +491,12 @@ function page(
     case "edit-song":
       return perms.editSongs ? <SongEditorPage id={route.id} from={route.from ?? null} itemId={route.item ?? null} /> : <Empty>Your role can&apos;t edit songs.</Empty>;
     case "services":
-      return <ServicesPage />;
+      return (
+        <>
+          <PhoneBrand orgName={live.orgName} />
+          <ServicesPage />
+        </>
+      );
     case "service":
       return <ServicePage id={route.id} created={!!route.created} />;
     case "account":
@@ -521,6 +536,41 @@ function SyncNotice({ status, onRetry }: { status: SyncStatus; onRetry: () => vo
 }
 
 /** Three tabs: along the bottom on a phone, down the side on a big screen. */
+const SIDEBAR_EXTRA = "flex h-11 items-center gap-3 rounded-lg px-3 text-base text-muted-foreground hover:text-foreground";
+
+/** Light or dark, shared with the website and the help (site/theme.js does it). */
+function ThemeButton({ className, label = false }: { className?: string; label?: boolean }) {
+  return (
+    <button type="button" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark" className={className}>
+      <Sun className="hidden size-5 dark:block" aria-hidden />
+      <Moon className="size-5 dark:hidden" aria-hidden />
+      {label && (
+        <>
+          <span className="hidden dark:inline">Light mode</span>
+          <span className="dark:hidden">Dark mode</span>
+        </>
+      )}
+    </button>
+  );
+}
+
+function Brand({ orgName, className }: { orgName: string; className?: string }) {
+  return (
+    <div className={cn("flex items-center gap-2.5", className)}>
+      <img src="/logo.svg" alt="" className="size-7" />
+      <div className="min-w-0">
+        <div className="text-lg font-semibold leading-tight tracking-tight">Church Slides</div>
+        <div className="truncate text-xs text-muted-foreground">{orgName}</div>
+      </div>
+    </div>
+  );
+}
+
+/** At the top of a phone's first page; a wide screen has it in the sidebar. */
+function PhoneBrand({ orgName }: { orgName: string }) {
+  return <Brand orgName={orgName} className="px-3 pb-1 pt-[calc(0.625rem+env(safe-area-inset-top))] sm:px-6 lg:hidden" />;
+}
+
 function TabBar({ route, orgName }: { route: Route; orgName: string }) {
   const inService = route.page === "service" || (route.page === "song" && !!route.from);
   const tabs = useMemo(
@@ -542,9 +592,9 @@ function TabBar({ route, orgName }: { route: Route; orgName: string }) {
       href={t.to}
       className={cn(
         "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs",
-        "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm",
-        // Selected in the accent, as on the phone; the wide sidebar marks it with a background.
-        t.on ? "text-[hsl(var(--accent-ink))] lg:bg-muted lg:text-foreground" : "text-muted-foreground hover:text-foreground",
+        "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-lg lg:px-3 lg:text-base",
+        // Where you are is in bold; yellow is for what is picked on the page.
+        t.on ? "font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
       )}
       aria-current={t.on ? "page" : undefined}
     >
@@ -556,26 +606,28 @@ function TabBar({ route, orgName }: { route: Route; orgName: string }) {
     <nav
       className={cn(
         "fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background pb-[env(safe-area-inset-bottom)]",
-        "lg:sticky lg:top-0 lg:h-dvh lg:w-56 lg:shrink-0 lg:border-r lg:border-t-0 lg:pb-0",
+        "lg:sticky lg:top-0 lg:flex lg:h-dvh lg:w-56 lg:shrink-0 lg:flex-col lg:border-t-0 lg:bg-card lg:pb-0",
       )}
       aria-label="Main"
     >
-      <div className="hidden items-center gap-2.5 px-5 pb-4 pt-5 lg:flex">
-        <img src="/logo.svg" alt="" className="size-7" />
-        <div className="min-w-0">
-          <div className="text-sm font-semibold leading-tight">Church Slides</div>
-          <div className="truncate text-xs text-muted-foreground">{orgName}</div>
-        </div>
-      </div>
+      <Brand orgName={orgName} className="hidden px-5 pb-4 pt-5 lg:flex" />
       <div className="mx-auto flex max-w-2xl lg:mx-0 lg:flex-col lg:gap-0.5 lg:px-3">
         {tabs.slice(0, 2).map(tab)}
         <AskButton
           className={cn(
             "flex h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground hover:text-foreground",
-            "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-md lg:px-3 lg:text-sm lg:[&_svg]:size-5",
+            "lg:h-11 lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-lg lg:px-3 lg:text-base lg:[&_svg]:size-5",
           )}
         />
         {tabs.slice(2).map(tab)}
+      </div>
+      {/* On a phone these two are under Account. */}
+      <div className="mt-auto hidden flex-col gap-0.5 px-3 pb-3 lg:flex">
+        <a href={helpUrl()} className={SIDEBAR_EXTRA}>
+          <CircleHelp className="size-5" />
+          Help
+        </a>
+        <ThemeButton className={SIDEBAR_EXTRA} label />
       </div>
     </nav>
   );
@@ -634,7 +686,14 @@ function AccountPage({
   return (
     <>
       <PageHeader title="Account" />
-      <div className="space-y-6 px-4 py-5">
+      <div className="space-y-6 px-3 py-4 sm:px-6">
+        {/* The wide sidebar has these two. */}
+        <div className="flex gap-2 lg:hidden">
+          <Button asChild variant="outline" className="h-11 flex-1 px-4">
+            <a href={helpUrl()}>Help</a>
+          </Button>
+          <ThemeButton label className="flex h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-foreground/[0.07] px-4 text-sm font-medium hover:bg-foreground/[0.12]" />
+        </div>
         <div>
           <div className="text-sm text-muted-foreground">Signed in as</div>
           <div className="font-medium">{email ?? "—"}</div>
@@ -659,10 +718,7 @@ function AccountPage({
           <OrganizationTeam api={team} membership={org} myUserId={userId} onLeft={onLeft} />
         </section>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Presenting a service is in the Church Slides app on the slides computer. Everything you change here shows up there.{" "}
-          <a href={helpUrl()} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-            Help
-          </a>
+          Presenting a service is in the Church Slides app on the slides computer. Everything you change here shows up there.
         </p>
         <Button variant="outline" className="h-11 px-4 w-full" onClick={() => setFeedback(true)}>
           Send feedback

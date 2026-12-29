@@ -129,9 +129,9 @@ export function SettingsPage({
 
   return (
     <div className="flex h-full flex-col">
-      <header className="border-b border-border bg-background px-6 py-3">
-        <h1 className="text-base font-semibold">{info.label}</h1>
-        <p className="text-xs text-muted-foreground">{info.description}</p>
+      <header className="mx-auto w-full max-w-[45rem] px-6 pt-8">
+        <h1 className="text-2xl font-semibold">{info.label}</h1>
+        <p className="mt-2 text-base text-muted-foreground">{info.description}</p>
       </header>
       <div className="flex-1 overflow-y-auto px-6 py-6">
         <div className="mx-auto max-w-2xl space-y-4">
@@ -187,7 +187,7 @@ export function SettingsPage({
                         />
                         {/* Which model: for developers. */}
                         {import.meta.env.DEV && (
-                          <details className="mt-2 rounded-md border border-border bg-muted/20 text-xs">
+                          <details className="mt-2 rounded-md bg-foreground/[0.05] text-xs">
                             <summary className="cursor-pointer select-none px-3 py-2 font-medium text-muted-foreground hover:text-foreground">
                               Developer: choose spoken-request model
                             </summary>
@@ -316,7 +316,7 @@ export function SettingsPage({
                       recordings list is long. */}
                   <details
                     open={developerOpen}
-                    className="group rounded-lg border border-border bg-card"
+                    className="group rounded-lg bg-card"
                   >
                     <summary className="flex cursor-pointer select-none list-none items-center justify-between px-5 py-4 text-sm font-semibold [&::-webkit-details-marker]:hidden">
                       Developer tools
@@ -352,7 +352,7 @@ function AppVersion() {
 /** One group of settings on a page, as a card, with an optional heading. */
 function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-4 rounded-lg border border-border bg-card px-5 py-4">
+    <section className="space-y-4 rounded-lg bg-card px-5 py-4">
       {title && <h2 className="text-sm font-semibold">{title}</h2>}
       {children}
     </section>
@@ -421,7 +421,7 @@ function RecordingSetting({
           aria-label="Delete recordings after"
           value={keepDays}
           onChange={(e) => void onSave({ recording_keep_days: Number(e.target.value) })}
-          className="h-8 rounded-md border border-border bg-background px-2 text-sm"
+          className="h-8 rounded-md border border-transparent bg-foreground/[0.06] px-2 text-sm"
         >
           {[7, 30, 90, 365].map((d) => (
             <option key={d} value={d}>
@@ -632,7 +632,7 @@ function AudioInputPicker() {
             <select
               value={selectedValue}
               onChange={(e) => handleSelectDevice(e.target.value)}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-9 rounded-md border border-transparent bg-foreground/[0.06] px-3 text-sm"
               aria-label="Audio input device"
             >
               {state.devices.map((d) => (
@@ -671,7 +671,7 @@ function AudioInputPicker() {
           rmsDbfs={levels.latest?.rms_dbfs ?? null}
           peak={levels.latest?.peak ?? 0}
         />
-        <div className="text-[10px] text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           {testing && levels.latest
             ? `${levels.latest.rms_dbfs.toFixed(1)} dBFS · peak ${levels.latest.peak.toFixed(2)}`
             : testing
@@ -775,7 +775,7 @@ function RecordingsList({
 
   if (state.kind === "loading") {
     return (
-      <div className="rounded-md border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+      <div className="rounded-md bg-foreground/[0.05] px-3 py-2 text-xs text-muted-foreground">
         Loading recordings…
       </div>
     );
@@ -789,13 +789,13 @@ function RecordingsList({
   }
   if (state.recordings.length === 0) {
     return (
-      <div className="rounded-md border border-dashed border-border bg-muted/20 px-3 py-3 text-center text-xs text-muted-foreground">
+      <div className="rounded-md border border-dashed border-border bg-card px-3 py-3 text-center text-xs text-muted-foreground">
         No recordings yet. Run a service with recording enabled to capture audio + ground truth.
       </div>
     );
   }
   return (
-    <ul className="divide-y divide-border rounded-md border border-border bg-muted/20">
+    <ul className="divide-y divide-border rounded-md bg-foreground/[0.05]">
       {state.recordings.map((rec) => (
         <RecordingRow
           key={rec.id}
@@ -1042,12 +1042,12 @@ function Toggle({
       aria-label={ariaLabel}
       onClick={() => onChange(!value)}
       className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-        value ? "bg-emerald-500" : "bg-zinc-700"
+        value ? "bg-primary" : "bg-foreground/20"
       }`}
     >
       <span
-        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-          value ? "translate-x-6" : "translate-x-1"
+        className={`inline-block h-4 w-4 transform rounded-full transition-transform ${
+          value ? "translate-x-6 bg-primary-foreground" : "translate-x-1 bg-foreground"
         }`}
       />
     </button>

@@ -45,7 +45,7 @@ describe("help for Ask", () => {
     expect(help(start, "web")).toContain("Not in the web app, except where it says so: these steps are for the slides computer");
     expect(help(start, "web")).toContain("They're using the web app");
     expect(help(start, "desktop").split("\n")[1]).toMatch(/^On the slides computer\./);
-    expect(help("how do I get the band screen on my iPad", "web")).toContain("in the web app under Account");
+    expect(help("how do I get the band screen on my iPad", "web")).toContain("Account in the web app");
     expect(help("how do I practise at home", "desktop").split("\n")[1]).toContain("Not in the desktop app: these steps are for the web app");
     expect(help("how do I practise at home", "web").split("\n")[1]).toMatch(/^On the web app\./);
     expect(help("how do I add someone to the team", "web").split("\n")[1]).toMatch(/^On the slides computer or the web app\./);

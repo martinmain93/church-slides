@@ -21,7 +21,6 @@ import { stageThumbnailStyle } from "@/components/presentation/StageSurface";
 import { MenuItem, useContextMenu } from "@/components/ui/Menu";
 import { Textarea, growToFit } from "@/components/ui/textarea";
 import { type DisplayLook } from "@/lib/look";
-import { sectionLabelClass, type SectionType } from "@/lib/parseSong";
 import { isOtherControl, isTypingTarget } from "@/lib/slideKeys";
 import { cn } from "@/lib/utils";
 import { canSplit, isCrowded, offerSplit } from "@/lib/slideSplit";
@@ -36,7 +35,6 @@ interface Props {
   look: DisplayLook;
   /** Empty for a passage or text item, which has no sections. */
   sectionLabel: string;
-  sectionType: SectionType;
   lyrics: string;
   /** Shown in place of empty words. */
   emptyText: string;
@@ -92,7 +90,6 @@ export function SetlistSlideCard({
   sortableId,
   look,
   sectionLabel,
-  sectionType,
   lyrics,
   emptyText,
   selected,
@@ -232,6 +229,10 @@ export function SetlistSlideCard({
       }
       className="group relative w-full scroll-mt-12 scroll-mb-4"
     >
+      {/* Above the picture, not on it: a slide of four lines fills the picture. */}
+      {sectionLabel && (
+        <div className={`mb-1 truncate text-xs first-letter:uppercase text-muted-foreground`}>{sectionLabel}</div>
+      )}
       <div
         style={stageThumbnailStyle(look)}
         data-expanded={expanded ? "true" : undefined}
@@ -245,17 +246,10 @@ export function SetlistSlideCard({
         }`}
       >
         {expanded && <div aria-hidden className="col-start-1 row-start-1 aspect-video w-full" />}
-        {sectionLabel && (
-          <span
-            className={`pointer-events-none absolute left-2.5 top-2 z-30 truncate rounded bg-black/65 px-1.5 py-0.5 text-xs font-semibold uppercase tracking-wide ${sectionLabelClass(sectionType, true)}`}
-          >
-            {sectionLabel}
-          </span>
-        )}
 
         {editing ? (
           <div
-            className={`${expanded ? "relative col-start-1 row-start-1 pb-7" : "absolute inset-0 pb-3"} flex items-center justify-center px-3 pt-7`}
+            className={`${expanded ? "relative col-start-1 row-start-1 pb-7" : "absolute inset-0 pb-3"} flex items-center justify-center px-3 pt-3`}
           >
             <div ref={mini.ref} style={mini.container} className={expanded ? "w-full" : "h-full w-full"}>
             <Textarea
@@ -312,21 +306,23 @@ export function SetlistSlideCard({
         {!editing && !readOnly && (
           <div
             // Hidden, the buttons take no taps: one stray tap mustn't open a menu or edit.
-            className={`absolute right-1.5 top-1.5 z-30 flex items-center gap-1 transition-[opacity,visibility] duration-200 ease-out group-focus-within:visible group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 ${
+            className={`absolute right-1.5 top-1.5 z-30 flex items-center gap-1 [@media(pointer:coarse)]:bottom-0.5 [@media(pointer:coarse)]:right-0.5 [@media(pointer:coarse)]:top-auto transition-[opacity,visibility] duration-200 ease-out group-focus-within:visible group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:visible [@media(hover:hover)]:group-hover:opacity-100 ${
               selected ? "visible opacity-100" : "invisible opacity-0"
             }`}
           >
-            <ActionButton label="Edit slide text" className="hover:border-white/40 hover:bg-zinc-700" onClick={onStartEdit}>
+            {/* On touch the buttons are big and would cover the words: one, in the
+                bottom corner, whose menu has the rest. */}
+            <ActionButton label="Edit slide text" className="[@media(pointer:coarse)]:hidden hover:border-white/40 hover:bg-zinc-700" onClick={onStartEdit}>
               <Pencil className="size-3.5" />
             </ActionButton>
             {splitOffered && (
               <ActionButton
                 label="Split slide in two"
-                className={
+                className={cn("[@media(pointer:coarse)]:hidden",
                   overflows || isCrowded(lyrics)
                     ? "border-amber-400/70 text-amber-300 hover:border-amber-400 hover:bg-amber-500 hover:text-zinc-950"
-                    : "hover:border-white/40 hover:bg-zinc-700"
-                }
+                    : "hover:border-white/40 hover:bg-zinc-700",
+                )}
                 onClick={onSplit}
               >
                 <Scissors className="size-3.5" />

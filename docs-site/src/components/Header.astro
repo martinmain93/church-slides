@@ -1,0 +1,14 @@
+---
+// The website's bar (site/shell.css), with the help's search and versions in it.
+import logo from "../../../site/logo.svg?url";
+import BarLinks from "./BarLinks.astro";
+import Search from "./Search.astro";
+import Version from "./Version.astro";
+---
+
+<div class="cs-bar">
+  <a class="cs-name" href="/"><img src={logo} alt="" width="19" height="28" /><span>Church Slides</span></a>
+  <Search />
+  <Version />
+  <BarLinks />
+</div>

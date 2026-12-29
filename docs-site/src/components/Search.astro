@@ -1,11 +1,11 @@
 ---
 // The search box, in the header of every article and big on the home page. Results show as
-// you type; the arrow keys and Enter choose one. Without JavaScript it stays
-// hidden, and the tabs and cards still reach everything.
+// you type; the arrow keys and Enter choose one. It's there from the first
+// moment, so it never pops in. Without JavaScript it's hidden, and the tabs and cards still reach everything.
 const id = `help-search-${Math.random().toString(36).slice(2, 8)}`;
 ---
 
-<help-search data-base={import.meta.env.BASE_URL} hidden>
+<help-search data-base={import.meta.env.BASE_URL}>
   <input
     type="search"
     role="combobox"
@@ -23,6 +23,7 @@ const id = `help-search-${Math.random().toString(36).slice(2, 8)}`;
     <p class="help-none" role="status"></p>
   </div>
 </help-search>
+<noscript><style>help-search { display: none !important; }</style></noscript>
 
 <script>
   import { helpSearch, type HelpEntry } from "../../../src/help/search";
@@ -41,7 +42,6 @@ const id = `help-search-${Math.random().toString(36).slice(2, 8)}`;
 
   class HelpSearch extends HTMLElement {
     connectedCallback() {
-      this.hidden = false;
       const base = this.dataset.base!;
       const input = this.querySelector("input")!;
       const panel = this.querySelector<HTMLElement>(".help-results")!;

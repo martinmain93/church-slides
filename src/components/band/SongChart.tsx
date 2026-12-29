@@ -88,7 +88,7 @@ export function SongChart({
   if (slides.length === 0) return <p className="py-8 text-center text-sm text-muted-foreground">This song has no words yet.</p>;
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col gap-3" data-testid="song-words">
+    <div className={`flex max-w-3xl flex-col gap-3 ${live ? "mx-auto" : ""}`} data-testid="song-words">
       {slides.map((slide, i) => {
         const a = aligned[i]!;
         const active = i === currentSlide;
@@ -154,7 +154,7 @@ export function SongChart({
                 data-slide={i}
                 className="relative before:absolute before:-left-2 before:inset-y-0 before:w-[3px] before:rounded-full before:bg-emerald-500/50 before:opacity-0 before:transition-opacity before:duration-300 before:content-[''] data-[singing]:before:opacity-100"
               >
-                <div className="mb-1 text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">
+                <div className="mb-1 text-[0.875em] font-semibold text-muted-foreground first-letter:uppercase">
                   {sectionLabel(slide.section)}
                 </div>
                 <ChordBlock lines={lines} show={showChords} timed={timed.get(i)} />
@@ -163,7 +163,7 @@ export function SongChart({
             {showChords &&
               a.after.map((run, j) => (
                 <div key={j} className="mt-2">
-                  <div className="text-[0.75em] font-semibold uppercase tracking-wide text-muted-foreground">{run.label}</div>
+                  <div className="text-[0.875em] font-semibold text-muted-foreground first-letter:uppercase">{run.label}</div>
                   <ChordBlock lines={transposeLines(run.lines, shift, shownKey)} show />
                 </div>
               ))}

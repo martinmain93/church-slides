@@ -20,7 +20,7 @@ export function ServicesPage() {
   });
 
   return (
-    <div className="px-3 py-4 sm:px-4">
+    <div className="px-3 py-4 sm:px-6">
       <ServiceList
         heading
         onOpen={(id) => go({ page: "service", id })}

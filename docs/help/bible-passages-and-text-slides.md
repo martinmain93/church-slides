@@ -19,16 +19,16 @@ On the slides computer:
 ## A text slide
 
 1. In the song search, type a name for it, such as `Welcome`.
-2. Press **New text slide** and type the words. A blank line starts another slide.
+2. Press **New text slide** and type the words. A blank line starts another slide. It goes in after the song you had selected, and you can drag it.
 
 :::details[Show a passage nobody planned]
 During a service, press **Bible** and type the reference. Enter puts the first result on the screen. **Take down** removes it.
 :::
 
 :::details[Get another translation]
-Open Settings, then **Bible**. **Find a translation…** has free ones that work offline.
+Open **Settings**, then **Bible**. **Find a translation…** has free ones that work offline.
 
-For one your church has a licence for, such as the NIV or ESV, use **Import a Bible file…**. You can also paste one passage into the service with its copyright line.
+For one your church has a licence for, such as the NIV or ESV, use **Import a Bible file…**. For one passage, add it to the service, click it, press **Use my own text**, and paste the words with their copyright line.
 :::
 
 :::details[Add a passage in the web app]

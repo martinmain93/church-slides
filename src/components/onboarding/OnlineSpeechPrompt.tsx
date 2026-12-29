@@ -119,7 +119,7 @@ function Ask({
       aria-modal="true"
       aria-labelledby="online-speech-title"
     >
-      <div className="w-full max-w-md rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="w-full max-w-md rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <h2 id="online-speech-title" className="flex items-center gap-2 text-base font-semibold">
           <Globe className="size-4" />
           Let the AI listen online?

@@ -50,7 +50,7 @@ export function KeyChip({
       {offer !== null && written && (
         <div className="absolute bottom-3 left-1/2 z-10 flex w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-background py-1 dark:bg-muted pl-4 pr-1 text-sm shadow-lg" data-testid="key-chip">
           <span className="min-w-0">Sounds like you&rsquo;re in {transposeKey(written, offer)}</span>
-          <button type="button" className="ml-1 min-h-11 shrink-0 rounded-full px-3 font-medium text-emerald-700 hover:bg-muted dark:text-emerald-300" onClick={() => answer(true)}>
+          <button type="button" className="ml-1 min-h-11 shrink-0 rounded-full px-3 font-medium hover:bg-muted" onClick={() => answer(true)}>
             Change key
           </button>
           <button type="button" className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-muted" aria-label="Keep this key" onClick={() => answer(false)}>

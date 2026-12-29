@@ -19,11 +19,33 @@ lockups' lettering is outlined, so they don't need the font installed.
 
 ## Type
 
-The wordmark is **Fraunces** SemiBold (600), letter-spacing -0.01em. It's a Google Font
-under the SIL Open Font License. The app bundles it via `@fontsource/fraunces` (Tailwind
-class `font-brand`); the website self-hosts it in `site/fonts/`.
+One typeface, **Instrument Sans**, for the name and everything else. It's a Google Font
+under the SIL Open Font License. The app and the web app bundle it via
+`@fontsource-variable/instrument-sans`; the website and the help serve it from
+`site/fonts/`. What's projected has its own typefaces, chosen in Display look
+(`src/lib/look.ts`), and never follows this one.
+
+- **Four sizes:** small (14px), text (16), heading (20) and title (36). The front pages of
+  the website and the help have a bigger title. They're in `site/theme.css`, and
+  Tailwind's `text-*` classes only give these four.
+- **Two weights:** normal, and semibold (600) for names, headings and buttons.
+- No words in capitals, except where a church chooses them for its slides.
+
+## The look
+
+- **Yellow is a highlighter.** It goes behind the one thing to press or the thing
+  picked, and round the slide on the screen. It's not for icons, lines or headings,
+  and on white it's never the colour of words: links are ink, underlined.
+- **Tiles are grey, without a line round them.** Panels at the side are the same grey.
+- **Other colours mean something:** green is live, red is wrong or can't be undone, amber
+  is worth a look, blue is a chord (in the song editor's palette, a chord has the colour
+  of its root, to match it to the words). Nothing else has a colour of its own.
+- A song's key is a plain letter.
 
 ## Colours
+
+The colours of the app, the web app, the website and the help, light and dark, are all in
+`site/theme.css`. These are the mark's own:
 
 | Role | Hex |
 |---|---|

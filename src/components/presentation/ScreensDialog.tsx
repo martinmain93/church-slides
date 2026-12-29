@@ -109,7 +109,7 @@ export function ScreensDialog({ onClose, onError }: { onClose: () => void; onErr
       }}
       data-testid="screens-dialog"
     >
-      <div className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="flex max-h-full w-full max-w-xl flex-col gap-4 overflow-y-auto rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <div>
           <h2 id="screens-title" className="text-base font-semibold">
             Screens
@@ -137,7 +137,7 @@ export function ScreensDialog({ onClose, onError }: { onClose: () => void; onErr
                     <label key={label} className="flex items-center gap-3 text-sm">
                       <span className="w-32 shrink-0 font-medium">{windowName(label)}</span>
                       <select
-                        className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+                        className="min-w-0 flex-1 rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1.5 text-sm"
                         value={at?.key ?? ""}
                         disabled={moving !== null}
                         onChange={(e) => void move(label, e.target.value)}
@@ -157,7 +157,7 @@ export function ScreensDialog({ onClose, onError }: { onClose: () => void; onErr
             </section>
 
             <section className="flex flex-col gap-1.5" aria-label="Displays">
-              <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Displays</div>
+              <div className="text-xs font-semibold text-muted-foreground">Displays</div>
               {screens.map((s, i) => (
                 <div key={s.key} className="flex items-center gap-3 text-sm">
                   <span className="w-5 shrink-0 text-right text-muted-foreground">{i + 1}</span>
@@ -229,10 +229,10 @@ function ScreenMap({ screens }: { screens: ScreenInfo[] }) {
             title={`${displayName(s, i)} (${sizeLabel(s)})`}
           >
             <span className="text-lg font-semibold leading-none">{i + 1}</span>
-            {s.operator && <span className="text-[10px] text-muted-foreground">This screen</span>}
-            {s.avoid && <span className="text-[10px] text-muted-foreground">Don&rsquo;t use</span>}
+            {s.operator && <span className="text-xs text-muted-foreground">This screen</span>}
+            {s.avoid && <span className="text-xs text-muted-foreground">Don&rsquo;t use</span>}
             {s.windows.map((l) => (
-              <span key={l} className="max-w-full truncate rounded bg-sky-600 px-1 text-[10px] font-medium text-white">
+              <span key={l} className="max-w-full truncate rounded bg-sky-600 px-1 text-xs font-medium text-white">
                 {windowName(l)}
               </span>
             ))}

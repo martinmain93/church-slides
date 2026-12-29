@@ -96,7 +96,7 @@ export function KeyPopover({
 }
 
 function Heading({ children }: { children: ReactNode }) {
-  return <div className="px-1 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</div>;
+  return <div className="px-1 pb-1.5 text-xs font-semibold text-muted-foreground">{children}</div>;
 }
 
 /** The keys to choose from: twelve in the song's mode, or (`pairs`) each
@@ -139,7 +139,7 @@ function KeyGrid({
           dim && "opacity-35 hover:opacity-100",
         )}
       >
-        <KeyBadge songKey={key} className="size-7 text-[11px]" />
+        <KeyBadge songKey={key} className="size-7 text-xs" />
       </button>
     );
   };
@@ -161,7 +161,7 @@ function KeyGrid({
       <button
         type="button"
         onClick={() => setFlats((f) => !f)}
-        className="mt-1 w-full rounded-md px-2 py-0.5 text-right text-[11px] text-muted-foreground hover:text-foreground"
+        className="mt-1 w-full rounded-md px-2 py-0.5 text-right text-xs text-muted-foreground hover:text-foreground"
       >
         {flats ? "Show sharps" : "Show flats"}
       </button>
@@ -204,7 +204,7 @@ export function ServiceKeyChoices({
           )}
         >
           <span className="text-muted-foreground">Usual</span>
-          <KeyBadge songKey={usualKey} className="size-6 text-[11px]" />
+          <KeyBadge songKey={usualKey} className="size-6 text-xs" />
         </button>
       )}
       {played.length > 1 && (
@@ -218,7 +218,7 @@ export function ServiceKeyChoices({
               title={`${p.key}: ${p.count} ${p.count === 1 ? "time" : "times"}`}
               className="rounded-full hover:ring-1 hover:ring-ring"
             >
-              <KeyBadge songKey={p.key} className="size-6 text-[11px]" />
+              <KeyBadge songKey={p.key} className="size-6 text-xs" />
             </button>
           ))}
         </div>
@@ -250,7 +250,7 @@ export function WrittenKeyChoices({
         <button
           type="button"
           onClick={() => onChange(null)}
-          className="mt-1 w-full rounded-md border-t border-border px-2 py-1 text-center text-[11px] text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+          className="mt-1 w-full rounded-md border-t border-border px-2 py-1 text-center text-xs text-muted-foreground hover:bg-accent/40 hover:text-foreground"
         >
           Clear key
         </button>
@@ -289,7 +289,7 @@ export function KeyRangeChoices({
           <button
             type="button"
             onClick={() => onChange(low)}
-            className="flex-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+            className="flex-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent/40 hover:text-foreground"
           >
             Just {low}
           </button>
@@ -298,7 +298,7 @@ export function KeyRangeChoices({
           <button
             type="button"
             onClick={() => onChange(null)}
-            className="flex-1 rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent/40 hover:text-foreground"
+            className="flex-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent/40 hover:text-foreground"
           >
             Remove
           </button>

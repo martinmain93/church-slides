@@ -2,7 +2,7 @@
  * one column, 16px side insets, the main action at the top right. */
 
 import { Component, useCallback, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 
 import { useLibrary, useLibraryVersion } from "@/library/context";
 import { errorText } from "@/lib/errorText";
@@ -69,14 +69,14 @@ export function PageHeader({
   below?: ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-border bg-background pt-[env(safe-area-inset-top)]">
-      <div className={cn("flex min-h-14 items-center gap-1 py-1.5 pr-3", back ? "pl-1" : "pl-4")}>
+    <header className="sticky top-0 z-10 bg-background pt-[env(safe-area-inset-top)]">
+      <div className={cn("flex min-h-14 items-center gap-1 py-1.5 pr-3", back ? "pl-1" : "pl-3 pt-3 sm:pl-6")}>
         {back && (
           <a href={back} className={iconButtonClass} aria-label="Back">
-            <ChevronLeft className="size-5" />
+            <ArrowLeft className="size-5" />
           </a>
         )}
-        <h1 className={cn("min-w-0 flex-1 text-lg font-semibold leading-snug", wrap ? "line-clamp-2 break-words" : "truncate")}>{title}</h1>
+        <h1 className={cn("min-w-0 flex-1 font-semibold", back ? "text-lg leading-snug" : "py-1 text-2xl", wrap ? "line-clamp-2 break-words" : "truncate")}>{title}</h1>
         {action && <div className="flex shrink-0 items-center gap-1">{action}</div>}
       </div>
       {below && <div className="px-4 pb-3">{below}</div>}

@@ -93,7 +93,9 @@ build_site() {
   # The touch icon comes from the app's own icons, so a new icon reaches the page.
   # The favicon is the bare window (site/favicon.*), not the app icon's square.
   cp src-tauri/icons/128x128@2x.png "$SITE_OUT/icon.png"
-  local date; date="$(date '+%-d %B %Y')"
+  # The day it was released, not the day the page went up.
+  local date; date="$(python3 scripts/changelog.py date "$version")" \
+    || die "CHANGELOG.md has no date for $version"
   sed -i '' -E \
     -e "s#<span id=\"version\">[^<]*</span>#<span id=\"version\">$version</span>#" \
     -e "s#<span id=\"released\">[^<]*</span>#<span id=\"released\">$date</span>#" \

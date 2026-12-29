@@ -91,10 +91,10 @@ export function HomeScreen({
   return (
     <div className="flex h-full flex-col overflow-y-auto" {...dropProps}>
       {importUi}
-      <header className="border-b border-border bg-background px-6 py-4">
-        <h1 className="text-base font-semibold">Services</h1>
+      <header className="mx-auto w-full max-w-3xl px-6 pt-8">
+        <h1 className="text-2xl font-semibold">Services</h1>
       </header>
-      <div className="mx-auto w-full max-w-3xl space-y-8 px-6 py-8">
+      <div className="mx-auto w-full max-w-3xl space-y-8 px-6 pb-8 pt-4">
         <Invitations invitations={invitations} onAnswer={answerAndShow} />
         <SpeechModelStatus />
         {lastSession && lastSessionSetlist && (
@@ -152,7 +152,7 @@ export function HomeScreen({
           <button
             type="button"
             onClick={onOpenLibrary}
-            className="flex w-full items-center gap-4 rounded-lg border border-border bg-card px-4 py-4 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none"
+            className="flex w-full items-center gap-4 rounded-lg bg-card px-4 py-4 text-left transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none"
           >
             <LibraryIcon className="size-5 text-muted-foreground" />
             <div className="flex-1">
@@ -182,7 +182,7 @@ function Section({
   return (
     <section className="space-y-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        <h2 className="text-lg font-semibold">
           {title}
         </h2>
         {action}

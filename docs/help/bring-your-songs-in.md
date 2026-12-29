@@ -15,7 +15,7 @@ On the slides computer:
 3. If not, choose **Song files…** or **A whole folder…**.
 4. Check the list it shows, then press **Import**.
 
-You can also drag song files onto the list of songs, there or in the web app.
+In the web app, press **Songs**, then **Import**. In both, you can also drag song files onto the list of songs.
 
 Church Slides doesn't come with a licence for songs. Your church needs its own, such as one from CCLI, for songs that are in copyright.
 
@@ -34,5 +34,5 @@ See [Which files can I import?](which-files-can-i-import.md) A scanned page is o
 :::
 
 :::details[Keep a backup]
-In **Songs**, open "⋯" and choose **Export library…**. It puts your songs, chords, keys and services in one file. **Import** brings them back, and never deletes a song.
+In **Songs**, open "⋯" and choose **Export library…**. It puts your songs, chords, keys and services in one file. **Import** brings them back. Nothing is deleted, but songs and services that are already there go back to how they were when you made the file.
 :::

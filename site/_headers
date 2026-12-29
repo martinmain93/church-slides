@@ -1,0 +1,23 @@
+# Hosting headers for churchslides.app (Cloudflare reads this file).
+# Files whose names change with what's in them, and the font, are kept by the
+# browser: a page change then only needs the page.
+/docs/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/docs/:version/_astro/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The help's pages are fetched ahead (theme.js) and used for up to five minutes
+# without asking again, so opening one doesn't wait for the internet. These
+# don't overlap the ones above: two rules for a file would be joined together.
+/docs/
+  Cache-Control: public, max-age=300
+
+/docs/:article/
+  Cache-Control: public, max-age=300
+
+/docs/:version/:article/
+  Cache-Control: public, max-age=300

@@ -1,6 +1,6 @@
 ---
 title: Start a service
-summary: Put the slides on the projector and keep the controls in front of you.
+summary: Put the slides on the projector and keep the controls on your own screen.
 words: streaming livestream obs present begin projector screen display monitor tv audience operator go live start sunday second screen fullscreen
 devices: [computer]
 covers:
@@ -21,7 +21,7 @@ covers:
 You don't need the AI. If it's on and moves the slides, you can still move them yourself. See [Let the AI change the slides](let-the-ai-change-the-slides.md).
 
 :::details[Add a song in the middle of a service]
-Type its name in the search box on the right. **Add here** puts it next, and **Add to end** puts it last. Drag songs in the list on the left to change their order.
+Type its name in the search box on the right, and point at the song. **Add here** puts it next, and **Add to end** puts it last. Drag songs in the list on the left to change their order.
 :::
 
 :::details[The slides are on the wrong screen]

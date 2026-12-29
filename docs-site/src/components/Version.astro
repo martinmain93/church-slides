@@ -1,8 +1,5 @@
 ---
-// Beside the light and dark choice: which version of the help this is. Hidden
-// until there are two to choose from.
-import ThemeSelect from "@astrojs/starlight/components/ThemeSelect.astro";
-
+// Which version of the help this is. Hidden until there are two to choose from.
 import help from "../help.json";
 
 const slug = Astro.locals.starlightRoute.id;
@@ -27,7 +24,6 @@ const options = help.versions.map((v, i) => ({
     </help-version>
   )
 }
-<ThemeSelect />
 
 <script>
   class HelpVersion extends HTMLElement {

@@ -1,6 +1,6 @@
 ---
 title: How the slides look
-summary: Change the size, colours and typeface of the words on the screen.
+summary: Change the size, colours and font of the words on the screen.
 words: letters enlarge font bigger smaller text size colour color background theme style typeface look design readable dark light
 devices: [computer]
 covers:
@@ -12,7 +12,7 @@ This changes every service. In an organization, it changes for everyone, right a
 
 1. Open a service. Open "⋯" at the top and choose **Display look…**.
 2. Choose the colours and typeface.
-3. Scroll down to **Size**, and move the slider until people at the back can read it.
+3. Scroll down and open **Size and spacing**. Move **Size** until people at the back can read it.
 4. Press **Done**.
 
 You can do this during a service too. The projector changes as you go.
@@ -28,5 +28,5 @@ Click it in the service, then press **Style** (the palette). Everything else kee
 :::
 
 :::details[Split long lines evenly]
-Turn on **Even out lines**. It also keeps a song's slides looking alike.
+Under **Size and spacing**, turn on **Even out lines**. It also keeps a song's slides looking alike.
 :::

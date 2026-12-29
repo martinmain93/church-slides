@@ -1,5 +1,5 @@
 ---
-import { contents } from "../help.json";
+import { contents, titles } from "../help.json";
 import Search from "./Search.astro";
 
 const base = import.meta.env.BASE_URL;
@@ -19,4 +19,21 @@ const base = import.meta.env.BASE_URL;
       ))
     }
   </ul>
+  <h2>Everything in the help</h2>
+  <div class="help-all">
+    {
+      contents.tabs.map((tab) => (
+        <section>
+          <h3>{tab.label}</h3>
+          <ul>
+            {tab.articles.map((slug) => (
+              <li>
+                <a href={`${base}${slug}/`}>{titles[slug]}</a>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))
+    }
+  </div>
 </div>

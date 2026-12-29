@@ -12,7 +12,7 @@ export const ASSIGNABLE_ROLES: Role[] = ["member", "operator", "set_leader", "ad
 const ROLE_LABELS: Record<string, string> = {
   owner: "Owner",
   admin: "Admin",
-  set_leader: "Set leader",
+  set_leader: "Worship leader",
   operator: "Operator",
   member: "Member",
 };

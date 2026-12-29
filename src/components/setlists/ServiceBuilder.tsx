@@ -12,7 +12,7 @@
  * search opening over them.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
   KeyboardSensor,
@@ -32,6 +32,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import {
+  Pencil,
   ArrowDown,
   ArrowLeft,
   ArrowUp,
@@ -88,11 +89,12 @@ import { useServiceActions } from "@/components/home/useServiceActions";
 import { useSongFileImport } from "@/components/library/useSongFileImport";
 import type { ScripturePassage } from "@/types/generated";
 import { scrollBehavior } from "@/lib/scrollBehavior";
+import { Skeleton } from "@/components/ui/skeleton";
 
 /** How many of the most-used songs the search panel offers before any typing. */
 const SUGGESTED_SONGS = 30;
 
-const RESULTS_HEADING = "px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground";
+const RESULTS_HEADING = "px-3 pb-1 text-xs font-semibold text-muted-foreground";
 
 const NAME_AUTOSAVE_MS = 800;
 /** Below this width the songs & scripture panel starts folded away,
@@ -272,8 +274,21 @@ export function ServiceBuilder({
     if (!meta) return [];
     return fitsAfter({ ...meta, key: last.song_key ?? meta.key }, fitChoices, new Set(items!.map((i) => i.song_id ?? "")));
   }, [offerFits, items, fitChoices]);
+  // "Fits next" arrives above the list with the first song added. The list
+  // stays where it was under the pointer; "Fits next" is a scroll up.
+  const resultsRef = useRef<HTMLDivElement>(null);
+  const fitsRef = useRef<HTMLDivElement>(null);
+  const fitsShown = fits.length > 0;
+  useLayoutEffect(() => {
+    // Only straight after adding: opened with songs in it, it starts at the top.
+    if (fitsShown && lastAdd.current.at > 0 && resultsRef.current && fitsRef.current) {
+      resultsRef.current.scrollTop += fitsRef.current.offsetHeight;
+    }
+  }, [fitsShown]);
   const gridRef = useRef<HTMLDivElement>(null);
-  const programmaticScrollUntilRef = useRef<number>(0);
+  // The song picked stays the one marked until the person scrolls away from it
+  // themself: a song near the end can't come right to the top of the page.
+  const followScroll = useRef(true);
 
   // Changes made elsewhere (another device's sync, an assistant) show here.
   const loadKey = useLibraryVersion(reloadKey);
@@ -285,7 +300,7 @@ export function ServiceBuilder({
   const selectSlide = useCallback((itemId: string, slideIdx: number) => {
     setSelectedSlide({ itemId, slideIdx });
     setActiveItemId(itemId);
-    programmaticScrollUntilRef.current = Date.now() + 500;
+    followScroll.current = false;
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-rail-item-id="${itemId}"]`)
@@ -303,7 +318,7 @@ export function ServiceBuilder({
   const scrollToSong = useCallback((itemId: string) => {
     setActiveItemId(itemId);
     setSelectedSlide({ itemId, slideIdx: 0 });
-    programmaticScrollUntilRef.current = Date.now() + 700;
+    followScroll.current = false;
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(`[data-rail-item-id="${itemId}"]`)
@@ -831,8 +846,8 @@ export function ServiceBuilder({
 
   if (!detail) {
     return (
-      <div className={cn("flex items-center justify-center text-sm text-muted-foreground", className)}>
-        Loading service…
+      <div className={className}>
+        <Skeleton label="Loading service…" shape="slides" />
       </div>
     );
   }
@@ -1032,9 +1047,10 @@ export function ServiceBuilder({
                   large={phone}
                   readOnly={readOnly}
                   onSelect={() => {
-                    // Someone who reads rather than plans (the band) wants the
-                    // song's chords, not its projector slides.
-                    if (readOnly && onEditSong && it.kind === "song" && it.song_id) {
+                    // On a phone, and for someone who reads rather than plans
+                    // (the band), a song opens as its chords, not its
+                    // projector slides: those are under "Slides".
+                    if ((phone || readOnly) && onEditSong && it.kind === "song" && it.song_id) {
                       void handleEditSong(it);
                       return;
                     }
@@ -1057,8 +1073,12 @@ export function ServiceBuilder({
   const slides = (
     <div
       ref={gridRef}
+      onWheel={() => (followScroll.current = true)}
+      onTouchMove={() => (followScroll.current = true)}
+      onPointerDownCapture={() => (followScroll.current = true)}
+      onKeyDownCapture={() => (followScroll.current = true)}
       onScroll={(e) => {
-        if (Date.now() < programmaticScrollUntilRef.current) return;
+        if (!followScroll.current) return;
         const container = e.currentTarget;
         const blocks = container.querySelectorAll<HTMLElement>("[data-song-block-id]");
         const threshold = container.scrollTop + 80;
@@ -1168,12 +1188,12 @@ export function ServiceBuilder({
             )}
           </div>
           {songKey && (
-            <KeyBadge songKey={songKey} className={phone ? "size-6 text-[11px]" : "size-5 text-[10px]"} />
+            <KeyBadge songKey={songKey} className={phone ? "size-6 text-xs" : "size-5 text-xs"} />
           )}
           {alreadyIn && (
             // Where the "+" was, so tapping there still does something.
             <span title="In the service" className="-my-2 -mr-3 flex size-8 shrink-0 items-center justify-center [@media(pointer:coarse)]:size-11">
-              <Check aria-label="In the service" className="size-4 shrink-0 text-primary" />
+              <Check aria-label="In the service" className="size-4 shrink-0" />
             </span>
           )}
         </button>
@@ -1273,7 +1293,7 @@ export function ServiceBuilder({
             className="px-3"
           />
         )}
-        <div className="flex-1 overflow-y-auto px-2 py-2">
+        <div ref={resultsRef} className="flex-1 overflow-y-auto px-2 py-2">
           {typedPassage && (
             <button
               type="button"
@@ -1307,13 +1327,13 @@ export function ServiceBuilder({
             </div>
           )}
           {fits.length > 0 && (
-            <>
+            <div ref={fitsRef}>
               <h3 className={RESULTS_HEADING}>Fits next</h3>
               <ul className="space-y-0.5" data-testid="fits-next">
                 {fits.map((f) => songResult(f.song.row, f))}
               </ul>
               <h3 className={cn(RESULTS_HEADING, "pt-3")}>Most used</h3>
-            </>
+            </div>
           )}
           {/* Old results while new ones load: dimmed and not clickable,
               so a quick click can't land on the wrong song. */}
@@ -1336,7 +1356,7 @@ export function ServiceBuilder({
                         armedAdd === `reading:${r.id}` && "bg-accent ring-1 ring-primary hover:bg-accent",
                       )}
                     >
-                      <Type className="size-4 shrink-0 text-violet-600 dark:text-violet-400" aria-hidden />
+                      <Type className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-medium">{r.title}</div>
                         {armedAdd === `reading:${r.id}` ? (
@@ -1385,16 +1405,24 @@ export function ServiceBuilder({
   );
 
   const rail = (
-    <div className="flex h-full min-h-0 flex-col bg-muted/20">
+    <div className="flex h-full min-h-0 flex-col bg-card">
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <span className="text-xs font-semibold text-muted-foreground">
           Service
         </span>
-        <span className="text-[11px] tabular-nums text-muted-foreground">
+        <span className="text-xs tabular-nums text-muted-foreground">
           {detail.items.length}
         </span>
       </div>
       {order}
+      {/* As on a phone. Cmd/Ctrl+F opens the folded search too, then focuses its box. */}
+      {!readOnly && !searchShown && (
+        <div className="border-t border-border p-3">
+          <Button className="h-9 w-full" onClick={() => openSearch("songs")} data-testid="open-search-songs" data-page-search-opener>
+            <Plus className="size-4" /> Add
+          </Button>
+        </div>
+      )}
     </div>
   );
 
@@ -1418,7 +1446,7 @@ export function ServiceBuilder({
               onClick={() => setPhoneView(v)}
               className={cn(
                 "h-11 flex-1 rounded-md text-sm font-medium",
-                phoneView === v ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+                phoneView === v ? "bg-card font-semibold text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {v === "order" ? "Order" : "Slides"}
@@ -1468,33 +1496,11 @@ export function ServiceBuilder({
         {/* Center: every slide in the service */}
         {slides}
 
-        {/* Right: Songs & Bible tabs, or a thin rail when folded away */}
+        {/* Right: Songs & Bible tabs; folded away, "Add" under the order opens it */}
         {readOnly ? (
           <div />
         ) : !searchShown ? (
-          <div className="flex h-full flex-col items-center gap-1 border-l border-border px-1.5 py-2">
-            <button
-              type="button"
-              data-testid="open-search-songs"
-              // Cmd/Ctrl+F opens the folded search, then focuses its box.
-              data-page-search-opener
-              onClick={() => openSearch("songs")}
-              title="Add songs"
-              aria-label="Add songs"
-              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
-            >
-              <Search className="size-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => openSearch("scripture")}
-              title="Add a Bible passage"
-              aria-label="Add a Bible passage"
-              className="rounded-md p-2 text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
-            >
-              <BookOpen className="size-4" />
-            </button>
-          </div>
+          <div />
         ) : (
           search
         )}
@@ -1624,12 +1630,12 @@ function SortableRailItem({
       <div
         {...(large || readOnly ? {} : listeners)}
         className={cn(
-          "group flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs transition-colors",
+          "group flex items-center gap-1.5 rounded-lg px-2 py-2 text-sm transition-colors",
           large && "min-h-14 gap-2 rounded-none px-1 py-1 text-sm",
           isDragging && "cursor-grabbing",
           active
-            ? "bg-accent font-semibold text-accent-foreground"
-            : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
+            ? "bg-primary font-semibold text-primary-foreground"
+            : "hover:bg-accent",
           large && "text-foreground",
         )}
       >
@@ -1652,22 +1658,22 @@ function SortableRailItem({
           title={label}
           className={cn("flex min-w-0 flex-1 items-center gap-1.5 text-left", large && "min-h-12 gap-2.5")}
         >
-          <span className={cn("w-4 shrink-0 tabular-nums text-[11px] opacity-60", large && "w-5 text-right text-sm")}>
+          <span className={cn("w-4 shrink-0 tabular-nums text-xs opacity-60", large && "w-5 text-right text-sm")}>
             {large ? number : number.toString().padStart(2, "0")}
           </span>
-          {kind === "scripture" && <BookOpen className="size-3.5 shrink-0 text-sky-600 dark:text-sky-400" aria-label="Bible passage" />}
-          {kind === "text" && <Type className="size-3.5 shrink-0 text-violet-600 dark:text-violet-400" aria-label="Text slide" />}
+          {kind === "scripture" && <BookOpen className="size-3.5 shrink-0 text-muted-foreground" aria-label="Bible passage" />}
+          {kind === "text" && <Type className="size-3.5 shrink-0 text-muted-foreground" aria-label="Text slide" />}
           <span className="truncate">{hint ? <SongTitle title={label} hint={hint} /> : label}</span>
           {edited && (
-            <span className="shrink-0 rounded bg-amber-500/15 px-1 py-0.5 text-[9px] font-normal text-amber-600 dark:text-amber-400">
-              edited
+            <span title="Edited for this service" className="shrink-0">
+              <Pencil className="size-3.5 opacity-70" role="img" aria-label="Edited for this service" />
             </span>
           )}
         </button>
         {kind === "song" &&
           (readOnly ? (
             (item.song_key ?? chartKey) && (
-              <KeyBadge songKey={(item.song_key ?? chartKey)!} className={large ? "size-7" : "size-5 text-[10px]"} />
+              <KeyBadge songKey={(item.song_key ?? chartKey)!} className={large ? "size-7" : "size-5 text-xs"} />
             )
           ) : (
             <ServiceKeyBadge
@@ -1793,7 +1799,7 @@ function AddButton({ label, onClick }: { label: string; onClick: () => unknown }
 /** A picked search result's line: the second click or tap adds it. */
 function AgainToAdd() {
   return (
-    <div className="truncate text-xs font-medium text-primary">
+    <div className="truncate text-xs font-medium">
       <span className="[@media(pointer:coarse)]:hidden">Click again to add</span>
       <span className="hidden [@media(pointer:coarse)]:inline">Tap again to add</span>
     </div>

@@ -58,20 +58,20 @@ function OpenSourceLicencesDialog({ onClose }: { onClose: () => void }) {
         if (ev.target === ev.currentTarget) onClose();
       }}
     >
-      <div className="flex h-full max-h-[48rem] w-full max-w-3xl flex-col rounded-lg border border-border bg-card p-5 text-foreground shadow-2xl">
+      <div className="flex h-full max-h-[48rem] w-full max-w-3xl flex-col rounded-lg bg-popover p-5 text-foreground shadow-2xl">
         <h2 id="open-source-licences-title" className="text-base font-semibold">
           Open-source licences
         </h2>
         <p className="mb-3 text-xs text-muted-foreground">
           Church Slides includes open-source components, which remain under their own licences.
         </p>
-        <div className="min-h-0 flex-1 overflow-auto rounded-md border border-border bg-background p-3">
+        <div className="min-h-0 flex-1 overflow-auto rounded-md bg-foreground/[0.05] p-3">
           {error ? (
             <p className="text-sm text-destructive">Couldn&rsquo;t open the licences: {error}</p>
           ) : text === null ? (
             <p className="text-sm text-muted-foreground">Loading…</p>
           ) : (
-            <pre className="whitespace-pre-wrap break-words font-mono text-[11px] leading-snug">
+            <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-snug">
               {text}
             </pre>
           )}

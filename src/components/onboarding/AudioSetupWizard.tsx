@@ -183,7 +183,7 @@ function Stepper({ current }: { current: WizardStep }) {
               !active && !done && "border-border text-muted-foreground",
             )}
           >
-            <span className="text-[10px] font-semibold">{stepNum}</span>
+            <span className="text-xs font-semibold">{stepNum}</span>
             {label}
           </li>
         );
@@ -266,7 +266,7 @@ function SourceCard({
         <div className="rounded-md bg-muted p-2">{icon}</div>
         <div className="font-medium">{title}</div>
         {recommended && (
-          <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-emerald-200">
+          <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-xs font-semibold text-emerald-200">
             Recommended
           </span>
         )}
@@ -369,7 +369,7 @@ function Step2({
                     : null;
                 onDeviceChange(idx, matched?.name ?? null);
               }}
-              className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+              className="h-9 rounded-md border border-transparent bg-foreground/[0.06] px-3 text-sm"
               aria-label="Audio input device"
             >
               {devices.devices.map((d) => (
@@ -393,7 +393,7 @@ function Step2({
         </div>
       </div>
 
-      <div className="space-y-2 rounded-md border border-border bg-muted/20 p-4">
+      <div className="space-y-2 rounded-md bg-foreground/[0.05] p-4">
         <div className="flex items-center justify-between">
           <div>
             <div className="text-sm font-medium">Live level</div>
@@ -415,7 +415,7 @@ function Step2({
           rmsDbfs={levels.latest?.rms_dbfs ?? null}
           peak={levels.latest?.peak ?? 0}
         />
-        <div className="text-[10px] text-muted-foreground">
+        <div className="text-xs text-muted-foreground">
           {levels.latest
             ? `${levels.latest.rms_dbfs.toFixed(1)} dBFS · peak ${levels.latest.peak.toFixed(2)}`
             : testRunning
@@ -430,7 +430,7 @@ function Step2({
             "flex items-center gap-2 rounded-md border p-3 text-sm",
             heardSound
               ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-200"
-              : "border-border bg-muted/20 text-muted-foreground",
+              : "border-border bg-card text-muted-foreground",
           )}
           data-testid="wizard-heard"
         >
@@ -533,13 +533,13 @@ function SummaryItem({
   hint?: string;
 }) {
   return (
-    <div className="rounded-md border border-border bg-muted/20 px-3 py-2">
-      <div className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <div className="rounded-md bg-foreground/[0.05] px-3 py-2">
+      <div className="text-xs font-semibold text-muted-foreground">
         {label}
       </div>
       <div className="text-sm">{value}</div>
       {hint && (
-        <div className="mt-0.5 text-[11px] text-muted-foreground">{hint}</div>
+        <div className="mt-0.5 text-xs text-muted-foreground">{hint}</div>
       )}
     </div>
   );

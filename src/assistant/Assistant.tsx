@@ -792,7 +792,7 @@ function Panel({
         </div>
       )}
       <header className="flex items-center gap-2 border-b border-border px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
-        <Sparkles className="size-4 text-amber-600 dark:text-amber-400" aria-hidden />
+        <Sparkles className="size-4" aria-hidden />
         <h2 className="flex-1 text-sm font-semibold">Ask</h2>
         <Button variant="ghost" size="sm" className="size-11 p-0 lg:size-8" onClick={onClose} aria-label="Close">
           <X className="size-4" />
@@ -853,7 +853,7 @@ function Panel({
             <li className="flex flex-col gap-1.5">
               {steps.length > 0 && <Steps steps={steps} onOpen={onOpenLink} />}
               {pending?.kind === "choice" ? (
-                <div className="rounded-lg border border-border p-3" role="group" aria-label={pending.question} data-testid="assistant-choice">
+                <div className="rounded-lg bg-foreground/[0.05] p-3" role="group" aria-label={pending.question} data-testid="assistant-choice">
                   <p className="mb-2">{pending.question}</p>
                   <div className="flex flex-col gap-1.5">
                     {pending.options.map((o, i) => (
@@ -929,7 +929,7 @@ function Panel({
               <button
                 key={c.label}
                 type="button"
-                className="min-h-11 rounded-full border border-border px-3 text-xs text-muted-foreground hover:bg-muted hover:text-foreground lg:min-h-7"
+                className="min-h-11 rounded-full bg-foreground/[0.05] px-3 text-xs text-muted-foreground hover:bg-muted hover:text-foreground lg:min-h-7"
                 onClick={() => submit(c.ask, [], c.label)}
               >
                 {c.label}
@@ -940,7 +940,7 @@ function Panel({
         {attached.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" data-testid="assistant-attached">
             {attached.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="flex max-w-full items-center gap-1 rounded-md border border-border bg-muted/50 py-0.5 pl-2 text-xs">
+              <li key={`${f.name}-${i}`} className="flex max-w-full items-center gap-1 rounded-md bg-foreground/[0.05] py-0.5 pl-2 text-xs">
                 {isImage(f) ? <ImageIcon className="size-3.5 shrink-0" aria-hidden /> : <FileText className="size-3.5 shrink-0" aria-hidden />}
                 <span className="truncate">{f.name}</span>
                 <button
@@ -977,7 +977,7 @@ function Panel({
                   ? "What would you like? Or take a photo of the list."
                   : "What would you like? Drop song files or a photo here."
           }
-          className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-base lg:text-sm"
+          className="w-full resize-none rounded-md border border-transparent bg-foreground/[0.06] px-3 py-2 text-base lg:text-sm"
           data-testid="assistant-input"
           aria-label="Ask"
         />
@@ -1224,7 +1224,7 @@ function Suggested({ offer, busy, alone, onOffered, settle }: { offer: Offer; bu
       }
     });
   return (
-    <div className="w-full max-w-[90%] rounded-lg border border-border px-3 py-2" role="group" aria-label={`Suggested for ${service.name}`} data-testid="assistant-suggested">
+    <div className="w-full max-w-[90%] rounded-lg bg-foreground/[0.05] px-3 py-2" role="group" aria-label={`Suggested for ${service.name}`} data-testid="assistant-suggested">
       <p className="text-xs text-muted-foreground">For {service.name}</p>
       <ul className="flex flex-col">
         {offer.songs.map((s) => {
@@ -1233,7 +1233,7 @@ function Suggested({ offer, busy, alone, onOffered, settle }: { offer: Offer; bu
           const key = keys[s.id];
           return (
             <li key={s.id} className="flex min-h-11 items-center gap-2 lg:min-h-9">
-              {key ? <KeyBadge songKey={key} className="size-6 text-[0.65rem]" /> : <span className="size-6 shrink-0" />}
+              {key ? <KeyBadge songKey={key} className="size-6 text-xs" /> : <span className="size-6 shrink-0" />}
               <span className="min-w-0 flex-1 py-1">
                 <span className="block truncate">{s.title}</span>
                 {s.why && <span className="block text-xs text-muted-foreground">{s.why}</span>}
@@ -1304,12 +1304,12 @@ function ServiceCard({ steps, onOpen }: { steps: Step[]; onOpen: (link: NonNulla
   }, [library, id]);
   if (!id || !service?.items.length) return null;
   return (
-    <button type="button" className="w-full max-w-[90%] rounded-lg border border-border p-3 text-left hover:bg-muted/50" onClick={() => onOpen({ kind: "service", id })} data-testid="assistant-service">
+    <button type="button" className="w-full max-w-[90%] rounded-lg bg-foreground/[0.05] p-3 text-left hover:bg-muted/50" onClick={() => onOpen({ kind: "service", id })} data-testid="assistant-service">
       <span className="mb-1.5 block font-medium">{service.name}</span>
       <span className="flex flex-col gap-1">
         {service.items.map((i) => (
           <span key={i.id} className="flex min-h-6 items-center gap-2">
-            {i.key ? <KeyBadge songKey={i.key} className="size-6 text-[0.65rem]" /> : <span className="size-6 shrink-0" />}
+            {i.key ? <KeyBadge songKey={i.key} className="size-6 text-xs" /> : <span className="size-6 shrink-0" />}
             <span className="truncate">
               {i.title}
               {i.hint && <span className="text-muted-foreground"> ({i.hint})</span>}

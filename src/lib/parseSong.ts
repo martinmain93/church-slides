@@ -216,25 +216,3 @@ export function sectionLabel(s: ParsedSection): string {
   return base;
 }
 
-/** Semantic colour classes for section headers so choruses/bridges stand
- * out at a glance. `onDark`: on a black chip (a slide card), in either theme. */
-export function sectionLabelClass(type: SectionType, onDark = false): string {
-  const c = (light: string, dark: string) => (onDark ? dark : `${light} dark:${dark}`);
-  switch (type) {
-    case "chorus":
-      return `${c("text-amber-700", "text-amber-400")} font-semibold`;
-    case "bridge":
-      return `${c("text-violet-700", "text-violet-400")} font-semibold`;
-    case "pre-chorus":
-      return `${c("text-sky-700", "text-sky-400")} font-medium`;
-    case "tag":
-    case "outro":
-      return `${c("text-emerald-700", "text-emerald-400")} font-medium`;
-    case "intro":
-    case "instrumental":
-      return `${c("text-rose-700", "text-rose-400")} font-medium`;
-    default:
-      return onDark ? "text-zinc-300 font-medium" : "text-muted-foreground font-medium";
-  }
-}
-

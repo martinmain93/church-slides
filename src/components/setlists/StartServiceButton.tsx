@@ -86,7 +86,7 @@ export function StartServiceButton({
 /** Marks the option "Start service" picks on this computer right now. */
 function AutoTag() {
   return (
-    <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-[10px] text-muted-foreground">
+    <span className="ml-2 rounded bg-accent px-1.5 py-0.5 text-xs text-muted-foreground">
       Start service does this
     </span>
   );

@@ -39,6 +39,11 @@ const cards = () => screen.getAllByTestId("preview-slide");
 /** Autosave waits a second after the last change. */
 const SAVED = { timeout: 3000 };
 
+const editAsText = () => {
+  fireEvent.click(screen.getByRole("button", { name: "More options" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit as text" }));
+};
+
 describe("the song editor on the web", () => {
   it("shows a change made elsewhere (Ask, another device) while it's open", async () => {
     const store = await RecordStore.open(memoryPersist());
@@ -84,7 +89,7 @@ describe("the song editor on the web", () => {
     const id = await lib.createSong({ title: "Amazing Grace", body_text: LONG });
     await open(lib, id);
 
-    fireEvent.click(screen.getByTestId("toggle-raw-text"));
+    editAsText();
     fireEvent.change(screen.getAllByTestId("song-body")[0]!, { target: { value: TWO } });
     fireEvent.click(screen.getByTestId("toggle-raw-text"));
     expect(cards()).toHaveLength(2);
@@ -268,7 +273,7 @@ describe("the song editor on the web", () => {
     const lib = await library();
     const id = await lib.createSong({ title: "Amazing Grace", body_text: TWO });
     await open(lib, id);
-    fireEvent.click(screen.getByTestId("toggle-raw-text"));
+    editAsText();
     const box = screen.getByTestId("song-body") as HTMLTextAreaElement;
     box.setSelectionRange(box.value.length, box.value.length);
     const extra = ["We will sing until the morning", "We will sing the whole night through", "", "Hold the light"].join("\n");

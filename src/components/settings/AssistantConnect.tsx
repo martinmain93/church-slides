@@ -160,7 +160,7 @@ function CopyBlock({
           Copy
         </Button>
       </div>
-      <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 p-2 font-mono text-[11px]">
+      <pre className="overflow-x-auto whitespace-pre-wrap break-all rounded-md bg-foreground/[0.05] p-2 font-mono text-xs">
         {text}
       </pre>
     </div>

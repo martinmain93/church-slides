@@ -126,7 +126,7 @@ export function OnlineRoomPanel({
             <label className="flex flex-col gap-1 text-xs">
               Which Cloudflare account should it go in?
               <select
-                className="rounded-md border border-input bg-background px-2 py-1 text-sm"
+                className="rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1 text-sm"
                 defaultValue=""
                 onChange={(e) =>
                   e.target.value &&
@@ -172,7 +172,7 @@ export function OnlineRoomPanel({
                   type="password"
                   autoComplete="off"
                   placeholder="Cloudflare API token"
-                  className="min-w-0 flex-1 rounded-md border border-input bg-background px-2 py-1 font-mono text-xs"
+                  className="min-w-0 flex-1 rounded-md border border-transparent bg-foreground/[0.06] px-2 py-1 font-mono text-xs"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
                   data-testid="online-token"

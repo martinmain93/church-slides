@@ -8,8 +8,10 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
+import { KeyBadge } from "@/components/KeyBadge";
 import { clampTranspose } from "@/lib/band/protocol";
 import { keyChoices, transposeKey } from "@/lib/chords/chord";
+import { cn } from "@/lib/utils";
 
 export interface DevicePrefs {
   /** Text scale, 0.7–2. */
@@ -62,7 +64,7 @@ export function ReadingControls({
   /** A song with no chords has no switch for them. */
   hasChords?: boolean;
 }) {
-  const btn = "rounded-md border border-border px-3 py-1.5 text-sm [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
+  const btn = "rounded-md bg-foreground/[0.05] px-3 py-1.5 text-sm hover:bg-foreground/[0.1] transition-colors [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
   return (
     <>
       <span className="flex items-center gap-1.5">
@@ -77,7 +79,7 @@ export function ReadingControls({
       {hasChords && (
         <button
           type="button"
-          className={`${btn} ${prefs.showChords ? "border-sky-500/50 bg-sky-500/10 text-sky-800 dark:text-sky-300" : "text-muted-foreground"}`}
+          className={`${btn} ${prefs.showChords ? "border-primary bg-primary/15" : "text-muted-foreground"}`}
           onClick={() => onChange({ showChords: !prefs.showChords })}
           aria-pressed={prefs.showChords}
           data-testid="toggle-chords"
@@ -135,7 +137,7 @@ export function KeyMenu({
 
   const key = playedKey;
   const shapes = key && capo ? transposeKey(key, -capo) : null;
-  const pill = "rounded-md border px-2 py-1.5 text-center text-sm [@media(pointer:coarse)]:min-h-11";
+  const pill = "rounded-md py-1.5 text-center text-sm transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-11";
   return (
     <div ref={ref}>
       <button
@@ -148,11 +150,11 @@ export function KeyMenu({
         data-testid="key-button"
       >
         <span>
-          <span className="block text-[1.25em] font-bold" data-testid="band-key">
-            {key ?? "Key"}
+          <span className="flex justify-end text-[1.25em] font-bold" data-testid="band-key">
+            {key ? <KeyBadge songKey={key} className="size-[2em] text-[0.8em]" /> : "Key"}
           </span>
           {shapes && (
-            <span className="block text-[0.7em] text-muted-foreground">
+            <span className="block text-[0.875em] text-muted-foreground">
               capo {capo}: {shapes} shapes
             </span>
           )}
@@ -168,9 +170,23 @@ export function KeyMenu({
             <>
               <div className="mb-1.5 text-xs text-muted-foreground">
                 <div className="truncate">Key for {title}</div>
-                {keyNote && <div className="text-[0.95em] italic">{keyNote}</div>}
+                {keyNote && <div>{keyNote}</div>}
               </div>
-              <div className="grid grid-cols-4 gap-1.5">
+              {onTranspose && playedKey !== writtenKey && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onTranspose(0);
+                    setOpen(false);
+                  }}
+                  className="mb-1 flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-accent [@media(pointer:coarse)]:min-h-11"
+                  data-testid="key-written"
+                >
+                  <span className="text-muted-foreground">Back to</span>
+                  <KeyBadge songKey={writtenKey} className="size-6 text-xs" />
+                </button>
+              )}
+              <div className="grid grid-cols-4 gap-1">
                 {keyChoices(writtenKey).map((c) => {
                   const current = c.key === key;
                   return (
@@ -182,14 +198,17 @@ export function KeyMenu({
                         onTranspose?.(clampTranspose(c.semitones));
                         setOpen(false);
                       }}
-                      className={`${pill} flex h-11 flex-col items-center justify-center leading-none ${
-                        current ? "border-emerald-500 bg-emerald-500/15 font-semibold" : "border-border"
-                      } ${onTranspose ? "" : "opacity-60"}`}
+                      // As the planner's keys look (`KeyPicker`).
+                      className={cn(
+                        "flex items-center justify-center rounded-md py-1 transition-colors hover:bg-accent disabled:hover:bg-transparent [@media(pointer:coarse)]:min-h-11",
+                        current && "bg-accent ring-1 ring-ring/50",
+                        !onTranspose && !current && "opacity-60",
+                      )}
                       aria-pressed={current}
+                      aria-label={c.semitones === 0 ? `${c.key}, as written` : c.key}
                       data-testid="key-choice"
                     >
-                      {c.key}
-                      {c.semitones === 0 && <span className="mt-0.5 block text-[10px] font-normal text-muted-foreground">written</span>}
+                      <KeyBadge songKey={c.key} className="size-7 text-xs" />
                     </button>
                   );
                 })}
@@ -206,7 +225,7 @@ export function KeyMenu({
                 key={i}
                 type="button"
                 onClick={() => onCapo(i)}
-                className={`${pill} px-0 ${i === capo ? "border-emerald-500 bg-emerald-500/15 font-semibold" : "border-border"}`}
+                className={`${pill} ${i === capo ? "bg-accent font-semibold ring-1 ring-ring/50" : ""}`}
                 aria-pressed={i === capo}
                 aria-label={i === 0 ? "No capo" : `Capo ${i}`}
                 data-testid="capo-choice"

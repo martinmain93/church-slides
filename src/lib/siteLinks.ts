@@ -1,5 +1,7 @@
 /** Pages on the Church Slides site the apps link to. */
 
+export const SITE_URL = "https://churchslides.app/";
+
 export const PRIVACY_URL = "https://churchslides.app/privacy";
 
 export const TERMS_URL = "https://churchslides.app/terms";

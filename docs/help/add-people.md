@@ -1,7 +1,7 @@
 ---
 title: Add people to your organization
 summary: Share your songs and services with your team.
-words: login log invite member team join email account role operator set leader admin user share sign in organization church
+words: login log google password invite member team join email account role operator set leader worship leader admin user share sign in organization church
 devices: [computer, web]
 covers:
   - src/components/settings/OrganizationTeam.tsx
@@ -14,13 +14,13 @@ You need to be an owner or admin.
 1. On the slides computer, open **Settings**, then **Account**, and press **Team** beside the organization's name. In the web app, open **Account**.
 2. Under **Add someone by email**, type their address and choose their role.
 3. Press **Add**.
-4. Tell them to sign in at [app.churchslides.app](https://app.churchslides.app/) with that email address. We don't send them an email.
+4. Tell them to sign in at [app.churchslides.app](https://app.churchslides.app/) with that email address. Sign-in is through Google, so it has to be the address of a Google account. We don't send them an email.
 
 :::details[Which role should I choose?]
 | Role | Can |
 | --- | --- |
 | **Member** | See services and songs, to practise |
-| **Set leader** | Plan services and lead the band |
+| **Worship leader** | Plan services and lead the band |
 | **Operator** | Run services, and edit songs. Right for the slides computer |
 | **Admin** | Do all of that, and manage the team |
 :::

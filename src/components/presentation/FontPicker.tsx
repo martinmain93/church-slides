@@ -84,13 +84,13 @@ export function FontPicker({ look, onPick }: { look: DisplayLook; onPick: (font:
         aria-expanded={open}
         aria-label={`Typeface: ${fontLabel(current)}`}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-3 rounded-md border border-border px-3 py-2 text-left hover:border-foreground/40"
+        className="flex w-full items-center gap-3 rounded-md bg-foreground/[0.05] px-3 py-2 text-left hover:border-foreground/40"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm" style={faceStyle({ ...look, weight: 0 })}>
             {fontLabel(current)}
           </span>
-          {currentHint && <span className="block truncate text-[11px] text-muted-foreground">{currentHint}</span>}
+          {currentHint && <span className="block truncate text-xs text-muted-foreground">{currentHint}</span>}
         </span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
@@ -124,7 +124,7 @@ export function FontPicker({ look, onPick }: { look: DisplayLook; onPick: (font:
 
             {showSystem && (
               <div>
-                <label className="mx-1 mb-1 flex items-center gap-2 rounded border border-border px-2">
+                <label className="mx-1 mb-1 flex items-center gap-2 rounded bg-foreground/[0.05] px-2">
                   <Search className="size-3.5 text-muted-foreground" />
                   <input
                     autoFocus
@@ -153,7 +153,7 @@ export function FontPicker({ look, onPick }: { look: DisplayLook; onPick: (font:
                         />
                       );
                     })}
-                    <p className="px-2 py-2 text-[11px] text-muted-foreground">
+                    <p className="px-2 py-2 text-xs text-muted-foreground">
                       {matches.length === 0
                         ? "No font by that name."
                         : matches.length > MAX_SHOWN
@@ -206,9 +206,9 @@ function Option({
         <span className="block truncate text-sm" style={style}>
           {label}
         </span>
-        {hint && <span className="block truncate text-[11px] text-muted-foreground">{hint}</span>}
+        {hint && <span className="block truncate text-xs text-muted-foreground">{hint}</span>}
       </span>
-      {selected && <Check className="size-3.5 shrink-0 text-primary" />}
+      {selected && <Check className="size-3.5 shrink-0" />}
     </button>
   );
 }

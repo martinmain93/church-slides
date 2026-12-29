@@ -507,11 +507,11 @@ function Sidebar({
   librarySync: LibrarySyncStatus;
 }) {
   return (
-    <aside className="flex w-56 flex-col overflow-y-auto border-r border-border bg-muted/30">
+    <aside className="flex w-56 flex-col overflow-y-auto bg-card">
       <div className="flex items-center justify-between px-4 py-4">
         <span className="flex items-center gap-2">
           <img src={brandMark} alt="" className="h-6 w-auto" />
-          <span className="font-brand text-base font-semibold tracking-tight">Church Slides</span>
+          <span className="text-base font-semibold tracking-tight">Church Slides</span>
         </span>
         <SidecarStatusBadge />
       </div>
@@ -557,7 +557,7 @@ function Sidebar({
                   className={cn(
                     "w-full rounded-md py-1.5 pl-9 pr-3 text-left text-sm transition-colors",
                     page.id === settingsPage
-                      ? "bg-accent text-accent-foreground"
+                      ? "font-semibold text-foreground"
                       : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
                   )}
                 >
@@ -592,9 +592,9 @@ function SidebarLink({
       onClick={onClick}
       aria-expanded={expanded}
       className={cn(
-        "flex items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors",
+        "flex items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors",
         active
-          ? "bg-accent text-accent-foreground"
+          ? "font-semibold text-foreground"
           : expanded
             ? "text-foreground hover:bg-accent/40"
             : "text-muted-foreground hover:bg-accent/40 hover:text-foreground",
