@@ -21,7 +21,7 @@ The songs show as soon as the service starts. A tablet shows the whole song in c
 :::details[Change the page, key or text size]
 Tap the middle of a tablet's screen for the key, capo and text size. They go away by themselves.
 
-Tap the right or left edge for the next or last page, and after the last page, the next song. The arrow keys and most page-turner pedals do the same. If the service is on another song, **Back to** and its name takes you there, and so does the next part it moves to.
+Tap the right edge for the next page, and after the last page, the next song. The left edge goes back. The arrow keys do the same, and so do most foot pedals for changing pages. If the service is on another song, **Back to** and its name takes you there, and so does the next part it moves to.
 
 A part that's sung again is written once. The order along the top shows which time through it is.
 :::
