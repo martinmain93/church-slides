@@ -10,7 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
-- New: **one button between Church Slides and ProPresenter,** on a Mac that runs both. Press **ProPresenter** to hand it the projector and **Church Slides** to take it back, where you left off. With ProPresenter's Enable Network on, your clicker moves its slides meanwhile, and the band's charts follow the song it's showing.
+- New: **Church Slides and ProPresenter together,** on a Mac that runs both. One button switches the projector between them. With ProPresenter's Enable Network on, they stay on the same slide of the service's songs whichever one you move, and the band's charts follow. The AI can change ProPresenter's slides too: a red bar says so, with a button to stop it.
 - Changed: **on a tablet or larger, the band's chart stands still.** The whole song shows in columns, as large as fits, with the order along the top and each part written once. The part being sung is marked, and the page turns only when it has to. Tap the middle for the controls, and swipe, or tap an edge, to turn the page or change song; page-turner pedals work too. Practising in the web app looks the same. Phones and the leader's screen haven't changed.
 - New: **swipe between songs, and pinch the words larger or smaller,** on a phone or tablet. When you practise a service in the web app, or on an iPhone or iPad, swipe left for the next song and right for the one before. Two fingers change the text size, on band screens too, and your device remembers it.
 - Changed: **Aa** sizes the song's words and chords, and leaves the title and the row of songs above them alone.

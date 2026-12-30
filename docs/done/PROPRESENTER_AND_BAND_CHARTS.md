@@ -144,15 +144,45 @@ the state.
   sermon, and we'd come back to black. The operator's own blank stays.
 - **Keys:** next and previous go to ProPresenter. The rest do nothing, since what
   they did would only be seen on coming back.
-- **The band** goes by the last words that matched. A person moving our slides, at
-  the computer or from the leader's screen, takes over until the next match.
 - **One screen only** has no button: ProPresenter's output and our controls would
   be on the same display.
 - **Windows** hides and shows the window, and finds ProPresenter's port among the
   ones it's listening on. Set `CHURCH_SLIDES_PROPRESENTER=1` to try it. It has no
   check yet that ProPresenter is showing.
 - **Not tried:** a real clicker (key presses were), a licensed copy, more than one
-  ProPresenter screen.
+  ProPresenter screen, and the AI listening to real singing with ProPresenter
+  (its messages were played into the app instead).
+
+### Kept on the same slide
+
+Asked for on 2026-12-30, after the button: move either, and both move. This
+replaces "the band follows ProPresenter" above; the band now goes by our own
+slide, which follows.
+
+- **When:** ProPresenter is on one of the service's songs, whichever program has
+  the projector. On anything else, or a cleared screen, it's left alone, our
+  slides stay put, and the AI waits if ProPresenter has the projector. A blank
+  slide inside a song changes nothing.
+- **Who moves them:** a person in either program, the clicker, the leader, and the
+  AI. A move in ProPresenter counts as a person's move, so the AI carries on from
+  there.
+- **The bars:** yellow while our moves reach ProPresenter, red and larger with
+  **Stop the AI** (which switches to Assist) while the AI is in Auto.
+- **Finding its slide:** by pairs of words, in the playlist that's up or selected.
+  We go there through the playlist, so its arrangement counts and "next" still
+  runs on to the next song. Going by the song's own id counts slides in the
+  song's written order and drops out of the playlist.
+- **Repeats:** the time with the same words coming next, else the next one on.
+- **Its reports lag.** A slide we sent it to comes back as if someone had moved it,
+  up to a few tenths of a second later, so those are recognised and dropped, and
+  only the newest move is sent. Eight bursts of three to six moves, 40 to 250 ms
+  apart, all ended together.
+- **Checked:** after each move we read what's up. If it's twice running not what we
+  asked for, we stop and say so.
+- **Starting up:** a slide already up in ProPresenter when a service starts doesn't
+  move ours.
+- **Without a playlist** (a song opened from its library), ours follows it, but it
+  can't follow us, and there's no bar.
 
 ### The other way: do everything here
 

@@ -186,11 +186,14 @@ export function OperatorView({
   keepUpRef.current = keepUp;
 
   // ProPresenter on the same computer: it can have the projector for a while.
+  // The two keep in step on the service's songs.
   const swapped = useRef<(showing: boolean) => void>(() => undefined);
+  const ledByProPresenter = useRef(actions.jumpTo);
   const pp = useProPresenter({
     items: ctx.items,
     itemIdx: state.itemIdx,
     slideIdx: state.slideIdx,
+    jumpTo: (itemIdx, slideIdx) => ledByProPresenter.current(itemIdx, slideIdx),
     onChange: (showing) => swapped.current(showing),
     onError: (message) => toast.error(message),
   });
@@ -214,7 +217,8 @@ export function OperatorView({
       setDetail(fresh);
     },
     keepUp,
-    away: pp.showing,
+    // ProPresenter is on something that isn't ours: the AI waits.
+    away: pp.showing && !pp.linked,
     // On unless the AI is switched off beside "Start service" (or in
     // Settings), and "on" here means Assist unless the operator last chose
     // Auto. The status pill in the top bar switches it for this service.
@@ -237,16 +241,13 @@ export function OperatorView({
   // What the keyboard, the grid and the band leader drive. A person moving
   // the slide takes a full-screen passage down; the AI (fed `actions` above)
   // does not.
-  const forgetPlace = pp.forget;
-  const moved = useCallback(() => {
-    personMoved();
-    forgetPlace();
-  }, [personMoved, forgetPlace]);
-  const humanActions = useHumanActions(actions, moved);
+  const humanActions = useHumanActions(actions, personMoved);
   // The grid and the arrow keys: moving the slide also lifts a blank screen.
   const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode, screen.lift);
   // The leader's taps leave the operator's blank up, but not an automatic one.
   const leaderActions = useLiftBlankOnMove(humanActions, "none", screen.lift);
+  // And so does a slide moved in ProPresenter.
+  ledByProPresenter.current = leaderActions.jumpTo;
   // A passage asked for (typed or out loud) that the service already has
   // prepared: go to those slides, as a person moving the screen would.
   // One too long for a screen joins the service as a reading after the
@@ -270,7 +271,7 @@ export function OperatorView({
 
   // AI assist: the slide the AI hears the band on, when the screen isn't
   // there. Pulses its tile; a notice when the tile is out of view.
-  const suggestion = useAssistSuggestion(liveAiMode === "assist" && !pp.showing);
+  const suggestion = useAssistSuggestion(liveAiMode === "assist" && (!pp.showing || pp.linked));
   const gridRef = useRef<HTMLDivElement | null>(null);
   const describePlace = useCallback(
     (itemIdx: number, slideIdx: number): PlaceDescription | null => {
@@ -418,8 +419,8 @@ export function OperatorView({
   // leader's song palette. Inert until switched on.
   const band = useBandHost({
     ctx,
-    itemIdx: pp.place?.itemIdx ?? state.itemIdx,
-    slideIdx: pp.place?.slideIdx ?? state.slideIdx,
+    itemIdx: state.itemIdx,
+    slideIdx: state.slideIdx,
     blankMode: state.blankMode,
     jumpTo: leaderActions.jumpTo,
     addSong: addSongHere,
@@ -645,7 +646,7 @@ export function OperatorView({
         )}
       />
 
-      <ProPresenterNotice pp={pp} />
+      <ProPresenterNotice pp={pp} aiMoves={liveAiMode === "active"} />
 
       {/* The operator's own screen only; the audience window renders
           AudienceView, which has none of this. The AI starts off here, so

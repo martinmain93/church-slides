@@ -1,5 +1,5 @@
 //! ProPresenter on this computer: whether it's running, the words on its
-//! screen, and its next and previous.
+//! screen, its playlist, and going to a slide of it.
 //!
 //! Its network interface has no password, and picks its own port. A Mac keeps
 //! the port in ProPresenter's settings; elsewhere we ask the system which ports
@@ -20,16 +20,36 @@ use tokio::sync::watch;
 const STATE_EVENT: &str = "propresenter://state";
 const TEXT_EVENT: &str = "propresenter://text";
 const LOOK_EVERY: Duration = Duration::from_secs(2);
+/// It says what's up as soon as we connect, or nothing if nothing is.
+const AT_ONCE: Duration = Duration::from_millis(500);
 /// A slide's words are a few hundred bytes; more than this isn't one.
 const MAX_MESSAGE: usize = 1 << 20;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Watch {
-    Off,
-    /// Is it running?
-    Running,
-    /// It has the projector: read its slides too.
-    Showing,
+/// What's on its screen now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct Slide {
+    /// Empty for a blank slide; none when nothing's up at all (cleared).
+    text: Option<String>,
+    /// The words that come after it, which tell a repeated part from the
+    /// other times it's sung.
+    next: Option<String>,
+    /// Already up when we connected, so nobody has just moved it.
+    first: bool,
+}
+
+/// The playlist it's working from, as its slides are shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Playlist {
+    id: String,
+    items: Vec<PlaylistItem>,
+    /// The item and the slide that are up, if they're from this playlist.
+    at: Option<(usize, usize)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+struct PlaylistItem {
+    index: usize,
+    slides: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -40,8 +60,8 @@ struct Status {
 }
 
 pub struct ProPresenter {
-    /// What's wanted, and how many times it's been asked for.
-    watch: watch::Sender<(Watch, u64)>,
+    /// Whether it's wanted, and how many times that's been asked for.
+    watch: watch::Sender<(bool, u64)>,
     started: Mutex<bool>,
     port: Mutex<Option<u16>>,
     client: reqwest::Client,
@@ -50,7 +70,7 @@ pub struct ProPresenter {
 impl Default for ProPresenter {
     fn default() -> Self {
         ProPresenter {
-            watch: watch::channel((Watch::Off, 0)).0,
+            watch: watch::channel((false, 0)).0,
             started: Mutex::new(false),
             port: Mutex::new(None),
             client: reqwest::Client::builder()
@@ -62,16 +82,10 @@ impl Default for ProPresenter {
     }
 }
 
-/// Watch for ProPresenter while a service runs, and read its slides while it
-/// has the projector.
+/// Watch for ProPresenter, and read its slides, while a service runs.
 #[tauri::command]
-pub fn propresenter_watch(app: AppHandle, pp: tauri::State<'_, ProPresenter>, on: bool, showing: bool) {
-    let to = match (on, showing) {
-        (false, _) => Watch::Off,
-        (true, false) => Watch::Running,
-        (true, true) => Watch::Showing,
-    };
-    pp.watch.send_modify(|w| *w = (to, w.1 + 1));
+pub fn propresenter_watch(app: AppHandle, pp: tauri::State<'_, ProPresenter>, on: bool) {
+    pp.watch.send_modify(|w| *w = (on, w.1 + 1));
     let mut started = pp.started.lock().unwrap();
     if on && !*started {
         *started = true;
@@ -79,22 +93,114 @@ pub fn propresenter_watch(app: AppHandle, pp: tauri::State<'_, ProPresenter>, on
     }
 }
 
+impl ProPresenter {
+    async fn ask(&self, path: &str) -> Option<reqwest::Response> {
+        let port = (*self.port.lock().unwrap())?;
+        let url = format!("http://127.0.0.1:{port}/v1/{path}");
+        let res = self.client.get(url).timeout(Duration::from_secs(2)).send().await.ok()?;
+        res.status().is_success().then_some(res)
+    }
+
+    async fn read(&self, path: &str) -> Option<Value> {
+        self.ask(path).await?.json().await.ok()
+    }
+}
+
+/// The playlist that's up, or the one selected in its window. Its slides are
+/// read afresh each time: they can be edited meanwhile, and it takes
+/// milliseconds.
+#[tauri::command]
+pub async fn propresenter_playlist(pp: tauri::State<'_, ProPresenter>) -> Result<Option<Playlist>, String> {
+    let up = pp.read("playlist/active").await.unwrap_or_default();
+    let up = &up["presentation"];
+    let live = up["playlist"]["uuid"].as_str().map(str::to_string);
+    let id = match &live {
+        Some(id) => Some(id.clone()),
+        None => pp.read("playlist/focused").await.and_then(|f| f["playlist"]["uuid"].as_str().map(str::to_string)),
+    };
+    let Some(id) = id.filter(|id| is_id(id)) else { return Ok(None) };
+    let Some(list) = pp.read(&format!("playlist/{id}")).await else { return Ok(None) };
+    let mut items = Vec::new();
+    for item in list["items"].as_array().into_iter().flatten() {
+        let info = &item["presentation_info"];
+        let (Some(index), Some(song)) = (item["id"]["index"].as_u64(), info["presentation_uuid"].as_str()) else { continue };
+        if !is_id(song) {
+            continue;
+        }
+        let Some(found) = pp.read(&format!("presentation/{song}")).await else { continue };
+        let slides = arranged(&found["presentation"], info["arrangement_uuid"].as_str());
+        items.push(PlaylistItem { index: index as usize, slides });
+    }
+    let at = match (&live, up["item"]["index"].as_u64()) {
+        (Some(_), Some(item)) => pp
+            .read("presentation/slide_index")
+            .await
+            .and_then(|v| v["presentation_index"]["index"].as_u64())
+            .map(|slide| (item as usize, slide as usize)),
+        _ => None,
+    };
+    Ok(Some(Playlist { id, items, at }))
+}
+
+/// Go to a slide of the playlist. False if ProPresenter didn't, or if what
+/// came up isn't `text`: then we don't know our way around it.
+#[tauri::command]
+pub async fn propresenter_show(
+    pp: tauri::State<'_, ProPresenter>,
+    playlist: String,
+    item: usize,
+    slide: usize,
+    text: String,
+) -> Result<bool, String> {
+    if !is_id(&playlist) || pp.ask(&format!("playlist/{playlist}/{item}/{slide}/trigger")).await.is_none() {
+        return Ok(false);
+    }
+    for _ in 0..8 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let up = pp.read("status/slide").await.unwrap_or_default();
+        if up["current"]["text"].as_str() == Some(text.as_str()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Its ids go into addresses.
+fn is_id(id: &str) -> bool {
+    !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// A song's slides in the order the playlist has them: an arrangement can
+/// leave parts out, and repeat them.
+fn arranged(song: &Value, arrangement: Option<&str>) -> Vec<String> {
+    let none = Vec::new();
+    let groups = song["groups"].as_array().unwrap_or(&none);
+    let order = song["arrangements"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|a| arrangement.is_some() && a["id"]["uuid"].as_str() == arrangement)
+        .and_then(|a| a["groups"].as_array());
+    let shown: Vec<&Value> = match order {
+        Some(order) => order.iter().filter_map(|id| groups.iter().find(|g| g["uuid"] == *id)).collect(),
+        None => groups.iter().collect(),
+    };
+    shown
+        .iter()
+        .flat_map(|g| g["slides"].as_array().into_iter().flatten())
+        .map(|s| s["text"].as_str().unwrap_or_default().to_string())
+        .collect()
+}
+
 /// ProPresenter's next or previous slide. False if it didn't take it.
 #[tauri::command]
 pub async fn propresenter_move(pp: tauri::State<'_, ProPresenter>, next: bool) -> Result<bool, String> {
-    let Some(port) = *pp.port.lock().unwrap() else { return Ok(false) };
     let which = if next { "next" } else { "previous" };
-    let sent = pp
-        .client
-        .get(format!("http://127.0.0.1:{port}/v1/trigger/{which}"))
-        .timeout(Duration::from_secs(2))
-        .send()
-        .await;
-    Ok(sent.is_ok_and(|r| r.status().is_success()))
+    Ok(pp.ask(&format!("trigger/{which}")).await.is_some())
 }
 
 /// The one watcher, for as long as the app runs; asleep between services.
-async fn run(app: AppHandle, mut watch: watch::Receiver<(Watch, u64)>) {
+async fn run(app: AppHandle, mut watch: watch::Receiver<(bool, u64)>) {
     use tauri::Manager;
     let mut told = None;
     let tell = |told: &mut Option<Status>, now: Status| {
@@ -105,13 +211,13 @@ async fn run(app: AppHandle, mut watch: watch::Receiver<(Watch, u64)>) {
     };
     let mut asked = 0;
     loop {
-        let (mode, ask) = *watch.borrow_and_update();
+        let (on, ask) = *watch.borrow_and_update();
         if ask != asked {
             // Whoever just asked hasn't been told anything.
             asked = ask;
             told = None;
         }
-        if mode == Watch::Off {
+        if !on {
             if watch.changed().await.is_err() {
                 return;
             }
@@ -119,20 +225,22 @@ async fn run(app: AppHandle, mut watch: watch::Receiver<(Watch, u64)>) {
         }
         let running = tauri::async_runtime::spawn_blocking(is_running).await.unwrap_or(false);
         let pp = app.state::<ProPresenter>();
-        if running && mode == Watch::Showing {
+        if running {
             if let Some(port) = find_port(&pp.client).await {
                 *pp.port.lock().unwrap() = Some(port);
+                let mut since: Option<std::time::Instant> = None;
                 tokio::select! {
-                    _ = read_slides(&pp.client, port, |text| {
+                    _ = read_slides(&pp.client, port, |up| {
                         tell(&mut told, Status { running: true, connected: true });
-                        if let Some(text) = text {
-                            let _ = app.emit_to("main", TEXT_EVENT, text);
+                        let since = *since.get_or_insert_with(std::time::Instant::now);
+                        if let Some((text, next)) = up {
+                            let _ = app.emit_to("main", TEXT_EVENT, Slide { text, next, first: since.elapsed() < AT_ONCE });
                         }
                     }) => {}
                     _ = watch.changed() => {}
                 }
                 *pp.port.lock().unwrap() = None;
-                // Closed, or taken back: look again at once.
+                // Asked again, or not wanted: look again at once.
                 if watch.borrow().1 != asked {
                     continue;
                 }
@@ -152,7 +260,7 @@ async fn run(app: AppHandle, mut watch: watch::Receiver<(Watch, u64)>) {
 
 /// None once it answers, then each slide's words as they come up, the one
 /// that's up first, until the connection ends.
-async fn read_slides(client: &reqwest::Client, port: u16, mut slide: impl FnMut(Option<String>)) {
+async fn read_slides(client: &reqwest::Client, port: u16, mut slide: impl FnMut(Option<Words>)) {
     let url = format!("http://127.0.0.1:{port}/v1/status/slide?chunked=true");
     let Ok(mut res) = client.get(url).send().await else { return };
     if !res.status().is_success() {
@@ -171,15 +279,19 @@ async fn read_slides(client: &reqwest::Client, port: u16, mut slide: impl FnMut(
     }
 }
 
+/// A slide's words, and the next one's.
+type Words = (Option<String>, Option<String>);
+
 /// The complete messages at the front of `buf`: JSON objects with blank lines
-/// between them. A nothing-showing slide is empty words.
-fn take_slides(buf: &mut Vec<u8>) -> Vec<String> {
+/// between them. None is nothing showing.
+fn take_slides(buf: &mut Vec<u8>) -> Vec<Words> {
     let mut out = Vec::new();
     let mut stream = serde_json::Deserializer::from_slice(buf).into_iter::<Value>();
     let mut read = 0;
     while let Some(Ok(v)) = stream.next() {
         read = stream.byte_offset();
-        out.push(v["current"]["text"].as_str().unwrap_or_default().to_string());
+        let words = |which: &str| v[which]["text"].as_str().map(str::to_string);
+        out.push((words("current"), words("next")));
     }
     buf.drain(..read);
     out
@@ -364,7 +476,7 @@ mod tests {
 
     #[test]
     fn slides_come_whole_however_the_bytes_are_cut() {
-        let sent = "{\"current\":{\"text\":\"Amazing grace\\nhow sweet\"},\"next\":null}\r\n\r\n{\"current\":{\"text\":\"naïve\"}}\r\n\r\n{\"current\":null}\r\n\r\n";
+        let sent = "{\"current\":{\"text\":\"Amazing grace\\nhow sweet\"},\"next\":{\"text\":\"naïve\"}}\r\n\r\n{\"current\":{\"text\":\"naïve\"}}\r\n\r\n{\"current\":null}\r\n\r\n";
         for cut in 1..40 {
             let mut buf = Vec::new();
             let mut got = Vec::new();
@@ -372,8 +484,24 @@ mod tests {
                 buf.extend_from_slice(part);
                 got.extend(take_slides(&mut buf));
             }
-            assert_eq!(got, ["Amazing grace\nhow sweet", "naïve", ""], "cut every {cut}");
+            assert_eq!(got, [(Some("Amazing grace\nhow sweet".to_string()), Some("naïve".into())), (Some("naïve".into()), None), (None, None)], "cut every {cut}");
         }
+    }
+
+    #[test]
+    fn slides_go_in_the_playlists_order() {
+        let song = serde_json::json!({
+            "groups": [
+                { "uuid": "v1", "slides": [{ "text": "one" }, { "text": "two" }] },
+                { "uuid": "c", "slides": [{ "text": "sing" }] },
+                { "uuid": "v2", "slides": [{ "text": "" }] },
+            ],
+            "arrangements": [{ "id": { "uuid": "short" }, "groups": ["c", "v1", "c"] }],
+        });
+        assert_eq!(arranged(&song, Some("short")), ["sing", "one", "two", "sing"]);
+        assert_eq!(arranged(&song, Some("gone")), ["one", "two", "sing", ""]);
+        assert_eq!(arranged(&song, None).len(), 4);
+        assert!(arranged(&Value::Null, None).is_empty());
     }
 
     #[test]
@@ -411,6 +539,6 @@ mod tests {
         });
         let mut got = Vec::new();
         read_slides(&reqwest::Client::new(), port, |t| got.push(t)).await;
-        assert_eq!(got, [None, Some("one".into()), Some("two".into())]);
+        assert_eq!(got, [None, Some((Some("one".into()), None)), Some((Some("two".into()), None))]);
     }
 }

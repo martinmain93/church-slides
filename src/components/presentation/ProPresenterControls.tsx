@@ -1,9 +1,10 @@
 /** The live bar's button between Church Slides and ProPresenter, and what to
  * know while ProPresenter has the projector. */
 
-import { ArrowLeftRight } from "lucide-react";
+import { ArrowLeftRight, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { setAiMode } from "@/lib/aiDecisions";
 import type { ProPresenterApi } from "@/lib/propresenter/useProPresenter";
 
 /** Only there while ProPresenter is open on this computer. */
@@ -28,14 +29,54 @@ export function ProPresenterButton({ pp }: { pp: ProPresenterApi }) {
   );
 }
 
-export function ProPresenterNotice({ pp }: { pp: ProPresenterApi }) {
+/** Moving our slides moves ProPresenter's: never something to find out by
+ * accident, least of all when it's the AI moving them. */
+export function ProPresenterNotice({ pp, aiMoves }: { pp: ProPresenterApi; aiMoves: boolean }) {
+  if (pp.linked && aiMoves) {
+    return (
+      <div role="alert" className="flex items-center gap-4 bg-red-600 px-4 py-3 text-white" data-testid="pp-ai">
+        <TriangleAlert className="size-8 shrink-0" />
+        <div className="min-w-0 flex-1">
+          <p className="text-lg font-bold leading-tight">The AI is controlling ProPresenter's slides</p>
+          <p className="text-sm">
+            {pp.showing ? "ProPresenter is on the projector. " : ""}
+            Move a slide in either program and both follow.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          className="shrink-0 bg-white font-semibold text-red-700 hover:bg-white/90"
+          onClick={(e) => {
+            // A clicker's Space would press it again.
+            e.currentTarget.blur();
+            void setAiMode("assist").catch((err) => console.error("stopping the AI failed:", err));
+          }}
+          title="The AI only suggests slides from here on"
+        >
+          Stop the AI
+        </Button>
+      </div>
+    );
+  }
+  if (pp.linked) {
+    return (
+      <div role="status" className="flex items-center gap-3 bg-amber-400 px-4 py-2 text-zinc-950" data-testid="pp-linked">
+        <ArrowLeftRight className="size-5 shrink-0" />
+        <p className="text-sm">
+          <span className="font-bold">Church Slides is controlling ProPresenter's slides.</span>{" "}
+          {pp.showing ? "ProPresenter is on the projector. " : ""}
+          Move a slide in either program and both follow.
+        </p>
+      </div>
+    );
+  }
   if (!pp.showing) return null;
   return (
     <div role="status" className="border-b border-border bg-muted/50 px-4 py-2 text-sm">
       <span className="font-medium">ProPresenter is on the projector.</span>{" "}
       <span className="text-muted-foreground">
         {pp.connected
-          ? "The clicker and arrow keys move its slides, and the band's charts follow its words."
+          ? "The clicker and arrow keys move its slides. On a song from this service, both programs move together."
           : "For the clicker and the band's charts, turn on Enable Network in ProPresenter's Network settings."}
       </span>
     </div>

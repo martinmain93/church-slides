@@ -535,6 +535,8 @@ pub fn run() {
             set_audience_aside,
             propresenter::propresenter_watch,
             propresenter::propresenter_move,
+            propresenter::propresenter_playlist,
+            propresenter::propresenter_show,
             is_audience_window_open,
             monitor_count,
             screens::list_screens,

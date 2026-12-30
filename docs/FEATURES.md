@@ -12,9 +12,9 @@ history.
 - **Audience, band and leader screens.** The app assigns displays by itself;
   Screens… in the operator menu corrects it.
   ([ORIGINAL_PLAN](done/ORIGINAL_PLAN.md), [PHASE_2](done/PHASE_2.md))
-- **One button to ProPresenter and back** on a Mac that runs both: the
-  projector changes hands with nothing in between, the clicker moves
-  whichever is showing, and the band's charts follow ProPresenter's words.
+- **ProPresenter alongside,** on a Mac that runs both: one button switches the
+  projector with nothing in between, and on the service's songs the two stay on
+  the same slide whichever moves, by hand or by the AI, with a bar that says so.
   ([Alongside ProPresenter](done/PROPRESENTER_AND_BAND_CHARTS.md))
 - **Display looks**: themes, fonts and sizes, including an overhead-projector
   style and a continuous scroll mode. Slides by default; the last choice
