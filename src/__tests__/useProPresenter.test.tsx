@@ -396,24 +396,24 @@ describe("ProPresenterNotice", () => {
   it("says so for as long as control is on, and louder when it's the AI", () => {
     const setControl = vi.fn();
     const on = { ...pp, setControl };
-    const { rerender } = render(<ProPresenterNotice pp={on} aiMoves={false} onControl={vi.fn()} />);
+    const { rerender } = render(<ProPresenterNotice pp={on} aiMoves={false} onSync={vi.fn()} />);
     expect(screen.getByRole("status").textContent).toContain("Church Slides is controlling ProPresenter's slides");
-    rerender(<ProPresenterNotice pp={{ ...on, linked: false, showing: true }} aiMoves={false} onControl={vi.fn()} />);
+    rerender(<ProPresenterNotice pp={{ ...on, linked: false, showing: true }} aiMoves={false} onSync={vi.fn()} />);
     expect(screen.getByRole("status").textContent).toContain("Waiting:");
     expect(screen.getByRole("status").textContent).toContain("clicker and arrow keys still move it");
     screen.getByRole("button", { name: "Stop controlling" }).click();
     expect(setControl).toHaveBeenCalledWith(false);
-    rerender(<ProPresenterNotice pp={on} aiMoves onControl={vi.fn()} />);
+    rerender(<ProPresenterNotice pp={on} aiMoves onSync={vi.fn()} />);
     expect(screen.getByRole("alert").textContent).toContain("The AI is controlling ProPresenter's slides");
     expect(screen.getByRole("button", { name: "Stop the AI" })).toBeTruthy();
   });
 
-  it("only offers control, and says it's leaving ProPresenter alone, while that's off", () => {
-    const onControl = vi.fn();
-    render(<ProPresenterNotice pp={{ ...pp, showing: true, control: false, linked: false }} aiMoves onControl={onControl} />);
+  it("offers to sync, and says it's leaving ProPresenter alone, while that's off", () => {
+    const onSync = vi.fn();
+    render(<ProPresenterNotice pp={{ ...pp, showing: true, control: false, linked: false }} aiMoves onSync={onSync} />);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("leaves its slides alone");
-    screen.getByRole("button", { name: "Control ProPresenter…" }).click();
-    expect(onControl).toHaveBeenCalled();
+    screen.getByRole("button", { name: "Sync with ProPresenter…" }).click();
+    expect(onSync).toHaveBeenCalled();
   });
 });

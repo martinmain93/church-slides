@@ -165,7 +165,7 @@ slide, which follows.
   slides stay put, and the AI waits if ProPresenter has the projector. A blank
   slide inside a song changes nothing.
 - **Off until asked for.** Ours follow ProPresenter's; its slides aren't touched
-  until someone turns on "Control ProPresenter" for this service and confirms.
+  until someone picks "Either one, for this service" in the setup list below.
   It isn't remembered, and ends if ProPresenter closes. A church that uses
   ProPresenter and only wants the band to follow must never be surprised.
 - **Who moves them then:** a person in either program, the clicker, the leader,
@@ -189,6 +189,22 @@ slide, which follows.
 - **Without a playlist** (a song opened from its library), ours follows it, but it
   can't follow us. The bar says it's waiting.
 
+### Setting it up
+
+Asked for on 2026-12-30. While ProPresenter is open, a service's page has **Sync
+with ProPresenter**; during a service it's in the "⋯" menu. One list ticks itself:
+it's open, its network is on, the service's songs are in its playlist (naming any
+that aren't), its slides are on the projector. Then one question, who changes the
+slides: ProPresenter (the default), or either one for this service.
+
+- **No permission needed.** The Mac says which programs are open and where their
+  windows are; the network setting is read from ProPresenter's saved settings.
+- **We never change its settings,** only say where the switch is.
+- **A choice made before the service** is used by its next start, then forgotten,
+  and lost if the app is closed.
+- The button only checks that ProPresenter is open. Its network is used once the
+  list is opened, and its playlist isn't read again once every song is found.
+
 ### What could disturb ProPresenter, and what stops it
 
 Reviewed on 2026-12-30, for the church that runs ProPresenter and adds Church
@@ -196,10 +212,10 @@ Slides for the band.
 
 | Risk | What stops it |
 | --- | --- |
-| A stray key, the leader or the AI moves its slides | Control is off until turned on, per service. With it off, the only thing sent is a request to be told which slide is up. |
+| A stray key, the leader or the AI moves its slides | Control is off until turned on, per service. With it off, the only things sent are questions: which slide is up, and what's in the playlist. |
 | Someone moves it as we do | Right before each move we check it's still on the slide we expect. If not, theirs stands and ours follows. |
 | The song was edited since we read the playlist | The slide's words are checked again before we go there. |
-| Too many questions slow it down | The playlist is read once a minute at most, not on every move. A failed answer ends that round. |
+| Too many questions slow it down | During a service the playlist is read once a minute at most, not on every move. The setup list reads it every 15 seconds while a song is missing. A failed answer ends that round. |
 | A picture has no words, like a song's own blank | We ask which item of its playlist is up, and check again before a move. |
 | A move still on its way after **Stop controlling** | The Mac app holds the choice too, and checks it last thing before a move. |
 | It hangs | Every question gives up in 3 seconds at most, off the screen's thread. |

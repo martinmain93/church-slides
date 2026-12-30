@@ -171,3 +171,12 @@ function slideIn(said: Set<string>, slides: ParsedSlide[]): number {
   if (first >= 0) return first;
   return Math.max(0, both.indexOf(Math.max(...both)));
 }
+
+/** The songs ProPresenter's playlist hasn't got: fewer than half of their
+ * slides are there. */
+export function missingFrom<T extends Item>(items: T[], list: Playlist): T[] {
+  return items.filter((item) => {
+    const words = [...new Set(item.slides.map((s) => s.lyrics))].filter((l) => !saysLittle(l));
+    return words.length > 0 && words.filter((l) => cueOf(l, list)).length < words.length / 2;
+  });
+}

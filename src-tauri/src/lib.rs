@@ -541,6 +541,7 @@ pub fn run() {
             propresenter::propresenter_move,
             propresenter::propresenter_playlist,
             propresenter::propresenter_control,
+            propresenter::propresenter_setup,
             propresenter::propresenter_item,
             propresenter::propresenter_show,
             is_audience_window_open,

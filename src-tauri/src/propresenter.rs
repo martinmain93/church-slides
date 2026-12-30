@@ -173,6 +173,47 @@ impl ProPresenter {
     }
 }
 
+/// What's set up for the two to keep in step (`setup.ts`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+pub struct Setup {
+    running: bool,
+    network: bool,
+    answering: bool,
+    projecting: bool,
+    projector: bool,
+}
+
+/// How far its setup is, asked again while someone does it. Without `all`, only
+/// whether it's open, and nothing is sent to it.
+#[tauri::command]
+pub async fn propresenter_setup(app: AppHandle, pp: tauri::State<'_, ProPresenter>, all: bool) -> Result<Setup, String> {
+    use tauri::Manager;
+    if !tauri::async_runtime::spawn_blocking(is_running).await.unwrap_or(false) {
+        return Ok(Setup::default());
+    }
+    if !all {
+        return Ok(Setup { running: true, ..Setup::default() });
+    }
+    let port = find_port(&pp.client).await;
+    let answering = match port {
+        Some(port) => {
+            // Its playlist is asked for next, with no service running to know the port.
+            *pp.port.lock().unwrap() = Some(port);
+            pp.read("status/slide").await.is_some()
+        }
+        None => false,
+    };
+    let (projector, projecting) = app
+        .get_webview_window("main")
+        .and_then(|main| {
+            let here = main.current_monitor().ok().flatten().map(|m| *m.position());
+            let others: Vec<_> = main.available_monitors().ok()?.into_iter().filter(|m| Some(*m.position()) != here).collect();
+            Some((!others.is_empty(), others.iter().any(is_showing_on)))
+        })
+        .unwrap_or_default();
+    Ok(Setup { running: true, network: port.is_some(), answering, projecting, projector })
+}
+
 /// Let us move its slides, or stop that at once.
 #[tauri::command]
 pub fn propresenter_control(pp: tauri::State<'_, ProPresenter>, on: bool) {

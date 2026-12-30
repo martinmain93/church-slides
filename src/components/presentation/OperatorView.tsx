@@ -83,6 +83,7 @@ import {
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
 import { addSongAfter, keepOnScreen, savedIds } from "@/lib/presentation/addSongAfter";
+import { takeEither } from "@/lib/propresenter/setup";
 import { useKeysFor, useProPresenter, type ProPresenterApi } from "@/lib/propresenter/useProPresenter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
@@ -98,6 +99,7 @@ import { buildSetlistContent } from "@/lib/setlistContent";
 import { useDisplayPref } from "@/lib/displayPrefs";
 import { useItemLooks, useScreenLook, type DisplayLook } from "@/lib/displayLook";
 import { DisplayLookDialog } from "./DisplayLookDialog";
+import { ProPresenterSyncDialog } from "./ProPresenterSync";
 import { ScreensDialog } from "./ScreensDialog";
 import { useMonitorCount } from "@/lib/presentation/useMonitorCount";
 import { anchorForItem } from "@/lib/presentation/flow";
@@ -129,7 +131,7 @@ import { dismissAssistSuggestion, useAssistSuggestion } from "@/lib/assist";
 import { AIStatusPill } from "./AIStatusPill";
 import { AiHelpQuestion } from "./AiHelpQuestion";
 import { AssistNotice, slideTile, type PlaceDescription } from "./AssistNotice";
-import { ProPresenterButton, ProPresenterNotice, useControlProPresenter } from "./ProPresenterControls";
+import { ProPresenterButton, ProPresenterNotice } from "./ProPresenterControls";
 import { AiHealthNotice, AiHealthProvider } from "./AiHealthIndicator";
 import { AudioWaveformIndicator } from "./AudioWaveformIndicator";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
@@ -273,7 +275,12 @@ export function OperatorView({
 
   // AI assist: the slide the AI hears the band on, when the screen isn't
   // there. Pulses its tile; a notice when the tile is out of view.
-  const controlProPresenter = useControlProPresenter(pp);
+  const [syncOpen, setSyncOpen] = useState(false);
+  // Chosen on the service's page, for this start of it.
+  const { running: ppRunning, setControl } = pp;
+  useEffect(() => {
+    if (ppRunning && takeEither(detail.id)) setControl(true);
+  }, [ppRunning, detail.id, setControl]);
   usePausedAi(pp.showing && !pp.control, chosenAiMode);
   const suggestion = useAssistSuggestion(liveAiMode === "assist" && (!pp.showing || pp.linked));
   const gridRef = useRef<HTMLDivElement | null>(null);
@@ -636,7 +643,7 @@ export function OperatorView({
         projection={projection}
         band={band}
         pp={pp}
-        onControlProPresenter={() => void controlProPresenter()}
+        onSyncWithProPresenter={() => setSyncOpen(true)}
         aiListening={liveAiMode !== "off"}
         recording={recordingEnabled}
         onExit={onExit}
@@ -652,7 +659,18 @@ export function OperatorView({
         )}
       />
 
-      <ProPresenterNotice pp={pp} aiMoves={liveAiMode === "active"} onControl={() => void controlProPresenter()} />
+      <ProPresenterNotice pp={pp} aiMoves={liveAiMode === "active"} onSync={() => setSyncOpen(true)} />
+      {syncOpen && (
+        <ProPresenterSyncDialog
+          setlistId={detail.id}
+          either={pp.control}
+          onClose={() => setSyncOpen(false)}
+          onDone={(either) => {
+            if (either !== pp.control) pp.setControl(either);
+            setSyncOpen(false);
+          }}
+        />
+      )}
 
       {/* The operator's own screen only; the audience window renders
           AudienceView, which has none of this. The AI starts off here, so
@@ -792,7 +810,7 @@ function ProjectionBar({
   projection,
   band,
   pp,
-  onControlProPresenter,
+  onSyncWithProPresenter,
   aiListening,
   recording,
   onExit,
@@ -802,7 +820,7 @@ function ProjectionBar({
   projection: ReturnType<typeof useAudienceProjection>;
   band: BandHostApi;
   pp: ProPresenterApi;
-  onControlProPresenter: () => void;
+  onSyncWithProPresenter: () => void;
   /** The AI is switched on — only then is the microphone level worth a glance. */
   aiListening: boolean;
   /** This service is being recorded (Settings → Developer tools). */
@@ -872,9 +890,9 @@ function ProjectionBar({
           <MoreItem icon={<Palette />} onSelect={() => setLookOpen(true)}>
             Display look…
           </MoreItem>
-          {pp.connected && !pp.control && (
-            <MoreItem icon={<ArrowLeftRight />} onSelect={onControlProPresenter}>
-              Control ProPresenter…
+          {pp.running && (
+            <MoreItem icon={<ArrowLeftRight />} onSelect={onSyncWithProPresenter}>
+              Sync with ProPresenter…
             </MoreItem>
           )}
           <MenuSeparator />

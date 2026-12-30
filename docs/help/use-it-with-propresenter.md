@@ -5,10 +5,17 @@ words: pro presenter propresenter renewed vision switch swap announcements sermo
 devices: [computer]
 covers:
   - src/components/presentation/ProPresenterControls.tsx
+  - src/components/presentation/ProPresenterSync.tsx
   - src/lib/propresenter/**
 ---
 
 For a church that runs ProPresenter and Church Slides on the same Mac, with one projector.
+
+## Set it up
+
+Open ProPresenter, then open your service in Church Slides and press **Sync with ProPresenter**. The button is there while ProPresenter is open. Each line of the list ticks itself as you set it up, and says what to do if it isn't ready.
+
+## Switch the projector
 
 1. Open ProPresenter first, with its audience screen set to the projector.
 2. In Church Slides, press **Start service**. Your slides cover ProPresenter's.
@@ -17,7 +24,7 @@ For a church that runs ProPresenter and Church Slides on the same Mac, with one 
 
 ## Let the band follow ProPresenter
 
-In ProPresenter's settings, open "Network" and turn on "Enable Network". Do this once.
+This needs ProPresenter's network, which you turn on once: in its settings, open "Network" and turn on "Enable Network".
 
 Then, while ProPresenter is on a song from your service, your slides and the band's charts go where it goes. Church Slides never changes ProPresenter's slides this way, whatever anyone presses here. While ProPresenter has the projector, the AI is paused.
 
@@ -25,10 +32,11 @@ On anything else, such as announcements or the sermon, your slides stay where th
 
 ## Change ProPresenter's slides from here
 
-Turn this on if the band leader's screen, your clicker, spoken requests or the AI should move ProPresenter's slides. It's off until you turn it on, and off again at the next service.
+Turn this on if the band leader's screen, your clicker, spoken requests or the AI should move ProPresenter's slides. It's off until you turn it on, and off again after that service.
 
 1. Put the service's songs in a ProPresenter playlist.
-2. During the service, open the menu at the top (the three dots) and press **Control ProPresenter…**. Then confirm.
+2. Press **Sync with ProPresenter** on the service's page. During a service, it's in the menu at the top (the three dots).
+3. Under **Who changes the slides?**, choose **Either one, for this service**, then press **Done**. On the service's page, the button then turns yellow and says **Will control ProPresenter**.
 
 Now move a slide in either program and both follow. A yellow bar stays up for as long as this is on. It turns red when the AI is on Auto, since the AI then moves ProPresenter's slides too. The leader's screen says whose slides they're changing.
 
@@ -51,5 +59,5 @@ If someone changes ProPresenter's slide at the same moment as you, theirs stands
 :::
 
 :::details[Technical details]
-If you open ProPresenter after starting the service, the room sees the screen slide across the first time you switch. After that it's clean. If ProPresenter closes while it's on the projector, your slides come back by themselves. The words on ProPresenter's slides are read on this computer during a service, and aren't sent or kept. The button isn't on Windows yet.
+If you open ProPresenter after starting the service, the room sees the screen slide across the first time you switch. After that it's clean. If ProPresenter closes while it's on the projector, your slides come back by themselves. The words on ProPresenter's slides are read on this computer during a service and while the setup list is open, and aren't sent or kept. The button isn't on Windows yet.
 :::

@@ -1,11 +1,10 @@
 /** The live bar's button between Church Slides and ProPresenter, and what to
  * know while ProPresenter has the projector. */
 
-import { useCallback, type MouseEvent } from "react";
+import { type MouseEvent } from "react";
 import { ArrowLeftRight, TriangleAlert } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useConfirm } from "@/lib/confirm";
 import { setAiMode } from "@/lib/aiDecisions";
 import type { ProPresenterApi } from "@/lib/propresenter/useProPresenter";
 
@@ -31,24 +30,9 @@ export function ProPresenterButton({ pp }: { pp: ProPresenterApi }) {
   );
 }
 
-/** Turning on control is always a choice, and one with its effect spelled out. */
-export function useControlProPresenter(pp: ProPresenterApi) {
-  const confirm = useConfirm();
-  const { setControl } = pp;
-  return useCallback(async () => {
-    const ok = await confirm({
-      title: "Control ProPresenter's slides?",
-      message:
-        "For this service, moving a slide here also moves it in ProPresenter. That includes the clicker, the band leader's screen, spoken requests, and the AI if it's on Auto.",
-      confirmLabel: "Control ProPresenter",
-    });
-    if (ok) setControl(true);
-  }, [confirm, setControl]);
-}
-
 /** Who moves ProPresenter's slides: never something to find out by accident,
  * least of all when it's the AI moving them. */
-export function ProPresenterNotice({ pp, aiMoves, onControl }: { pp: ProPresenterApi; aiMoves: boolean; onControl: () => void }) {
+export function ProPresenterNotice({ pp, aiMoves, onSync }: { pp: ProPresenterApi; aiMoves: boolean; onSync: () => void }) {
   if (pp.control) {
     const can = pp.linked ? "is controlling" : "can control";
     const how = pp.linked
@@ -106,14 +90,12 @@ export function ProPresenterNotice({ pp, aiMoves, onControl }: { pp: ProPresente
         <span className="text-muted-foreground">
           {pp.connected
             ? "Church Slides follows its songs and leaves its slides alone. The AI waits."
-            : "For the band's charts to follow it, turn on Enable Network in ProPresenter's Network settings."}
+            : "The band's charts can't follow it until its network is on."}
         </span>
       </p>
-      {pp.connected && (
-        <Button size="sm" variant="outline" className="shrink-0" onClick={onControl}>
-          Control ProPresenter…
-        </Button>
-      )}
+      <Button size="sm" variant="outline" className="shrink-0" onClick={onSync}>
+        Sync with ProPresenter…
+      </Button>
     </div>
   );
 }

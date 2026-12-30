@@ -16,6 +16,7 @@ history.
   projector with nothing in between, and our slides and the band's charts follow
   its songs. Moving ProPresenter's slides from here (leader, clicker, AI) is off
   until someone turns it on for the service, with a bar for as long as it's on.
+  **Sync with ProPresenter** on the service's page is a checklist for setting it up.
   ([Alongside ProPresenter](done/PROPRESENTER_AND_BAND_CHARTS.md))
 - **Display looks**: themes, fonts and sizes, including an overhead-projector
   style and a continuous scroll mode. Slides by default; the last choice

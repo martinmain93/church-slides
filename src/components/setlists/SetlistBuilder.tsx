@@ -17,6 +17,7 @@ import { AiReadyPill } from "@/components/setlists/AiReadyPill";
 import { ServiceBuilder } from "@/components/setlists/ServiceBuilder";
 import { StartServiceButton } from "@/components/setlists/StartServiceButton";
 import { PlatformProvider, usePlatform, type Platform, type ServiceTools } from "@/components/platform";
+import { SyncWithProPresenterButton } from "@/components/presentation/ProPresenterSync";
 import { MenuItem } from "@/components/ui/Menu";
 import { useBandServer } from "@/lib/band/useBandHost";
 import { useToast } from "@/lib/toast";
@@ -91,6 +92,7 @@ function useDesktopTools(
         <AiReadyPill />
         {/* Full window here, without the sidebar's Ask. */}
         <AskButton className="inline-flex h-8 items-center gap-1.5 rounded-md border border-input px-2.5 text-xs text-foreground hover:bg-accent [&_svg]:size-3.5" />
+        <SyncWithProPresenterButton setlistId={setlistId} />
         <StartServiceButton onStart={(how) => start.current(setlistId, how)} disabled={itemCount === 0} />
         {/* No button: "⋯" opens the panel, which drops from here. */}
         <BandScreensButton
