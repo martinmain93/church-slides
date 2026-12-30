@@ -71,8 +71,8 @@ private struct ChordPiece: View {
 
     var body: some View {
         let text = piece.text.isEmpty ? " " : piece.text
-        let chordWidth = piece.chord.map { Self.width($0, .subheadline, bold: true) + 6 } ?? 0
-        let textWidth = Self.width(text, .body, bold: false)
+        let chordWidth = piece.chord.map { Self.width($0, .subheadline, bold: true, typeSize) + 6 } ?? 0
+        let textWidth = Self.width(text, .body, bold: false, typeSize)
         let width = max(chordWidth, textWidth)
         // Any real gap inside a word gets a dash, so "Je – sus" never reads as two words.
         let dash = joinsNext && width - textWidth > 3
@@ -92,9 +92,10 @@ private struct ChordPiece: View {
         .id(typeSize)
     }
 
-    /// How wide `text` draws in a text style at the current text size.
-    static func width(_ text: String, _ style: UIFont.TextStyle, bold: Bool) -> CGFloat {
-        var font = UIFont.preferredFont(forTextStyle: style)
+    /// How wide `text` draws in a text style at a text size.
+    static func width(_ text: String, _ style: UIFont.TextStyle, bold: Bool, _ size: DynamicTypeSize) -> CGFloat {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        var font = UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
         if bold, let d = font.fontDescriptor.withSymbolicTraits(.traitBold) { font = UIFont(descriptor: d, size: 0) }
         return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }

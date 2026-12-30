@@ -8,7 +8,8 @@
  * - Following marks the part being sung, and turns the page only when that
  *   part isn't on it. Turned by hand, the page stays until the next part.
  * - The controls show on a tap and go by themselves; the screen's edges (or a
- *   page-turner pedal) turn the page, then the song.
+ *   page-turner pedal, or a swipe) turn the page, then the song. A pinch sizes
+ *   the text.
  *
  * A phone, and the leader's screen, have `SongChart` instead.
  */
@@ -17,6 +18,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { ChordLyrics } from "@/components/band/ChordLyrics";
+import { LARGEST_SCALE, SMALLEST_SCALE, useChartGestures, type ScaleReach } from "@/lib/band/chartGestures";
 import type { BandSong } from "@/lib/band/protocol";
 import { COLUMN_GAP, fitParts, PART_GAP, pageOf, stillSong, type Fit, type PartSize, type StillPart, type StillSong } from "@/lib/band/stillChart";
 import { transposeLines } from "@/lib/chords/chart";
@@ -29,6 +31,8 @@ import { tokenize } from "@/lib/parseSong";
 /** The smallest text that reads from a music stand, px: what the scrolling
  * chart has always used. "Aa" makes it smaller or larger. */
 const SMALLEST = 16;
+/** The largest: a monitor across the stage is read from further away than a stand. */
+const largestAt = (height: number) => Math.max(28, height / 24);
 /** How long the controls stay once nobody touches them. */
 const CONTROLS_MS = 5_000;
 /** A double tap's second one isn't for the control that came up under it. */
@@ -117,6 +121,8 @@ export function StillChart({
   capo,
   showChords,
   scale,
+  onScale,
+  reach,
   slide = null,
   marked = true,
   following = true,
@@ -141,6 +147,9 @@ export function StillChart({
   capo: number;
   showChords: boolean;
   scale: number;
+  onScale: (scale: number) => void;
+  /** Told which sizes would look the same as now, for Aa. */
+  reach?: { current: ScaleReach | null };
   /** What's driving says this slide of the song; null: nothing is. */
   slide?: number | null;
   /** Mark it; not while Listen hears no words. */
@@ -216,6 +225,17 @@ export function StillChart({
     onSong(other);
   };
 
+  // The page and its edges, where most swipes start; not the controls, whose
+  // row of songs scrolls sideways itself. Nothing scrolls, so no line is held.
+  const touchable = useRef<HTMLDivElement | null>(null);
+  const sizes = fit ? reachOf(fit, scale, area.current?.clientHeight ?? 0) : undefined;
+  useChartGestures(touchable, { scale, onScale, reach: sizes, onSwipe: turn, gliding: true });
+  useEffect(() => {
+    if (!reach) return;
+    reach.current = sizes ?? null;
+    return () => void (reach.current = null);
+  });
+
   // --- controls ---
   const overlay = useRef<HTMLDivElement | null>(null);
   const [shown, setShown] = useState(true);
@@ -289,6 +309,7 @@ export function StillChart({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-testid="still-chart" data-still-slide={reading}>
+      <div ref={touchable} className="flex min-h-0 flex-1 flex-col" data-testid="still-page">
       <div className="flex items-baseline gap-4 px-5 pb-1 pt-3 text-[clamp(16px,2.2vmin,28px)]" onClick={onMiddle}>
         <h1 className="max-w-[40%] shrink-0 truncate text-[1.25em] font-semibold leading-tight">{song.title}</h1>
         <Order still={still} at={singing} />
@@ -317,7 +338,9 @@ export function StillChart({
             <p className="py-8 text-center text-sm text-muted-foreground">This song has no words yet.</p>
           ) : (
             <div
-              className="grid h-full items-start"
+              // A touch belongs to what it began on. The words are drawn anew as
+              // a pinch sizes them, and a finger on them would be lost.
+              className="pointer-events-none grid h-full items-start"
               style={{ fontSize: fit?.size, columnGap: `${COLUMN_GAP}em`, gridTemplateColumns: `repeat(${fit?.columns ?? 1}, minmax(0, 1fr))` }}
               data-testid="song-words"
             >
@@ -338,8 +361,9 @@ export function StillChart({
           </div>
         </div>
       </main>
-      {canBack && <Edge side="left" shown={shown} label={page > 0 ? "Previous page" : "Previous song"} onTurn={() => turn(-1)} />}
-      {canOn && <Edge side="right" shown={shown} label={page < pages.length - 1 ? "Next page" : "Next song"} onTurn={() => turn(1)} />}
+      <Edge side="left" can={canBack} shown={shown} label={page > 0 ? "Previous page" : "Previous song"} onTurn={() => turn(-1)} />
+      <Edge side="right" can={canOn} shown={shown} label={page < pages.length - 1 ? "Next page" : "Next song"} onTurn={() => turn(1)} />
+      </div>
       {/* Over the chart, not in a row of their own: the text never moves for them. */}
       {badge && <div className="absolute bottom-2 left-5 z-10 rounded-full bg-background px-2 py-1 text-xs text-muted-foreground">{badge}</div>}
       {goBack && (
@@ -426,15 +450,28 @@ function Part({ part, from, to, showChords, singing = false }: { part: StillPart
   );
 }
 
-/** A strip down the side that turns the page. Nothing to see until the controls show. */
-function Edge({ side, shown, label, onTurn }: { side: "left" | "right"; shown: boolean; label: string; onTurn: () => void }) {
+/** The text sizes that would look as it does now. It's as large as fits, so a
+ * larger one shows only past the size on the page, and a smaller one, with the
+ * song on one page already, only under it. */
+function reachOf(fit: Fit, scale: number, height: number): ScaleReach {
+  const larger = fit.size / SMALLEST;
+  const smaller = fit.size / largestAt(height);
+  return {
+    larger: larger < LARGEST_SCALE ? Math.max(scale, larger) : scale,
+    smaller: fit.pages.length === 1 && smaller > SMALLEST_SCALE ? Math.min(scale, smaller) : scale,
+  };
+}
+
+/** A strip down the side that turns the page. Nothing to see until the controls
+ * show. With nothing to turn to it's hidden, not gone: a finger may be on it. */
+function Edge({ side, can, shown, label, onTurn }: { side: "left" | "right"; can: boolean; shown: boolean; label: string; onTurn: () => void }) {
   const Icon = side === "left" ? ChevronLeft : ChevronRight;
   return (
     <button
       type="button"
       aria-label={label}
       onClick={onTurn}
-      className={`absolute bottom-0 top-14 z-10 flex w-[12%] items-center text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 ${side === "left" ? "left-0 justify-start" : "right-0 justify-end"}`}
+      className={`absolute bottom-0 top-14 z-10 flex w-[12%] items-center text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 ${side === "left" ? "left-0 justify-start" : "right-0 justify-end"} ${can ? "" : "invisible"}`}
       data-testid={`turn-${side}`}
     >
       <span className={`rounded-full bg-muted p-1.5 transition-opacity duration-150 ${shown ? "" : "opacity-0"}`}>
@@ -520,8 +557,7 @@ function useFit(
       width: box.clientWidth,
       height: box.clientHeight,
       smallest,
-      // A monitor across the stage is read from further away than a stand.
-      largest: Math.max(smallest, Math.max(28, box.clientHeight / 24) * scale),
+      largest: Math.max(smallest, largestAt(box.clientHeight) * scale),
       natural,
       measure: (width, size): PartSize[] => {
         el.style.width = `${width}px`;

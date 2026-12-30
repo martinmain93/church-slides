@@ -137,6 +137,10 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
       // Every time: someone still scrolling is still reading.
       latest.current?.onHand();
     };
+    /** Two fingers size the text: that's not reading elsewhere. */
+    const finger = (e: TouchEvent) => {
+      if (e.touches.length < 2) hand();
+    };
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
       const dt = Math.min(0.1, (now - last) / 1000);
@@ -188,12 +192,12 @@ export function useGlide(scroller: RefObject<HTMLElement | null>, glide: Glide |
       }
     };
     el.addEventListener("wheel", hand, { passive: true });
-    el.addEventListener("touchmove", hand, { passive: true });
+    el.addEventListener("touchmove", finger, { passive: true });
     frame = requestAnimationFrame(step);
     return () => {
       cancelAnimationFrame(frame);
       el.removeEventListener("wheel", hand);
-      el.removeEventListener("touchmove", hand);
+      el.removeEventListener("touchmove", finger);
     };
   }, [scroller, track]);
 }

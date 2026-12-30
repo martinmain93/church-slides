@@ -171,6 +171,9 @@ where in the song you are, to make up for it.
   as scrolling did.
 - **Another song** can be turned to while the service is on this one, which is
   what makes the chart usable when nothing is driving it. "Back to" returns.
+- **A swipe** does what the edges do. **A pinch, and Aa,** size the text from what
+  is on the page: it's already as large as fits, so the sizes in between would
+  look the same, and the fingers would seem to do nothing.
 - **Page-turner pedals** work: they send arrow or Page Up and Down keys.
 - **The mark waits a second before it goes back** to an earlier part, so a
   brief wrong turn while listening doesn't flip the page.

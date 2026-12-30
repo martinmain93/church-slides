@@ -235,8 +235,10 @@ private struct LiveChart: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                ChartSectionsView(sections: view.chart, current: view.chartSection.map(Int.init)).padding()
+                ChartSectionsView(sections: view.chart, current: view.chartSection.map(Int.init)).chartText().padding()
             }
+            // The size only: the service says which song it is.
+            .chartGestures(at: view.chartSection.map(Int.init))
             .onChange(of: view.chartSection) { _, now in
                 if let now { withAnimation { reader.scrollTo(Int(now), anchor: .top) } }
             }

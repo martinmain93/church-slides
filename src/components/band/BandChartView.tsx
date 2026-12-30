@@ -24,6 +24,7 @@ import { KeyChip } from "@/components/band/KeyChip";
 import { DOUBLE_TAP_MS, useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
 import { StillChart, useLargeScreen, useSungSlide } from "@/components/band/StillChart";
+import { useChartGestures, type ScaleReach } from "@/lib/band/chartGestures";
 import { glideScrollLeft } from "@/lib/band/glide";
 import type { BandSong } from "@/lib/band/protocol";
 import { stillSong } from "@/lib/band/stillChart";
@@ -149,8 +150,19 @@ export function BandChartView({
   const song: BandSong | undefined = shownIdx >= 0 ? songs[shownIdx] : undefined;
   const nextSong = shownIdx >= 0 ? songs[shownIdx + 1] : undefined;
   const main = useRef<HTMLElement | null>(null);
+  const reach = useRef<ScaleReach | null>(null);
   useGlide(main, still ? undefined : glide);
   const sung = useSungSlide(still && !live ? song : undefined, glide);
+  // The scrolling chart's; a still one has its own. Live, the service says
+  // which song it is: only a practice swipes between them.
+  useChartGestures(main, {
+    scale: prefs.scale,
+    onScale: (scale) => setPrefs({ scale }),
+    gliding: glide?.following ?? false,
+    at: slideIdx,
+    onSwipe: !live && strip ? (by) => songs[songIdx + by] && strip.onGo(songs[songIdx + by]!.itemId) : undefined,
+    layout: still && song !== undefined,
+  });
   // Practice: another song opens at its top, not as far down as the last one.
   const songKey = live ? undefined : song?.itemId;
   useLayoutEffect(() => {
@@ -194,7 +206,7 @@ export function BandChartView({
       {afterHeader}
       {showSettings && (
         <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-3 text-sm">
-          <ReadingControls prefs={prefs} onChange={setPrefs} hasChords={!!song?.chart && chartHasChords(song.chart)} />
+          <ReadingControls prefs={prefs} reach={reach} onChange={setPrefs} hasChords={!!song?.chart && chartHasChords(song.chart)} />
           {settingsExtra}
         </div>
       )}
@@ -232,7 +244,7 @@ export function BandChartView({
   if (still && song) {
     const goSong = live ? (itemId: string) => setTurnedTo(itemId === liveId ? null : itemId) : strip?.onGo;
     return (
-      <div className={`flex flex-col bg-background text-foreground ${className}`}>
+      <div className={`flex flex-col bg-background text-foreground ${className}`} style={{ fontSize: "16px" }}>
         {notice}
         {banner}
         <StillChart
@@ -243,6 +255,8 @@ export function BandChartView({
           capo={prefs.capo}
           showChords={prefs.showChords}
           scale={prefs.scale}
+          onScale={(scale) => setPrefs({ scale })}
+          reach={reach}
           slide={live ? (away ? null : slideIdx) : glide ? (sung?.slide ?? null) : null}
           marked={live || (sung?.words ?? false)}
           following={live || !glide || glide.following}
@@ -285,7 +299,7 @@ export function BandChartView({
     <div
       className={`flex flex-col bg-background text-foreground ${className}`}
       onClickCapture={ignoreSlip}
-      style={{ fontSize: `${16 * prefs.scale}px` }}
+      style={{ fontSize: "16px" }}
     >
       {notice}
       {controls(banner)}
@@ -293,6 +307,8 @@ export function BandChartView({
         {keyChip}
         <main
           ref={main}
+          // The sheet, not the title and songs above it: they'd fill a phone.
+          style={{ fontSize: `${16 * prefs.scale}px` }}
           className={`min-h-0 flex-1 overflow-y-auto pt-3 ${live ? "px-4" : "px-1 sm:px-3"} ${glide ? "[overflow-anchor:none]" : ""} ${room ? "" : "pb-24"}`}
         >
           {song && !empty && !live && songInfo?.(song, false)}

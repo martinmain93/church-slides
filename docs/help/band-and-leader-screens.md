@@ -18,12 +18,16 @@ The songs show as soon as the service starts. A tablet shows the whole song in c
 
 **Worship leader** is a second code. It can also change the slides, so give it only to whoever leads.
 
-:::details[Change the page, key or text size]
-Tap the middle of a tablet's screen for the key, capo and text size. They go away by themselves.
+:::details[Change the page or key on a tablet]
+Tap the middle of the screen for the key, capo and text size. They go away by themselves.
 
-Tap the right edge for the next page, and after the last page, the next song. The left edge goes back. The arrow keys do the same, and so do most foot pedals for changing pages. If the service is on another song, **Back to** and its name takes you there, and so does the next part it moves to.
+Swipe left, or tap the right edge, for the next page, and after the last page, the next song. Swipe right, or tap the left edge, to go back. The arrow keys do the same, and so do most foot pedals for changing pages. If the service is on another song, **Back to** and its name takes you there, and so does the next part it moves to.
 
 A part that's sung again is written once. The order along the top shows which time through it is.
+:::
+
+:::details[Make the text larger or smaller]
+On the phone or tablet, move two fingers apart or together over the song. On a computer's screen, press **Aa**.
 :::
 
 :::details[Links that work from anywhere]

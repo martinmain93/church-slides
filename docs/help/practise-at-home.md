@@ -20,6 +20,12 @@ Press **Listen** and allow the microphone. The chart follows your singing, and o
 It follows singing, so playing on its own won't move it. You need to be signed in to an organization whose plan includes it. The sound, and the songs' words and chords, go to our server to find your place. The sound isn't kept.
 :::
 
+:::details[Move between songs, and change the text size]
+On a phone or tablet, swipe left for the service's next song, and right for the one before. On a tablet, a song that takes more than one page turns its pages first. You can also press a song in the row at the top. On a tablet or computer, tap the middle to see the row.
+
+Move two fingers apart to make the words and chords larger, or together to make them smaller. On a computer, press **Aa**. Your device remembers the size.
+:::
+
 :::details[I use a capo]
 Press the key at the top of the song, and choose where your capo is.
 :::

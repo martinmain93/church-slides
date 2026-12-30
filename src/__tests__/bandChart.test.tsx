@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { BandSong } from "@/lib/band/protocol";
 import { BandChartView } from "@/components/band/BandChartView";
 import { NotMemberError, SignedOutError, type BrowserSession } from "@/lib/account/browserSignIn";
 import { memberLiveSocketUrl } from "@/lib/band/memberSignIn";
@@ -58,6 +59,16 @@ describe("the band chart", () => {
     render(<BandChartView songs={[]} songIdx={-1} slideIdx={0} prefsKey="t" strip={{ onGo: vi.fn(), onAllSongs }} />);
     fireEvent.click(screen.getByTestId("all-songs"));
     expect(onAllSongs).toHaveBeenCalled();
+  });
+
+  it("doesn't change song on a swipe while the service is live", () => {
+    const onGo = vi.fn();
+    const songs = ["a", "b"].map((itemId) => ({ itemId, songId: itemId, title: itemId, slides: [], chart: null, transpose: 0 }) as unknown as BandSong);
+    const { container } = render(<BandChartView songs={songs} songIdx={0} slideIdx={0} prefsKey="t" strip={{ onGo }} />);
+    const chart = container.querySelector("main")!;
+    fireEvent.touchStart(chart, { touches: [{ clientX: 350, clientY: 300, target: chart }] });
+    fireEvent.touchEnd(chart, { touches: [], changedTouches: [{ clientX: 200, clientY: 300 }] });
+    expect(onGo).not.toHaveBeenCalled();
   });
 });
 

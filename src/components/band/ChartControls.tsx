@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { KeyBadge } from "@/components/KeyBadge";
+import { LARGEST_SCALE, SMALLEST_SCALE, type ScaleReach } from "@/lib/band/chartGestures";
 import { clampTranspose } from "@/lib/band/protocol";
 import { keyChoices, transposeKey } from "@/lib/chords/chord";
 import { cn } from "@/lib/utils";
@@ -56,10 +57,13 @@ export function useDevicePrefs(storageKey: string): [DevicePrefs, (patch: Partia
 /** Text size and chords on or off. */
 export function ReadingControls({
   prefs,
+  reach,
   onChange,
   hasChords = true,
 }: {
   prefs: DevicePrefs;
+  /** A still chart's: the sizes that would look the same as now. */
+  reach?: { current: ScaleReach | null };
   onChange: (p: Partial<DevicePrefs>) => void;
   /** A song with no chords has no switch for them. */
   hasChords?: boolean;
@@ -69,10 +73,10 @@ export function ReadingControls({
     <>
       <span className="flex items-center gap-1.5">
         Text
-        <button type="button" className={btn} aria-label="Smaller text" onClick={() => onChange({ scale: Math.max(0.7, +(prefs.scale - 0.1).toFixed(1)) })}>
+        <button type="button" className={btn} aria-label="Smaller text" onClick={() => onChange({ scale: Math.max(SMALLEST_SCALE, +((reach?.current?.smaller ?? prefs.scale) - 0.1).toFixed(1)) })}>
           A−
         </button>
-        <button type="button" className={btn} aria-label="Larger text" onClick={() => onChange({ scale: Math.min(2, +(prefs.scale + 0.1).toFixed(1)) })}>
+        <button type="button" className={btn} aria-label="Larger text" onClick={() => onChange({ scale: Math.min(LARGEST_SCALE, +((reach?.current?.larger ?? prefs.scale) + 0.1).toFixed(1)) })}>
           A+
         </button>
       </span>

@@ -37,7 +37,7 @@ service has.
 | --- | --- | --- |
 | Header | title, key (with capo), what's next | the same, plus "Live" and the connection dot |
 | Chart | `SongChart` | `SongChart`, current slide highlighted and kept in view |
-| Moving | swipe or ‹ › between songs; a strip of the service's songs | follows the operator; the leader can tap a slide to put it up |
+| Moving | swipe or ‹ › between songs; a strip of the service's songs | follows the operator; the leader can tap a slide to put it up; on a tablet, a swipe turns the page, then looks at another song |
 | Key | the service's key; trying another key here is yours alone | the band's key; the leader changes it for everyone |
 | Settings (text, chords, capo) | this device's | the same, this device's |
 | Only here | the song's order at a glance, credits; later, a recording to play along with | blanking, jump-hold, the leader's set and library pickers |
@@ -103,7 +103,14 @@ Each step ships on its own; step 1 changes nothing anyone sees.
   from: `#/songs/{id}?from={service}&item={item}`, not a separate `/play`
   route. A song that's left the service opens on its own.
 - **Moving in practice:** the strip of the service's songs and a "Next:"
-  link in the header. No swiping.
+  link in the header. On a phone or tablet a swipe moves between a
+  practised service's songs, and a pinch sets the text size
+  (`src/lib/band/chartGestures.ts`, and `ChartGestures.swift` in the iPhone
+  app). Live, a phone and the leader's screen have only the pinch: the service
+  says which song it is. The still chart on a tablet turns its pages with a
+  swipe, then the songs, live too, and offers the way back. Nothing uses
+  two- or three-finger swipes: two fingers are the pinch, iPadOS and VoiceOver
+  have three, and nobody would find them.
 - **Live on the web** is its own page (`#/live`) under a "Following the
   service live" bar with "Back to practice". It doesn't return to practice
   by itself when the service ends: the member sees "Waiting for the service

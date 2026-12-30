@@ -139,6 +139,9 @@ struct SongView: View {
     @State private var listener = PracticeListener()
     @State private var frames = LineFrames()
     @State private var sung: [SungLine] = []
+    /// The way the last swipe went.
+    @State private var back = false
+    @Environment(\.accessibilityReduceMotion) private var calm
     /// Keys tried while practising, by place in the service (or song): just
     /// for this person, and gone when the song is closed.
     @State private var tried: [String: String]
@@ -197,7 +200,7 @@ struct SongView: View {
                     if let line = playedLine { Text(line).font(.footnote).foregroundStyle(.secondary) }
                 }
                 if let chart, !showWords {
-                    ChartSectionsView(sections: chart.sections)
+                    ChartSectionsView(sections: chart.sections).chartText()
                 } else {
                     if chart == nil, song != nil {
                         Button {
@@ -217,7 +220,7 @@ struct SongView: View {
                         .buttonStyle(.bordered)
                         .disabled(!store.permissions.editSongs)
                     }
-                    WordsView(slides: store.slides(id, item: itemId))
+                    WordsView(slides: store.slides(id, item: itemId)).chartText()
                 }
                 // In a service the next song is already decided.
                 if serviceId == nil, song != nil {
@@ -236,6 +239,12 @@ struct SongView: View {
         }
         // Another song starts from its top.
         .id(place)
+        .transition(calm ? .identity : .push(from: back ? .leading : .trailing))
+        .chartGestures(glides: listener.on && listener.following, song: neighbour)
+        .accessibilityActions {
+            if let next = neighbour(1) { Button("Next song", action: next) }
+            if let before = neighbour(-1) { Button("Previous song", action: before) }
+        }
         // Over the chart's end, not below it: the line being sung doesn't move.
         .overlay(alignment: .bottom) {
             if let chart, !showWords, let offer = listener.offer(place, chart) {
@@ -372,11 +381,28 @@ struct SongView: View {
                 songs: songs, itemId: place,
                 ticket: { try await account.practiceTicket(orgId: org) },
                 shown: shownShift
-            ) { song in
-                frames.frames = [:]
-                heard = song
-                sung = store.sungLines(song.songId, item: song.itemId)
-            }
+            ) { show($0) }
+        }
+    }
+
+    /// Another song of the service, in place of this one.
+    private func show(_ song: PracticeSong) {
+        frames.frames = [:]
+        heard = song
+        sung = store.sungLines(song.songId, item: song.itemId)
+    }
+
+    /// Goes to the song after this one in the service (1), or before it (-1).
+    private func neighbour(_ by: Int) -> (() -> Void)? {
+        guard let serviceId, let songs = store.service(serviceId)?.items.filter({ $0.songId != nil }) else { return nil }
+        guard let at = songs.firstIndex(where: { $0.id == place }), songs.indices.contains(at + by) else { return nil }
+        let to = songs[at + by].id
+        return {
+            guard let song = store.practiceSongs(id, in: serviceId).first(where: { $0.itemId == to }) else { return }
+            back = by < 0
+            withAnimation(calm ? nil : .snappy(duration: 0.25)) { show(song) }
+            listener.here(itemId: to)
+            AccessibilityNotification.ScreenChanged().post()
         }
     }
 }

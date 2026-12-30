@@ -187,6 +187,33 @@ describe("on a tablet", () => {
     expect([title(), singing()]).toEqual(["Song a", "Chorus"]);
   });
 
+  const swipe = (on: Element, from: number, to: number) => {
+    const at = (x: number) => ({ clientX: x, clientY: 300, target: on });
+    fireEvent.touchStart(on, { touches: [at(from)], changedTouches: [at(from)] });
+    fireEvent.touchEnd(on, { touches: [], changedTouches: [at(to)] });
+  };
+
+  it("swipes to the next song and back, from the page's edge too, but not from the controls", () => {
+    render(show({ slideIdx: 1 }));
+    swipe(screen.getByRole("main"), 500, 300);
+    expect(title()).toBe("Song b");
+    swipe(screen.getByTestId("turn-left"), 300, 500);
+    expect(title()).toBe("Song a");
+    swipe(screen.getByTestId("turn-left"), 300, 500);
+    expect(title()).toBe("Song a"); // the first
+    swipe(screen.getByLabelText("Display settings"), 500, 300);
+    expect(title()).toBe("Song a");
+  });
+
+  it("sizes the text with two fingers, and remembers it", () => {
+    render(show({ slideIdx: 1 }));
+    const on = screen.getByRole("main");
+    const at = (a: number, b: number) => ({ touches: [a, b].map((x) => ({ clientX: x, clientY: 300, target: on })) });
+    fireEvent.touchStart(on, at(400, 500));
+    fireEvent.touchMove(on, at(400, 440));
+    expect(JSON.parse(localStorage.getItem("t")!).scale).toBeLessThan(1);
+  });
+
   it("offers the way back to the song being sung", () => {
     render(show({ slideIdx: 1 }));
     fireEvent.click(screen.getByTestId("turn-right"));
