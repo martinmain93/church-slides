@@ -21,6 +21,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
 
+use crate::projector;
+
 const PREFS_FILE: &str = "screens.json";
 /// How long Identify shows each display's number.
 const IDENTIFY_FOR: Duration = Duration::from_secs(6);
@@ -170,21 +172,19 @@ pub async fn move_window_to_screen(app: tauri::AppHandle, label: String, key: St
 
     // A fullscreen window has to leave fullscreen before it can move (on
     // macOS that's an animation), then go fullscreen on its new display.
-    if win.is_fullscreen().unwrap_or(false) {
-        win.set_fullscreen(false).map_err(|e| e.to_string())?;
-        for _ in 0..30 {
-            tokio::time::sleep(Duration::from_millis(50)).await;
-            if !win.is_fullscreen().unwrap_or(false) {
-                break;
-            }
-        }
-        // The exit animation reports done slightly before the window can move.
-        tokio::time::sleep(Duration::from_millis(250)).await;
+    projector::leave_fullscreen(&win).await?;
+    // Beside ProPresenter the audience window covers a display instead: move
+    // the cover, or, on the operator's own, make it an ordinary window.
+    let covering = label == crate::AUDIENCE_LABEL && projector::is_covering(&app);
+    if covering && operator {
+        projector::uncover(&app).await?;
     }
     let pos = target.position().to_logical::<f64>(target.scale_factor());
     win.set_position(tauri::LogicalPosition::new(pos.x + 40.0, pos.y + 40.0))
         .map_err(|e| e.to_string())?;
-    if !operator {
+    let beside = label == crate::AUDIENCE_LABEL && crate::propresenter::is_running();
+    let covered = (covering || beside) && !operator && projector::cover(&app, Some(target)).await?;
+    if !operator && !covered {
         tokio::time::sleep(Duration::from_millis(150)).await;
         win.set_fullscreen(true).map_err(|e| e.to_string())?;
     }

@@ -124,6 +124,9 @@ export interface PresentationSessionOptions {
   jumpHold?: JumpHoldApi;
   /** An item's title and slide count, for a held jump. */
   songFor?: (itemIdx: number) => { title: string; slideCount: number } | undefined;
+  /** Another program has the projector (ProPresenter): neither the AI nor a
+   * spoken request moves our slides, so they come back where they were. */
+  away?: boolean;
 }
 
 export interface PresentationSessionApi {
@@ -159,8 +162,10 @@ export function usePresentationSession(
     setlistId, setlistContent, recordingEnabled, itemIdx, slideIdx, jumpTo,
     itemCount = 0, onSetlistMutated, keepUp, initialAiMode: requestedAiMode,
     displayPref = "slide", slidesFor, screen = "single", itemKinds: shownKinds = NO_KINDS,
-    jumpHold, songFor,
+    jumpHold, songFor, away = false,
   } = opts;
+  const awayRef = useRef(away);
+  awayRef.current = away;
   const jumpHoldRef = useRef(jumpHold);
   jumpHoldRef.current = jumpHold;
   const songForRef = useRef(songFor);
@@ -199,12 +204,12 @@ export function usePresentationSession(
   const lastMove = useCallback(() => (asBefore ? 0 : moves.last), [asBefore, moves]);
   const lastMoveAt = useCallback(() => (asBefore ? Number.NEGATIVE_INFINITY : moves.handAt), [asBefore, moves]);
   const voiceStands = useCallback(
-    (heard: number | null | undefined) => asBefore || moves.allowsVoice(heard, steadyNow()),
+    (heard: number | null | undefined) => !awayRef.current && (asBefore || moves.allowsVoice(heard, steadyNow())),
     [asBefore, moves],
   );
   /** Decided, or asked for out loud, since any newer move of a person's. */
   const stands = (source: "ai" | "voice", heard: number | null | undefined) =>
-    source === "voice" ? voiceStands(heard) : asBefore || moves.allowsAi(heard, steadyNow());
+    source === "voice" ? voiceStands(heard) : !awayRef.current && (asBefore || moves.allowsAi(heard, steadyNow()));
   const standsRef = useRef(stands);
   standsRef.current = stands;
   /** Where the AI has got to in a song it added that isn't in the set yet. */
@@ -383,6 +388,7 @@ export function usePresentationSession(
   const lastFlowPosition = useRef<{ itemIdx: number; slideIdx: number } | null>(null);
 
   const syncSlideToTrack = (track: FlowTrack) => {
+    if (awayRef.current) return;
     // Someone has moved the screen since this track came.
     if (!asBefore && trackMove.current !== moves.last) return;
     const slides = slidesForRef.current?.(track.itemIdx);

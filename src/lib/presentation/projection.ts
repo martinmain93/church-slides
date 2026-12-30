@@ -102,6 +102,12 @@ export async function toggleAudienceFullscreen(): Promise<void> {
   await invoke("toggle_audience_fullscreen").catch(() => undefined);
 }
 
+/** Move the audience window out of ProPresenter's way, or bring it back. */
+export async function setAudienceAside(aside: boolean): Promise<void> {
+  if (!isInTauri()) return;
+  await invoke("set_audience_aside", { aside });
+}
+
 /** Push the current slide to the audience window. No-op outside Tauri. */
 export async function emitSlide(payload: SlidePayload): Promise<void> {
   if (!isInTauri()) return;

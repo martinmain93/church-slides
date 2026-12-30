@@ -1,0 +1,416 @@
+//! ProPresenter on this computer: whether it's running, the words on its
+//! screen, and its next and previous.
+//!
+//! Its network interface has no password, and picks its own port. A Mac keeps
+//! the port in ProPresenter's settings; elsewhere we ask the system which ports
+//! ProPresenter is listening on. Only this computer's copy is ever spoken to.
+//!
+//! Nothing here is an error to the operator: with ProPresenter closed, or its
+//! network off, there's just nothing to follow. The words go to the operator
+//! window, to be matched with the songs there; they aren't kept or logged.
+
+use std::sync::Mutex;
+use std::time::Duration;
+
+use serde::Serialize;
+use serde_json::Value;
+use tauri::{AppHandle, Emitter};
+use tokio::sync::watch;
+
+const STATE_EVENT: &str = "propresenter://state";
+const TEXT_EVENT: &str = "propresenter://text";
+const LOOK_EVERY: Duration = Duration::from_secs(2);
+/// A slide's words are a few hundred bytes; more than this isn't one.
+const MAX_MESSAGE: usize = 1 << 20;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Watch {
+    Off,
+    /// Is it running?
+    Running,
+    /// It has the projector: read its slides too.
+    Showing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+struct Status {
+    running: bool,
+    /// It's answering, so its slides can be read and moved.
+    connected: bool,
+}
+
+pub struct ProPresenter {
+    /// What's wanted, and how many times it's been asked for.
+    watch: watch::Sender<(Watch, u64)>,
+    started: Mutex<bool>,
+    port: Mutex<Option<u16>>,
+    client: reqwest::Client,
+}
+
+impl Default for ProPresenter {
+    fn default() -> Self {
+        ProPresenter {
+            watch: watch::channel((Watch::Off, 0)).0,
+            started: Mutex::new(false),
+            port: Mutex::new(None),
+            client: reqwest::Client::builder()
+                .no_proxy()
+                .connect_timeout(Duration::from_secs(1))
+                .build()
+                .unwrap_or_default(),
+        }
+    }
+}
+
+/// Watch for ProPresenter while a service runs, and read its slides while it
+/// has the projector.
+#[tauri::command]
+pub fn propresenter_watch(app: AppHandle, pp: tauri::State<'_, ProPresenter>, on: bool, showing: bool) {
+    let to = match (on, showing) {
+        (false, _) => Watch::Off,
+        (true, false) => Watch::Running,
+        (true, true) => Watch::Showing,
+    };
+    pp.watch.send_modify(|w| *w = (to, w.1 + 1));
+    let mut started = pp.started.lock().unwrap();
+    if on && !*started {
+        *started = true;
+        tauri::async_runtime::spawn(run(app.clone(), pp.watch.subscribe()));
+    }
+}
+
+/// ProPresenter's next or previous slide. False if it didn't take it.
+#[tauri::command]
+pub async fn propresenter_move(pp: tauri::State<'_, ProPresenter>, next: bool) -> Result<bool, String> {
+    let Some(port) = *pp.port.lock().unwrap() else { return Ok(false) };
+    let which = if next { "next" } else { "previous" };
+    let sent = pp
+        .client
+        .get(format!("http://127.0.0.1:{port}/v1/trigger/{which}"))
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await;
+    Ok(sent.is_ok_and(|r| r.status().is_success()))
+}
+
+/// The one watcher, for as long as the app runs; asleep between services.
+async fn run(app: AppHandle, mut watch: watch::Receiver<(Watch, u64)>) {
+    use tauri::Manager;
+    let mut told = None;
+    let tell = |told: &mut Option<Status>, now: Status| {
+        if *told != Some(now) {
+            *told = Some(now);
+            let _ = app.emit_to("main", STATE_EVENT, now);
+        }
+    };
+    let mut asked = 0;
+    loop {
+        let (mode, ask) = *watch.borrow_and_update();
+        if ask != asked {
+            // Whoever just asked hasn't been told anything.
+            asked = ask;
+            told = None;
+        }
+        if mode == Watch::Off {
+            if watch.changed().await.is_err() {
+                return;
+            }
+            continue;
+        }
+        let running = tauri::async_runtime::spawn_blocking(is_running).await.unwrap_or(false);
+        let pp = app.state::<ProPresenter>();
+        if running && mode == Watch::Showing {
+            if let Some(port) = find_port(&pp.client).await {
+                *pp.port.lock().unwrap() = Some(port);
+                tokio::select! {
+                    _ = read_slides(&pp.client, port, |text| {
+                        tell(&mut told, Status { running: true, connected: true });
+                        if let Some(text) = text {
+                            let _ = app.emit_to("main", TEXT_EVENT, text);
+                        }
+                    }) => {}
+                    _ = watch.changed() => {}
+                }
+                *pp.port.lock().unwrap() = None;
+                // Closed, or taken back: look again at once.
+                if watch.borrow().1 != asked {
+                    continue;
+                }
+                let running = tauri::async_runtime::spawn_blocking(is_running).await.unwrap_or(false);
+                tell(&mut told, Status { running, connected: false });
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                continue;
+            }
+        }
+        tell(&mut told, Status { running, connected: false });
+        tokio::select! {
+            _ = tokio::time::sleep(LOOK_EVERY) => {}
+            _ = watch.changed() => {}
+        }
+    }
+}
+
+/// None once it answers, then each slide's words as they come up, the one
+/// that's up first, until the connection ends.
+async fn read_slides(client: &reqwest::Client, port: u16, mut slide: impl FnMut(Option<String>)) {
+    let url = format!("http://127.0.0.1:{port}/v1/status/slide?chunked=true");
+    let Ok(mut res) = client.get(url).send().await else { return };
+    if !res.status().is_success() {
+        return;
+    }
+    slide(None);
+    let mut buf = Vec::new();
+    while let Ok(Some(chunk)) = res.chunk().await {
+        buf.extend_from_slice(&chunk);
+        for text in take_slides(&mut buf) {
+            slide(Some(text));
+        }
+        if buf.len() > MAX_MESSAGE {
+            return;
+        }
+    }
+}
+
+/// The complete messages at the front of `buf`: JSON objects with blank lines
+/// between them. A nothing-showing slide is empty words.
+fn take_slides(buf: &mut Vec<u8>) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut stream = serde_json::Deserializer::from_slice(buf).into_iter::<Value>();
+    let mut read = 0;
+    while let Some(Ok(v)) = stream.next() {
+        read = stream.byte_offset();
+        out.push(v["current"]["text"].as_str().unwrap_or_default().to_string());
+    }
+    buf.drain(..read);
+    out
+}
+
+/// Make sure ProPresenter is showing on the display at `at` (left, top, width,
+/// height), turning its audience screens on if it isn't. False if the room
+/// would see a bare desktop.
+#[cfg(target_os = "macos")]
+pub async fn ensure_output(app: &AppHandle, at: (f64, f64, f64, f64)) -> bool {
+    if covers(at) {
+        return true;
+    }
+    turn_on_output(app).await;
+    for _ in 0..10 {
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        if covers(at) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Its Screens > Audience switch, if its network is on.
+#[cfg(target_os = "macos")]
+pub async fn turn_on_output(app: &AppHandle) {
+    use tauri::Manager;
+    let client = &app.state::<ProPresenter>().client;
+    let Some(port) = find_port(client).await else { return };
+    let url = format!("http://127.0.0.1:{port}/v1/status/audience_screens");
+    let _ = client.put(url).json(&true).timeout(Duration::from_secs(2)).send().await;
+}
+
+/// Whether ProPresenter has a window over nearly all of that display. The
+/// system says where windows are without any permission; not what's in them.
+#[cfg(target_os = "macos")]
+fn covers(at: (f64, f64, f64, f64)) -> bool {
+    use core_foundation::base::{CFType, TCFType};
+    use core_foundation::dictionary::CFDictionary;
+    use core_foundation::number::CFNumber;
+    use core_foundation::string::CFString;
+    use core_graphics::geometry::CGRect;
+    use core_graphics::window as w;
+
+    let pids: Vec<i32> = running_copies().iter().map(|a| a.processIdentifier()).collect();
+    let Some(windows) = w::copy_window_info(w::kCGWindowListOptionOnScreenOnly, w::kCGNullWindowID) else {
+        return false;
+    };
+    // SAFETY: the system's list is of dictionaries with string keys, and the
+    // two keys are its constants.
+    let (pid, bounds) = unsafe {
+        (CFString::wrap_under_get_rule(w::kCGWindowOwnerPID), CFString::wrap_under_get_rule(w::kCGWindowBounds))
+    };
+    windows.iter().any(|item| {
+        let info: CFDictionary<CFString, CFType> = unsafe { CFDictionary::wrap_under_get_rule(*item as _) };
+        let owner = info.find(&pid).and_then(|n| n.downcast::<CFNumber>()).and_then(|n| n.to_i32());
+        if !owner.is_some_and(|p| pids.contains(&p)) {
+            return false;
+        }
+        info.find(&bounds)
+            .and_then(|b| b.downcast::<CFDictionary>())
+            .and_then(|b| CGRect::from_dict_representation(&b))
+            .is_some_and(|r| fills((r.origin.x, r.origin.y, r.size.width, r.size.height), at))
+    })
+}
+
+/// Whether `window` is over nearly all of `display`.
+#[cfg(any(target_os = "macos", test))]
+fn fills(window: (f64, f64, f64, f64), display: (f64, f64, f64, f64)) -> bool {
+    let along = |a: f64, a_len: f64, b: f64, b_len: f64| ((a + a_len).min(b + b_len) - a.max(b)).max(0.0);
+    let over = along(window.0, window.2, display.0, display.2) * along(window.1, window.3, display.1, display.3);
+    over >= 0.9 * display.2 * display.3
+}
+
+#[cfg(target_os = "macos")]
+const BUNDLE: &str = "com.renewedvision.propresenter";
+
+#[cfg(target_os = "macos")]
+fn running_copies() -> objc2::rc::Retained<objc2_foundation::NSArray<objc2_app_kit::NSRunningApplication>> {
+    objc2_app_kit::NSRunningApplication::runningApplicationsWithBundleIdentifier(&objc2_foundation::NSString::from_str(BUNDLE))
+}
+
+#[cfg(target_os = "macos")]
+pub fn is_running() -> bool {
+    !running_copies().is_empty()
+}
+
+/// Off until it's been tried on Windows with a real projector.
+#[cfg(windows)]
+pub fn is_running() -> bool {
+    std::env::var_os("CHURCH_SLIDES_PROPRESENTER").is_some() && process_id().is_some()
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+pub fn is_running() -> bool {
+    false
+}
+
+/// ProPresenter's port, or none while its network is off.
+#[cfg(target_os = "macos")]
+async fn find_port(_client: &reqwest::Client) -> Option<u16> {
+    let read = |key: &'static str| async move {
+        let out = tokio::process::Command::new("/usr/bin/defaults").args(["read", BUNDLE, key]).output().await.ok()?;
+        String::from_utf8(out.stdout).ok()?.trim().parse::<u16>().ok()
+    };
+    if read("networkEnabled").await? != 1 {
+        return None;
+    }
+    read("networkPort").await.filter(|p| *p != 0)
+}
+
+/// Where Windows keeps the port isn't known: ask each port it's listening on.
+#[cfg(windows)]
+async fn find_port(client: &reqwest::Client) -> Option<u16> {
+    let ports = tauri::async_runtime::spawn_blocking(|| {
+        let pid = process_id()?;
+        Some(listening_ports(&output("netstat", &["-ano", "-p", "TCP"])?, pid))
+    })
+    .await
+    .ok()??;
+    for port in ports {
+        let url = format!("http://127.0.0.1:{port}/version");
+        let Ok(res) = client.get(url).timeout(Duration::from_secs(1)).send().await else { continue };
+        if res.json::<Value>().await.is_ok_and(|v| v.get("api_version").is_some()) {
+            return Some(port);
+        }
+    }
+    None
+}
+
+#[cfg(not(any(target_os = "macos", windows)))]
+async fn find_port(_client: &reqwest::Client) -> Option<u16> {
+    None
+}
+
+#[cfg(windows)]
+fn output(program: &str, args: &[&str]) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    let out = std::process::Command::new(program)
+        .args(args)
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .output()
+        .ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(windows)]
+fn process_id() -> Option<u32> {
+    task_id(&output("tasklist", &["/FI", "IMAGENAME eq ProPresenter.exe", "/FO", "CSV", "/NH"])?)
+}
+
+/// `"ProPresenter.exe","1234","Console","1","500,000 K"`
+#[cfg(any(windows, test))]
+fn task_id(tasks: &str) -> Option<u32> {
+    let line = tasks.lines().find(|l| l.to_lowercase().starts_with("\"propresenter.exe\""))?;
+    line.split("\",\"").nth(1)?.trim_matches('"').parse().ok()
+}
+
+/// `  TCP    0.0.0.0:54242    0.0.0.0:0    LISTENING    1234`. The state is in
+/// the system's language, so a listener is told by its empty far end.
+#[cfg(any(windows, test))]
+fn listening_ports(netstat: &str, pid: u32) -> Vec<u16> {
+    let mut ports: Vec<u16> = netstat
+        .lines()
+        .filter_map(|l| {
+            let cols: Vec<&str> = l.split_whitespace().collect();
+            let far = cols.get(2)?;
+            if cols.last()?.parse() != Ok(pid) || !far.ends_with(":0") {
+                return None;
+            }
+            cols.get(1)?.rsplit(':').next()?.parse().ok()
+        })
+        .collect();
+    ports.sort_unstable();
+    ports.dedup();
+    ports
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slides_come_whole_however_the_bytes_are_cut() {
+        let sent = "{\"current\":{\"text\":\"Amazing grace\\nhow sweet\"},\"next\":null}\r\n\r\n{\"current\":{\"text\":\"naïve\"}}\r\n\r\n{\"current\":null}\r\n\r\n";
+        for cut in 1..40 {
+            let mut buf = Vec::new();
+            let mut got = Vec::new();
+            for part in sent.as_bytes().chunks(cut) {
+                buf.extend_from_slice(part);
+                got.extend(take_slides(&mut buf));
+            }
+            assert_eq!(got, ["Amazing grace\nhow sweet", "naïve", ""], "cut every {cut}");
+        }
+    }
+
+    #[test]
+    fn knows_when_it_has_the_display() {
+        let projector = (1440.0, -126.0, 1920.0, 1080.0);
+        assert!(fills(projector, projector));
+        // Its main window on the laptop, or dragged half across.
+        assert!(!fills((0.0, 30.0, 1440.0, 791.0), projector));
+        assert!(!fills((2400.0, -126.0, 1920.0, 1080.0), projector));
+    }
+
+    #[test]
+    fn finds_the_ports_on_windows() {
+        let tasks = "\r\n\"ProPresenter.exe\",\"4312\",\"Console\",\"1\",\"512,004 K\"\r\n";
+        assert_eq!(task_id(tasks), Some(4312));
+        assert_eq!(task_id("INFO: No tasks are running which match the specified criteria."), None);
+        let net = "  TCP    0.0.0.0:135      0.0.0.0:0      LISTENING    900\r\n  TCP    0.0.0.0:54242    0.0.0.0:0      ABHÖREN    4312\r\n  TCP    [::]:54242    [::]:0      LISTENING    4312\r\n  TCP    10.0.0.2:60001    1.2.3.4:443      ESTABLISHED    4312\r\n";
+        assert_eq!(listening_ports(net, 4312), [54242]);
+    }
+
+    /// ProPresenter's side, as recorded: the slide that's up, then each change.
+    #[tokio::test]
+    async fn reads_slides_until_it_closes() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let server = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = server.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            let (mut s, _) = server.accept().await.unwrap();
+            let _ = s.read(&mut [0; 1024]).await;
+            let _ = s.write_all(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n").await;
+            for text in ["one", "two"] {
+                let m = format!("{{\"current\":{{\"text\":\"{text}\"}}}}\r\n\r\n");
+                let _ = s.write_all(format!("{:x}\r\n{m}\r\n", m.len()).as_bytes()).await;
+            }
+        });
+        let mut got = Vec::new();
+        read_slides(&reqwest::Client::new(), port, |t| got.push(t)).await;
+        assert_eq!(got, [None, Some("one".into()), Some("two".into())]);
+    }
+}

@@ -22,6 +22,8 @@ With a projector connected, press `?` during a service to see this list on your 
 
 Most presentation clickers work as they are: plug one in and try it before the service.
 
+While [ProPresenter has the projector](use-it-with-propresenter.md), the next and previous keys move its slides, and the other keys do nothing.
+
 :::details[Technical details]
 Clickers send Page Up, Page Down, a full stop, F5 and Escape. With one screen, Escape ends the service. Press **Continue** on the **Services** page to carry on where you were. With a projector, Escape does nothing.
 :::

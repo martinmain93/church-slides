@@ -1,6 +1,6 @@
 /**
  * The chart on a tablet or larger: the whole song at once, in columns, and
- * nothing moves unless it has to (docs/roadmap/PROPRESENTER_AND_BAND_CHARTS.md).
+ * nothing moves unless it has to (docs/done/PROPRESENTER_AND_BAND_CHARTS.md).
  *
  * - A part is written once; the order it's played in runs along the top.
  * - The text is as large as fits the song on one page. When it can't fit at a

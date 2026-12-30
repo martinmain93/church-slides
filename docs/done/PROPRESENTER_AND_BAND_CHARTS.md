@@ -1,10 +1,10 @@
 # Alongside ProPresenter, and charts that don't need following
 
-Status: **story 2 built (approved 2026-12-29); story 1 not approved yet**.
+Status: **both stories built** (story 2 approved 2026-12-29, story 1
+2026-12-30). The ProPresenter button is on the Mac only: Windows is written but
+not tried, so it's off there.
 Two stories, from a church that runs ProPresenter for announcements and the
-sermon and Church Slides for the songs. ProPresenter's text has been
-[checked on a Mac](#the-check-2026-12-30), and so has sharing a projector with
-it.
+sermon and Church Slides for the songs.
 
 ## What goes wrong on a Sunday
 
@@ -119,6 +119,41 @@ Real sermon text wasn't tried.
   displays, the display being unplugged, F for full screen).
 - **The clicker** while ProPresenter shows wasn't tried.
 
+### The button as built
+
+`src-tauri/src/projector.rs` is the window, `src-tauri/src/propresenter.rs`
+talks to ProPresenter, and `src/lib/propresenter/` matches the words and holds
+the state.
+
+- **The window** has no frame and sits one level above ProPresenter's. Stepping
+  aside makes it see-through, not hidden, so the page behind it keeps drawing.
+  Filmed on a second display with ProPresenter's real output: each switch went
+  from one picture to the other with nothing in between.
+- **Only while ProPresenter is running** when the service starts. Opened later,
+  the first switch slides the screen once; from then on it's the new window.
+- **The projector unplugged:** macOS moves the window onto the laptop, so it's
+  made see-through at once and put back when the display returns. A display
+  that changes size is followed. Tested by mirroring and by changing the
+  resolution, not with a real cable.
+- **ProPresenter's audience screen off:** stepping aside would show the room a
+  desktop. We turn it on over its network; if nothing appears we stay, and say
+  so.
+- **ProPresenter closing** while it has the projector brings our slides back in
+  about half a second.
+- **Coming back** lifts an automatic blank: nobody sang our words during the
+  sermon, and we'd come back to black. The operator's own blank stays.
+- **Keys:** next and previous go to ProPresenter. The rest do nothing, since what
+  they did would only be seen on coming back.
+- **The band** goes by the last words that matched. A person moving our slides, at
+  the computer or from the leader's screen, takes over until the next match.
+- **One screen only** has no button: ProPresenter's output and our controls would
+  be on the same display.
+- **Windows** hides and shows the window, and finds ProPresenter's port among the
+  ones it's listening on. Set `CHURCH_SLIDES_PROPRESENTER=1` to try it. It has no
+  check yet that ProPresenter is showing.
+- **Not tried:** a real clicker (key presses were), a licensed copy, more than one
+  ProPresenter screen.
+
 ### The other way: do everything here
 
 Announcements and sermon points as text slides exist today. Designed ones
@@ -204,5 +239,5 @@ where in the song you are, to make up for it.
 4. **Story 2 is approved**, and practice in the web app gets the same chart:
    there, Listen marks the part and turns the page instead of scrolling.
 
-Story 1 isn't approved yet. [The check](#the-check-2026-12-30) passed on a Mac,
-if our projector window changes. Windows hasn't been tried.
+5. **Story 1 is approved** (2026-12-30), with the new kind of projector window
+   only while ProPresenter is running.

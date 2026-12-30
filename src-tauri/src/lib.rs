@@ -20,6 +20,8 @@ mod library_watch;
 mod mcp;
 mod other_apps;
 mod peer_sync;
+mod projector;
+mod propresenter;
 mod recordings;
 pub use church_slides_core::references;
 mod screens;
@@ -166,9 +168,12 @@ const AUDIENCE_LABEL: &str = "audience";
 async fn open_audience_window(app: tauri::AppHandle, fill_spare: Option<bool>) -> Result<bool, String> {
     if let Some(win) = app.get_webview_window(AUDIENCE_LABEL) {
         let _ = win.set_focus();
-        return Ok(win.is_fullscreen().unwrap_or(false));
+        return Ok(projector::is_covering(&app) || win.is_fullscreen().unwrap_or(false));
     }
+    projector::reset(&app);
     let spare = if fill_spare.unwrap_or(false) { screens::pick_monitor(&app, AUDIENCE_LABEL) } else { None };
+    // ProPresenter on the same projector: a window that can step aside for it.
+    let cover = cfg!(target_os = "macos") && spare.is_some() && propresenter::is_running();
     let mut builder = tauri::WebviewWindowBuilder::new(
         &app,
         AUDIENCE_LABEL,
@@ -177,7 +182,8 @@ async fn open_audience_window(app: tauri::AppHandle, fill_spare: Option<bool>) -
     .title("Church Slides — Audience")
     .inner_size(1280.0, 720.0)
     .resizable(true)
-    .decorations(true);
+    .visible(!cover)
+    .decorations(!cover);
     if let Some(m) = &spare {
         let pos = m.position().to_logical::<f64>(m.scale_factor());
         builder = builder.position(pos.x + 40.0, pos.y + 40.0);
@@ -185,7 +191,11 @@ async fn open_audience_window(app: tauri::AppHandle, fill_spare: Option<bool>) -
     let win = builder
         .build()
         .map_err(|e| format!("failed to open audience window: {e}"))?;
+    if cover && projector::cover(&app, spare.as_ref()).await? {
+        return Ok(true);
+    }
     if spare.is_some() {
+        win.show().map_err(|e| e.to_string())?;
         win.set_fullscreen(true).map_err(|e| e.to_string())?;
     }
     Ok(spare.is_some())
@@ -211,11 +221,23 @@ async fn close_audience_window(app: tauri::AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 async fn toggle_audience_fullscreen(app: tauri::AppHandle) -> Result<(), String> {
+    if projector::is_covering(&app) {
+        return projector::uncover(&app).await;
+    }
     if let Some(win) = app.get_webview_window(AUDIENCE_LABEL) {
         let on = win.is_fullscreen().map_err(|e| e.to_string())?;
+        if !on && propresenter::is_running() && projector::cover(&app, None).await? {
+            return Ok(());
+        }
         win.set_fullscreen(!on).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Step aside for ProPresenter's output on the same projector, or come back.
+#[tauri::command]
+async fn set_audience_aside(app: tauri::AppHandle, aside: bool) -> Result<(), String> {
+    projector::set_aside(&app, aside).await
 }
 
 #[tauri::command]
@@ -380,6 +402,8 @@ pub fn run() {
     builder
         .manage(AppState { engine: engine_rx })
         .manage(band::BandServer::default())
+        .manage(projector::Projector::default())
+        .manage(propresenter::ProPresenter::default())
         .manage(keep_awake::KeepAwake::default())
         .manage(assistant_link::AssistantLink::default())
         .manage(assistant::Assistant::default())
@@ -393,6 +417,7 @@ pub fn run() {
             if let Some(main) = app.get_webview_window("main") {
                 let _ = main.set_badge_label(Some("DEV".into()));
             }
+            projector::watch_displays(app.handle());
             // Open / migrate / seed the library DB before exposing commands.
             let app_data_dir = app
                 .path()
@@ -507,6 +532,9 @@ pub fn run() {
             open_audience_window,
             close_audience_window,
             toggle_audience_fullscreen,
+            set_audience_aside,
+            propresenter::propresenter_watch,
+            propresenter::propresenter_move,
             is_audience_window_open,
             monitor_count,
             screens::list_screens,
