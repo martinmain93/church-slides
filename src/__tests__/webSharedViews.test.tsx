@@ -124,7 +124,7 @@ describe("practising a service", () => {
     wrap(lib, <SongPage id={grace} playKey={null} back="#/services" from={id} itemId={first} />);
     const chart = (await screen.findByTestId("song-words")).closest("main")!;
     const swipe = (from: number, to: number) => {
-      fireEvent.touchStart(chart, { touches: [{ clientX: from, clientY: 300 }] });
+      fireEvent.touchStart(chart, { touches: [{ clientX: from, clientY: 300, target: chart }] });
       fireEvent.touchEnd(chart, { touches: [], changedTouches: [{ clientX: to, clientY: 300 }] });
     };
     swipe(200, 350);

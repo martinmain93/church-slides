@@ -26,7 +26,10 @@ final class ChartGestureTests: LocalPlanningTest {
         app.buttons["Add"].tap()
         let songs = ["Amazing Grace", "Holy, Holy, Holy"]
         for song in songs {
-            app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", song)).firstMatch.tap()
+            // In the sheet, not a service behind it that has the song.
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", song))
+            XCTAssertTrue(row.firstMatch.waitForExistence(timeout: 3))
+            row.allElementsBoundByIndex.last(where: \.isHittable)?.tap()
         }
         app.navigationBars.buttons["Done"].tap()
         app.staticTexts[songs[0]].firstMatch.tap()
@@ -44,11 +47,20 @@ final class ChartGestureTests: LocalPlanningTest {
         drag(CGVector(dx: 0.5, dy: 0.4), CGVector(dx: 0.5, dy: 0.9))
 
         let words = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] 'Holy, holy, holy! Lord'")).firstMatch
-        // The size is remembered: begin from the smallest.
-        app.scrollViews.firstMatch.pinch(withScale: 0.3, velocity: -2)
+        // The size is remembered: begin from a small one. Over a verse, as the
+        // whole chart's top is under the bar on an iPad.
+        let was = words.frame.height
+        words.pinch(withScale: 2, velocity: 2)
+        let large = words.frame.height
+        XCTAssertGreaterThanOrEqual(large, was)
+        // To the top, or a finger lands on Back.
+        drag(CGVector(dx: 0.5, dy: 0.4), CGVector(dx: 0.5, dy: 0.9))
+        drag(CGVector(dx: 0.5, dy: 0.4), CGVector(dx: 0.5, dy: 0.9))
+        words.pinch(withScale: 0.4, velocity: -1)
         let small = words.frame.height
+        XCTAssertLessThan(small, large, "fingers together make them smaller")
         shot("Before the pinch")
-        app.scrollViews.firstMatch.pinch(withScale: 1.8, velocity: 2)
+        words.pinch(withScale: 1.8, velocity: 2)
         XCTAssertGreaterThan(words.frame.height, small, "fingers apart make the words larger")
         shot("After the pinch")
 

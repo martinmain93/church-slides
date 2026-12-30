@@ -66,7 +66,7 @@ describe("the band chart", () => {
     const songs = ["a", "b"].map((itemId) => ({ itemId, songId: itemId, title: itemId, slides: [], chart: null, transpose: 0 }) as unknown as BandSong);
     const { container } = render(<BandChartView songs={songs} songIdx={0} slideIdx={0} prefsKey="t" strip={{ onGo }} />);
     const chart = container.querySelector("main")!;
-    fireEvent.touchStart(chart, { touches: [{ clientX: 350, clientY: 300 }] });
+    fireEvent.touchStart(chart, { touches: [{ clientX: 350, clientY: 300, target: chart }] });
     fireEvent.touchEnd(chart, { touches: [], changedTouches: [{ clientX: 200, clientY: 300 }] });
     expect(onGo).not.toHaveBeenCalled();
   });

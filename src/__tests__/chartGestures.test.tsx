@@ -2,6 +2,7 @@ import { cleanup, render } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { useGlide, type Glide } from "@/lib/practice/useGlide";
 import { pinchedScale, swiped, useChartGestures } from "@/lib/band/chartGestures";
 
 afterEach(cleanup);
@@ -57,6 +58,40 @@ test("one finger swipes, two size the text, and a pinch never ends as a swipe", 
   touch(el, "touchend", [[350, 200]], [[200, 200]]);
   touch(el, "touchend", [], [[100, 200]]);
   expect(onSwipe).toHaveBeenCalledTimes(1);
+});
+
+test("a thumb holding the tablet outside the chart isn't part of a pinch", () => {
+  const onSwipe = vi.fn();
+  const onScale = vi.fn();
+  const el = render(<Chart onSwipe={onSwipe} onScale={onScale} />).getByTestId("chart");
+  const send = (type: string, x: number, on = true) => {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    const thumb = { clientX: 10, clientY: 10, target: document.body };
+    const finger = { clientX: x, clientY: 200, target: el };
+    Object.assign(e, { touches: on ? [thumb, finger] : [thumb], changedTouches: [finger] });
+    el.dispatchEvent(e);
+    return e;
+  };
+  send("touchstart", 300);
+  expect(send("touchmove", 200).defaultPrevented).toBe(false);
+  send("touchend", 150, false);
+  expect(onScale).not.toHaveBeenCalled();
+  expect(onSwipe.mock.calls).toEqual([[1]]);
+});
+
+test("a pinch while listening doesn't stop the page following, a scroll does", () => {
+  const onHand = vi.fn();
+  const track = { itemIdx: 0, word: 0, rateWps: 1, correction: 0, settleSeconds: 1, limit: 9, startedAt: 0 } as unknown as Glide["track"];
+  function Listening() {
+    const ref = useRef<HTMLElement | null>(null);
+    useGlide(ref, { track, following: true, onHand, onReached: vi.fn() });
+    return <main ref={ref} data-testid="chart" />;
+  }
+  const el = render(<Listening />).getByTestId("chart");
+  touch(el, "touchmove", [[300, 200], [200, 200]]);
+  expect(onHand).not.toHaveBeenCalled();
+  touch(el, "touchmove", [[300, 200]]);
+  expect(onHand).toHaveBeenCalled();
 });
 
 test("one finger alone never stops the scroll", () => {

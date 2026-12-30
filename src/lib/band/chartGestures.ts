@@ -27,6 +27,10 @@ export interface ChartGestures {
   onSwipe?: (by: 1 | -1) => void;
   scale: number;
   onScale: (scale: number) => void;
+  /** Something else says where the page is: the singing, or (when this
+   * changes) the slide that came up. The line under a pinch isn't held then. */
+  gliding?: boolean;
+  at?: number;
 }
 
 /** The text size a pinch asks for, from how far apart the fingers were and are. */
@@ -43,7 +47,7 @@ export function swiped({ x, y, ms, startX, width }: { x: number; y: number; ms: 
   return x < 0 ? 1 : -1;
 }
 
-const apart = (t: TouchList) => Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
+const apart = (t: Touch[]) => Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY);
 
 export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures: ChartGestures): void {
   const latest = useRef(gestures);
@@ -51,6 +55,9 @@ export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures:
   /** The line between the fingers, and where it was: it stays there. */
   const held = useRef<{ line: Element; top: number } | null>(null);
 
+  useLayoutEffect(() => {
+    held.current = null;
+  }, [gestures.at]);
   useLayoutEffect(() => {
     const el = chart.current;
     const h = held.current;
@@ -63,9 +70,13 @@ export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures:
     let finger: { x: number; y: number; at: number } | null = null;
     let pinch: { apart: number; scale: number } | null = null;
 
+    // Only fingers on the chart: a thumb may be holding the tablet by its edge.
+    const fingers = (e: TouchEvent) => [...e.touches].filter((t) => el.contains(t.target as Node));
+
     const start = (e: TouchEvent) => {
-      if (e.touches.length === 1) {
-        const t = e.touches[0]!;
+      const on = fingers(e);
+      if (on.length === 1) {
+        const t = on[0]!;
         finger = { x: t.clientX, y: t.clientY, at: e.timeStamp };
         return;
       }
@@ -73,28 +84,31 @@ export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures:
       finger = null;
       pinch = null;
       held.current = null;
-      if (e.touches.length !== 2) return;
-      pinch = { apart: apart(e.touches), scale: latest.current.scale };
-      const [a, b] = [e.touches[0]!, e.touches[1]!];
+      if (on.length !== 2) return;
+      pinch = { apart: apart(on), scale: latest.current.scale };
+      if (latest.current.gliding) return;
+      const [a, b] = [on[0]!, on[1]!];
       const under = document.elementFromPoint?.((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
       const line = under?.closest("[data-from], [data-slide]");
       if (line && el.contains(line)) held.current = { line, top: line.getBoundingClientRect().top };
     };
     const move = (e: TouchEvent) => {
-      if (!pinch || e.touches.length !== 2) return;
+      const on = fingers(e);
+      if (!pinch || on.length !== 2) return;
       e.preventDefault(); // not the whole page's zoom, nor a scroll
-      const scale = pinchedScale(pinch.scale, pinch.apart, apart(e.touches));
+      const scale = pinchedScale(pinch.scale, pinch.apart, apart(on));
       if (scale !== latest.current.scale) latest.current.onScale(scale);
     };
     const end = (e: TouchEvent) => {
-      if (e.touches.length < 2) {
+      const left = fingers(e).length;
+      if (left < 2) {
         pinch = null;
         held.current = null;
       }
       const from = finger;
       finger = null;
       const t = e.changedTouches[0];
-      if (!from || !t || e.touches.length > 0) return;
+      if (!from || !t || left > 0) return;
       // Moving the end of a selection isn't a swipe.
       if (!(window.getSelection?.()?.isCollapsed ?? true)) return;
       const by = swiped({ x: t.clientX - from.x, y: t.clientY - from.y, ms: e.timeStamp - from.at, startX: from.x, width: window.innerWidth });

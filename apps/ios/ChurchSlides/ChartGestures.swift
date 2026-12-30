@@ -7,9 +7,10 @@ import UIKit
 extension View {
     /// `song`: goes to the next (1) or the one before (-1), and nil when
     /// there's nothing that way, or the chart follows a live service.
-    /// `glides`: the singing decides where the page is.
-    func chartGestures(glides: Bool = false, song: @escaping (Int) -> (() -> Void)? = { _ in nil }) -> some View {
-        modifier(ChartGestures(glides: glides, song: song))
+    /// `glides`: the singing decides where the page is. `at`: the part a live
+    /// service is on, which the page goes to.
+    func chartGestures(glides: Bool = false, at: Int? = nil, song: @escaping (Int) -> (() -> Void)? = { _ in nil }) -> some View {
+        modifier(ChartGestures(glides: glides, at: at, song: song))
     }
 
     /// The chart's own text size: the phone's, made larger or smaller by a pinch.
@@ -27,6 +28,14 @@ enum ChartScale {
         return DynamicTypeSize.allCases.min { abs(points($0) - wanted) < abs(points($1) - wanted) } ?? base
     }
 
+    /// How far a pinch can go: no further than there are sizes for, or the
+    /// next pinch would begin with nothing to show.
+    static func range(_ base: DynamicTypeSize) -> ClosedRange<Double> {
+        let all = DynamicTypeSize.allCases.map(points)
+        let own = points(base)
+        return max(range.lowerBound, (all.min() ?? own) / own) ... min(range.upperBound, (all.max() ?? own) / own)
+    }
+
     private static func points(_ size: DynamicTypeSize) -> Double {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
         return UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).pointSize
@@ -39,15 +48,22 @@ private struct ChartText: ViewModifier {
     func body(content: Content) -> some View { content.dynamicTypeSize(ChartScale.size(base, scale)) }
 }
 
+/// Fingers on the chart now: a swipe that became a pinch isn't a swipe.
+@MainActor
+private final class Fingers { var pinched = false }
+
 private struct ChartGestures: ViewModifier {
     let glides: Bool
+    let at: Int?
     let song: (Int) -> (() -> Void)?
     @AppStorage(ChartScale.key) private var scale = 1.0
+    @Environment(\.dynamicTypeSize) private var base
+    @State private var fingers = Fingers()
 
     func body(content: Content) -> some View {
         content
-            .gesture(SongSwipe(song: song))
-            .gesture(TextPinch(scale: $scale, glides: glides))
+            .gesture(SongSwipe(song: song, fingers: fingers))
+            .gesture(TextPinch(scale: $scale, range: ChartScale.range(base), glides: glides, at: at, fingers: fingers))
     }
 }
 
@@ -62,6 +78,7 @@ private func scroller(under gesture: UIGestureRecognizer) -> UIScrollView? {
 
 private struct SongSwipe: UIGestureRecognizerRepresentable {
     let song: (Int) -> (() -> Void)?
+    let fingers: Fingers
 
     /// It goes at least this far, or is on its way there when let go.
     private static let far: CGFloat = 60
@@ -79,7 +96,8 @@ private struct SongSwipe: UIGestureRecognizerRepresentable {
     func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) { context.coordinator.song = song }
 
     func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-        guard pan.state == .ended else { return }
+        if pan.state == .began { fingers.pinched = false }
+        guard pan.state == .ended, !fingers.pinched else { return }
         let went = pan.translation(in: pan.view).x
         let going = went + pan.velocity(in: pan.view).x * 0.15
         // Turned back before letting go: they changed their mind.
@@ -103,6 +121,13 @@ private struct SongSwipe: UIGestureRecognizerRepresentable {
             return song?(v.x < 0 ? 1 : -1) != nil
         }
 
+        /// Chords and Words slide under a finger too.
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var view = touch.view
+            while let v = view, !(v is UIControl) { view = v.superview }
+            return view == nil
+        }
+
         /// iOS 26 goes back on a swipe from anywhere: the song before comes first.
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
             other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && !(other.view is UIScrollView)
@@ -112,11 +137,15 @@ private struct SongSwipe: UIGestureRecognizerRepresentable {
 
 private struct TextPinch: UIGestureRecognizerRepresentable {
     @Binding var scale: Double
+    let range: ClosedRange<Double>
     let glides: Bool
+    let at: Int?
+    let fingers: Fingers
 
     @MainActor
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var from = 1.0
+        var at: Int?
         /// What was between the fingers: how far down the chart, and where on the screen.
         var held: (scroller: UIScrollView, part: CGFloat, y: CGFloat)?
 
@@ -124,8 +153,8 @@ private struct TextPinch: UIGestureRecognizerRepresentable {
 
         /// Once the words are laid out at their new size, back between the fingers.
         func hold() {
-            guard let held else { return }
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [self] in
+                guard let held else { return }
                 let s = held.scroller
                 s.layoutIfNeeded()
                 let top = -s.adjustedContentInset.top
@@ -140,14 +169,22 @@ private struct TextPinch: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UIPinchGestureRecognizer {
         let pinch = UIPinchGestureRecognizer()
         pinch.delegate = context.coordinator
+        context.coordinator.at = at
         return pinch
+    }
+
+    func updateUIGestureRecognizer(_: UIPinchGestureRecognizer, context: Context) {
+        // The service moved on: the page goes there, not back between the fingers.
+        if context.coordinator.at != at { context.coordinator.held = nil }
+        context.coordinator.at = at
     }
 
     func handleUIGestureRecognizerAction(_ pinch: UIPinchGestureRecognizer, context: Context) {
         let c = context.coordinator
         switch pinch.state {
         case .began:
-            c.from = scale
+            fingers.pinched = true
+            c.from = min(range.upperBound, max(range.lowerBound, scale))
             guard let s = scroller(under: pinch) else { return }
             // Two fingers size the words; they don't scroll them too.
             s.panGestureRecognizer.isEnabled = false
@@ -155,7 +192,7 @@ private struct TextPinch: UIGestureRecognizerRepresentable {
             let y = pinch.location(in: s).y
             c.held = glides || s.contentSize.height <= 0 ? nil : (s, y / s.contentSize.height, y - s.contentOffset.y)
         case .changed:
-            let wanted = min(ChartScale.range.upperBound, max(ChartScale.range.lowerBound, c.from * pinch.scale))
+            let wanted = min(range.upperBound, max(range.lowerBound, c.from * pinch.scale))
             let stepped = (wanted * 20).rounded() / 20
             guard stepped != scale else { return }
             scale = stepped

@@ -119,6 +119,8 @@ export function BandChartView({
   useChartGestures(main, {
     scale: prefs.scale,
     onScale: (scale) => setPrefs({ scale }),
+    gliding: glide?.following ?? false,
+    at: slideIdx,
     onSwipe: !live && strip ? (by) => songs[songIdx + by] && strip.onGo(songs[songIdx + by]!.itemId) : undefined,
   });
   // Practice: another song opens at its top, not as far down as the last one.
