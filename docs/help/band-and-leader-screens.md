@@ -16,6 +16,10 @@ The songs show as soon as the service starts.
 
 **Worship leader** is a second code. It can also change the slides, so give it only to whoever leads.
 
+:::details[Make the text larger or smaller]
+On the phone or tablet, move two fingers apart or together over the song. On a computer's screen, press **Aa**.
+:::
+
 :::details[Links that work from anywhere]
 You need to be signed in to an organization. Open **Settings**, then **Account**, then **Team**, or **Account** in the web app. Press **Band link**, or **Leader link** for whoever leads, and send it to them. They open it once, and it follows every service after that, on any internet connection. It only follows services in the organization's library.
 :::

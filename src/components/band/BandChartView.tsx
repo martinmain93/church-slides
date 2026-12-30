@@ -20,6 +20,7 @@ import { KeyBadge } from "@/components/KeyBadge";
 import { KeyChip } from "@/components/band/KeyChip";
 import { DOUBLE_TAP_MS, useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
+import { useChartGestures } from "@/lib/band/chartGestures";
 import { glideScrollLeft } from "@/lib/band/glide";
 import type { BandSong } from "@/lib/band/protocol";
 import type { ConnectionStatus, Picked } from "@/lib/band/useBandConnection";
@@ -114,6 +115,14 @@ export function BandChartView({
   const nextSong = songIdx >= 0 ? songs[songIdx + 1] : undefined;
   const main = useRef<HTMLElement | null>(null);
   useGlide(main, glide);
+  // Live, the service says which song it is: only a practice swipes between them.
+  useChartGestures(main, {
+    scale: prefs.scale,
+    onScale: (scale) => setPrefs({ scale }),
+    gliding: glide?.following ?? false,
+    at: slideIdx,
+    onSwipe: !live && strip ? (by) => songs[songIdx + by] && strip.onGo(songs[songIdx + by]!.itemId) : undefined,
+  });
   // Practice: another song opens at its top, not as far down as the last one.
   const songKey = live ? undefined : song?.itemId;
   useLayoutEffect(() => {
@@ -132,7 +141,7 @@ export function BandChartView({
     <div
       className={`flex flex-col bg-background text-foreground ${className}`}
       onClickCapture={ignoreSlip}
-      style={{ fontSize: `${16 * prefs.scale}px` }}
+      style={{ fontSize: "16px" }}
     >
       {above}
       <Header
@@ -195,6 +204,8 @@ export function BandChartView({
         )}
         <main
           ref={main}
+          // The sheet, not the title and songs above it: they'd fill a phone.
+          style={{ fontSize: `${16 * prefs.scale}px` }}
           className={`min-h-0 flex-1 overflow-y-auto pt-3 ${live ? "px-4" : "px-1 sm:px-3"} ${glide ? "[overflow-anchor:none]" : ""} ${room ? "" : "pb-24"}`}
         >
           {song && !empty && !live && songInfo?.(song)}
