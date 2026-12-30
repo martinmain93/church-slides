@@ -2,8 +2,8 @@
 
 Status: **story 2 built (approved 2026-12-29); story 1 not approved yet**.
 Two stories, from a church that runs ProPresenter for announcements and the
-sermon and Church Slides for the songs. Nothing has been tried against a
-running ProPresenter yet.
+sermon and Church Slides for the songs. ProPresenter's text has been
+[checked on a Mac](#the-check-2026-12-30); its picture on a projector hasn't.
 
 ## What goes wrong on a Sunday
 
@@ -30,8 +30,9 @@ Someone turns on **Enable Network** once, in ProPresenter's Network settings
 It can't be given slides to show: there's nothing in it to make or edit a
 presentation.
 
-Not known yet: whether it asks for any password (none is described), whether
-every plan includes it, and how quickly a slide change reaches us.
+It asks for no password, and it worked in a copy that wasn't signed in. That
+also means anyone on the same Wi-Fi can control ProPresenter while it's on,
+so the help has to say so.
 
 ## Story 1: one button between the two
 
@@ -67,6 +68,48 @@ stepping aside shows its output cleanly on a Mac and on Windows, that the slide
 text arrives within half a second, and that it matches the songs when the two
 programs split their slides differently. If the first of these fails, the
 button turns ProPresenter's own audience screens on and off instead.
+
+### The check (2026-12-30)
+
+ProPresenter 22 on an M1 Mac, signed out, with its three sample hymns and its
+audience screens off.
+
+| Question | Result |
+| --- | --- |
+| Does the slide's text arrive within half a second? | **Yes.** Half within 0.15 s, the slowest 0.2 s, 48 of 48 |
+| Does a click in ProPresenter arrive, not only our own commands? | **Yes** (two clicks tried) |
+| Can a repeat be told from the first time? | **Yes.** `slide_index` gives the place in the order (5 of 5), though the words are the same |
+| Does the text find the song when slides are split differently? | **Yes, mostly**; see below |
+| Does our window step aside cleanly? | **Not tried.** It needs a second display, or this one covered for a moment |
+| Windows | **Not tried** |
+
+**Matching.** A trial script, not app code: 25 made-up services of five songs
+from a library of 343, with every song re-split and some words changed. A
+slide matches a part if at least 60% of its word pairs are in it.
+
+| One ProPresenter slide holds | Same words: right part | 1 word in 10 changed | Other songs wrongly matched |
+| --- | --- | --- | --- |
+| a whole part | 97% | 92% | 0% |
+| 4 lines | 98% | 91% | 0.4% |
+| 2 lines | 95% | 86% | 0.5% |
+| 1 line | 90% | 73% | 1.3% |
+
+Most misses match nothing, so the chart stays where it is until the next
+slide. The 60% was a first guess, not tuned. ProPresenter's own Amazing Grace
+found the right verses in ours, including its Verse 4, which is our Verse 7.
+Real sermon text wasn't tried.
+
+**What the build has to handle**
+
+- **Finding it.** The port is picked by ProPresenter, not fixed. It kept the
+  same one after a restart, and on a Mac it's in ProPresenter's saved settings
+  (`networkPort`). Where Windows keeps it isn't known.
+- **It closing.** The connection drops at once, and works again within seconds
+  of ProPresenter reopening. We only have to keep trying.
+- **Our own window.** On a Mac the projector window uses the system's full
+  screen, which gives it a desktop of its own. Leaving that slides the whole
+  desktop across, so stepping aside probably needs a plain window that covers
+  the screen instead. That's the first thing to try with two displays.
 
 ### The other way: do everything here
 
@@ -150,8 +193,6 @@ where in the song you are, to make up for it.
 4. **Story 2 is approved**, and practice in the web app gets the same chart:
    there, Listen marks the part and turns the page instead of scrolling.
 
-Story 1 isn't approved yet. The check comes first, and it hasn't been run
-(2026-12-29). It's waiting on a yes to two things on the test computer: opening
-ProPresenter (22 is installed there), and turning on **Enable Network** in its
-Network settings. The Windows half also needs a Windows computer with
-ProPresenter on it.
+Story 1 isn't approved yet. The text half of
+[the check](#the-check-2026-12-30) passed on a Mac. What's left is seeing the
+two programs share a projector, and Windows.
