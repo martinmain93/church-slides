@@ -68,6 +68,18 @@ pub fn is_covering(app: &AppHandle) -> bool {
     app.state::<Projector>().0.lock().unwrap().covering.is_some()
 }
 
+/// With "Displays have separate Spaces" off, one full-screen window on a Mac
+/// blacks out every other display, ProPresenter's output with them.
+pub async fn may_go_fullscreen(app: &AppHandle) -> bool {
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+    #[cfg(target_os = "macos")]
+    if crate::propresenter::is_running() {
+        return mac::on_main(app, objc2_app_kit::NSScreen::screensHaveSeparateSpaces).await.unwrap_or(false);
+    }
+    true
+}
+
 /// Out of full screen, and only back once the animation has finished.
 pub async fn leave_fullscreen(win: &WebviewWindow) -> Result<(), String> {
     if !win.is_fullscreen().unwrap_or(false) {

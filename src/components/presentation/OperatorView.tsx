@@ -51,6 +51,7 @@ import {
   Search,
   Trash2,
   X,
+  ArrowLeftRight,
 } from "lucide-react";
 
 import { sectionLabel, type ParsedSlide } from "@/lib/parseSong";
@@ -123,11 +124,12 @@ import { ResizablePanels } from "@/components/ui/ResizablePanels";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 import { operatorStartAiMode } from "@/lib/aiPrefs";
+import { usePausedAi } from "@/lib/aiDecisions";
 import { dismissAssistSuggestion, useAssistSuggestion } from "@/lib/assist";
 import { AIStatusPill } from "./AIStatusPill";
 import { AiHelpQuestion } from "./AiHelpQuestion";
 import { AssistNotice, slideTile, type PlaceDescription } from "./AssistNotice";
-import { ProPresenterButton, ProPresenterNotice } from "./ProPresenterControls";
+import { ProPresenterButton, ProPresenterNotice, useControlProPresenter } from "./ProPresenterControls";
 import { AiHealthNotice, AiHealthProvider } from "./AiHealthIndicator";
 import { AudioWaveformIndicator } from "./AudioWaveformIndicator";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
@@ -217,7 +219,7 @@ export function OperatorView({
       setDetail(fresh);
     },
     keepUp,
-    // ProPresenter is on something that isn't ours: the AI waits.
+    // ProPresenter has the projector, and it isn't ours to move: the AI waits.
     away: pp.showing && !pp.linked,
     // On unless the AI is switched off beside "Start service" (or in
     // Settings), and "on" here means Assist unless the operator last chose
@@ -271,6 +273,8 @@ export function OperatorView({
 
   // AI assist: the slide the AI hears the band on, when the screen isn't
   // there. Pulses its tile; a notice when the tile is out of view.
+  const controlProPresenter = useControlProPresenter(pp);
+  usePausedAi(pp.showing && !pp.control, liveAiMode);
   const suggestion = useAssistSuggestion(liveAiMode === "assist" && (!pp.showing || pp.linked));
   const gridRef = useRef<HTMLDivElement | null>(null);
   const describePlace = useCallback(
@@ -595,7 +599,7 @@ export function OperatorView({
 
   // --- keyboard nav ---------------------------------------------------------
 
-  usePresentationKeymap(useKeysFor(operatorActions, pp.showing, pp.move), {
+  usePresentationKeymap(useKeysFor(operatorActions, pp.showing && pp.control, pp.move), {
     itemIdx: state.itemIdx,
     slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
     scripture: ctx.items[state.itemIdx]?.kind === "scripture",
@@ -631,6 +635,7 @@ export function OperatorView({
         projection={projection}
         band={band}
         pp={pp}
+        onControlProPresenter={() => void controlProPresenter()}
         aiListening={liveAiMode !== "off"}
         recording={recordingEnabled}
         onExit={onExit}
@@ -646,7 +651,7 @@ export function OperatorView({
         )}
       />
 
-      <ProPresenterNotice pp={pp} aiMoves={liveAiMode === "active"} />
+      <ProPresenterNotice pp={pp} aiMoves={liveAiMode === "active"} onControl={() => void controlProPresenter()} />
 
       {/* The operator's own screen only; the audience window renders
           AudienceView, which has none of this. The AI starts off here, so
@@ -786,6 +791,7 @@ function ProjectionBar({
   projection,
   band,
   pp,
+  onControlProPresenter,
   aiListening,
   recording,
   onExit,
@@ -795,6 +801,7 @@ function ProjectionBar({
   projection: ReturnType<typeof useAudienceProjection>;
   band: BandHostApi;
   pp: ProPresenterApi;
+  onControlProPresenter: () => void;
   /** The AI is switched on — only then is the microphone level worth a glance. */
   aiListening: boolean;
   /** This service is being recorded (Settings → Developer tools). */
@@ -864,6 +871,11 @@ function ProjectionBar({
           <MoreItem icon={<Palette />} onSelect={() => setLookOpen(true)}>
             Display look…
           </MoreItem>
+          {pp.connected && !pp.control && (
+            <MoreItem icon={<ArrowLeftRight />} onSelect={onControlProPresenter}>
+              Control ProPresenter…
+            </MoreItem>
+          )}
           <MenuSeparator />
           <MoreItem
             icon={<Music />}

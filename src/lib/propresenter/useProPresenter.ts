@@ -3,10 +3,11 @@
  * back, and keeping the two on the same slide
  * (docs/done/PROPRESENTER_AND_BAND_CHARTS.md).
  *
- * They keep in step while ProPresenter is on one of the service's songs,
- * whichever has the projector and whoever moves: a person in either, the
- * clicker, the leader, the AI. On anything else (a notice, the sermon, a
- * cleared screen) ProPresenter is left alone, and our slides stay put.
+ * Ours follow ProPresenter's while it's on one of the service's songs. Its
+ * slides are never touched until someone turns that on for this service
+ * (`setControl`); then whoever moves ours moves both: a person, the clicker,
+ * the leader, the AI. On anything else (a notice, the sermon, a cleared
+ * screen) ProPresenter is left alone, and our slides stay put.
  *
  * That needs its network setting; handing the projector over doesn't.
  */
@@ -26,6 +27,16 @@ export const PROPRESENTER_TEXT_EVENT = "propresenter://text";
 const NOTHING_BEHIND = "propresenter-not-showing";
 /** How long a slide we sent it to may take to be reported back. */
 const ECHO_MS = 2000;
+/** Reading its playlist reads every song in it, so not on every move. The
+ * slide itself is checked again right before we go to it. */
+const PLAYLIST_MS = 60_000;
+
+/** What came of sending it to a slide (`propresenter_show`). */
+export type Shown =
+  | { kind: "there" }
+  /** It wasn't on the slide we thought: someone moved it, so we didn't. */
+  | { kind: "moved"; text: string | null }
+  | { kind: "missed" };
 
 export interface ProPresenterApi {
   /** ProPresenter is open on this computer. */
@@ -34,7 +45,10 @@ export interface ProPresenterApi {
   showing: boolean;
   /** Its slides can be read and moved (Enable Network is on). */
   connected: boolean;
-  /** It's on one of our songs, so moving our slides moves its. */
+  /** Someone chose, for this service, that our moves move its slides too. */
+  control: boolean;
+  setControl: (on: boolean) => void;
+  /** Control is on and it's on one of our songs, so our moves reach it. */
   linked: boolean;
   handOver: () => void;
   takeBack: () => void;
@@ -67,6 +81,9 @@ export function useProPresenter({
     linkedRef.current = to;
     setLinkedState(to);
   }, []);
+  const [control, setControlState] = useState(false);
+  const controlRef = useRef(false);
+  const playlist = useRef<{ list: Playlist; at: number } | null>(null);
   /** Times running it didn't go where we sent it. Twice, and we leave its
    * slides be; once can be someone moving it at the same moment. */
   const missed = useRef(0);
@@ -99,6 +116,24 @@ export function useProPresenter({
   const swapRef = useRef(swap);
   swapRef.current = swap;
 
+  const readPlaylist = useCallback(async () => {
+    const had = playlist.current;
+    if (had && Date.now() - had.at < PLAYLIST_MS) return had.list;
+    const list = await invoke<Playlist | null>("propresenter_playlist");
+    playlist.current = list && { list, at: Date.now() };
+    return list;
+  }, []);
+  const heardRef = useRef<(text: string | null, next: string | null, first: boolean) => void>(() => undefined);
+  const setControl = useCallback((on: boolean) => {
+    controlRef.current = on;
+    setControlState(on);
+    missed.current = 0;
+    playlist.current = null;
+    setLinked(false);
+    // From the slide it's on: turning this on moves nothing over there.
+    if (on && up.current !== null) heardRef.current(up.current, null, false);
+  }, [setLinked]);
+
   // One at a time, and only the newest: a run of quick moves ends in the
   // right place without stepping through each.
   const sending = useRef(false);
@@ -119,7 +154,7 @@ export function useProPresenter({
         if (from && from.itemId === items[itemIdx]?.itemId && from.slideIdx === slideIdx) continue;
         led.current = null;
         if (!linkedRef.current || (up.current !== null && sameWords(words, up.current))) continue;
-        const list = await invoke<Playlist | null>("propresenter_playlist");
+        const list = await readPlaylist();
         // Things may have moved while we asked.
         if (again.current || !linkedRef.current) continue;
         let cue = list && cueOf(words, list, slides[slideIdx + 1]?.lyrics);
@@ -131,13 +166,24 @@ export function useProPresenter({
         }
         // Not "unless `list.at` is there already": that lags behind its slide.
         if (!list || !cue) continue;
+        const expect = [...new Set([...(up.current === null ? [] : [up.current]), ...sent.current.map((s) => s.text)])];
         sent.current.push({ text: cue.text, at: Date.now() });
-        const there = await invoke<boolean>("propresenter_show", { playlist: list.id, ...cue });
-        up.current = there ? cue.text : null;
-        if (there) missed.current = 0;
-        else if (++missed.current >= 2 && linkedRef.current) {
-          setLinked(false);
-          latest.current.onError("Couldn't keep ProPresenter in step. Move its slides in ProPresenter.");
+        const shown = await invoke<Shown>("propresenter_show", { playlist: list.id, ...cue, expect });
+        if (shown.kind === "moved") {
+          // Whoever is at ProPresenter wins, and ours goes there.
+          again.current = false;
+          sent.current = [];
+          heardRef.current(shown.text, null, false);
+          continue;
+        }
+        up.current = shown.kind === "there" ? cue.text : null;
+        if (shown.kind === "there") missed.current = 0;
+        else {
+          playlist.current = null;
+          if (++missed.current >= 2 && controlRef.current) {
+            setControl(false);
+            latest.current.onError("Couldn't move ProPresenter's slides, so Church Slides has stopped controlling them.");
+          }
         }
       } while (again.current);
     } catch (err) {
@@ -145,7 +191,7 @@ export function useProPresenter({
     } finally {
       sending.current = false;
     }
-  }, [setLinked]);
+  }, [readPlaylist, setControl]);
 
   useEffect(() => {
     if (linked) void send();
@@ -171,12 +217,12 @@ export function useProPresenter({
     const place = text === null ? null : same ? { itemIdx, slideIdx } : placeOf(text, items, { itemIdx, slideIdx }, next ?? "");
     const was = linkedRef.current;
     if (!place) setLinked(false);
-    else if (!was && missed.current < 2) {
+    else if (!was && controlRef.current) {
       // Only if it's in a playlist can we move it: a song opened from
       // ProPresenter's library leads us, and can't be led.
-      invoke<Playlist | null>("propresenter_playlist")
+      readPlaylist()
         .then((list) => {
-          if (up.current === text && list && cueOf(text!, list)) setLinked(true);
+          if (controlRef.current && up.current === text && list && cueOf(text!, list)) setLinked(true);
         })
         .catch(() => undefined);
     }
@@ -186,7 +232,8 @@ export function useProPresenter({
     if (first && !was && !showingRef.current) return;
     led.current = { itemId: items[place.itemIdx]!.itemId, slideIdx: place.slideIdx };
     jumpTo(place.itemIdx, place.slideIdx);
-  }, [setLinked]);
+  }, [setLinked, readPlaylist]);
+  heardRef.current = heard;
 
   useEffect(() => {
     if (!isInTauri()) return;
@@ -198,9 +245,11 @@ export function useProPresenter({
           setState(payload);
           if (!payload.connected) {
             up.current = null;
-            missed.current = 0;
+            playlist.current = null;
             setLinked(false);
           }
+          // Another copy of it, opened later, is somebody's to hand over anew.
+          if (!payload.running && controlRef.current) setControl(false);
           // It closed: the room would be left with the computer's desktop.
           if (!payload.running) swapRef.current(false);
         }),
@@ -217,7 +266,7 @@ export function useProPresenter({
       stop.forEach((s) => s());
       void invoke("propresenter_watch", { on: false }).catch(() => undefined);
     };
-  }, [heard, setLinked]);
+  }, [heard, setLinked, setControl]);
 
   const handOver = useCallback(() => swap(true), [swap]);
   const takeBack = useCallback(() => swap(false), [swap]);
@@ -225,17 +274,17 @@ export function useProPresenter({
     void invoke("propresenter_move", { next }).catch(() => undefined);
   }, []);
 
-  return { ...state, showing, linked, handOver, takeBack, move };
+  return { ...state, showing, control, setControl, linked, handOver, takeBack, move };
 }
 
 /**
  * What the arrow keys and the clicker do: ours, or, while ProPresenter has the
- * projector, its next and previous slide and nothing else. It may be on
+ * projector and we control it, its next and previous slide and nothing else. It may be on
  * something we haven't got.
  */
-export function useKeysFor(ours: PresentationActions, showing: boolean, move: (next: boolean) => void): PresentationActions {
+export function useKeysFor(ours: PresentationActions, its: boolean, move: (next: boolean) => void): PresentationActions {
   return useMemo(() => {
-    if (!showing) return ours;
+    if (!its) return ours;
     const nothing = () => undefined;
     return {
       ...ours,
@@ -246,5 +295,5 @@ export function useKeysFor(ours: PresentationActions, showing: boolean, move: (n
       jumpTo: nothing,
       toggleBlank: nothing,
     };
-  }, [ours, showing, move]);
+  }, [ours, its, move]);
 }

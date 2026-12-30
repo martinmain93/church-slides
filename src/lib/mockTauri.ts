@@ -892,8 +892,8 @@ export const mockTauri = {
   async propresenter_playlist(): Promise<null> {
     return null;
   },
-  async propresenter_show(): Promise<boolean> {
-    return false;
+  async propresenter_show(): Promise<{ kind: "missed" }> {
+    return { kind: "missed" };
   },
   async band_clear(): Promise<void> {},
 };

@@ -207,6 +207,26 @@ export function useChosenAiMode(initialMode: AIStatusEvent["mode"]): AIStatusEve
   return useModeFrom(chosenMode, initialMode);
 }
 
+/** Switch the AI off while `paused`, and back to what it was after: listening
+ * for nothing, it would still work this computer hard. A mode the person picks
+ * meanwhile stands. */
+export function usePausedAi(paused: boolean, mode: AIStatusEvent["mode"]): void {
+  const now = useRef(mode);
+  now.current = mode;
+  useEffect(() => {
+    const before = now.current;
+    if (!paused || before === "off") return;
+    const set = (to: AIStatusEvent["mode"]) =>
+      setAiMode(to).catch((err) => console.warn("pausing the AI failed:", err));
+    const off = set("off");
+    return () => {
+      void off.then(() => {
+        if (now.current === "off") void set(before);
+      });
+    };
+  }, [paused]);
+}
+
 const liveMode = (msg: AIStatusEvent) => msg.mode;
 const chosenMode = (msg: AIStatusEvent) => (msg.resumes_active ? "active" : msg.mode);
 

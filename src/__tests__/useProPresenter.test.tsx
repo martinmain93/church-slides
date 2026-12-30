@@ -44,15 +44,20 @@ const shows = () => invoke.mock.calls.filter(([c]) => c === "propresenter_show")
 /** ProPresenter with a notice, then the same songs. It answers like the real
  * one: it goes there, then reports the slide. */
 let obeys = true;
+/** Someone at ProPresenter has just gone here. */
+let movedTo: string | null | undefined;
 function answer(cmd: unknown, args: unknown): Promise<unknown> {
   if (cmd === "propresenter_playlist") {
     return Promise.resolve({ id: "p", items: [["Welcome"], [A1, A2], [B1, B2]].map((slides, index) => ({ index, slides })), at: null });
   }
-  if (cmd === "propresenter_show") return Promise.resolve(obeys && !!args);
+  if (cmd === "propresenter_show") {
+    if (movedTo !== undefined) return Promise.resolve({ kind: "moved", text: movedTo });
+    return Promise.resolve({ kind: obeys && args ? "there" : "missed" });
+  }
   return Promise.resolve(undefined);
 }
 
-async function start() {
+async function start(control = true) {
   const onChange = vi.fn();
   const onError = vi.fn();
   const jumpTo = vi.fn();
@@ -62,6 +67,7 @@ async function start() {
   );
   await settle();
   tell(PROPRESENTER_STATE_EVENT, { running: true, connected: true });
+  if (control) act(() => hook.result.current.setControl(true));
   const go = async (itemIdx: number, slideIdx: number) => {
     hook.rerender({ itemIdx, slideIdx });
     await settle();
@@ -72,6 +78,7 @@ async function start() {
 beforeEach(() => {
   listeners.clear();
   obeys = true;
+  movedTo = undefined;
   invoke.mockReset();
   invoke.mockImplementation(answer);
 });
@@ -108,6 +115,66 @@ describe("useProPresenter", () => {
     await say(A2);
     await say(B1);
     expect(jumpTo).not.toHaveBeenCalled();
+  });
+
+  it("never touches ProPresenter until someone turns control on", async () => {
+    const { result, go, jumpTo } = await start(false);
+    await say(B1);
+    expect(jumpTo).toHaveBeenCalledWith(1, 1);
+    expect(result.current.linked).toBe(false);
+    act(() => result.current.handOver());
+    await go(1, 1);
+    await go(1, 2);
+    await go(0, 1);
+    await say(A2);
+    await say(null);
+    const asked = invoke.mock.calls.map(([c]) => c);
+    for (const c of ["propresenter_show", "propresenter_move", "propresenter_playlist"]) expect(asked).not.toContain(c);
+  });
+
+  it("moves nothing in ProPresenter by turning control on, and stops at once when it's off", async () => {
+    const { result, go } = await start(false);
+    await say(B1);
+    await go(0, 2);
+    act(() => result.current.setControl(true));
+    await settle();
+    expect(result.current.linked).toBe(true);
+    expect(shows()).toEqual([]);
+    await go(1, 1);
+    await go(1, 2);
+    expect(shows()).toHaveLength(1);
+    act(() => result.current.setControl(false));
+    await go(0, 1);
+    expect(shows()).toHaveLength(1);
+  });
+
+  it("gives way to someone who has just moved ProPresenter", async () => {
+    const { result, go, jumpTo } = await start();
+    await say(A1);
+    movedTo = B2;
+    await go(0, 2);
+    expect(jumpTo).toHaveBeenLastCalledWith(1, 2);
+    await go(1, 2);
+    movedTo = "Coffee after the service in the hall";
+    await go(1, 1);
+    expect(result.current.linked).toBe(false);
+    expect(result.current.control).toBe(true);
+  });
+
+  it("reads the playlist once, not on every move", async () => {
+    const { go } = await start();
+    await say(A1);
+    await go(0, 2);
+    await go(1, 1);
+    await go(1, 2);
+    expect(invoke.mock.calls.filter(([c]) => c === "propresenter_playlist")).toHaveLength(1);
+  });
+
+  it("isn't still in control of a ProPresenter that's opened again", async () => {
+    const { result } = await start();
+    tell(PROPRESENTER_STATE_EVENT, { running: false, connected: false });
+    tell(PROPRESENTER_STATE_EVENT, { running: true, connected: true });
+    expect(result.current.control).toBe(false);
   });
 
   it("ends in the right place when its reports come late", async () => {
@@ -168,7 +235,7 @@ describe("useProPresenter", () => {
     expect(result.current.linked).toBe(false);
     expect(onError).toHaveBeenCalledTimes(1);
     await say(A1);
-    expect(result.current.linked).toBe(false);
+    expect(result.current.control).toBe(false);
   });
 
   it("comes back by itself when ProPresenter closes", async () => {
@@ -210,15 +277,28 @@ describe("useKeysFor", () => {
 });
 
 describe("ProPresenterNotice", () => {
-  const pp = { running: true, connected: true, showing: false, linked: true } as ProPresenterApi;
+  const pp = { running: true, connected: true, showing: false, linked: true, control: true } as ProPresenterApi;
 
-  it("says when moving our slides moves ProPresenter's, and louder when it's the AI", () => {
-    const { rerender } = render(<ProPresenterNotice pp={pp} aiMoves={false} />);
+  it("says so for as long as control is on, and louder when it's the AI", () => {
+    const setControl = vi.fn();
+    const on = { ...pp, setControl };
+    const { rerender } = render(<ProPresenterNotice pp={on} aiMoves={false} onControl={vi.fn()} />);
     expect(screen.getByRole("status").textContent).toContain("Church Slides is controlling ProPresenter's slides");
-    rerender(<ProPresenterNotice pp={pp} aiMoves />);
+    rerender(<ProPresenterNotice pp={{ ...on, linked: false }} aiMoves={false} onControl={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toContain("left alone");
+    screen.getByRole("button", { name: "Stop controlling" }).click();
+    expect(setControl).toHaveBeenCalledWith(false);
+    rerender(<ProPresenterNotice pp={on} aiMoves onControl={vi.fn()} />);
     expect(screen.getByRole("alert").textContent).toContain("The AI is controlling ProPresenter's slides");
     expect(screen.getByRole("button", { name: "Stop the AI" })).toBeTruthy();
-    rerender(<ProPresenterNotice pp={{ ...pp, linked: false }} aiMoves />);
+  });
+
+  it("only offers control, and says it's leaving ProPresenter alone, while that's off", () => {
+    const onControl = vi.fn();
+    render(<ProPresenterNotice pp={{ ...pp, showing: true, control: false, linked: false }} aiMoves onControl={onControl} />);
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("leaves its slides alone");
+    screen.getByRole("button", { name: "Control ProPresenter…" }).click();
+    expect(onControl).toHaveBeenCalled();
   });
 });

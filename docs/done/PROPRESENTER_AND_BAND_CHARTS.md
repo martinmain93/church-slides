@@ -163,11 +163,15 @@ slide, which follows.
   the projector. On anything else, or a cleared screen, it's left alone, our
   slides stay put, and the AI waits if ProPresenter has the projector. A blank
   slide inside a song changes nothing.
-- **Who moves them:** a person in either program, the clicker, the leader, and the
-  AI. A move in ProPresenter counts as a person's move, so the AI carries on from
-  there.
-- **The bars:** yellow while our moves reach ProPresenter, red and larger with
-  **Stop the AI** (which switches to Assist) while the AI is in Auto.
+- **Off until asked for.** Ours follow ProPresenter's; its slides aren't touched
+  until someone turns on "Control ProPresenter" for this service and confirms.
+  It isn't remembered, and ends if ProPresenter closes. A church that uses
+  ProPresenter and only wants the band to follow must never be surprised.
+- **Who moves them then:** a person in either program, the clicker, the leader,
+  and the AI. A move in ProPresenter counts as a person's move, so the AI carries
+  on from there.
+- **The bars:** yellow for as long as control is on, red and larger with **Stop
+  the AI** (which switches to Assist) while the AI is in Auto.
 - **Finding its slide:** by pairs of words, in the playlist that's up or selected.
   We go there through the playlist, so its arrangement counts and "next" still
   runs on to the next song. Going by the song's own id counts slides in the
@@ -178,11 +182,34 @@ slide, which follows.
   only the newest move is sent. Eight bursts of three to six moves, 40 to 250 ms
   apart, all ended together.
 - **Checked:** after each move we read what's up. If it's twice running not what we
-  asked for, we stop and say so.
+  asked for, control goes off and we say so.
 - **Starting up:** a slide already up in ProPresenter when a service starts doesn't
   move ours.
 - **Without a playlist** (a song opened from its library), ours follows it, but it
   can't follow us, and there's no bar.
+
+### What could disturb ProPresenter, and what stops it
+
+Reviewed on 2026-12-30, for the church that runs ProPresenter and adds Church
+Slides for the band.
+
+| Risk | What stops it |
+| --- | --- |
+| A stray key, the leader or the AI moves its slides | Control is off until turned on, per service. With it off, the only thing sent is a request to be told which slide is up. |
+| Someone moves it as we do | Right before each move we check it's still on the slide we expect. If not, theirs stands and ours follows. |
+| The song was edited since we read the playlist | The slide's words are checked again before we go there. |
+| Too many questions slow it down | The playlist is read once a minute at most, not on every move. A failed answer ends that round. |
+| It hangs | Every question gives up in 3 seconds at most, off the screen's thread. |
+| A band screen opens over its output | A display it's showing on is never picked. Starting a service does go on top: that's what starting one means. |
+| Full screen elsewhere blacks out its display | Only happens with "Displays have separate Spaces" off, so then a band screen opens as a window. |
+| Our window takes its keyboard | A band screen opens without the keyboard while it's running. |
+| The AI slows the Mac, and its video stutters | While it has the projector and we don't control it, the AI is switched off, and back on after. |
+| We crash or freeze | We're a separate program: our window goes, and its output is behind it. |
+
+The checks before a move and the give-up times are tested against a stand-in,
+and the rule for control and the AI's pause in the interface tests. None of this
+round has been tried with ProPresenter itself. The choice of display, the
+keyboard, "separate Spaces" and us freezing or crashing are from reading only.
 
 ### The other way: do everything here
 

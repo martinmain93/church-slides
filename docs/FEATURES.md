@@ -13,8 +13,9 @@ history.
   Screens… in the operator menu corrects it.
   ([ORIGINAL_PLAN](done/ORIGINAL_PLAN.md), [PHASE_2](done/PHASE_2.md))
 - **ProPresenter alongside,** on a Mac that runs both: one button switches the
-  projector with nothing in between, and on the service's songs the two stay on
-  the same slide whichever moves, by hand or by the AI, with a bar that says so.
+  projector with nothing in between, and our slides and the band's charts follow
+  its songs. Moving ProPresenter's slides from here (leader, clicker, AI) is off
+  until someone turns it on for the service, with a bar for as long as it's on.
   ([Alongside ProPresenter](done/PROPRESENTER_AND_BAND_CHARTS.md))
 - **Display looks**: themes, fonts and sizes, including an overhead-projector
   style and a continuous scroll mode. Slides by default; the last choice

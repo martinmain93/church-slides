@@ -80,7 +80,10 @@ pub fn pick_monitor(app: &tauri::AppHandle, label: &str) -> Option<tauri::Monito
     let prefs = load_prefs(app);
     let taken = windows_by_display(app);
     let main_at = main.current_monitor().ok().flatten().map(|m| *m.position());
-    let free = |m: &tauri::Monitor| !taken.iter().any(|(p, l)| p == m.position() && l != label);
+    // Starting a service goes on top of ProPresenter's output; a band screen
+    // must never land there.
+    let its = |m: &tauri::Monitor| label != crate::AUDIENCE_LABEL && crate::propresenter::is_showing_on(m);
+    let free = |m: &tauri::Monitor| !taken.iter().any(|(p, l)| p == m.position() && l != label) && !its(m);
 
     if let Some(key) = prefs.assign.get(label) {
         if let Some(m) = monitors
@@ -184,7 +187,7 @@ pub async fn move_window_to_screen(app: tauri::AppHandle, label: String, key: St
         .map_err(|e| e.to_string())?;
     let beside = label == crate::AUDIENCE_LABEL && crate::propresenter::is_running();
     let covered = (covering || beside) && !operator && projector::cover(&app, Some(target)).await?;
-    if !operator && !covered {
+    if !operator && !covered && projector::may_go_fullscreen(&app).await {
         tokio::time::sleep(Duration::from_millis(150)).await;
         win.set_fullscreen(true).map_err(|e| e.to_string())?;
     }

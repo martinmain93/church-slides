@@ -15,13 +15,24 @@ For a church that runs ProPresenter and Church Slides on the same Mac, with one 
 3. To show ProPresenter, press **ProPresenter** at the top. The button is there while ProPresenter is open.
 4. To come back, press **Church Slides**.
 
-To keep the two on the same slide, set this up once: in ProPresenter's settings, open "Network" and turn on "Enable Network". Put the service's songs in a ProPresenter playlist.
+## Let the band follow ProPresenter
 
-Then, while ProPresenter is on a song from your service, move a slide in either program and both follow. So do the band's charts. Your clicker and arrow keys work whichever is on the projector.
+In ProPresenter's settings, open "Network" and turn on "Enable Network". Do this once.
 
-A yellow bar says that Church Slides is controlling ProPresenter's slides. It turns red when the AI is changing the slides, since the AI then changes ProPresenter's too. To stop it, press **Stop the AI**.
+Then, while ProPresenter is on a song from your service, your slides and the band's charts go where it goes. Church Slides never changes ProPresenter's slides this way, whatever anyone presses here. While ProPresenter has the projector, the AI is paused.
 
-On anything else, such as announcements or the sermon, ProPresenter is left alone and your slides stay where they were.
+On anything else, such as announcements or the sermon, your slides stay where they were.
+
+## Change ProPresenter's slides from here
+
+Turn this on if the band leader's screen, your clicker or the AI should move ProPresenter's slides. It's off until you turn it on, and off again at the next service.
+
+1. Put the service's songs in a ProPresenter playlist.
+2. During the service, open the menu at the top (the three dots) and press **Control ProPresenter…**. Then confirm.
+
+Now move a slide in either program and both follow. A yellow bar stays up for as long as this is on. It turns red when the AI is on Auto, since the AI then moves ProPresenter's slides too.
+
+To stop, press **Stop controlling**. To stop only the AI, press **Stop the AI**.
 
 :::details[Who else can control ProPresenter]
 ProPresenter doesn't check who's connecting. While "Enable Network" is on, anyone on the same Wi-Fi who knows how can change its slides. Use a network that only your team is on.
@@ -32,7 +43,9 @@ Your slides stay up, so nobody sees an empty screen. In ProPresenter's "Screens"
 :::
 
 :::details[They don't stay together]
-They go by the words. The song has to be in your service and in the ProPresenter playlist you're using. After announcements, click a slide of the next song in ProPresenter and they're together again. If ProPresenter hasn't got a verse you go to, it stays where it is.
+They go by the words, so the song has to be in your service. After announcements, click a slide of the next song in ProPresenter and they're together again. To change ProPresenter's slides from here, the song also has to be in the playlist you're using. If ProPresenter hasn't got a verse you go to, it stays where it is.
+
+If someone changes ProPresenter's slide at the same moment as you, theirs stands and yours follows.
 :::
 
 :::details[Technical details]

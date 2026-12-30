@@ -104,6 +104,43 @@ impl ProPresenter {
     async fn read(&self, path: &str) -> Option<Value> {
         self.ask(path).await?.json().await.ok()
     }
+
+    async fn show(&self, playlist: &str, item: usize, slide: usize, text: &str, expect: &[String]) -> Shown {
+        if !is_id(playlist) || !self.still_there(playlist, item, slide, text).await {
+            return Shown::Missed;
+        }
+        let Some(up) = self.read("status/slide").await else { return Shown::Missed };
+        let up = up["current"]["text"].as_str();
+        if !up.is_some_and(|up| expect.iter().any(|e| e == up)) {
+            return Shown::Moved { text: up.map(str::to_string) };
+        }
+        if self.ask(&format!("playlist/{playlist}/{item}/{slide}/trigger")).await.is_none() {
+            return Shown::Missed;
+        }
+        for _ in 0..8 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let up = self.read("status/slide").await.unwrap_or_default();
+            if up["current"]["text"].as_str() == Some(text) {
+                return Shown::There;
+            }
+        }
+        Shown::Missed
+    }
+
+    /// Whether that slide of the playlist says `text` right now.
+    async fn still_there(&self, playlist: &str, item: usize, slide: usize, text: &str) -> bool {
+        let Some(list) = self.read(&format!("playlist/{playlist}")).await else { return false };
+        let Some(info) = list["items"]
+            .as_array()
+            .and_then(|items| items.iter().find(|i| i["id"]["index"].as_u64() == Some(item as u64)))
+            .map(|i| &i["presentation_info"])
+        else {
+            return false;
+        };
+        let Some(song) = info["presentation_uuid"].as_str().filter(|id| is_id(id)) else { return false };
+        let Some(found) = self.read(&format!("presentation/{song}")).await else { return false };
+        arranged(&found["presentation"], info["arrangement_uuid"].as_str()).get(slide).is_some_and(|t| t == text)
+    }
 }
 
 /// The playlist that's up, or the one selected in its window. Its slides are
@@ -127,7 +164,8 @@ pub async fn propresenter_playlist(pp: tauri::State<'_, ProPresenter>) -> Result
         if !is_id(song) {
             continue;
         }
-        let Some(found) = pp.read(&format!("presentation/{song}")).await else { continue };
+        // Not on to the next: if it's struggling, one question was enough.
+        let Some(found) = pp.read(&format!("presentation/{song}")).await else { return Ok(None) };
         let slides = arranged(&found["presentation"], info["arrangement_uuid"].as_str());
         items.push(PlaylistItem { index: index as usize, slides });
     }
@@ -142,8 +180,20 @@ pub async fn propresenter_playlist(pp: tauri::State<'_, ProPresenter>) -> Result
     Ok(Some(Playlist { id, items, at }))
 }
 
-/// Go to a slide of the playlist. False if ProPresenter didn't, or if what
-/// came up isn't `text`: then we don't know our way around it.
+/// What came of `propresenter_show`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Shown {
+    There,
+    /// It wasn't on a slide in `expect`, so someone has just moved it.
+    Moved { text: Option<String> },
+    /// The slide isn't where we thought, or it didn't go there.
+    Missed,
+}
+
+/// Go to a slide of the playlist, if ProPresenter is still where we think it
+/// is, and the slide there still says `text`: the playlist may have been read
+/// a while ago, and edited since.
 #[tauri::command]
 pub async fn propresenter_show(
     pp: tauri::State<'_, ProPresenter>,
@@ -151,18 +201,9 @@ pub async fn propresenter_show(
     item: usize,
     slide: usize,
     text: String,
-) -> Result<bool, String> {
-    if !is_id(&playlist) || pp.ask(&format!("playlist/{playlist}/{item}/{slide}/trigger")).await.is_none() {
-        return Ok(false);
-    }
-    for _ in 0..8 {
-        tokio::time::sleep(Duration::from_millis(50)).await;
-        let up = pp.read("status/slide").await.unwrap_or_default();
-        if up["current"]["text"].as_str() == Some(text.as_str()) {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+    expect: Vec<String>,
+) -> Result<Shown, String> {
+    Ok(pp.show(&playlist, item, slide, &text, &expect).await)
 }
 
 /// Its ids go into addresses.
@@ -262,7 +303,8 @@ async fn run(app: AppHandle, mut watch: watch::Receiver<(bool, u64)>) {
 /// that's up first, until the connection ends.
 async fn read_slides(client: &reqwest::Client, port: u16, mut slide: impl FnMut(Option<Words>)) {
     let url = format!("http://127.0.0.1:{port}/v1/status/slide?chunked=true");
-    let Ok(mut res) = client.get(url).send().await else { return };
+    // No time limit on the whole of it, which lasts as long as the service.
+    let Ok(Ok(mut res)) = tokio::time::timeout(Duration::from_secs(3), client.get(url).send()).await else { return };
     if !res.status().is_success() {
         return;
     }
@@ -323,6 +365,20 @@ pub async fn turn_on_output(app: &AppHandle) {
     let Some(port) = find_port(client).await else { return };
     let url = format!("http://127.0.0.1:{port}/v1/status/audience_screens");
     let _ = client.put(url).json(&true).timeout(Duration::from_secs(2)).send().await;
+}
+
+/// Whether ProPresenter's output is on that display.
+pub fn is_showing_on(m: &tauri::Monitor) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let (at, size) = (m.position().to_logical::<f64>(m.scale_factor()), m.size().to_logical::<f64>(m.scale_factor()));
+        covers((at.x, at.y, size.width, size.height))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = m;
+        false
+    }
 }
 
 /// Whether ProPresenter has a window over nearly all of that display. The
@@ -540,5 +596,80 @@ mod tests {
         let mut got = Vec::new();
         read_slides(&reqwest::Client::new(), port, |t| got.push(t)).await;
         assert_eq!(got, [None, Some((Some("one".into()), None)), Some((Some("two".into()), None))]);
+    }
+
+    /// A stand-in ProPresenter with one song, A B, on slide `up`. Keeps what it
+    /// was asked. `deaf` takes connections and never answers.
+    fn stand_in(up: &str, deaf: bool) -> (ProPresenter, std::sync::Arc<Mutex<Vec<String>>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let pp = ProPresenter::default();
+        *pp.port.lock().unwrap() = Some(listener.local_addr().unwrap().port());
+        let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
+        let (log, mut up) = (asked.clone(), up.to_string());
+        std::thread::spawn(move || {
+            let mut held = Vec::new();
+            for conn in listener.incoming() {
+                let mut conn = conn.unwrap();
+                if deaf {
+                    held.push(conn);
+                    continue;
+                }
+                let mut buf = [0; 4096];
+                let n = conn.read(&mut buf).unwrap_or(0);
+                let head = String::from_utf8_lossy(&buf[..n]).to_string();
+                let path = head.split(' ').nth(1).unwrap_or("").trim_start_matches("/v1/").to_string();
+                log.lock().unwrap().push(path.clone());
+                let body = match path.as_str() {
+                    "playlist/p" => r#"{"items":[{"id":{"index":3},"presentation_info":{"presentation_uuid":"s"}}]}"#.to_string(),
+                    "presentation/s" => r#"{"presentation":{"groups":[{"uuid":"g","slides":[{"text":"A"},{"text":"B"}]}]}}"#.to_string(),
+                    "status/slide" => format!(r#"{{"current":{{"text":"{up}"}}}}"#),
+                    "playlist/p/3/1/trigger" => {
+                        up = "B".into();
+                        String::new()
+                    }
+                    _ => String::new(),
+                };
+                let _ = write!(conn, "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (pp, asked)
+    }
+
+    fn triggers(asked: &Mutex<Vec<String>>) -> usize {
+        asked.lock().unwrap().iter().filter(|p| p.contains("trigger")).count()
+    }
+
+    #[tokio::test]
+    async fn goes_to_a_slide_only_from_where_it_was_expected() {
+        let (pp, asked) = stand_in("A", false);
+        assert_eq!(pp.show("p", 3, 1, "B", &["A".into()]).await, Shown::There);
+        assert_eq!(triggers(&asked), 1);
+
+        // Someone at ProPresenter got there first.
+        let (pp, asked) = stand_in("Notices", false);
+        assert_eq!(pp.show("p", 3, 1, "B", &["A".into()]).await, Shown::Moved { text: Some("Notices".into()) });
+        assert_eq!(triggers(&asked), 0);
+    }
+
+    #[tokio::test]
+    async fn never_goes_to_a_slide_that_has_changed() {
+        let (pp, asked) = stand_in("A", false);
+        assert_eq!(pp.show("p", 3, 1, "B as it was", &["A".into()]).await, Shown::Missed);
+        assert_eq!(pp.show("p", 4, 1, "B", &["A".into()]).await, Shown::Missed);
+        assert_eq!(pp.show("p/../x", 3, 1, "B", &["A".into()]).await, Shown::Missed);
+        assert_eq!(triggers(&asked), 0);
+    }
+
+    #[tokio::test]
+    async fn gives_up_on_one_that_never_answers() {
+        let (pp, _) = stand_in("A", true);
+        let port = pp.port.lock().unwrap().unwrap();
+        let start = std::time::Instant::now();
+        let mut heard = 0;
+        let expect = ["A".to_string()];
+        let (shown, ()) = tokio::join!(pp.show("p", 3, 1, "B", &expect), read_slides(&pp.client, port, |_| heard += 1));
+        assert_eq!((shown, heard), (Shown::Missed, 0));
+        assert!(start.elapsed() < Duration::from_secs(5));
     }
 }

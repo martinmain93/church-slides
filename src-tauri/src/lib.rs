@@ -323,6 +323,8 @@ async fn open_band_window(
     )
     .title(format!("Band screen {n} — Church Slides"))
     .inner_size(1024.0, 768.0)
+    // ProPresenter's operator may be at its keyboard.
+    .focused(!propresenter::is_running())
     .resizable(true);
     if let Some(m) = &spare {
         let pos = m.position().to_logical::<f64>(m.scale_factor());
@@ -331,7 +333,7 @@ async fn open_band_window(
     let win = builder
         .build()
         .map_err(|e| format!("failed to open a band screen window: {e}"))?;
-    if spare.is_some() {
+    if spare.is_some() && projector::may_go_fullscreen(&app).await {
         win.set_fullscreen(true).map_err(|e| e.to_string())?;
     }
     Ok(label)
