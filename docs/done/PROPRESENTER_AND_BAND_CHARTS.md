@@ -1,10 +1,10 @@
 # Alongside ProPresenter, and charts that don't need following
 
-Status: **story 2 built (approved 2026-12-29); story 1 not approved yet**.
+Status: **both stories built** (story 2 approved 2026-12-29, story 1
+2026-12-30). The ProPresenter button is on the Mac only: Windows is written but
+not tried, so it's off there.
 Two stories, from a church that runs ProPresenter for announcements and the
-sermon and Church Slides for the songs. ProPresenter's text has been
-[checked on a Mac](#the-check-2026-12-30), and so has sharing a projector with
-it.
+sermon and Church Slides for the songs.
 
 ## What goes wrong on a Sunday
 
@@ -119,6 +119,122 @@ Real sermon text wasn't tried.
   displays, the display being unplugged, F for full screen).
 - **The clicker** while ProPresenter shows wasn't tried.
 
+### The button as built
+
+`src-tauri/src/projector.rs` is the window, `src-tauri/src/propresenter.rs`
+talks to ProPresenter, and `src/lib/propresenter/` matches the words and holds
+the state.
+
+- **The window** has no frame and sits one level above ProPresenter's. Stepping
+  aside makes it see-through, not hidden, so the page behind it keeps drawing.
+  Filmed on a second display with ProPresenter's real output: each switch went
+  from one picture to the other with nothing in between.
+- **Only while ProPresenter is running** when the service starts. Opened later,
+  the first switch slides the screen once; from then on it's the new window.
+- **The projector unplugged:** macOS moves the window onto the laptop, so it's
+  made see-through at once and put back when the display returns. A display
+  that changes size is followed. Tested by mirroring and by changing the
+  resolution, not with a real cable.
+- **ProPresenter's audience screen off:** stepping aside would show the room a
+  desktop. We turn it on over its network; if nothing appears we stay, and say
+  so.
+- **ProPresenter closing** while it has the projector brings our slides back in
+  about half a second.
+- **Coming back** lifts an automatic blank: nobody sang our words during the
+  sermon, and we'd come back to black. The operator's own blank stays.
+- **Keys** stay ours, except the blank, which would only be seen on coming back.
+  With control on, next and previous go to ProPresenter and the rest do nothing.
+  The leader's screen says who has the projector, and has no Blank meanwhile.
+- **One screen only** has no button: ProPresenter's output and our controls would
+  be on the same display.
+- **Windows** hides and shows the window, and finds ProPresenter's port among the
+  ones it's listening on. Set `CHURCH_SLIDES_PROPRESENTER=1` to try it. It has no
+  check yet that ProPresenter is showing.
+- **Not tried:** a real clicker (key presses were), a licensed copy, more than one
+  ProPresenter screen, and the AI listening to real singing with ProPresenter
+  (its messages were played into the app instead).
+
+### Kept on the same slide
+
+Asked for on 2026-12-30, after the button: move either, and both move. This
+replaces "the band follows ProPresenter" above; the band now goes by our own
+slide, which follows.
+
+- **When:** ProPresenter is on one of the service's songs, whichever program has
+  the projector. On anything else, or a cleared screen, it's left alone, our
+  slides stay put, and the AI waits if ProPresenter has the projector. A blank
+  slide inside a song changes nothing.
+- **Off until asked for.** Ours follow ProPresenter's; its slides aren't touched
+  until someone picks "Either one, for this service" in the setup list below.
+  It isn't remembered, and ends if ProPresenter closes. A church that uses
+  ProPresenter and only wants the band to follow must never be surprised.
+- **Who moves them then:** a person in either program, the clicker, the leader,
+  and the AI. A move in ProPresenter counts as a person's move, so the AI carries
+  on from there.
+- **The bars:** yellow for as long as control is on, red and larger with **Stop
+  the AI** (which turns it off, spoken requests too) while the AI is in Auto.
+- **Finding its slide:** by pairs of words, in the playlist that's up or selected.
+  We go there through the playlist, so its arrangement counts and "next" still
+  runs on to the next song. Going by the song's own id counts slides in the
+  song's written order and drops out of the playlist.
+- **Repeats:** the time with the same words coming next, else the next one on.
+- **Its reports lag.** A slide we sent it to comes back as if someone had moved it,
+  up to a few tenths of a second later, so those are recognised and dropped, and
+  only the newest move is sent. Eight bursts of three to six moves, 40 to 250 ms
+  apart, all ended together.
+- **Checked:** after each move we read what's up. If it's twice running not what we
+  asked for, control goes off and we say so.
+- **Starting up:** a slide already up in ProPresenter when a service starts doesn't
+  move ours.
+- **Without a playlist** (a song opened from its library), ours follows it, but it
+  can't follow us. The bar says it's waiting.
+
+### Setting it up
+
+Asked for on 2026-12-30. While ProPresenter is open, a service's page has **Sync
+with ProPresenter**; during a service it's in the "⋯" menu. One list ticks itself:
+it's open, its network is on, the service's songs are in its playlist (naming any
+that aren't), its slides are on the projector. Then one question, who changes the
+slides: ProPresenter (the default), or either one for this service.
+
+- **No permission needed.** The Mac says which programs are open and where their
+  windows are; the network setting is read from ProPresenter's saved settings.
+- **We never change its settings,** only say where the switch is.
+- **A choice made before the service** is used by its next start, then forgotten,
+  and lost if the app is closed.
+- The button only checks that ProPresenter is open. Its network is used once the
+  list is opened, and its playlist isn't read again once every song is found.
+
+### What could disturb ProPresenter, and what stops it
+
+Reviewed on 2026-12-30, for the church that runs ProPresenter and adds Church
+Slides for the band.
+
+| Risk | What stops it |
+| --- | --- |
+| A stray key, the leader or the AI moves its slides | Control is off until turned on, per service. With it off, the only things sent are questions: which slide is up, and what's in the playlist. |
+| Someone moves it as we do | Right before each move we check it's still on the slide we expect. If not, theirs stands and ours follows. |
+| The song was edited since we read the playlist | The slide's words are checked again before we go there. |
+| Too many questions slow it down | During a service the playlist is read once a minute at most, not on every move. The setup list reads it every 15 seconds while a song is missing. A failed answer ends that round. |
+| A picture has no words, like a song's own blank | We ask which item of its playlist is up, and check again before a move. |
+| A move still on its way after **Stop controlling** | The Mac app holds the choice too, and checks it last thing before a move. |
+| It hangs | Every question gives up in 3 seconds at most, off the screen's thread. |
+| A band screen opens over its output | A display it's showing on is never picked. Starting a service does go on top: that's what starting one means. |
+| Full screen elsewhere blacks out its display | Only happens with "Displays have separate Spaces" off, so then a band screen opens as a window. |
+| Our window takes its keyboard | A band screen opens without the keyboard while it's running. |
+| The AI slows the Mac, and its video stutters | While it has the projector and we don't control it, the AI is switched off, and back on after. |
+| We crash or freeze | We're a separate program. If we crash, our window goes and its output is behind it. If we freeze while ours are up, they stay until someone quits us. |
+
+The checks before a move and the give-up times are tested against a stand-in,
+and the rule for control and the AI's pause in the interface tests. A
+second, independent review the same day found the picture, the late move, a
+failed move that sent the next one back, and repeated choruses going to the wrong
+time through; each has a test. One gap is left: two slides with the same words
+can't be told apart in the instant someone moves between them, since
+ProPresenter's own slide number lags behind. None of this
+round has been tried with ProPresenter itself. The choice of display, the
+keyboard, "separate Spaces" and us freezing or crashing are from reading only.
+
 ### The other way: do everything here
 
 Announcements and sermon points as text slides exist today. Designed ones
@@ -204,5 +320,5 @@ where in the song you are, to make up for it.
 4. **Story 2 is approved**, and practice in the web app gets the same chart:
    there, Listen marks the part and turns the page instead of scrolling.
 
-Story 1 isn't approved yet. [The check](#the-check-2026-12-30) passed on a Mac,
-if our projector window changes. Windows hasn't been tried.
+5. **Story 1 is approved** (2026-12-30), with the new kind of projector window
+   only while ProPresenter is running.

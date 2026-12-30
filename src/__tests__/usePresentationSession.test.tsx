@@ -285,6 +285,26 @@ describe("usePresentationSession continuous mode", () => {
   });
 });
 
+describe("usePresentationSession while another program has the projector", () => {
+  it("leaves our slides alone, whoever asks, until it's back", async () => {
+    const jumpTo = vi.fn();
+    const { rerender } = renderHook(
+      (props: { away: boolean }) =>
+        usePresentationSession({ setlistId: "s1", recordingEnabled: false, itemIdx: 0, slideIdx: 1, jumpTo, away: props.away }),
+      { initialProps: { away: true } },
+    );
+    await connected();
+    broadcast("ai_status", { kind: "ai_status", mode: "active", state: "tracking" });
+    const move = (source: string) => broadcast("slide_change", { kind: "slide_change", source, item_idx: 0, slide_idx: 3 });
+    move("ai");
+    move("voice");
+    expect(jumpTo).not.toHaveBeenCalled();
+    rerender({ away: false });
+    move("ai");
+    expect(jumpTo).toHaveBeenCalledWith(0, 3);
+  });
+});
+
 describe("useLiftBlankOnMove", () => {
   const fakeActions = () => ({
     nextSlide: vi.fn(),

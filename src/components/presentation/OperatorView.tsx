@@ -51,6 +51,7 @@ import {
   Search,
   Trash2,
   X,
+  ArrowLeftRight,
 } from "lucide-react";
 
 import { sectionLabel, type ParsedSlide } from "@/lib/parseSong";
@@ -82,6 +83,8 @@ import {
 import { preparedSlideFor, useLongPassageAsReading, useReadingOnScreen } from "@/lib/scripture/prepared";
 import { flowSlides } from "@/lib/serviceItems";
 import { addSongAfter, keepOnScreen, savedIds } from "@/lib/presentation/addSongAfter";
+import { takeEither } from "@/lib/propresenter/setup";
+import { useKeysFor, useProPresenter, type ProPresenterApi } from "@/lib/propresenter/useProPresenter";
 import { useAutoBlank } from "@/lib/presentation/useAutoBlank";
 import { useScriptureSettings } from "@/lib/scripture/useScriptureSettings";
 import { LiveScripturePanel } from "@/components/scripture/LiveScripturePanel";
@@ -96,6 +99,7 @@ import { buildSetlistContent } from "@/lib/setlistContent";
 import { useDisplayPref } from "@/lib/displayPrefs";
 import { useItemLooks, useScreenLook, type DisplayLook } from "@/lib/displayLook";
 import { DisplayLookDialog } from "./DisplayLookDialog";
+import { ProPresenterSyncDialog } from "./ProPresenterSync";
 import { ScreensDialog } from "./ScreensDialog";
 import { useMonitorCount } from "@/lib/presentation/useMonitorCount";
 import { anchorForItem } from "@/lib/presentation/flow";
@@ -122,10 +126,12 @@ import { ResizablePanels } from "@/components/ui/ResizablePanels";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 import { operatorStartAiMode } from "@/lib/aiPrefs";
+import { usePausedAi } from "@/lib/aiDecisions";
 import { dismissAssistSuggestion, useAssistSuggestion } from "@/lib/assist";
 import { AIStatusPill } from "./AIStatusPill";
 import { AiHelpQuestion } from "./AiHelpQuestion";
 import { AssistNotice, slideTile, type PlaceDescription } from "./AssistNotice";
+import { ProPresenterButton, ProPresenterNotice } from "./ProPresenterControls";
 import { AiHealthNotice, AiHealthProvider } from "./AiHealthIndicator";
 import { AudioWaveformIndicator } from "./AudioWaveformIndicator";
 import { SetlistSlideCard } from "@/components/setlists/SetlistSlideCard";
@@ -183,7 +189,20 @@ export function OperatorView({
   const keepUpRef = useRef(keepUp);
   keepUpRef.current = keepUp;
 
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
+  // ProPresenter on the same computer: it can have the projector for a while.
+  // The two keep in step on the service's songs.
+  const swapped = useRef<(showing: boolean) => void>(() => undefined);
+  const ledByProPresenter = useRef(actions.jumpTo);
+  const pp = useProPresenter({
+    items: ctx.items,
+    itemIdx: state.itemIdx,
+    slideIdx: state.slideIdx,
+    jumpTo: (itemIdx, slideIdx) => ledByProPresenter.current(itemIdx, slideIdx),
+    onChange: (showing) => swapped.current(showing),
+    onError: (message) => toast.error(message),
+  });
+
+  const { recording, liveAiMode, chosenAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "operator",
     displayPref,
@@ -202,6 +221,8 @@ export function OperatorView({
       setDetail(fresh);
     },
     keepUp,
+    // ProPresenter has the projector, and it isn't ours to move: the AI waits.
+    away: pp.showing && !pp.linked,
     // On unless the AI is switched off beside "Start service" (or in
     // Settings), and "on" here means Assist unless the operator last chose
     // Auto. The status pill in the top bar switches it for this service.
@@ -229,6 +250,8 @@ export function OperatorView({
   const operatorActions = useLiftBlankOnMove(humanActions, state.blankMode, screen.lift);
   // The leader's taps leave the operator's blank up, but not an automatic one.
   const leaderActions = useLiftBlankOnMove(humanActions, "none", screen.lift);
+  // And so does a slide moved in ProPresenter.
+  ledByProPresenter.current = leaderActions.jumpTo;
   // A passage asked for (typed or out loud) that the service already has
   // prepared: go to those slides, as a person moving the screen would.
   // One too long for a screen joins the service as a reading after the
@@ -252,7 +275,14 @@ export function OperatorView({
 
   // AI assist: the slide the AI hears the band on, when the screen isn't
   // there. Pulses its tile; a notice when the tile is out of view.
-  const suggestion = useAssistSuggestion(liveAiMode === "assist");
+  const [syncOpen, setSyncOpen] = useState(false);
+  // Chosen on the service's page, for this start of it.
+  const { running: ppRunning, setControl } = pp;
+  useEffect(() => {
+    if (ppRunning && takeEither(detail.id)) setControl(true);
+  }, [ppRunning, detail.id, setControl]);
+  usePausedAi(pp.showing && !pp.control, chosenAiMode);
+  const suggestion = useAssistSuggestion(liveAiMode === "assist" && (!pp.showing || pp.linked));
   const gridRef = useRef<HTMLDivElement | null>(null);
   const describePlace = useCallback(
     (itemIdx: number, slideIdx: number): PlaceDescription | null => {
@@ -316,7 +346,20 @@ export function OperatorView({
   );
   // Opens by itself — fullscreen on the projector when there's a spare
   // monitor — so starting the service is the only thing the operator does.
-  const projection = useAudienceProjection(payload, { autoOpen: true });
+  const audience = useAudienceProjection(payload, { autoOpen: true });
+  // Opening the audience screen while ProPresenter has the projector is asking
+  // for the projector back.
+  const projection = pp.showing ? { ...audience, openAudience: async () => pp.takeBack() } : audience;
+  swapped.current = (showing) => {
+    // Nothing the AI was about to do lands on the way out, and on the way back
+    // it's told where the screen is.
+    personMoved();
+    if (showing) return;
+    // "Show this": nobody sang our words during the sermon, and an automatic
+    // blank would bring us back to black.
+    screen.lift();
+    if (!audience.open) void audience.openAudience();
+  };
 
   // --- mutations ----------------------------------------------------------
 
@@ -397,6 +440,7 @@ export function OperatorView({
     toggleBlank: actions.toggleBlank,
     liftBlank: screen.lift,
     setKey: handleKeyChange,
+    beside: pp.showing || pp.control ? (pp.control ? (pp.showing ? "moving-its" : "moving-both") : "following") : undefined,
   });
 
   // The projector must not sleep mid-service, operator or not.
@@ -563,7 +607,7 @@ export function OperatorView({
 
   // --- keyboard nav ---------------------------------------------------------
 
-  usePresentationKeymap(operatorActions, {
+  usePresentationKeymap(useKeysFor(operatorActions, pp.showing, pp.showing && pp.control, pp.move), {
     itemIdx: state.itemIdx,
     slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
     scripture: ctx.items[state.itemIdx]?.kind === "scripture",
@@ -598,6 +642,8 @@ export function OperatorView({
         setlistName={detail.name}
         projection={projection}
         band={band}
+        pp={pp}
+        onSyncWithProPresenter={() => setSyncOpen(true)}
         aiListening={liveAiMode !== "off"}
         recording={recordingEnabled}
         onExit={onExit}
@@ -612,6 +658,19 @@ export function OperatorView({
           />
         )}
       />
+
+      <ProPresenterNotice pp={pp} aiMoves={liveAiMode === "active"} onSync={() => setSyncOpen(true)} />
+      {syncOpen && (
+        <ProPresenterSyncDialog
+          setlistId={detail.id}
+          either={pp.control}
+          onClose={() => setSyncOpen(false)}
+          onDone={(either) => {
+            if (either !== pp.control) pp.setControl(either);
+            setSyncOpen(false);
+          }}
+        />
+      )}
 
       {/* The operator's own screen only; the audience window renders
           AudienceView, which has none of this. The AI starts off here, so
@@ -652,6 +711,7 @@ export function OperatorView({
               variant={state.blankMode === "black" ? "default" : "outline"}
               onClick={() => actions.toggleBlank("black")}
               aria-pressed={state.blankMode === "black"}
+              disabled={pp.showing}
               className="h-14 w-full flex-col gap-0 whitespace-normal text-sm font-semibold leading-tight"
               title={
                 screen.auto
@@ -749,6 +809,8 @@ function ProjectionBar({
   setlistName,
   projection,
   band,
+  pp,
+  onSyncWithProPresenter,
   aiListening,
   recording,
   onExit,
@@ -757,6 +819,8 @@ function ProjectionBar({
   setlistName: string;
   projection: ReturnType<typeof useAudienceProjection>;
   band: BandHostApi;
+  pp: ProPresenterApi;
+  onSyncWithProPresenter: () => void;
   /** The AI is switched on — only then is the microphone level worth a glance. */
   aiListening: boolean;
   /** This service is being recorded (Settings → Developer tools). */
@@ -816,6 +880,7 @@ function ProjectionBar({
             Recording
           </span>
         )}
+        <ProPresenterButton pp={pp} />
         <LiveSetStatus hosted={band.hosted} />
         <AIStatusPill operator />
         {aiListening && <AudioWaveformIndicator />}
@@ -825,6 +890,11 @@ function ProjectionBar({
           <MoreItem icon={<Palette />} onSelect={() => setLookOpen(true)}>
             Display look…
           </MoreItem>
+          {pp.running && (
+            <MoreItem icon={<ArrowLeftRight />} onSelect={onSyncWithProPresenter}>
+              Sync with ProPresenter…
+            </MoreItem>
+          )}
           <MenuSeparator />
           <MoreItem
             icon={<Music />}

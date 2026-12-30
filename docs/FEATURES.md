@@ -12,6 +12,12 @@ history.
 - **Audience, band and leader screens.** The app assigns displays by itself;
   Screens… in the operator menu corrects it.
   ([ORIGINAL_PLAN](done/ORIGINAL_PLAN.md), [PHASE_2](done/PHASE_2.md))
+- **ProPresenter alongside,** on a Mac that runs both: one button switches the
+  projector with nothing in between, and our slides and the band's charts follow
+  its songs. Moving ProPresenter's slides from here (leader, clicker, AI) is off
+  until someone turns it on for the service, with a bar for as long as it's on.
+  **Sync with ProPresenter** on the service's page is a checklist for setting it up.
+  ([Alongside ProPresenter](done/PROPRESENTER_AND_BAND_CHARTS.md))
 - **Display looks**: themes, fonts and sizes, including an overhead-projector
   style and a continuous scroll mode. Slides by default; the last choice
   stays with the library, and an organization's look says it reaches everyone.
@@ -112,7 +118,7 @@ computers present by hand.
 - **Band and leader screens** on phones and tablets: lyrics and chords that
   follow the operator, joined by QR code. A tablet or larger shows the whole
   song standing still, in columns
-  ([design](roadmap/PROPRESENTER_AND_BAND_CHARTS.md)); a phone scrolls. The leader can pick the next song,
+  ([design](done/PROPRESENTER_AND_BAND_CHARTS.md)); a phone scrolls. The leader can pick the next song,
   with "Fits next" suggestions by key and tempo. The same
   suggestions follow the last song when planning a service, and a song
   practised on its own on the web or iPhone.

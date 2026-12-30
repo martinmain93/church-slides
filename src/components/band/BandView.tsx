@@ -25,7 +25,7 @@ import {
   type BandConnection,
   type ConnectionStatus,
 } from "@/lib/band/useBandConnection";
-import type { BandSong } from "@/lib/band/protocol";
+import type { BandSong, Beside as BesideWhat } from "@/lib/band/protocol";
 import { LibrarySheet, openAndFocus, SetSheet } from "@/components/band/LeaderSheets";
 import { BandChartView } from "@/components/band/BandChartView";
 
@@ -228,6 +228,8 @@ export function BandView({ member, className }: { member?: MemberView; className
   }
 
   const notAdded = adding?.failed && sheet !== "library" ? library?.find((s) => s.id === adding.songId)?.title : undefined;
+  const itsProjector = position?.beside === "following" || position?.beside === "moving-its";
+  const blanked = position?.blankMode !== undefined && position.blankMode !== "none";
   const waiting = conn.idle || !setlist || !(song && position);
   return (
     <BandChartView
@@ -236,8 +238,8 @@ export function BandView({ member, className }: { member?: MemberView; className
       slideIdx={position?.slideIdx ?? 0}
       prefsKey={member?.prefsKey ?? PREFS_KEY}
       status={conn.status}
-      blanked={position?.blankMode !== undefined && position.blankMode !== "none"}
-      onBlank={leaderReady ? (on) => conn.send({ kind: "set_blank", on }) : undefined}
+      blanked={blanked}
+      onBlank={leaderReady && (!itsProjector || blanked) ? (on) => conn.send({ kind: "set_blank", on }) : undefined}
       blanking={leaderReady && conn.blanking !== null}
       onTranspose={
         leaderReady && song ? (semitones) => conn.send({ kind: "set_transpose", itemId: song.itemId, semitones }) : undefined
@@ -254,14 +256,17 @@ export function BandView({ member, className }: { member?: MemberView; className
       leader={role === "leader"}
       notice={<NetworkFallback conn={conn} hosted={hosted} />}
       above={
-        member?.onLeave && (
+        <>
+        {leaderReady && position?.beside && <Beside what={position.beside} />}
+        {member?.onLeave && (
             <div className="flex items-center justify-between gap-3 border-b border-emerald-500/40 bg-emerald-500/10 px-4 py-2 text-sm">
               <span className="font-medium">Following the service live</span>
               <button type="button" className="rounded-md bg-foreground/[0.05] px-3 py-1.5 hover:bg-foreground/[0.1] transition-colors [@media(pointer:coarse)]:min-h-11" onClick={member.onLeave}>
                 Back to practice
               </button>
             </div>
-        )
+        )}
+        </>
       }
       afterHeader={
         <>
@@ -351,6 +356,22 @@ export function BandView({ member, className }: { member?: MemberView; className
 
 
 /** The band screen's own settings, after text size and chords. */
+/** Whose slides a leader's tap moves, when ProPresenter runs beside us. */
+function Beside({ what }: { what: BesideWhat }) {
+  return (
+    <p
+      className={`px-4 py-1.5 text-sm font-medium ${what === "following" ? "bg-muted text-muted-foreground" : "bg-amber-400 text-zinc-950"}`}
+      data-testid="beside"
+    >
+      {what === "following"
+        ? "ProPresenter is on the projector. Your taps move only the band's charts."
+        : what === "moving-its"
+          ? "You're changing ProPresenter's slides."
+          : "You're changing ProPresenter's slides too."}
+    </p>
+  );
+}
+
 function SettingsExtras({
   wakeLock,
   role,

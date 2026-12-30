@@ -885,6 +885,23 @@ export const mockTauri = {
     throw new Error("Band screens need the desktop app");
   },
   async band_publish(): Promise<void> {},
+  async propresenter_watch(): Promise<void> {},
+  async propresenter_setup(): Promise<null> {
+    return null;
+  },
+  async propresenter_control(): Promise<void> {},
+  async propresenter_item(): Promise<null> {
+    return null;
+  },
+  async propresenter_move(): Promise<boolean> {
+    return false;
+  },
+  async propresenter_playlist(): Promise<null> {
+    return null;
+  },
+  async propresenter_show(): Promise<{ kind: "missed" }> {
+    return { kind: "missed" };
+  },
   async band_clear(): Promise<void> {},
 };
 

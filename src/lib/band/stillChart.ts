@@ -1,7 +1,7 @@
 /**
  * The still chart's layout, without the screen: which parts a song has, the
  * order they're played in, and how they fill the columns
- * (docs/roadmap/PROPRESENTER_AND_BAND_CHARTS.md). The drawing, and measuring
+ * (docs/done/PROPRESENTER_AND_BAND_CHARTS.md). The drawing, and measuring
  * the text, is `StillChart`.
  */
 

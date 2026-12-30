@@ -95,6 +95,16 @@ it("two taps on Show that come together show the words, not blank them again", (
   blankMode = "none";
 });
 
+it("doesn't take a blank for a projector ProPresenter has", () => {
+  extra = { beside: "following" };
+  host();
+  toggleBlank.mockClear();
+  act(() => command({ kind: "set_blank", on: true, ask: { id: "p", at: steadyNow() } }));
+  expect(toggleBlank).not.toHaveBeenCalled();
+  expect(answers().at(-1)).toMatchObject({ id: "p", ok: false });
+  extra = {};
+});
+
 it("a song added to go to now gives way to a tap made while it was added", async () => {
   let move = 0;
   let added: (id: string) => void = () => undefined;
