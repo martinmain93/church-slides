@@ -22,13 +22,22 @@ interface Item {
   slides: ParsedSlide[];
 }
 
-function pairs(text: string): Set<string> {
-  const words = text
+function wordsOf(text: string): string[] {
+  return text
     .toLowerCase()
     .normalize("NFC")
     .replace(/['’]/g, "")
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
+}
+
+/** Too few words to know a song by: a picture, "Amen", "Welcome home". */
+export function saysLittle(text: string): boolean {
+  return wordsOf(text).length < 3;
+}
+
+function pairs(text: string): Set<string> {
+  const words = wordsOf(text);
   return new Set(words.slice(1).map((w, i) => `${words[i]} ${w}`));
 }
 
@@ -37,6 +46,11 @@ function share(a: Set<string>, b: Set<string>): number {
   let n = 0;
   for (const p of a) if (b.has(p)) n++;
   return a.size ? n / a.size : 0;
+}
+
+function sameLittle(a: string, b: string): boolean {
+  const said = wordsOf(a).join(" ");
+  return said !== "" && said === wordsOf(b).join(" ");
 }
 
 /** Slides of the same part, one after another: a part as it's sung. */
@@ -59,7 +73,14 @@ function parts(slides: ParsedSlide[]): { from: number; to: number }[] {
  */
 export function placeOf(text: string, items: Item[], here: Place, next = ""): Place | null {
   const said = pairs(text);
-  // Three words or more: a title such as "Welcome home" could be anything.
+  if (saysLittle(text)) {
+    // "Hallelujah" is known only inside the song we're on, and only whole.
+    const slides = items[here.itemIdx]?.slides ?? [];
+    const is = (i: number) => sameLittle(text, slides[i]!.lyrics);
+    const on = slides.findIndex((_, i) => i >= here.slideIdx && is(i));
+    const slideIdx = on >= 0 ? on : slides.findIndex((_, i) => is(i));
+    return slideIdx < 0 ? null : { itemIdx: here.itemIdx, slideIdx };
+  }
   if (said.size < 2) return null;
   const then = pairs(next);
   let best: { score: number; away: number; place: Place } | null = null;
@@ -115,6 +136,13 @@ export interface Cue {
 export function cueOf(lyrics: string, list: Playlist, next = ""): Cue | null {
   const ours = pairs(lyrics);
   const then = pairs(next);
+  if (saysLittle(lyrics)) {
+    const [item, from] = list.at ?? [-1, 0];
+    const slides = list.items.find((i) => i.index === item)?.slides ?? [];
+    const on = slides.findIndex((text, i) => i >= from && sameLittle(lyrics, text));
+    const slide = on >= 0 ? on : slides.findIndex((text) => sameLittle(lyrics, text));
+    return slide < 0 ? null : { item, slide, text: slides[slide]! };
+  }
   if (ours.size < 2) return null;
   const cues = list.items.flatMap((i) => i.slides.map((text, slide) => ({ item: i.index, slide, text, words: pairs(text) })));
   const at = list.at ? cues.findIndex((c) => c.item === list.at![0] && c.slide === list.at![1]) : -1;

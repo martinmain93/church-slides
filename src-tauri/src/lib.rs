@@ -229,7 +229,9 @@ async fn toggle_audience_fullscreen(app: tauri::AppHandle) -> Result<(), String>
         if !on && propresenter::is_running() && projector::cover(&app, None).await? {
             return Ok(());
         }
-        win.set_fullscreen(!on).map_err(|e| e.to_string())?;
+        if on || projector::may_go_fullscreen(&app).await {
+            win.set_fullscreen(!on).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }
@@ -538,6 +540,8 @@ pub fn run() {
             propresenter::propresenter_watch,
             propresenter::propresenter_move,
             propresenter::propresenter_playlist,
+            propresenter::propresenter_control,
+            propresenter::propresenter_item,
             propresenter::propresenter_show,
             is_audience_window_open,
             monitor_count,

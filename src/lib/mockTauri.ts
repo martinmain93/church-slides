@@ -886,6 +886,10 @@ export const mockTauri = {
   },
   async band_publish(): Promise<void> {},
   async propresenter_watch(): Promise<void> {},
+  async propresenter_control(): Promise<void> {},
+  async propresenter_item(): Promise<null> {
+    return null;
+  },
   async propresenter_move(): Promise<boolean> {
     return false;
   },

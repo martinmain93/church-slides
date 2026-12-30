@@ -25,21 +25,23 @@ On anything else, such as announcements or the sermon, your slides stay where th
 
 ## Change ProPresenter's slides from here
 
-Turn this on if the band leader's screen, your clicker or the AI should move ProPresenter's slides. It's off until you turn it on, and off again at the next service.
+Turn this on if the band leader's screen, your clicker, spoken requests or the AI should move ProPresenter's slides. It's off until you turn it on, and off again at the next service.
 
 1. Put the service's songs in a ProPresenter playlist.
 2. During the service, open the menu at the top (the three dots) and press **Control ProPresenter…**. Then confirm.
 
-Now move a slide in either program and both follow. A yellow bar stays up for as long as this is on. It turns red when the AI is on Auto, since the AI then moves ProPresenter's slides too.
+Now move a slide in either program and both follow. A yellow bar stays up for as long as this is on. It turns red when the AI is on Auto, since the AI then moves ProPresenter's slides too. The leader's screen says whose slides they're changing.
 
-To stop, press **Stop controlling**. To stop only the AI, press **Stop the AI**.
+When ProPresenter is on something else, such as announcements, the leader and the AI leave it alone. While it's on the projector, your clicker and arrow keys still move it.
+
+To stop, press **Stop controlling**. To turn off only the AI, press **Stop the AI**.
 
 :::details[Who else can control ProPresenter]
 ProPresenter doesn't check who's connecting. While "Enable Network" is on, anyone on the same Wi-Fi who knows how can change its slides. Use a network that only your team is on.
 :::
 
 :::details[It says ProPresenter isn't showing on the projector]
-Your slides stay up, so nobody sees an empty screen. In ProPresenter's "Screens" menu, turn on "Audience", and check that its audience screen is set to the projector. Then press **ProPresenter** again.
+Your slides stay up, so nobody sees an empty screen. Church Slides tries to turn on ProPresenter's audience screen for you, and it stays on. If that didn't work, open ProPresenter's "Screens" menu, turn on "Audience", and check that its audience screen is set to the projector. Then press **ProPresenter** again.
 :::
 
 :::details[They don't stay together]

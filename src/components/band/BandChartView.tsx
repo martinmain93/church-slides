@@ -267,7 +267,7 @@ export function BandChartView({
           onSong={(itemId) => goSong?.(itemId)}
           goBack={
             away && onSong
-              ? { label: `Back to ${onSong.title}`, go: () => setTurnedTo(null) }
+              ? { label: `Back to ${onSong.title}`, go: () => setTurnedTo(null), apart: true }
               : glide?.onFollow && glide.track && !glide.following
                 ? { label: "Follow", go: glide.onFollow }
                 : undefined

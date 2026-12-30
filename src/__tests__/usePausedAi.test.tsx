@@ -40,3 +40,13 @@ it("keeps a mode picked during the pause, and leaves an AI that's off alone", as
   await settle();
   expect(modes()).toEqual([]);
 });
+
+it("asks again when the service was too young to be told", async () => {
+  vi.useFakeTimers();
+  requestSidecar.mockRejectedValueOnce(new Error("no active session"));
+  const { rerender } = hook("active");
+  rerender({ paused: true, mode: "active" });
+  await act(async () => void (await vi.advanceTimersByTimeAsync(2100)));
+  expect(modes()).toEqual(["off", "off"]);
+  vi.useRealTimers();
+});

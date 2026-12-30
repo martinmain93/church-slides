@@ -26,6 +26,7 @@ import {
   askOf,
   isBandCommand,
   type BandCommand,
+  type Beside,
   type BandPosition,
   type BandSetlist,
 } from "@/lib/band/protocol";
@@ -93,6 +94,8 @@ export interface BandHostOptions {
    * leader's screen, answered from it, and told how many leaders are on.
    */
   jumpHold?: JumpHoldApi;
+  /** ProPresenter on this computer, for the leader to know who shows what. */
+  beside?: Beside;
   /** The number of the last person's move (`usePresentationSession`). */
   lastMove?: () => number;
   /** When one was last made by hand (`steadyNow`). A spoken one is put on
@@ -256,7 +259,7 @@ const noMoves = () => 0;
 const never = () => Number.NEGATIVE_INFINITY;
 
 export function useBandHost(opts: BandHostOptions): BandHostApi {
-  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, liftBlank, setKey, jumpHold, lastMove = noMoves, lastMoveAt = never } = opts;
+  const { ctx, itemIdx, slideIdx, blankMode, jumpTo, addSong, toggleBlank, liftBlank, setKey, jumpHold, beside, lastMove = noMoves, lastMoveAt = never } = opts;
   const server = useBandServer();
   const { info } = server;
 
@@ -375,11 +378,11 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
 
   const itemId = ctx.items[itemIdx]?.itemId ?? null;
   useEffect(() => {
-    const position: BandPosition = { itemIdx, slideIdx, itemId, blankMode, service, n: ++sent.current };
+    const position: BandPosition = { itemIdx, slideIdx, itemId, blankMode, beside, service, n: ++sent.current };
     if (localRunning) void bandPublish("position", position).catch(() => undefined);
     if (onlineActive) onlineRoom.publish("position", position);
     if (hostedActive) hostedRoom.publish("position", position);
-  }, [service, localRunning, onlineActive, hostedActive, itemIdx, slideIdx, itemId, blankMode]);
+  }, [service, localRunning, onlineActive, hostedActive, itemIdx, slideIdx, itemId, blankMode, beside]);
 
   // Where devices in the hosted room can reach this computer if the room
   // can't be reached; the leader's address carries the local PIN.
@@ -409,6 +412,8 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
   toggleBlankRef.current = toggleBlank;
   const liftBlankRef = useRef(liftBlank);
   liftBlankRef.current = liftBlank;
+  const besideRef = useRef(beside);
+  besideRef.current = beside;
   const blankModeRef = useRef(blankMode);
   blankModeRef.current = blankMode;
   const setKeyRef = useRef(setKey);
@@ -462,6 +467,10 @@ export function useBandHost(opts: BandHostOptions): BandHostApi {
     const action = resolveBandCommand(payload, ctxRef.current);
     if (action === null) return answer(false, "gone");
     if (action.type === "jump" && isOutdone(ask.at, slideChosenAt())) return answer(false, "newer");
+    // Nothing of ours is on the projector: a blank would only wait there.
+    if (action.type === "blank" && action.on && (besideRef.current === "following" || besideRef.current === "moving-its")) {
+      return answer(false, "gone");
+    }
     if (action.type === "blank" && isOutdone(ask.at, blankChosen.current.at)) return answer(false, "newer");
     if (action.type !== "add") answer(true);
     if (action?.type === "jump") {

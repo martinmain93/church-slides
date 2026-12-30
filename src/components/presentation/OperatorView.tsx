@@ -200,7 +200,7 @@ export function OperatorView({
     onError: (message) => toast.error(message),
   });
 
-  const { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
+  const { recording, liveAiMode, chosenAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands } = usePresentationSession({
     itemKinds,
     screen: "operator",
     displayPref,
@@ -274,7 +274,7 @@ export function OperatorView({
   // AI assist: the slide the AI hears the band on, when the screen isn't
   // there. Pulses its tile; a notice when the tile is out of view.
   const controlProPresenter = useControlProPresenter(pp);
-  usePausedAi(pp.showing && !pp.control, liveAiMode);
+  usePausedAi(pp.showing && !pp.control, chosenAiMode);
   const suggestion = useAssistSuggestion(liveAiMode === "assist" && (!pp.showing || pp.linked));
   const gridRef = useRef<HTMLDivElement | null>(null);
   const describePlace = useCallback(
@@ -433,6 +433,7 @@ export function OperatorView({
     toggleBlank: actions.toggleBlank,
     liftBlank: screen.lift,
     setKey: handleKeyChange,
+    beside: pp.showing || pp.control ? (pp.control ? (pp.showing ? "moving-its" : "moving-both") : "following") : undefined,
   });
 
   // The projector must not sleep mid-service, operator or not.
@@ -599,7 +600,7 @@ export function OperatorView({
 
   // --- keyboard nav ---------------------------------------------------------
 
-  usePresentationKeymap(useKeysFor(operatorActions, pp.showing && pp.control, pp.move), {
+  usePresentationKeymap(useKeysFor(operatorActions, pp.showing, pp.showing && pp.control, pp.move), {
     itemIdx: state.itemIdx,
     slideCount: ctx.items[state.itemIdx]?.slides.length ?? 0,
     scripture: ctx.items[state.itemIdx]?.kind === "scripture",

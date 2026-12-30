@@ -46,14 +46,19 @@ const shows = () => invoke.mock.calls.filter(([c]) => c === "propresenter_show")
 let obeys = true;
 /** Someone at ProPresenter has just gone here. */
 let movedTo: string | null | undefined;
-function answer(cmd: unknown, args: unknown): Promise<unknown> {
+/** The item of its playlist that's up. */
+let itemUp: number | null = null;
+/** How it answers the next moves, before `obeys` decides. */
+let outcomes: string[] = [];
+function answer(cmd: unknown, _args?: unknown): Promise<unknown> {
   if (cmd === "propresenter_playlist") {
     return Promise.resolve({ id: "p", items: [["Welcome"], [A1, A2], [B1, B2]].map((slides, index) => ({ index, slides })), at: null });
   }
   if (cmd === "propresenter_show") {
-    if (movedTo !== undefined) return Promise.resolve({ kind: "moved", text: movedTo });
-    return Promise.resolve({ kind: obeys && args ? "there" : "missed" });
+    if (movedTo !== undefined) return Promise.resolve({ kind: "moved", text: movedTo, next: null });
+    return Promise.resolve({ kind: outcomes.shift() ?? (obeys ? "there" : "missed") });
   }
+  if (cmd === "propresenter_item") return Promise.resolve(itemUp);
   return Promise.resolve(undefined);
 }
 
@@ -79,6 +84,8 @@ beforeEach(() => {
   listeners.clear();
   obeys = true;
   movedTo = undefined;
+  itemUp = null;
+  outcomes = [];
   invoke.mockReset();
   invoke.mockImplementation(answer);
 });
@@ -211,17 +218,116 @@ describe("useProPresenter", () => {
     expect(result.current.linked).toBe(false);
   });
 
-  it("stays in step over a blank slide inside a song", async () => {
-    const { result } = await start();
+  it("stays in step over a song's own blank, and not over somebody's picture", async () => {
+    const { result, go } = await start();
+    const wait = () => act(async () => void (await new Promise((r) => setTimeout(r, 250))));
+    await say(A1);
+    itemUp = 1;
+    await say("");
+    await wait();
+    expect(result.current.linked).toBe(true);
+    itemUp = 0;
     await say(A1);
     await say("");
+    await go(0, 2);
+    expect(shows().at(-1)).toMatchObject({ within: 1 });
+    await say("");
+    await wait();
+    expect(result.current.linked).toBe(false);
+  });
+
+  it("follows a one-word slide inside the song", async () => {
+    const list = [song("h", A1, "Hallelujah", A2)];
+    const jumpTo = vi.fn();
+    renderHook(() => useProPresenter({ items: list, itemIdx: 0, slideIdx: 1, jumpTo, onChange: vi.fn(), onError: vi.fn() }));
+    await settle();
+    await say("Hallelujah!");
+    expect(jumpTo).toHaveBeenCalledWith(0, 2);
+    jumpTo.mockClear();
+    await say("Amen");
+    expect(jumpTo).not.toHaveBeenCalled();
+  });
+
+  it("isn't thrown back after a move that failed", async () => {
+    const { result, go, jumpTo } = await start();
+    await say(A1);
+    outcomes = ["missed", "there"];
+    await go(0, 2);
+    await go(1, 1);
+    expect(shows().at(-1)).toMatchObject({ expect: expect.arrayContaining([A1]) });
+    expect(jumpTo).not.toHaveBeenCalled();
     expect(result.current.linked).toBe(true);
   });
 
-  it("doesn't move the room for a slide that was up before we were listening", async () => {
-    const { result, jumpTo } = await start();
+  it("reads the playlist again, and goes, when a song was edited", async () => {
+    const { result, go } = await start();
+    await say(A1);
+    outcomes = ["stale", "there"];
+    await go(0, 2);
+    expect(shows()).toHaveLength(2);
+    expect(invoke.mock.calls.filter(([c]) => c === "propresenter_playlist")).toHaveLength(2);
+    expect(result.current.linked).toBe(true);
+  });
+
+  it("keeps what someone chose while a move was on its way", async () => {
+    const { go } = await start();
+    await say(A1);
+    let answered: (v: unknown) => void = () => undefined;
+    invoke.mockImplementation((cmd: unknown, args: unknown) =>
+      cmd === "propresenter_show" ? new Promise((r) => (answered = r)) : answer(cmd, args),
+    );
+    await go(0, 2);
+    await say(B1);
+    await go(1, 1);
+    answered({ kind: "missed" });
+    await settle();
+    await go(1, 2);
+    expect(shows().at(-1)).toMatchObject({ expect: expect.arrayContaining([B1]) });
+  });
+
+  it("goes on to the next time a chorus is sung", async () => {
+    const list = [song("a", A1, B1, B2, A2, B1, B2)];
+    invoke.mockImplementation(async (cmd: unknown, args: unknown) =>
+      cmd === "propresenter_playlist"
+        ? { id: "p", items: [{ index: 0, slides: [A1, B1, B2, A2, B1, B2] }], at: [0, 0] }
+        : answer(cmd, args),
+    );
+    const hook = renderHook((p: { slideIdx: number }) => useProPresenter({ items: list, itemIdx: 0, ...p, jumpTo: vi.fn(), onChange: vi.fn(), onError: vi.fn() }), {
+      initialProps: { slideIdx: 1 },
+    });
+    await settle();
+    act(() => hook.result.current.setControl(true));
+    await say(A1);
+    for (const slideIdx of [2, 3, 4, 5, 6]) {
+      hook.rerender({ slideIdx });
+      await settle();
+    }
+    expect(shows().map((s) => s.slide)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("goes to the slide ProPresenter has up when it's handed the projector", async () => {
+    const { result, jumpTo } = await start(false);
     await say(B2, true);
     expect(jumpTo).not.toHaveBeenCalled();
+    act(() => result.current.handOver());
+    await settle();
+    expect(jumpTo).toHaveBeenCalledWith(1, 2);
+  });
+
+  it("doesn't move the room for a slide that was up before we were listening", async () => {
+    const { result, jumpTo } = await start(false);
+    await say(B2, true);
+    expect(jumpTo).not.toHaveBeenCalled();
+    expect(result.current.linked).toBe(false);
+  });
+
+  it("goes where ProPresenter is after a dropped connection, once it's in control", async () => {
+    const { result, jumpTo } = await start();
+    await say(A1);
+    tell(PROPRESENTER_STATE_EVENT, { running: true, connected: false });
+    tell(PROPRESENTER_STATE_EVENT, { running: true, connected: true });
+    await say(B1, true);
+    expect(jumpTo).toHaveBeenLastCalledWith(1, 1);
     expect(result.current.linked).toBe(true);
   });
 
@@ -265,7 +371,7 @@ describe("useKeysFor", () => {
 
   it("sends next and previous to ProPresenter while it's showing, and nothing to us", () => {
     const move = vi.fn();
-    const { result } = renderHook(() => useKeysFor(ours, true, move));
+    const { result } = renderHook(() => useKeysFor(ours, true, true, move));
     result.current.nextSlide();
     result.current.prevSlide();
     result.current.nextSong();
@@ -273,6 +379,14 @@ describe("useKeysFor", () => {
     result.current.jumpTo(0, 1);
     expect(move.mock.calls).toEqual([[true], [false]]);
     for (const f of Object.values(ours)) expect(f).not.toHaveBeenCalled();
+  });
+
+  it("keeps the keys ours without control, except the blank", () => {
+    const { result } = renderHook(() => useKeysFor(ours, true, false, vi.fn()));
+    result.current.toggleBlank("black");
+    expect(ours.toggleBlank).not.toHaveBeenCalled();
+    result.current.nextSlide();
+    expect(ours.nextSlide).toHaveBeenCalled();
   });
 });
 
@@ -284,8 +398,9 @@ describe("ProPresenterNotice", () => {
     const on = { ...pp, setControl };
     const { rerender } = render(<ProPresenterNotice pp={on} aiMoves={false} onControl={vi.fn()} />);
     expect(screen.getByRole("status").textContent).toContain("Church Slides is controlling ProPresenter's slides");
-    rerender(<ProPresenterNotice pp={{ ...on, linked: false }} aiMoves={false} onControl={vi.fn()} />);
-    expect(screen.getByRole("status").textContent).toContain("left alone");
+    rerender(<ProPresenterNotice pp={{ ...on, linked: false, showing: true }} aiMoves={false} onControl={vi.fn()} />);
+    expect(screen.getByRole("status").textContent).toContain("Waiting:");
+    expect(screen.getByRole("status").textContent).toContain("clicker and arrow keys still move it");
     screen.getByRole("button", { name: "Stop controlling" }).click();
     expect(setControl).toHaveBeenCalledWith(false);
     rerender(<ProPresenterNotice pp={on} aiMoves onControl={vi.fn()} />);

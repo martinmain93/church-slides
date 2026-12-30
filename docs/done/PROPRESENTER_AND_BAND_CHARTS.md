@@ -142,8 +142,9 @@ the state.
   about half a second.
 - **Coming back** lifts an automatic blank: nobody sang our words during the
   sermon, and we'd come back to black. The operator's own blank stays.
-- **Keys:** next and previous go to ProPresenter. The rest do nothing, since what
-  they did would only be seen on coming back.
+- **Keys** stay ours, except the blank, which would only be seen on coming back.
+  With control on, next and previous go to ProPresenter and the rest do nothing.
+  The leader's screen says who has the projector, and has no Blank meanwhile.
 - **One screen only** has no button: ProPresenter's output and our controls would
   be on the same display.
 - **Windows** hides and shows the window, and finds ProPresenter's port among the
@@ -171,7 +172,7 @@ slide, which follows.
   and the AI. A move in ProPresenter counts as a person's move, so the AI carries
   on from there.
 - **The bars:** yellow for as long as control is on, red and larger with **Stop
-  the AI** (which switches to Assist) while the AI is in Auto.
+  the AI** (which turns it off, spoken requests too) while the AI is in Auto.
 - **Finding its slide:** by pairs of words, in the playlist that's up or selected.
   We go there through the playlist, so its arrangement counts and "next" still
   runs on to the next song. Going by the song's own id counts slides in the
@@ -186,7 +187,7 @@ slide, which follows.
 - **Starting up:** a slide already up in ProPresenter when a service starts doesn't
   move ours.
 - **Without a playlist** (a song opened from its library), ours follows it, but it
-  can't follow us, and there's no bar.
+  can't follow us. The bar says it's waiting.
 
 ### What could disturb ProPresenter, and what stops it
 
@@ -199,15 +200,22 @@ Slides for the band.
 | Someone moves it as we do | Right before each move we check it's still on the slide we expect. If not, theirs stands and ours follows. |
 | The song was edited since we read the playlist | The slide's words are checked again before we go there. |
 | Too many questions slow it down | The playlist is read once a minute at most, not on every move. A failed answer ends that round. |
+| A picture has no words, like a song's own blank | We ask which item of its playlist is up, and check again before a move. |
+| A move still on its way after **Stop controlling** | The Mac app holds the choice too, and checks it last thing before a move. |
 | It hangs | Every question gives up in 3 seconds at most, off the screen's thread. |
 | A band screen opens over its output | A display it's showing on is never picked. Starting a service does go on top: that's what starting one means. |
 | Full screen elsewhere blacks out its display | Only happens with "Displays have separate Spaces" off, so then a band screen opens as a window. |
 | Our window takes its keyboard | A band screen opens without the keyboard while it's running. |
 | The AI slows the Mac, and its video stutters | While it has the projector and we don't control it, the AI is switched off, and back on after. |
-| We crash or freeze | We're a separate program: our window goes, and its output is behind it. |
+| We crash or freeze | We're a separate program. If we crash, our window goes and its output is behind it. If we freeze while ours are up, they stay until someone quits us. |
 
 The checks before a move and the give-up times are tested against a stand-in,
-and the rule for control and the AI's pause in the interface tests. None of this
+and the rule for control and the AI's pause in the interface tests. A
+second, independent review the same day found the picture, the late move, a
+failed move that sent the next one back, and repeated choruses going to the wrong
+time through; each has a test. One gap is left: two slides with the same words
+can't be told apart in the instant someone moves between them, since
+ProPresenter's own slide number lags behind. None of this
 round has been tried with ProPresenter itself. The choice of display, the
 keyboard, "separate Spaces" and us freezing or crashing are from reading only.
 

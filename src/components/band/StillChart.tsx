@@ -163,7 +163,7 @@ export function StillChart({
   after?: string;
   onSong: (itemId: string) => void;
   /** Turned away from what's being sung by hand: the way back to it. */
-  goBack?: { label: string; go: () => void };
+  goBack?: { label: string; go: () => void; /** From another song, so there's room to make under the words. */ apart?: boolean };
   /** Shown while it matters: the connection is down. */
   badge?: ReactNode;
   /** What the page did, for a practice that's being recorded. */
@@ -200,15 +200,16 @@ export function StillChart({
   const went = useRef<string | null>(null);
   /** The part being sung when the page was turned away from it by hand: a new
    * text size, or the screen turned, may put it on another page. */
-  const handAt = useRef<number | null>(null);
+  const handAt = useRef<string | null>(null);
+  const goalKey = `${song.itemId}:${goalAt}`;
   useEffect(() => {
     // Still being measured: neither a new place nor an old one.
     if (!fit || went.current === wanted) return;
     went.current = wanted;
-    if (wanted !== null && handAt.current === goalAt) return;
+    if (wanted !== null && handAt.current === goalKey) return;
     handAt.current = null;
     if (wanted !== null) setPlace({ itemId: song.itemId, part: goalPart!, line: goalLine });
-  }, [fit, wanted, song.itemId, goalAt, goalPart, goalLine]);
+  }, [fit, wanted, song.itemId, goalKey, goalPart, goalLine]);
   const reached = !following && marked && goalPage !== null && goalPage === page;
   useEffect(() => {
     if (reached) onReached?.();
@@ -220,7 +221,7 @@ export function StillChart({
     log?.({ type: "page", page: page + by, by: "hand" });
     const to = pages[page + by]?.[0]?.[0];
     if (to) {
-      handAt.current = page + by === goalPage ? null : goalAt;
+      handAt.current = page + by === goalPage ? null : goalKey;
       setPlace({ itemId: song.itemId, part: to.part, line: to.from });
       onHand?.();
       return;
@@ -338,7 +339,7 @@ export function StillChart({
           </span>
         )}
       </div>
-      <main className="relative min-h-0 flex-1 select-none px-5 pb-4 pt-2" onClick={onMiddle}>
+      <main className={`relative min-h-0 flex-1 select-none px-5 pt-2 ${goBack?.apart ? "pb-16" : "pb-4"}`} onClick={onMiddle}>
         <div ref={area} className="relative h-full">
           {parts.length === 0 ? (
             <p className="py-8 text-center text-sm text-muted-foreground">This song has no words yet.</p>

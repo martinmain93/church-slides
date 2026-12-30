@@ -14,7 +14,7 @@ export function ProPresenterButton({ pp }: { pp: ProPresenterApi }) {
   if (!pp.running && !pp.showing) return null;
   return (
     <Button
-      variant={pp.showing ? "default" : "outline"}
+      variant="outline"
       size="sm"
       className="h-8 gap-1"
       onClick={(e) => {
@@ -39,7 +39,7 @@ export function useControlProPresenter(pp: ProPresenterApi) {
     const ok = await confirm({
       title: "Control ProPresenter's slides?",
       message:
-        "For this service, moving a slide here also moves it in ProPresenter. That includes the clicker, the band leader's screen, and the AI if it's on Auto.",
+        "For this service, moving a slide here also moves it in ProPresenter. That includes the clicker, the band leader's screen, spoken requests, and the AI if it's on Auto.",
       confirmLabel: "Control ProPresenter",
     });
     if (ok) setControl(true);
@@ -50,11 +50,10 @@ export function useControlProPresenter(pp: ProPresenterApi) {
  * least of all when it's the AI moving them. */
 export function ProPresenterNotice({ pp, aiMoves, onControl }: { pp: ProPresenterApi; aiMoves: boolean; onControl: () => void }) {
   if (pp.control) {
+    const can = pp.linked ? "is controlling" : "can control";
     const how = pp.linked
       ? "Move a slide in either program and both follow."
-      : pp.connected
-        ? "It's on something that isn't a song from this service, so it's left alone."
-        : "It isn't answering just now, so it's left alone.";
+      : `Waiting: ${pp.connected ? "this isn't one of the service's songs, or it isn't in ProPresenter's playlist." : "it isn't answering."}${pp.showing ? " The clicker and arrow keys still move it." : ""}`;
     const stop = (e: MouseEvent<HTMLButtonElement>) => {
       // A clicker's Space would press it again.
       e.currentTarget.blur();
@@ -64,7 +63,7 @@ export function ProPresenterNotice({ pp, aiMoves, onControl }: { pp: ProPresente
       <div role="alert" className="flex items-center gap-4 bg-red-600 px-4 py-3 text-white" data-testid="pp-ai">
         <TriangleAlert className="size-8 shrink-0" />
         <div className="min-w-0 flex-1">
-          <p className="text-lg font-bold leading-tight">The AI is controlling ProPresenter's slides</p>
+          <p className="text-lg font-bold leading-tight">The AI {can} ProPresenter's slides</p>
           <p className="text-sm">
             {pp.showing ? "ProPresenter is on the projector. " : ""}
             {how}
@@ -78,9 +77,9 @@ export function ProPresenterNotice({ pp, aiMoves, onControl }: { pp: ProPresente
           className="shrink-0 bg-white font-semibold text-red-700 hover:bg-white/90"
           onClick={(e) => {
             e.currentTarget.blur();
-            void setAiMode("assist").catch((err) => console.error("stopping the AI failed:", err));
+            void setAiMode("off").catch((err) => console.error("stopping the AI failed:", err));
           }}
-          title="The AI only suggests slides from here on"
+          title="Turn the AI off"
         >
           Stop the AI
         </Button>
@@ -89,7 +88,7 @@ export function ProPresenterNotice({ pp, aiMoves, onControl }: { pp: ProPresente
       <div role="status" className="flex items-center gap-3 bg-amber-400 px-4 py-2 text-zinc-950" data-testid="pp-control">
         <ArrowLeftRight className="size-5 shrink-0" />
         <p className="min-w-0 flex-1 text-sm">
-          <span className="font-bold">Church Slides is controlling ProPresenter's slides.</span>{" "}
+          <span className="font-bold">Church Slides {can} ProPresenter's slides.</span>{" "}
           {pp.showing ? "ProPresenter is on the projector. " : ""}
           {how}
         </p>

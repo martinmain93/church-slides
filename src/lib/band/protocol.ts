@@ -48,7 +48,13 @@ export interface BandPosition extends Stamp {
   /** Anchors the position to a song even if the setlist was just reordered. */
   itemId: string | null;
   blankMode: BlankMode;
+  /** ProPresenter runs beside us: it has the projector and we follow
+   * ("following") or move it ("moving-its"); or we have it, and our moves
+   * reach ProPresenter too ("moving-both"). */
+  beside?: Beside;
 }
+
+export type Beside = "following" | "moving-its" | "moving-both";
 
 export type BandCommand =
   /** Move the projector to the blank slide that opens this song. */

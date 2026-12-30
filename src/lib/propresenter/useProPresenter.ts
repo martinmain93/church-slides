@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke, isInTauri } from "@/lib/invoke";
 import type { PresentationActions } from "@/lib/presentation/hook";
 import { setAudienceAside } from "@/lib/presentation/projection";
-import { cueOf, placeOf, sameWords, type Playlist } from "@/lib/propresenter/match";
+import { cueOf, placeOf, sameWords, saysLittle, type Playlist } from "@/lib/propresenter/match";
 import type { PresentationItem } from "@/lib/presentation/state";
 
 export const PROPRESENTER_STATE_EVENT = "propresenter://state";
@@ -30,12 +30,17 @@ const ECHO_MS = 2000;
 /** Reading its playlist reads every song in it, so not on every move. The
  * slide itself is checked again right before we go to it. */
 const PLAYLIST_MS = 60_000;
+/** It says which item is up a moment after it says the slide. */
+const SETTLE_MS = 200;
 
 /** What came of sending it to a slide (`propresenter_show`). */
 export type Shown =
   | { kind: "there" }
   /** It wasn't on the slide we thought: someone moved it, so we didn't. */
-  | { kind: "moved"; text: string | null }
+  | { kind: "moved"; text: string | null; next: string | null }
+  /** That slide has changed since we read the playlist, so we didn't go. */
+  | { kind: "stale" }
+  /** We asked, and it didn't come up. */
   | { kind: "missed" };
 
 export interface ProPresenterApi {
@@ -91,6 +96,9 @@ export function useProPresenter({
   const led = useRef<{ itemId: string; slideIdx: number } | null>(null);
   /** The words on its slide, as last reported. */
   const up = useRef<string | null>(null);
+  const upNext = useRef<string | null>(null);
+  /** How many times someone has moved it, to tell whether one did meanwhile. */
+  const reports = useRef(0);
   /** The slides we sent it to, which it'll report as if someone had moved. */
   const sent = useRef<{ text: string; at: number }[]>([]);
   const latest = useRef({ items, itemIdx, slideIdx, jumpTo, onChange, onError });
@@ -101,7 +109,10 @@ export function useProPresenter({
     showingRef.current = to;
     setShowing(to);
     latest.current.onChange(to);
-    setAudienceAside(to).catch((err) => {
+    setAudienceAside(to).then(() => {
+      // What the room sees now may have been up since before we looked.
+      if (to && showingRef.current && up.current !== null) heardRef.current(up.current, upNext.current, false);
+    }, (err) => {
       console.error("handing the projector over failed:", err);
       latest.current.onError(
         String(err).includes(NOTHING_BEHIND)
@@ -113,6 +124,7 @@ export function useProPresenter({
       if (to) swapRef.current(false);
     });
   }, []);
+  const heardRef = useRef<(text: string | null, next: string | null, first: boolean) => void>(() => undefined);
   const swapRef = useRef(swap);
   swapRef.current = swap;
 
@@ -123,15 +135,16 @@ export function useProPresenter({
     playlist.current = list && { list, at: Date.now() };
     return list;
   }, []);
-  const heardRef = useRef<(text: string | null, next: string | null, first: boolean) => void>(() => undefined);
   const setControl = useCallback((on: boolean) => {
     controlRef.current = on;
     setControlState(on);
+    // The last word is there: a move already on its way stops too.
+    void invoke("propresenter_control", { on }).catch(() => undefined);
     missed.current = 0;
     playlist.current = null;
     setLinked(false);
     // From the slide it's on: turning this on moves nothing over there.
-    if (on && up.current !== null) heardRef.current(up.current, null, false);
+    if (on && up.current !== null) heardRef.current(up.current, upNext.current, false);
   }, [setLinked]);
 
   // One at a time, and only the newest: a run of quick moves ends in the
@@ -144,6 +157,7 @@ export function useProPresenter({
       return;
     }
     sending.current = true;
+    let reread = false;
     try {
       do {
         again.current = false;
@@ -168,17 +182,35 @@ export function useProPresenter({
         if (!list || !cue) continue;
         const expect = [...new Set([...(up.current === null ? [] : [up.current]), ...sent.current.map((s) => s.text)])];
         sent.current.push({ text: cue.text, at: Date.now() });
-        const shown = await invoke<Shown>("propresenter_show", { playlist: list.id, ...cue, expect });
+        // Words can't tell a song's blank from somebody's picture; the item can.
+        const within = up.current !== null && saysLittle(up.current) ? (list.at?.[0] ?? null) : null;
+        const before = reports.current;
+        const shown = await invoke<Shown>("propresenter_show", { playlist: list.id, ...cue, expect, within });
+        if (!controlRef.current) continue;
         if (shown.kind === "moved") {
           // Whoever is at ProPresenter wins, and ours goes there.
           again.current = false;
           sent.current = [];
-          heardRef.current(shown.text, null, false);
+          if (shown.text !== null && saysLittle(shown.text)) setLinked(false);
+          heardRef.current(shown.text, shown.next, false);
           continue;
         }
-        up.current = shown.kind === "there" ? cue.text : null;
-        if (shown.kind === "there") missed.current = 0;
-        else {
+        if (shown.kind === "stale") {
+          sent.current.pop();
+          if (!reread) {
+            reread = true;
+            playlist.current = null;
+            again.current = true;
+            continue;
+          }
+        }
+        // Someone moved it meanwhile, and that's already been heard.
+        if (reports.current !== before) continue;
+        if (shown.kind === "there") {
+          up.current = cue.text;
+          list.at = [cue.item, cue.slide];
+          missed.current = 0;
+        } else {
           playlist.current = null;
           if (++missed.current >= 2 && controlRef.current) {
             setControl(false);
@@ -191,7 +223,7 @@ export function useProPresenter({
     } finally {
       sending.current = false;
     }
-  }, [readPlaylist, setControl]);
+  }, [readPlaylist, setControl, setLinked]);
 
   useEffect(() => {
     if (linked) void send();
@@ -209,27 +241,48 @@ export function useProPresenter({
       return;
     }
     up.current = text;
-    // A blank slide inside a song says nothing either way.
-    if (text !== null && !text.trim()) return;
+    upNext.current = next;
+    reports.current++;
     const { items, itemIdx, slideIdx, jumpTo } = latest.current;
     const here = items[itemIdx]?.kind === "song" ? items[itemIdx].slides[slideIdx]?.lyrics ?? "" : "";
     const same = text !== null && sameWords(text, here);
     const place = text === null ? null : same ? { itemIdx, slideIdx } : placeOf(text, items, { itemIdx, slideIdx }, next ?? "");
     const was = linkedRef.current;
-    if (!place) setLinked(false);
+    if (text !== null && saysLittle(text)) {
+      // A blank inside the song, or somebody's picture: the item tells.
+      const at = playlist.current?.list.at?.[0];
+      if (was) {
+        setTimeout(() => {
+          if (up.current !== text || !linkedRef.current) return;
+          invoke<number | null>("propresenter_item")
+            .catch(() => null)
+            .then((item) => {
+              if (up.current === text && linkedRef.current && (item === null || item !== at)) setLinked(false);
+            });
+        }, SETTLE_MS);
+      }
+    } else if (!place) setLinked(false);
     else if (!was && controlRef.current) {
       // Only if it's in a playlist can we move it: a song opened from
       // ProPresenter's library leads us, and can't be led.
       readPlaylist()
         .then((list) => {
-          if (controlRef.current && up.current === text && list && cueOf(text!, list)) setLinked(true);
+          const cue = list && cueOf(text!, list, next ?? "");
+          if (!cue || !controlRef.current || up.current !== text) return;
+          list.at = [cue.item, cue.slide];
+          setLinked(true);
         })
         .catch(() => undefined);
+    } else if (was && playlist.current) {
+      // Of a part sung again, which time it's on.
+      const { list } = playlist.current;
+      const cue = cueOf(text!, list, next ?? "");
+      if (cue) list.at = [cue.item, cue.slide];
     }
     if (!place || same) return;
     // Up since before we were listening: nobody has moved it, so the slide the
     // room is looking at stays.
-    if (first && !was && !showingRef.current) return;
+    if (first && !controlRef.current && !showingRef.current) return;
     led.current = { itemId: items[place.itemIdx]!.itemId, slideIdx: place.slideIdx };
     jumpTo(place.itemIdx, place.slideIdx);
   }, [setLinked, readPlaylist]);
@@ -249,7 +302,10 @@ export function useProPresenter({
             setLinked(false);
           }
           // Another copy of it, opened later, is somebody's to hand over anew.
-          if (!payload.running && controlRef.current) setControl(false);
+          if (!payload.running && controlRef.current) {
+            setControl(false);
+            latest.current.onError("ProPresenter closed, so Church Slides has stopped controlling its slides.");
+          }
           // It closed: the room would be left with the computer's desktop.
           if (!payload.running) swapRef.current(false);
         }),
@@ -282,10 +338,12 @@ export function useProPresenter({
  * projector and we control it, its next and previous slide and nothing else. It may be on
  * something we haven't got.
  */
-export function useKeysFor(ours: PresentationActions, its: boolean, move: (next: boolean) => void): PresentationActions {
+export function useKeysFor(ours: PresentationActions, showing: boolean, its: boolean, move: (next: boolean) => void): PresentationActions {
   return useMemo(() => {
-    if (!its) return ours;
     const nothing = () => undefined;
+    // Nothing of ours is on the projector to blank: it would wait, and black
+    // out the room on the way back.
+    if (!its) return showing ? { ...ours, toggleBlank: nothing } : ours;
     return {
       ...ours,
       nextSlide: () => move(true),
@@ -295,5 +353,5 @@ export function useKeysFor(ours: PresentationActions, its: boolean, move: (next:
       jumpTo: nothing,
       toggleBlank: nothing,
     };
-  }, [ours, its, move]);
+  }, [ours, showing, its, move]);
 }

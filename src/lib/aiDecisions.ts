@@ -207,21 +207,34 @@ export function useChosenAiMode(initialMode: AIStatusEvent["mode"]): AIStatusEve
   return useModeFrom(chosenMode, initialMode);
 }
 
-/** Switch the AI off while `paused`, and back to what it was after: listening
- * for nothing, it would still work this computer hard. A mode the person picks
- * meanwhile stands. */
-export function usePausedAi(paused: boolean, mode: AIStatusEvent["mode"]): void {
-  const now = useRef(mode);
-  now.current = mode;
+/** Switch the AI off while `paused`, and back to what the person had chosen
+ * after: listening for nothing, it would still work this computer hard. A mode
+ * they pick meanwhile stands. */
+export function usePausedAi(paused: boolean, chosen: AIStatusEvent["mode"]): void {
+  const now = useRef(chosen);
+  now.current = chosen;
   useEffect(() => {
     const before = now.current;
     if (!paused || before === "off") return;
-    const set = (to: AIStatusEvent["mode"]) =>
-      setAiMode(to).catch((err) => console.warn("pausing the AI failed:", err));
-    const off = set("off");
+    let over = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let off: Promise<boolean>;
+    // Refused until the session has started: the service may be seconds old.
+    const pause = () => {
+      off = setAiMode("off").then(
+        () => true,
+        () => {
+          if (!over) timer = setTimeout(pause, 2000);
+          return false;
+        },
+      );
+    };
+    pause();
     return () => {
-      void off.then(() => {
-        if (now.current === "off") void set(before);
+      over = true;
+      clearTimeout(timer);
+      void off.then((done) => {
+        if (done && now.current === "off") setAiMode(before).catch((err) => console.warn("the AI stayed off:", err));
       });
     };
   }, [paused]);

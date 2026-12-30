@@ -133,6 +133,8 @@ export interface PresentationSessionApi {
   recording: RecordingSessionApi;
   /** The AI mode to show/reason about live — see `useLiveAiMode`. */
   liveAiMode: AIMode;
+  /** The one the person chose, even while a slow computer only assists. */
+  chosenAiMode: AIMode;
   displayMode: DisplayMode;
   /** What a continuous display should follow. Always set, in either mode, so
    * switching to continuous mid-song starts from the current slide. */
@@ -710,7 +712,7 @@ export function usePresentationSession(
     if (changed) tally.slideShown(itemIdx, first ? null : source);
   }, [recording, itemIdx, slideIdx, picks, moves, tally, asBefore]);
 
-  return { recording, liveAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands };
+  return { recording, liveAiMode, chosenAiMode: restartAiMode, displayMode, flowAnchor, maybeBySong, personMoved, lastMove, lastMoveAt, voiceStands };
 }
 
 /**
