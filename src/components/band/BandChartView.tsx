@@ -62,7 +62,7 @@ export interface BandChartProps {
   strip?: { onGo: (itemId: string) => void; onAsk?: () => void; failed?: boolean; confirmMidSong?: boolean; onAllSongs?: () => void };
   /** The leader's screen: always the chart to tap a slide on. */
   leader?: boolean;
-  /** A connection notice: over everything, for as long as it's true. */
+  /** A connection notice: on a still chart it stays with the controls gone. */
   notice?: ReactNode;
   /** Above the header (the way back, Follow live). */
   above?: ReactNode;
@@ -275,10 +275,11 @@ export function BandChartView({
           badge={status && status !== "live" ? statusDot(status) : badge}
           log={glide?.log}
           controls={
-            <div className="border-b border-border">
+            // Only what's under the header scrolls: the key's menu hangs from it.
+            <div className="flex min-h-0 flex-col border-b border-border">
               {controls(null)}
               {!live && (songInfo || afterSong) && (
-                <div className="px-4 pb-3 pt-2 empty:hidden [&>*]:mx-0">
+                <div className="min-h-0 overflow-y-auto px-4 pb-3 pt-2 empty:hidden [&>*]:mx-0">
                   {songInfo?.(song, true)}
                   {afterSong}
                 </div>
@@ -301,8 +302,12 @@ export function BandChartView({
       onClickCapture={ignoreSlip}
       style={{ fontSize: "16px" }}
     >
-      {notice}
-      {controls(banner)}
+      {controls(
+        <>
+          {banner}
+          {notice}
+        </>,
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
         {keyChip}
         <main

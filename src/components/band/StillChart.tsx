@@ -198,12 +198,17 @@ export function StillChart({
   // By the page, not the line: turned by hand, it stays until the next part.
   const wanted = goalPage === null || !following ? null : `${song.itemId}:${goalAt}:${goalPage}`;
   const went = useRef<string | null>(null);
+  /** The part being sung when the page was turned away from it by hand: a new
+   * text size, or the screen turned, may put it on another page. */
+  const handAt = useRef<number | null>(null);
   useEffect(() => {
     // Still being measured: neither a new place nor an old one.
     if (!fit || went.current === wanted) return;
     went.current = wanted;
+    if (wanted !== null && handAt.current === goalAt) return;
+    handAt.current = null;
     if (wanted !== null) setPlace({ itemId: song.itemId, part: goalPart!, line: goalLine });
-  }, [fit, wanted, song.itemId, goalPart, goalLine]);
+  }, [fit, wanted, song.itemId, goalAt, goalPart, goalLine]);
   const reached = !following && marked && goalPage !== null && goalPage === page;
   useEffect(() => {
     if (reached) onReached?.();
@@ -215,6 +220,7 @@ export function StillChart({
     log?.({ type: "page", page: page + by, by: "hand" });
     const to = pages[page + by]?.[0]?.[0];
     if (to) {
+      handAt.current = page + by === goalPage ? null : goalAt;
       setPlace({ itemId: song.itemId, part: to.part, line: to.from });
       onHand?.();
       return;
@@ -379,7 +385,7 @@ export function StillChart({
       {children}
       <div
         ref={overlay}
-        className={`absolute inset-x-0 top-0 z-20 max-h-full overflow-y-auto bg-background transition-opacity duration-150 ${shown ? "" : "pointer-events-none opacity-0"}`}
+        className={`absolute inset-x-0 top-0 z-20 flex max-h-full flex-col bg-background transition-opacity duration-150 ${shown ? "" : "pointer-events-none opacity-0"}`}
         data-testid="chart-controls"
         data-shown={shown || undefined}
         // By a keyboard, not put there for one (the key chip, once answered).
@@ -394,7 +400,7 @@ export function StillChart({
           setShown(true);
           touch();
         }}
-        onScroll={touch}
+        onScrollCapture={touch}
         onClickCapture={(e) => {
           if (e.detail > 0 && steadyNow() - shownAt.current < APPEAR_MS) {
             e.preventDefault();
@@ -455,9 +461,11 @@ function Part({ part, from, to, showChords, singing = false }: { part: StillPart
  * song on one page already, only under it. */
 function reachOf(fit: Fit, scale: number, height: number): ScaleReach {
   const larger = fit.size / SMALLEST;
+  // As large as this scale allows: the next one up shows at once.
+  const capped = fit.size > largestAt(height) * scale - 0.5;
   const smaller = fit.size / largestAt(height);
   return {
-    larger: larger < LARGEST_SCALE ? Math.max(scale, larger) : scale,
+    larger: !capped && larger < LARGEST_SCALE ? Math.max(scale, larger) : scale,
     smaller: fit.pages.length === 1 && smaller > SMALLEST_SCALE ? Math.min(scale, smaller) : scale,
   };
 }

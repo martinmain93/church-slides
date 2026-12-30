@@ -3,7 +3,8 @@
 Status: **story 2 built (approved 2026-12-29); story 1 not approved yet**.
 Two stories, from a church that runs ProPresenter for announcements and the
 sermon and Church Slides for the songs. ProPresenter's text has been
-[checked on a Mac](#the-check-2026-12-30); its picture on a projector hasn't.
+[checked on a Mac](#the-check-2026-12-30), and so has sharing a projector with
+it.
 
 ## What goes wrong on a Sunday
 
@@ -71,8 +72,8 @@ button turns ProPresenter's own audience screens on and off instead.
 
 ### The check (2026-12-30)
 
-ProPresenter 22 on an M1 Mac, signed out, with its three sample hymns and its
-audience screens off.
+ProPresenter 22 on an M1 Mac, signed out, with its three sample hymns. A
+1920×1080 monitor stood in for the projector.
 
 | Question | Result |
 | --- | --- |
@@ -80,7 +81,8 @@ audience screens off.
 | Does a click in ProPresenter arrive, not only our own commands? | **Yes** (two clicks tried) |
 | Can a repeat be told from the first time? | **Yes.** `slide_index` gives the place in the order (5 of 5), though the words are the same |
 | Does the text find the song when slides are split differently? | **Yes, mostly**; see below |
-| Does our window step aside cleanly? | **Not tried.** It needs a second display, or this one covered for a moment |
+| Does our window cover ProPresenter's? | **Yes**, as it is today |
+| Does it step aside cleanly? | **Not as it is today. Yes with another kind of window**; see below |
 | Windows | **Not tried** |
 
 **Matching.** A trial script, not app code: 25 made-up services of five songs
@@ -106,10 +108,16 @@ Real sermon text wasn't tried.
   (`networkPort`). Where Windows keeps it isn't known.
 - **It closing.** The connection drops at once, and works again within seconds
   of ProPresenter reopening. We only have to keep trying.
-- **Our own window.** On a Mac the projector window uses the system's full
-  screen, which gives it a desktop of its own. Leaving that slides the whole
-  desktop across, so stepping aside probably needs a plain window that covers
-  the screen instead. That's the first thing to try with two displays.
+- **Our own window, on a Mac.** The projector window uses the system's full
+  screen, which gives it a desktop of its own. Filmed on the monitor, leaving it
+  slid our title bar across the room's screen for about half a second, and
+  coming back flashed a white panel. A trial window with no frame, one level
+  above ProPresenter's (its output is at 1000, over every ordinary window),
+  covered it and uncovered it with no half-drawn frame, twice each way. So the
+  projector window has to become that kind, which changes every service, with
+  ProPresenter or without: it needs its own testing (moving it between
+  displays, the display being unplugged, F for full screen).
+- **The clicker** while ProPresenter shows wasn't tried.
 
 ### The other way: do everything here
 
@@ -196,6 +204,5 @@ where in the song you are, to make up for it.
 4. **Story 2 is approved**, and practice in the web app gets the same chart:
    there, Listen marks the part and turns the page instead of scrolling.
 
-Story 1 isn't approved yet. The text half of
-[the check](#the-check-2026-12-30) passed on a Mac. What's left is seeing the
-two programs share a projector, and Windows.
+Story 1 isn't approved yet. [The check](#the-check-2026-12-30) passed on a Mac,
+if our projector window changes. Windows hasn't been tried.

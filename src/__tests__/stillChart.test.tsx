@@ -214,6 +214,18 @@ describe("on a tablet", () => {
     expect(JSON.parse(localStorage.getItem("t")!).scale).toBeLessThan(1);
   });
 
+  it("makes a short song's text one step larger, not twice the size for every song", () => {
+    render(show({ slideIdx: 1 }));
+    fireEvent.click(screen.getByLabelText("Display settings"));
+    fireEvent.click(screen.getByLabelText("Larger text"));
+    expect(JSON.parse(localStorage.getItem("t")!).scale).toBe(1.1);
+  });
+
+  it("doesn't clip the key's menu, which hangs below the controls", () => {
+    render(show({ slideIdx: 1 }));
+    expect(screen.getByTestId("chart-controls").className).not.toMatch(/overflow/);
+  });
+
   it("offers the way back to the song being sung", () => {
     render(show({ slideIdx: 1 }));
     fireEvent.click(screen.getByTestId("turn-right"));
