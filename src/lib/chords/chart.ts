@@ -334,7 +334,7 @@ function locateReworded(stream: StreamWord[], target: string[], hint: number): n
     if (!starts.has(stream[at]!.word)) continue;
     const run = commonRun(probe, stream.slice(at, windowEnd(at, n)));
     const score = run.length;
-    const span = run.at(-1)![1] - run[0]![1];
+    const span = run[run.length - 1]![1] - run[0]![1];
     const closer = () => Math.abs(at - hint) < Math.abs(best!.at - hint);
     if (!best || score > best.score || (score === best.score && (span < best.span || (span === best.span && closer())))) {
       best = { at, score, span };
@@ -440,7 +440,7 @@ export function alignRewordedSlides(chart: ChordChart, slides: { lyrics: string 
         );
         if (same.length === 0) return row.map(() => null);
         const line = same.reduce((a, b) => (Math.abs(b[0]! - near) < Math.abs(a[0]! - near) ? b : a));
-        near = line.at(-1)! + 1;
+        near = line[line.length - 1]! + 1;
         return line;
       });
     }

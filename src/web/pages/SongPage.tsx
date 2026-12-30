@@ -102,6 +102,9 @@ export function SongPage({
       keyNote={song && tried[song.itemId] !== undefined ? "just for you" : "try another, just for you"}
       glide={listen.state === "off" ? undefined : listen}
       playedShift={listen.playedShift}
+      keepControls={listen.state === "starting" || listen.state === "reconnecting" || listen.problem !== null}
+      banner={live}
+      badge={listen.recorded ? "Recorded" : undefined}
       strip={from && songs.length > 1 ? { onGo: goTo } : undefined}
       above={
         <>
@@ -126,10 +129,9 @@ export function SongPage({
               </a>
             )}
           </div>
-          {live}
         </>
       }
-      songInfo={(s) => <SongFacts song={s} serviceTranspose={set.songs.find((o) => o.itemId === s.itemId)?.transpose ?? 0} inService={!!from} />}
+      songInfo={(s, still) => <SongFacts song={s} withOrder={!still} serviceTranspose={set.songs.find((o) => o.itemId === s.itemId)?.transpose ?? 0} inService={!!from} />}
       afterSong={song && !from ? <FitsNext song={song} /> : undefined}
       empty={songs.length === 0 ? <Empty>No songs in this service yet.</Empty> : undefined}
     />
@@ -204,12 +206,12 @@ function ListenButton({ listen }: { listen: Listen }) {
 }
 
 /** Above the chart while practising: the order it's sung in, and its credits. */
-function SongFacts({ song, serviceTranspose: moved, inService }: { song: BandSong; serviceTranspose: number; inService: boolean }) {
+function SongFacts({ song, withOrder, serviceTranspose: moved, inService }: { song: BandSong; withOrder: boolean; serviceTranspose: number; inService: boolean }) {
   const written = song.chart?.key ?? null;
   const serviceKey = written && inService && moved !== 0 ? transposeKey(written, moved) : null;
   // Each section once per run of slides: "Verse 1 · Chorus · Verse 2 · Chorus".
   const runs = song.slides.filter((s, i) => i === 0 || !sameSection(s.section, song.slides[i - 1]!.section));
-  const order = runs
+  const order = withOrder && runs
     .map((s) => sectionLabel(s.section))
     .map((l) => l.charAt(0).toUpperCase() + l.slice(1))
     .join(" · ");
@@ -219,6 +221,7 @@ function SongFacts({ song, serviceTranspose: moved, inService }: { song: BandSon
     song.chart?.tempo ? `${song.chart.tempo} bpm` : null,
     song.chart?.time ?? null,
   ].filter(Boolean);
+  if (!serviceKey && !order && facts.length === 0 && !song.credits?.copyright) return null;
   return (
     <div className="mb-3 max-w-3xl space-y-0.5 px-[13px] text-[0.875em] text-muted-foreground" data-testid="song-facts">
       {serviceKey && (

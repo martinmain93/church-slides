@@ -10,6 +10,7 @@ refuses to release a version that has no entry here.
 
 ## Unreleased
 
+- Changed: **on a tablet or larger, the band's chart stands still.** The whole song shows in columns, as large as fits, with the order along the top and each part written once. The part being sung is marked, and the page turns only when it has to. Tap the middle for the controls, and swipe, or tap an edge, to turn the page or change song; page-turner pedals work too. Practising in the web app looks the same. Phones and the leader's screen haven't changed.
 - New: **swipe between songs, and pinch the words larger or smaller,** on a phone or tablet. When you practise a service in the web app, or on an iPhone or iPad, swipe left for the next song and right for the one before. Two fingers change the text size, on band screens too, and your device remembers it.
 - Changed: **Aa** sizes the song's words and chords, and leaves the title and the row of songs above them alone.
 - Changed: **a simpler look, the same everywhere:** the app, the web app, the website and the help. One typeface, fewer sizes and colours, and yellow for the thing to press or the thing picked. What the projector shows is as it was. On the web, choose light or dark in one place and the rest follow.

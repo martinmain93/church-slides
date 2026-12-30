@@ -10,9 +10,12 @@
  *   may try another key, just for you. The web app feeds it from the library.
  *
  * Text size, chords on or off and a capo are this device's, in both.
+ *
+ * On a tablet or larger the chart stands still, in columns (`StillChart`), and
+ * these controls show on a tap. A phone, and the leader's screen, scroll.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Monitor, MonitorOff } from "lucide-react";
 
 import { KeyMenu, ReadingControls, useDevicePrefs } from "@/components/band/ChartControls";
@@ -20,9 +23,11 @@ import { KeyBadge } from "@/components/KeyBadge";
 import { KeyChip } from "@/components/band/KeyChip";
 import { DOUBLE_TAP_MS, useConfirmTap } from "@/components/band/LeaderSheets";
 import { SongChart } from "@/components/band/SongChart";
-import { useChartGestures } from "@/lib/band/chartGestures";
+import { StillChart, useLargeScreen, useSungSlide } from "@/components/band/StillChart";
+import { useChartGestures, type ScaleReach } from "@/lib/band/chartGestures";
 import { glideScrollLeft } from "@/lib/band/glide";
 import type { BandSong } from "@/lib/band/protocol";
+import { stillSong } from "@/lib/band/stillChart";
 import type { ConnectionStatus, Picked } from "@/lib/band/useBandConnection";
 import { chartHasChords, displayKey } from "@/lib/chords/chart";
 import { useGlide, type Glide } from "@/lib/practice/useGlide";
@@ -55,16 +60,27 @@ export interface BandChartProps {
   /** The strip of the service's songs, to move between them. Live, the
    * leader's: a tap mid-song asks again before leaving. */
   strip?: { onGo: (itemId: string) => void; onAsk?: () => void; failed?: boolean; confirmMidSong?: boolean; onAllSongs?: () => void };
-  /** Above the header (a connection notice, Follow live). */
+  /** The leader's screen: always the chart to tap a slide on. */
+  leader?: boolean;
+  /** A connection notice: on a still chart it stays with the controls gone. */
+  notice?: ReactNode;
+  /** Above the header (the way back, Follow live). */
   above?: ReactNode;
+  /** Under that, or on a still chart always in sight (Live now: Follow). */
+  banner?: ReactNode;
+  /** On a still chart: a word that has to stay in sight with the controls gone. */
+  badge?: ReactNode;
+  /** Something above needs an answer: on a still chart, it doesn't hide. */
+  keepControls?: boolean;
   /** Under the header (the leader's set and library sheets). */
   afterHeader?: ReactNode;
   /** In the settings panel, after text size and chords. */
   settingsExtra?: ReactNode;
   /** Before the song strip (the leader's PIN). */
   beforeStrip?: ReactNode;
-  /** Practice: what to show above a song's chart (its order, its credits). */
-  songInfo?: (song: BandSong) => ReactNode;
+  /** Practice: what to show above a song's chart (its order, its credits).
+   * `still`: the order is on the page already. */
+  songInfo?: (song: BandSong, still: boolean) => ReactNode;
   /** Practice: what to show after a song's last line. */
   afterSong?: ReactNode;
   /** Practice: glide with the singing. */
@@ -93,7 +109,12 @@ export function BandChartView({
   onPickSlide,
   picked = null,
   strip,
+  leader = false,
+  notice,
   above,
+  keepControls = false,
+  banner,
+  badge,
   afterHeader,
   settingsExtra,
   beforeStrip,
@@ -111,17 +132,36 @@ export function BandChartView({
   const [answeredKeys, setAnsweredKeys] = useState<Record<string, readonly number[]>>({});
   const live = slideIdx !== undefined;
   const answered = (itemId: string, key: number) => setAnsweredKeys((a) => ({ ...a, [itemId]: [...(a[itemId] ?? []), key] }));
-  const song: BandSong | undefined = songIdx >= 0 ? songs[songIdx] : undefined;
-  const nextSong = songIdx >= 0 ? songs[songIdx + 1] : undefined;
+  const large = useLargeScreen();
+  const still = large && !leader && !empty;
+  // Live, on a still chart: another song, turned to by hand while the service
+  // is on this one. The service moving on brings it back.
+  const [turnedTo, setTurnedTo] = useState<string | null>(null);
+  const onSong: BandSong | undefined = songIdx >= 0 ? songs[songIdx] : undefined;
+  const livePart = useMemo(
+    () => (still && live && onSong ? (stillSong(onSong, false).slides[slideIdx]?.at ?? null) : null),
+    [still, live, onSong, slideIdx],
+  );
+  const liveId = live ? onSong?.itemId : undefined;
+  useEffect(() => setTurnedTo(null), [liveId, livePart, still]);
+  const turnedIdx = still && live && turnedTo !== null ? songs.findIndex((s) => s.itemId === turnedTo) : -1;
+  const shownIdx = turnedIdx >= 0 ? turnedIdx : songIdx;
+  const away = shownIdx !== songIdx;
+  const song: BandSong | undefined = shownIdx >= 0 ? songs[shownIdx] : undefined;
+  const nextSong = shownIdx >= 0 ? songs[shownIdx + 1] : undefined;
   const main = useRef<HTMLElement | null>(null);
-  useGlide(main, glide);
-  // Live, the service says which song it is: only a practice swipes between them.
+  const reach = useRef<ScaleReach | null>(null);
+  useGlide(main, still ? undefined : glide);
+  const sung = useSungSlide(still && !live ? song : undefined, glide);
+  // The scrolling chart's; a still one has its own. Live, the service says
+  // which song it is: only a practice swipes between them.
   useChartGestures(main, {
     scale: prefs.scale,
     onScale: (scale) => setPrefs({ scale }),
     gliding: glide?.following ?? false,
     at: slideIdx,
     onSwipe: !live && strip ? (by) => songs[songIdx + by] && strip.onGo(songs[songIdx + by]!.itemId) : undefined,
+    layout: still && song !== undefined,
   });
   // Practice: another song opens at its top, not as far down as the last one.
   const songKey = live ? undefined : song?.itemId;
@@ -135,15 +175,12 @@ export function BandChartView({
   const room = Boolean(glide) || (songKey !== undefined && roomFor === songKey);
   const midSong = Boolean(song && live && slideIdx > 0 && slideIdx < song.slides.length - 1);
 
-  const ignoreSlip = useSlipGuard(live);
+  const ignoreSlip = useSlipGuard(live && !still);
 
-  return (
-    <div
-      className={`flex flex-col bg-background text-foreground ${className}`}
-      onClickCapture={ignoreSlip}
-      style={{ fontSize: "16px" }}
-    >
+  const controls = (underAbove: ReactNode) => (
+    <>
       {above}
+      {underAbove}
       <Header
         song={song}
         nextSong={nextSong}
@@ -169,7 +206,7 @@ export function BandChartView({
       {afterHeader}
       {showSettings && (
         <div className="flex flex-wrap items-center gap-3 border-b border-border bg-muted/40 px-4 py-3 text-sm">
-          <ReadingControls prefs={prefs} onChange={setPrefs} hasChords={!!song?.chart && chartHasChords(song.chart)} />
+          <ReadingControls prefs={prefs} reach={reach} onChange={setPrefs} hasChords={!!song?.chart && chartHasChords(song.chart)} />
           {settingsExtra}
         </div>
       )}
@@ -189,26 +226,97 @@ export function BandChartView({
           onAllSongs={strip.onAllSongs}
         />
       )}
+    </>
+  );
+  // before the chart, for a keyboard: it must not go through the song to reach it
+  const keyChip = glide && song && onTranspose && prefs.showChords && (
+    <KeyChip
+      key={song.itemId}
+      song={song}
+      played={playedShift}
+      capo={prefs.capo}
+      answered={answeredKeys[song.itemId] ?? []}
+      onAnswered={(k) => answered(song.itemId, k)}
+      onTranspose={onTranspose}
+    />
+  );
+
+  if (still && song) {
+    const goSong = live ? (itemId: string) => setTurnedTo(itemId === liveId ? null : itemId) : strip?.onGo;
+    return (
+      <div className={`flex flex-col bg-background text-foreground ${className}`} style={{ fontSize: "16px" }}>
+        {notice}
+        {banner}
+        <StillChart
+          song={song}
+          // What the player sees: the song's key, then back down by the capo.
+          shift={song.transpose - prefs.capo}
+          songKey={displayKey(song.chart, song.transpose)}
+          capo={prefs.capo}
+          showChords={prefs.showChords}
+          scale={prefs.scale}
+          onScale={(scale) => setPrefs({ scale })}
+          reach={reach}
+          slide={live ? (away ? null : slideIdx) : glide ? (sung?.slide ?? null) : null}
+          marked={live || (sung?.words ?? false)}
+          following={live || !glide || glide.following}
+          onHand={glide?.onHand}
+          onReached={glide?.onReached}
+          before={goSong && songs[shownIdx - 1]?.itemId}
+          after={goSong && nextSong?.itemId}
+          onSong={(itemId) => goSong?.(itemId)}
+          goBack={
+            away && onSong
+              ? { label: `Back to ${onSong.title}`, go: () => setTurnedTo(null) }
+              : glide?.onFollow && glide.track && !glide.following
+                ? { label: "Follow", go: glide.onFollow }
+                : undefined
+          }
+          badge={status && status !== "live" ? statusDot(status) : badge}
+          log={glide?.log}
+          controls={
+            // Only what's under the header scrolls: the key's menu hangs from it.
+            <div className="flex min-h-0 flex-col border-b border-border">
+              {controls(null)}
+              {!live && (songInfo || afterSong) && (
+                <div className="min-h-0 overflow-y-auto px-4 pb-3 pt-2 empty:hidden [&>*]:mx-0">
+                  {songInfo?.(song, true)}
+                  {afterSong}
+                </div>
+              )}
+            </div>
+          }
+          onControlsGone={() => setShowSettings(false)}
+          hold={keepControls || showSettings}
+        >
+          {keyChip}
+        </StillChart>
+        {footer}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`flex flex-col bg-background text-foreground ${className}`}
+      onClickCapture={ignoreSlip}
+      style={{ fontSize: "16px" }}
+    >
+      {controls(
+        <>
+          {banner}
+          {notice}
+        </>,
+      )}
       <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* before the chart, for a keyboard: it must not go through the song to reach it */}
-        {glide && song && onTranspose && prefs.showChords && (
-          <KeyChip
-            key={song.itemId}
-            song={song}
-            played={playedShift}
-            capo={prefs.capo}
-            answered={answeredKeys[song.itemId] ?? []}
-            onAnswered={(k) => answered(song.itemId, k)}
-            onTranspose={onTranspose}
-          />
-        )}
+        {keyChip}
         <main
           ref={main}
           // The sheet, not the title and songs above it: they'd fill a phone.
           style={{ fontSize: `${16 * prefs.scale}px` }}
           className={`min-h-0 flex-1 overflow-y-auto pt-3 ${live ? "px-4" : "px-1 sm:px-3"} ${glide ? "[overflow-anchor:none]" : ""} ${room ? "" : "pb-24"}`}
         >
-          {song && !empty && !live && songInfo?.(song)}
+          {song && !empty && !live && songInfo?.(song, false)}
           {song && !empty ? (
             <SongChart
               key={song.itemId}

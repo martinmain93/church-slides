@@ -85,6 +85,23 @@ const startService = async (page) => {
   await page.getByText("Stop presenting").waitFor();
 };
 
+/** A band screen, told what to show as the slides computer would tell it. */
+const bandScreen = async (page) => {
+  const { title, author, id, body_text } = songs.find((s) => s.id === "song_amazing_grace");
+  const slides = [{ section: { type: "other", number: 0 }, lyrics: "" }, ...body_text.split("\n\n").map((v, i) => ({ section: { type: "verse", number: i + 1 }, lyrics: v.replace(/^\[.*\]\n/, "") }))];
+  const song = { itemId: "item_0", songId: id, title, author, slides, chart, transpose: 0 };
+  await page.routeWebSocket(/\/ws$/, (ws) => ws.onMessage((m) => {
+    if (m === "ping") return ws.send("pong");
+    if (JSON.parse(m).type !== "hello") return;
+    ws.send(JSON.stringify({ type: "welcome", role: "band" }));
+    ws.send(JSON.stringify({ type: "setlist", data: { setlistId: "sunday", name: "Sunday morning", songs: [song], canAddSongs: false } }));
+    ws.send(JSON.stringify({ type: "position", data: { itemIdx: 0, slideIdx: 2, itemId: "item_0", blankMode: "none" } }));
+  }));
+  await page.goto(`${app}?window=band&bandPort=1`);
+  await page.getByRole("main").click();
+  await page.locator("[data-testid=chart-controls]:not([data-shown])").waitFor({ state: "attached" });
+};
+
 /** Each picture is named for its article; `to` puts one somewhere else. */
 const PICTURES = {
   homepage: {
@@ -95,6 +112,7 @@ const PICTURES = {
       for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
     },
   },
+  "band-and-leader-screens": { show: bandScreen },
   quickstart: {
     order: ["song_amazing_grace"],
     withChords: false, // As a new library is.

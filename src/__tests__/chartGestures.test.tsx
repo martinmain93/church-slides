@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { useGlide, type Glide } from "@/lib/practice/useGlide";
-import { pinchedScale, swiped, useChartGestures } from "@/lib/band/chartGestures";
+import { pinchedScale, swiped, useChartGestures, type ChartGestures } from "@/lib/band/chartGestures";
 
 afterEach(cleanup);
 
@@ -37,10 +37,10 @@ function touch(el: Element, type: string, at: [number, number][], lifted: [numbe
   return e;
 }
 
-function Chart(p: { onSwipe?: (by: 1 | -1) => void; onScale: (n: number) => void }) {
+function Chart(p: Partial<ChartGestures> & { onScale: (n: number) => void }) {
   const ref = useRef<HTMLElement | null>(null);
   useChartGestures(ref, { scale: 1, ...p });
-  return <main ref={ref} data-testid="chart" />;
+  return <main key={String(p.layout)} ref={ref} data-testid="chart" />;
 }
 
 test("one finger swipes, two size the text, and a pinch never ends as a swipe", () => {
@@ -98,4 +98,25 @@ test("one finger alone never stops the scroll", () => {
   const el = render(<Chart onScale={vi.fn()} />).getByTestId("chart");
   touch(el, "touchstart", [[300, 200]]);
   expect(touch(el, "touchmove", [[300, 100]]).defaultPrevented).toBe(false);
+});
+
+test("where sizes look the same, a pinch starts from the first that doesn't", () => {
+  const onScale = vi.fn();
+  const el = render(<Chart onScale={onScale} reach={{ smaller: 0.8, larger: 1.5 }} />).getByTestId("chart");
+  touch(el, "touchstart", [[300, 200], [200, 200]]);
+  touch(el, "touchmove", [[302, 200], [200, 200]]);
+  expect(onScale).not.toHaveBeenCalled(); // only resting
+  touch(el, "touchmove", [[310, 200], [200, 200]]);
+  expect(onScale).toHaveBeenLastCalledWith(1.65);
+  touch(el, "touchmove", [[290, 200], [200, 200]]);
+  expect(onScale).toHaveBeenLastCalledWith(0.7);
+});
+
+test("still hears touches when the layout changes under it", () => {
+  const onSwipe = vi.fn();
+  const { rerender, getByTestId } = render(<Chart onSwipe={onSwipe} onScale={vi.fn()} layout={false} />);
+  rerender(<Chart onSwipe={onSwipe} onScale={vi.fn()} layout />);
+  touch(getByTestId("chart"), "touchstart", [[300, 200]]);
+  touch(getByTestId("chart"), "touchend", [], [[150, 205]]);
+  expect(onSwipe).toHaveBeenCalledWith(1);
 });

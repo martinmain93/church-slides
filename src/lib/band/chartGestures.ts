@@ -19,18 +19,30 @@ const EDGE_PX = 24;
 /** The text sizes "Aa" goes between. */
 export const SMALLEST_SCALE = 0.7;
 export const LARGEST_SCALE = 2;
+/** Fingers resting on the glass aren't a pinch until they've moved this much. */
+const PINCH_MIN = 0.03;
 /** A pinch goes in steps, so the words don't wrap anew on every frame. */
 const SCALE_STEP = 0.05;
+
+/** On a chart that fits its text to the page, the sizes between these look the
+ * same: larger starts from one, smaller from the other. */
+export interface ScaleReach {
+  smaller: number;
+  larger: number;
+}
 
 export interface ChartGestures {
   /** 1: on to the next (the finger goes left). -1: back. Absent: nothing to go to. */
   onSwipe?: (by: 1 | -1) => void;
   scale: number;
   onScale: (scale: number) => void;
+  reach?: ScaleReach;
   /** Something else says where the page is: the singing, or (when this
    * changes) the slide that came up. The line under a pinch isn't held then. */
   gliding?: boolean;
   at?: number;
+  /** When this changes, `chart` is another element. */
+  layout?: unknown;
 }
 
 /** The text size a pinch asks for, from how far apart the fingers were and are. */
@@ -68,7 +80,7 @@ export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures:
     const el = chart.current;
     if (!el) return;
     let finger: { x: number; y: number; at: number } | null = null;
-    let pinch: { apart: number; scale: number } | null = null;
+    let pinch: { apart: number; scale: number; reach?: ScaleReach } | null = null;
 
     // Only fingers on the chart: a thumb may be holding the tablet by its edge.
     const fingers = (e: TouchEvent) => [...e.touches].filter((t) => el.contains(t.target as Node));
@@ -85,7 +97,7 @@ export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures:
       pinch = null;
       held.current = null;
       if (on.length !== 2) return;
-      pinch = { apart: apart(on), scale: latest.current.scale };
+      pinch = { apart: apart(on), scale: latest.current.scale, reach: latest.current.reach };
       if (latest.current.gliding) return;
       const [a, b] = [on[0]!, on[1]!];
       const under = document.elementFromPoint?.((a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
@@ -96,7 +108,10 @@ export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures:
       const on = fingers(e);
       if (!pinch || on.length !== 2) return;
       e.preventDefault(); // not the whole page's zoom, nor a scroll
-      const scale = pinchedScale(pinch.scale, pinch.apart, apart(on));
+      const now = apart(on);
+      const by = pinch.apart > 0 ? now / pinch.apart - 1 : 0;
+      const from = by > 0 ? pinch.reach?.larger : pinch.reach?.smaller;
+      const scale = from === undefined ? pinchedScale(pinch.scale, pinch.apart, now) : Math.abs(by) < PINCH_MIN ? pinch.scale : pinchedScale(from, pinch.apart, now);
       if (scale !== latest.current.scale) latest.current.onScale(scale);
     };
     const end = (e: TouchEvent) => {
@@ -137,5 +152,5 @@ export function useChartGestures(chart: RefObject<HTMLElement | null>, gestures:
       el.removeEventListener("touchcancel", cancel);
       el.removeEventListener("gesturestart", noZoom);
     };
-  }, [chart]);
+  }, [chart, gestures.layout]);
 }
