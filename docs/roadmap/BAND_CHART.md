@@ -103,7 +103,12 @@ Each step ships on its own; step 1 changes nothing anyone sees.
   from: `#/songs/{id}?from={service}&item={item}`, not a separate `/play`
   route. A song that's left the service opens on its own.
 - **Moving in practice:** the strip of the service's songs and a "Next:"
-  link in the header. No swiping.
+  link in the header. On a phone or tablet a swipe moves between a
+  practised service's songs, and a pinch sets the text size
+  (`src/lib/band/chartGestures.ts`, and `ChartGestures.swift` in the iPhone
+  app). Live, only the pinch: the service says which song it is. Nothing uses
+  two- or three-finger swipes: two fingers are the pinch, iPadOS and VoiceOver
+  have three, and nobody would find them.
 - **Live on the web** is its own page (`#/live`) under a "Following the
   service live" bar with "Back to practice". It doesn't return to practice
   by itself when the service ends: the member sees "Waiting for the service

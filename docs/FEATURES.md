@@ -120,7 +120,8 @@ computers present by hand.
   network.
 - **The web app** (preview, `app.churchslides.app`): an organization's songs
   with chords in the order they're sung (the band screen's chart, with a
-  capo; practise a whole service, and follow it live when it's on), the slides computer's song editor (words, chords, key, order,
+  capo; practise a whole service, swiping between its songs and pinching the
+  text larger, and follow it live when it's on), the slides computer's song editor (words, chords, key, order,
   credits), song file import, the team (roles, invites, band links) and
   service planning (dates, drag to reorder, Bible passages
   checked as they're typed, text slides, a song's key and order for one

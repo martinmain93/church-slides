@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 
 import { KeyBadge } from "@/components/KeyBadge";
+import { LARGEST_SCALE, SMALLEST_SCALE } from "@/lib/band/chartGestures";
 import { clampTranspose } from "@/lib/band/protocol";
 import { keyChoices, transposeKey } from "@/lib/chords/chord";
 import { cn } from "@/lib/utils";
@@ -69,10 +70,10 @@ export function ReadingControls({
     <>
       <span className="flex items-center gap-1.5">
         Text
-        <button type="button" className={btn} aria-label="Smaller text" onClick={() => onChange({ scale: Math.max(0.7, +(prefs.scale - 0.1).toFixed(1)) })}>
+        <button type="button" className={btn} aria-label="Smaller text" onClick={() => onChange({ scale: Math.max(SMALLEST_SCALE, +(prefs.scale - 0.1).toFixed(1)) })}>
           A−
         </button>
-        <button type="button" className={btn} aria-label="Larger text" onClick={() => onChange({ scale: Math.min(2, +(prefs.scale + 0.1).toFixed(1)) })}>
+        <button type="button" className={btn} aria-label="Larger text" onClick={() => onChange({ scale: Math.min(LARGEST_SCALE, +(prefs.scale + 0.1).toFixed(1)) })}>
           A+
         </button>
       </span>

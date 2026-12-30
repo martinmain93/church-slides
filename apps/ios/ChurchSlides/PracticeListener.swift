@@ -59,6 +59,8 @@ final class PracticeListener {
     @ObservationIgnored private var shown: ((PracticeSong) -> Int32?)?
     /// The song shown, and the slide the listener last heard.
     @ObservationIgnored private var place = (item: 0, slide: 0)
+    /// Moved by hand before the server was listening: it's told once it is.
+    @ObservationIgnored private var moved = false
     @ObservationIgnored private var mic: PracticeMic?
     @ObservationIgnored private var link: Link?
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -89,6 +91,8 @@ final class PracticeListener {
         place = (item, 0)
         problem = nil
         following = true
+        moved = false
+        readAt = nil
         paused = false
         tries = 0
         state = .starting
@@ -118,6 +122,22 @@ final class PracticeListener {
     func follow() {
         readAt = nil
         if !following { following = true }
+    }
+
+    /// Another song opened by hand: hear it from its start.
+    func here(itemId: String) {
+        guard on, let item = songs.firstIndex(where: { $0.itemId == itemId }), item != place.item else { return }
+        place = (item, 0)
+        track = nil
+        following = true
+        // What's still on its way about the last song doesn't bring it back.
+        readAt = .now
+        if state == .listening { sayWhere() } else { moved = true }
+    }
+
+    private func sayWhere() {
+        moved = false
+        link?.say(#"{"type":"here","item":\#(place.item),"slide":\#(place.slide)}"#)
     }
 
     /// The songs' words changed (an edit came in): begin again with them, from
@@ -294,14 +314,14 @@ final class PracticeListener {
             }
         } catch {
             if Task.isCancelled { return false }
-            if let why = link.closeReason == Self.moved ? "Listening moved to your other device." : Self.final[link.closeCode] { off(why); return false }
+            if let why = link.closeReason == Self.elsewhere ? "Listening moved to your other device." : Self.final[link.closeCode] { off(why); return false }
         }
         if self.link === link { self.link = nil }
         return !Task.isCancelled
     }
 
     /// The server's reason when this person's newer connection took the place.
-    private static let moved = "practising somewhere else"
+    private static let elsewhere = "practising somewhere else"
 
     /// Closes that trying again won't change.
     private static let final: [Int: String] = [
@@ -347,6 +367,7 @@ final class PracticeListener {
         case "listening":
             tries = 0
             state = .listening
+            if moved { sayWhere() }
         case "recorded":
             recorded = true
         case "at":
@@ -390,6 +411,8 @@ private final class Link {
 
     var closeCode: Int { ws.closeCode.rawValue }
     var closeReason: String? { ws.closeReason.map { String(decoding: $0, as: UTF8.self) } }
+
+    func say(_ message: String) { ws.send(.string(message)) { _ in } }
 
     func start(_ message: String) async throws { try await ws.send(.string(message)) }
 

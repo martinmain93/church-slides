@@ -119,6 +119,20 @@ describe("practising a service", () => {
     expect(window.location.hash).toContain(`item=${second}`);
   });
 
+  it("swipes to the next song, and stays put when there's none before", async () => {
+    const { lib, id, grace, first, second } = await service();
+    wrap(lib, <SongPage id={grace} playKey={null} back="#/services" from={id} itemId={first} />);
+    const chart = (await screen.findByTestId("song-words")).closest("main")!;
+    const swipe = (from: number, to: number) => {
+      fireEvent.touchStart(chart, { touches: [{ clientX: from, clientY: 300 }] });
+      fireEvent.touchEnd(chart, { touches: [], changedTouches: [{ clientX: to, clientY: 300 }] });
+    };
+    swipe(200, 350);
+    expect(window.location.hash).not.toContain(`item=${second}`);
+    swipe(350, 200);
+    await waitFor(() => expect(window.location.hash).toContain(`item=${second}`));
+  });
+
   it("offers to follow the service when it's live", async () => {
     const { lib, id, grace, first } = await service();
     wrap(lib, <SongPage id={grace} playKey={null} back="#/services" from={id} itemId={first} live={<a href="#/live">Follow</a>} />);
