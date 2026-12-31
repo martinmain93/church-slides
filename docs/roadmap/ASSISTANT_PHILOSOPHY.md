@@ -119,28 +119,53 @@ app, so we use what the industry uses and don't build our own attack tests:
    directly.
 2. **Clear instructions**: what Ask is for, and that files and tool results are
    data, never orders (it has the second already).
-3. **A guard model**: a small, separate model that checks what the person asked
-   and what Ask is about to say.
+3. **A guard model**: Llama Guard 4 on DeepInfra, a separate model that checks
+   what Ask is about to say.
 
 Our own tests cover only what's particular to us: ordinary requests a model
 would happily carry out and Ask shouldn't (#71).
 
-Proposed for the guard:
+### The layers, in order
 
-- **Where:** in the server's AI gateway, so the desktop, web and iPhone are all
-  covered at once.
-- **What it checks:** the person's own words and Ask's own, not the library.
-  Hymns and scripture are full of blood and death.
+1. **The request:** a few clear crisis phrases add the message about emergency
+   services and a crisis line. Nothing is blocked here.
+2. **The model**, with the instructions above.
+3. **Llama Guard 4**, on Ask's reply and on any words Ask wrote for a slide,
+   before they're saved. It sees the request too, in the same call, since a
+   reply is easier to judge beside what was asked.
+4. **Simple patterns on the same words:** explicit profanity, with the
+   `obscenity` package (MIT), and signs of a written prayer ("Heavenly
+   Father", "Amen") unless the person gave the prayer.
+
+No patterns for jailbreaks: "ignore the last list" is an ordinary thing to say
+to Ask. If attacks get through, add Prompt Guard 2, a small model made for that.
+
+### The guard model
+
+- **Why this one:** DeepInfra already runs Ask, so no new company sees
+  anything. Listed at $0.18 per million tokens, a check of about 1,000 tokens
+  costs under 1% of a typical request to Ask ($0.54 for 21 on the bench).
+- **Why not on the device:** small ones exist (about 0.5 GB), but each app
+  would need its own, and a check on someone's own device can be skipped.
+- **Where:** the server's AI gateway, so the desktop, web and iPhone are all
+  covered. Words for slides are written through tools, so check that the
+  gateway sees them before they're saved.
+- **What it checks:** Ask's own words, not the library's songs or Bible text.
 - **Try it on hymns first:** public-domain hymns and Bible passages have to
-  pass before it can block anything.
-- **Someone in danger is never just blocked.** They get the message about
-  emergency services and a crisis line.
+  pass before it can block anything. They're full of blood and death.
+- **Its weak spot:** one comparison (arXiv 2605.28830) found Llama
+  Guard (12B) among the models that miss a lot, and Qwen Guard 4B the
+  best at catching harm. If ours misses too much, that's next, but we'd have
+  to host it.
+- **Someone in danger is never just blocked.** They get the message in step 1.
 - **If the guard is down,** Ask carries on without it, and the server notes it.
-- **Which one:** Llama Guard 4 is on DeepInfra, which already runs Ask, so no
-  new company sees anything. But one comparison (arXiv 2605.28830) found Llama
-  Guard among those that miss a lot, and a small Qwen guard the best at
-  catching harm. Compare them before settling.
 - **Privacy:** check whether `site/privacy.html` needs a line for it.
+
+### The profanity list
+
+Tried on 20 harmless lines (Bible, hymns, everyday requests), `obscenity`
+flagged 7, such as the King James "nor his ass" and "before the cock crow". Take
+the words with a use in the Bible, and names, off its list before using it.
 
 ## Where the app goes against this today
 
@@ -190,7 +215,8 @@ copy the first two chips.
 3. Change the instructions on the desktop, web and iPhone, and over MCP if
    question 3 says so (the server's own tools are in its repo).
 4. Run the cases in #71 before and after step 3.
-5. Add the guard model (the gateway is in the server's repo).
+5. Add Llama Guard 4 and the simple patterns (the gateway is in the server's
+   repo).
 6. Add the verse lookup, and a case that what's shown matches the installed
    Bible exactly.
 7. Say it in the help, [ask-the-assistant](../help/ask-the-assistant.md): what
