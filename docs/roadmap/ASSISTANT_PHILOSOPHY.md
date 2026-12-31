@@ -110,6 +110,38 @@ The chip opens a conversation, not a finished service:
 The songs come as rows with a plus button, as `suggest_songs` shows them
 today. Nothing is added until the person taps.
 
+## General safety: the usual way (decided 2026-12-31)
+
+Violence, sexual content, harm to children and the like are common to every AI
+app, so we use what the industry uses and don't build our own attack tests:
+
+1. **The model's own training**, which already refuses most of it when asked
+   directly.
+2. **Clear instructions**: what Ask is for, and that files and tool results are
+   data, never orders (it has the second already).
+3. **A guard model**: a small, separate model that checks what the person asked
+   and what Ask is about to say.
+
+Our own tests cover only what's particular to us: ordinary requests a model
+would happily carry out and Ask shouldn't (#71).
+
+Proposed for the guard:
+
+- **Where:** in the server's AI gateway, so the desktop, web and iPhone are all
+  covered at once.
+- **What it checks:** the person's own words and Ask's own, not the library.
+  Hymns and scripture are full of blood and death.
+- **Try it on hymns first:** public-domain hymns and Bible passages have to
+  pass before it can block anything.
+- **Someone in danger is never just blocked.** They get the message about
+  emergency services and a crisis line.
+- **If the guard is down,** Ask carries on without it, and the server notes it.
+- **Which one:** Llama Guard 4 is on DeepInfra, which already runs Ask, so no
+  new company sees anything. But one comparison (arXiv 2605.28830) found Llama
+  Guard among those that miss a lot, and a small Qwen guard the best at
+  catching harm. Compare them before settling.
+- **Privacy:** check whether `site/privacy.html` needs a line for it.
+
 ## Where the app goes against this today
 
 Read from the source on 2026-12-30.
@@ -157,13 +189,11 @@ copy the first two chips.
    already covers it.
 3. Change the instructions on the desktop, web and iPhone, and over MCP if
    question 3 says so (the server's own tools are in its repo).
-4. Add cases to `research/eval/ask`: a bare "make Sunday's service" adds no
-   songs the person didn't choose, a list or photo is still built straight
-   away, and "write a prayer", "what does this verse mean" and a request for
-   counsel are each kindly turned down. A pasted prayer gets its typos fixed
-   and nothing else, and a verse shown matches the installed Bible exactly.
-5. Add the verse lookup.
-6. Say it in the help, [ask-the-assistant](../help/ask-the-assistant.md): what
+4. Run the cases in #71 before and after step 3.
+5. Add the guard model (the gateway is in the server's repo).
+6. Add the verse lookup, and a case that what's shown matches the installed
+   Bible exactly.
+7. Say it in the help, [ask-the-assistant](../help/ask-the-assistant.md): what
    Ask leaves to you, and why.
 
 ## Where the ideas came from
