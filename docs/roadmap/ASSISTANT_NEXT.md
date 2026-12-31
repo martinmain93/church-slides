@@ -1,5 +1,9 @@
 # Ask: what's next (agreed 2026-12-02)
 
+**Under review (2026-12-30):** Ask must not choose a whole set of songs, which
+two of section 7's chips do.
+[ASSISTANT_PHILOSOPHY](ASSISTANT_PHILOSOPHY.md) comes first where they differ.
+
 **Status (2026-12-14):** sections 1–3 built for the desktop and web apps:
 the kept thread, memory and undo per request. Threads and notes live **on
 each device only** (decided 2026-12-14), per person. Signing out keeps
