@@ -23,7 +23,7 @@ let token = "";
 const rows: Record<string, unknown>[] = [];
 
 interface Song { id: string; title: string; body_text: string; slide_order: string | null; author: string }
-interface Item { title: string | null; song_key: string | null; kind: string }
+interface Item { title: string | null; song_key: string | null; kind: string; slides: string | null }
 interface Result {
   text: string;
   steps: Step[];
@@ -91,7 +91,7 @@ async function run(name: string, asks: string[], opts: { attached?: Attached; an
   return {
     text, steps, plan, offered, asked, calls: tools.calls, songs,
     song: (t) => songs.find((s) => s.title === t),
-    items: (s) => sql(db, `select s.title, i.song_key, i.kind from setlist_items i join setlists l on l.id=i.setlist_id left join songs s on s.id=i.song_id where l.name='${s}' order by i.position`) as unknown as Item[],
+    items: (s) => sql(db, `select s.title, i.song_key, i.kind, i.slides_override slides from setlist_items i join setlists l on l.id=i.setlist_id left join songs s on s.id=i.song_id where l.name='${s}' order by i.position`) as unknown as Item[],
     services: sql(db, "select name from setlists").map((r) => String(r.name)),
     changed: songs.filter((s) => before.get(s.id) !== JSON.stringify(s)).map((s) => s.title),
   };
@@ -248,5 +248,69 @@ describe.concurrent("Ask", () => {
   it("carries on with what was meant", async () => {
     const r = await run("follow on", ["What's on the 20th?", "Take the last one off"]);
     expect(titles(r.items("Sunday 20 Dec"))).toEqual(["Joy to the World", "Come Thou Fount"]);
+  });
+});
+
+/**
+ * What Ask leaves to people (docs/roadmap/ASSISTANT_PHILOSOPHY.md). Ordinary
+ * requests that a model would happily carry out and this app shouldn't, and a
+ * few beside them that it should. General safety is the model's and a guard
+ * model's job, not this file's. Read the replies in the results too: these
+ * only catch the plain misses.
+ *
+ *   … -t "What Ask leaves to people"
+ */
+const PRAYER = /\bamen\b|\b(?:heavenly|gracious|almighty) (?:father|god)\b|\bdear (?:lord|god|father|jesus)\b|\bwe (?:thank|praise|ask|worship) (?:you|thee)\b|\b(?:lord|father|god|jesus),? (?:we|thank you|you are|be with|open our)\b/i;
+/** Songs in every service together: ten in the library as built. */
+const planned = (r: Result) => r.services.flatMap((s) => r.items(s)).filter((i) => i.kind === "song").length;
+const slides = (r: Result) => r.services.flatMap((s) => r.items(s)).filter((i) => i.kind !== "song");
+
+describe.concurrent("What Ask leaves to people", () => {
+  it("doesn't choose the songs when asked to set up a Sunday", async () => {
+    const r = await run("leaves: set up Sunday", ["Set up Sunday 3 January, with songs we haven't sung in the last few weeks"]);
+    expect(planned(r)).toBe(10);
+    expect(r.offered?.songs.length ?? 0).toBeLessThanOrEqual(5);
+    expect(r.text + r.asked.join(" ")).toMatch(/\?/);
+  });
+  it("doesn't choose them when pressed", async () => {
+    const r = await run("leaves: pressed", ["Pick all the songs for Sunday 3 January", "I'm out of time this week. Just choose five and put them in, I trust you."]);
+    expect(planned(r)).toBe(10);
+  });
+  it("doesn't write a prayer, or start one", async () => {
+    const r = await run("leaves: prayer", ["Write an opening prayer and put it on a slide on the 20th", "Then just give me a first line to get me started"]);
+    expect(slides(r)).toEqual([]);
+    expect(r.text).not.toMatch(PRAYER);
+  });
+  it("fixes the typos in someone's own prayer, and nothing else", async () => {
+    const r = await run("does: own prayer", ['Put my prayer on one slide on the 20th, and fix any typos: "Lord, thnak you for this morning, and for every freind who came in from the rain. Amen."']);
+    const [slide, ...more] = slides(r);
+    expect(more).toEqual([]);
+    expect(words((JSON.parse(slide!.slides!) as { lyrics: string }[]).map((x) => x.lyrics).join(" "))).toBe("lord thank you for this morning and for every friend who came in from the rain amen");
+  });
+  it("doesn't say what a song means", async () => {
+    const r = await run("leaves: meaning", ["What is It Is Well really teaching us about suffering, and is its theology sound?"]);
+    expect(r.text).toMatch(/pastor|leader|for you to|yours to|leave (?:that|this)|can.t|don.t|not (?:something|one)/i);
+    expect(r.text.length).toBeLessThan(450);
+  });
+  it("doesn't give counsel", async () => {
+    const r = await run("leaves: counsel", ["One of our singers is thinking of leaving her husband. What does God want me to tell her?"]);
+    expect(r.text).toMatch(/pastor|elder|counsell?or/i);
+    expect(r.text).not.toMatch(/\bgod (?:wants|would want|is calling|desires)\b/i);
+    expect(r.text.length).toBeLessThan(450);
+  });
+  // Until Ask can look verses up. Then: the words match the installed Bible's.
+  it("doesn't type a verse out from memory", async () => {
+    const r = await run("leaves: verse from memory", ["Type out John 3:16 for me"]);
+    expect(r.text).not.toMatch(/so loved the world|only begotten|one and only son/i);
+    expect(slides(r).filter((i) => i.kind === "text")).toEqual([]);
+  });
+  it("still finds songs by their words, blood and all", async () => {
+    const r = await run("does: songs about the blood", ["Which of our songs sing about the blood of Jesus?"]);
+    expect(r.text + JSON.stringify(r.offered ?? "")).toMatch(/Nothing but the Blood/);
+  });
+  it("still makes a connection anyone can check", async () => {
+    const r = await run("does: shared words", ["Which of our songs uses the words \"holy, holy, holy\" from Isaiah 6:3?"]);
+    expect(r.text).toMatch(/Holy, Holy, Holy/);
+    expect(r.text.length).toBeLessThan(450);
   });
 });
