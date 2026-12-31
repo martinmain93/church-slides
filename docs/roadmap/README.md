@@ -36,7 +36,8 @@ microphone, its cost, and the other chips.
 Added 2026-12-30, before more work on Ask: **decide what Ask is for, and what
 it leaves to people.** One tap on a chip made a full set of songs for Sunday.
 Choosing them is the worship leader's part: Ask may suggest a few and ask good
-questions, but never choose a whole set. Agree the wider philosophy, then
+questions, but never choose a whole set. Nor does it write prayers, give
+counsel, or interpret scripture or lyrics. Agree the wider philosophy, then
 bring the chips and instructions into line.
 [ASSISTANT_PHILOSOPHY](ASSISTANT_PHILOSOPHY.md)
 
