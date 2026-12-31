@@ -18,6 +18,10 @@ obvious than limitlessly flexible.
   controls.
 - **Automate what can be automated.** The app picks the screen setup, splits
   slides, follows the room. People confirm; they don't configure.
+- **But not the leader's part.** Ask does the chores and offers a few ideas. It
+  never chooses a whole set, writes a prayer, gives counsel or interprets
+  scripture or lyrics
+  ([ASSISTANT_PHILOSOPHY](roadmap/ASSISTANT_PHILOSOPHY.md)).
 - **Hide it until it's used.** Power features live behind "⋯" or appear once
   they're active, never as permanent header buttons.
 

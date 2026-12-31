@@ -516,7 +516,11 @@ describe("the panel", () => {
     const id = await lib.createSong({ title: "Broken", body_text: "[Verse 1]\nWe de - scend\nThe mor - ning road" });
     expect((await chipsFor(lib, { songId: id })).map((c) => c.label)).toEqual(["Tidy up the words"]);
     const set = await lib.createSetlist("Sunday 6 Dec", "2026-12-06");
-    expect((await chipsFor(lib, { serviceId: set })).map((c) => c.label)).toEqual(["Fill it like the last service"]);
+    expect((await chipsFor(lib, { serviceId: set })).map((c) => c.label)).toEqual(["Plan this service"]);
+    // Planning opens a conversation: a tap never asks for a whole set.
+    const plan = [...(await chipsFor(lib, { serviceId: set })), ...(await chipsFor(lib, {}, undefined, new Date("2026-12-31T12:00:00")))].filter((c) => c.label.startsWith("Plan "));
+    expect(plan.map((c) => c.label)).toEqual(["Plan this service", "Plan Sunday 3 Jan"]);
+    for (const c of plan) expect(c.ask).toMatch(/a few songs .* ask .* I'll choose the songs\.$/);
     await lib.addSong(set, id);
     expect((await chipsFor(lib, { serviceId: set }))[0]!.label).toBe("1 song without chords");
     await panel(lib);

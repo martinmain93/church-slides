@@ -1,7 +1,7 @@
 # Ask: what's next (agreed 2026-12-02)
 
-**Under review (2026-12-30):** Ask must not choose a whole set of songs, which
-two of section 7's chips do.
+**Since 2026-12-31** Ask doesn't choose a whole set of songs, and two of section
+7's chips now open a conversation instead.
 [ASSISTANT_PHILOSOPHY](ASSISTANT_PHILOSOPHY.md) comes first where they differ.
 
 **Status (2026-12-14):** sections 1–3 built for the desktop and web apps:

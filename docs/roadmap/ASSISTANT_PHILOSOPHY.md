@@ -2,7 +2,23 @@
 
 Status: **draft for discussion** (2026-12-30). The two rules are the
 maintainer's and are decided. The rest is a proposal to argue with, and the
-questions at the end are open. Nothing is built.
+questions at the end are open.
+
+**Built 2026-12-31:** the two chips, the instructions (desktop, web, iPhone and
+both MCP servers), and Llama Guard 4 in the server's gateway. It blocks: 32
+hymns, Bible passages and ordinary replies all passed it.
+
+On the bench with Kimi K3.1 Pro, Ask did what it should in 3 of the 9 cases in
+#71 with the old instructions, and in all 9 with the new ones, one run each. The
+first try refused to put a person's own prayer on a slide, so that line was
+rewritten and the cases it touches rerun. The 25 older cases still pass.
+
+Not built: the verse lookup, the profanity list, the
+prayer patterns, and a check in the code (question 7).
+
+Where a question was open, the instructions take the proposed answer. For
+question 1 there wasn't one: Ask says the choice is the leader's, then offers up
+to three ideas. For question 3, Claude over MCP is told the same.
 
 ## What happened
 
@@ -48,7 +64,7 @@ Proposed, for where that line falls:
 
 ### Draft instructions for Ask
 
-Not tested yet.
+Now in the app, with a few additions (`src/assistant/conversation.ts`).
 
 > - Don't write prayers or any words addressed to God, including samples or a
 >   first line. You may put the person's own words on a slide and fix typos in
@@ -169,7 +185,7 @@ the words with a use in the Bible, and names, off its list before using it.
 
 ## Where the app goes against this today
 
-Read from the source on 2026-12-30.
+Read from the source on 2026-12-30, before the changes above.
 
 | Where | Today | Proposed |
 | --- | --- | --- |

@@ -120,7 +120,7 @@ const OFFER: ToolSpec = {
       songs: {
         type: "array",
         items: { type: "object", properties: { song_id: { type: "string" }, why: text('Why it fits, in under eight words: "Same key, not sung since October".') }, required: ["song_id"] },
-        description: "Two to five songs, the best first.",
+        description: "Two or three songs, the best first (up to five if they ask for more). Never a whole set.",
       },
     },
     required: ["service_id", "songs"],
