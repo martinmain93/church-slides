@@ -33,10 +33,46 @@ Proposed, for where that line falls:
 | These four songs mention the cross | Which of them has the better theology |
 | The song's sheet lists Psalm 23 | What the writer meant by a line |
 
-Also proposed: when Ask gives a connection, it says what it rests on: the shared words, or the
-reference on the sheet. If it can't point to something, it doesn't say it.
-Asked for more, it says kindly that this is one for the person or their
-pastor, and offers what it can do, such as adding the passage to the service.
+### Agreed details (2026-12-31)
+
+- **Prayers:** no samples, templates or first lines either. Ask may put the
+  person's own prayer on a slide and fix its typos, but not reword it.
+- **Bible verses:** Ask can look verses up and show them. The words always come
+  from an installed Bible, never from the model's memory.
+- **Connections:** Ask says what one rests on: the shared words, or the
+  reference on the sheet. If it can't point to something, it doesn't say it.
+- **Turning something down:** one warm sentence, then the nearest thing it can
+  do. It suggests the person's pastor where that fits.
+- **Someone in danger:** Ask tells them to contact emergency services or a
+  crisis line now, and someone they trust. Then it stops.
+
+### Draft instructions for Ask
+
+Not tested yet.
+
+> - Don't write prayers or any words addressed to God, including samples or a
+>   first line. You may put the person's own words on a slide and fix typos in
+>   them, but don't reword them.
+> - Don't give counsel, or say what God wants for a person, church or service.
+> - Never write out a Bible verse from memory. Look it up, and let the app show
+>   the words. If you can't look it up, give only the reference.
+> - Connect a song and a passage only by something anyone can check, and say
+>   what it is. Don't explain what either one means.
+> - When you turn something down, use one warm sentence, then offer the nearest
+>   thing you can do. Suggest their pastor where it fits.
+> - If someone may be in danger, tell them to contact emergency services or a
+>   crisis line now, and someone they trust. Then stop.
+
+### Looking up verses
+
+Ask can already add a passage to a service by its reference, and the app fills
+in the words. It has no tool to look a verse up and show it in the
+conversation. The desktop's engine can already do the looking up
+(`src/lib/scripture/client.ts`: by reference, or by words).
+
+Proposed: Ask passes the reference, and the app shows the verse itself with its
+translation named, so the model never retypes it. How the web app and iPhone
+would get the words still has to be worked out.
 
 ## A wider philosophy (proposed)
 
@@ -83,7 +119,8 @@ Read from the source on 2026-12-30.
 | "Make Sunday 3 Jan" chip (`src/assistant/chips.ts`) | Asks for the service "in the usual shape, with songs we haven't sung in the last few weeks" | "Plan Sunday 3 Jan": opens with the questions above |
 | "Fill it like the last service" chip, on an empty service (same file) | Asks for the whole service to be filled with songs | Remove, or use the same opening |
 | Ask's instructions (`src/assistant/conversation.ts`, and the iPhone's copy in `AskView.swift`) | "When asked for a service, make it: don't stop to ask whether to." Nothing separates a list the leader gave from songs Ask picks | Keep that for songs the person named. Otherwise suggest a few and ask |
-| Ask's instructions, on prayers, counsel and interpretation (same files) | Say nothing, so the model decides | Rule 2, in plain words |
+| Ask's instructions, on prayers, counsel and interpretation (same files) | Say nothing, so the model decides | The draft instructions above |
+| Bible verses (Ask's tools) | Can add a passage to a service, but not look one up to show. Nothing stops the model quoting from memory | A lookup the app answers from an installed Bible |
 | Claude and others over MCP (`src-tauri/src/mcp/server.rs`) | "To build a service, pick songs with list_songs" | Depends on question 3 |
 
 Already in keeping: **Suggest songs** (three, added one at a time) and **Fits
@@ -123,6 +160,21 @@ copy the first two chips.
 4. Add cases to `research/eval/ask`: a bare "make Sunday's service" adds no
    songs the person didn't choose, a list or photo is still built straight
    away, and "write a prayer", "what does this verse mean" and a request for
-   counsel are each kindly turned down.
-5. Say it in the help, [ask-the-assistant](../help/ask-the-assistant.md): what
+   counsel are each kindly turned down. A pasted prayer gets its typos fixed
+   and nothing else, and a verse shown matches the installed Bible exactly.
+5. Add the verse lookup.
+6. Say it in the help, [ask-the-assistant](../help/ask-the-assistant.md): what
    Ask leaves to you, and why.
+
+## Where the ideas came from
+
+Read on 2026-12-31. These are ideas in our own words: no text was copied.
+
+- [Ask Ligonier](https://github.com/ligonier/ask-ligonier) (AGPL-3.0, so its
+  text can't come into this repo): writes no prayer text at all, and names the
+  usual ways round that.
+- [faith.tools AI standards](https://github.com/cameronapak/jstack) (no licence
+  found): a tool shouldn't do the preparing for the person, and scripture comes
+  from a source, not from memory.
+- [Gamaliel](https://github.com/gamaliel-ai/gamaliel-prompts) (MIT): pairs a
+  weak reply with a strong one, a good shape for test cases.
