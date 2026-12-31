@@ -1,7 +1,7 @@
 ---
 title: Ask, the assistant
 summary: Say what you want done to your songs or services, and Ask does it.
-words: ask ai assistant chat undo remember forget notes delete history photo list privacy data
+words: ask ai choose pick songs prayer verse meaning plan assistant chat undo remember forget notes delete history photo list privacy data
 devices: [computer, web]
 covers:
   - src/assistant/**
@@ -17,6 +17,12 @@ It asks before it deletes anything.
 
 :::details[What Ask can't do]
 It can't change slides during a service, or place chords over words.
+:::
+
+:::details[What Ask leaves to you]
+Choosing the songs. In a service with no songs yet, press **Plan this service**. Ask offers a few you haven't sung lately, and asks if you have a theme or a scripture in mind. You add the ones you want.
+
+It doesn't write prayers, give counsel, or say what a passage or a lyric means. That's for you and your pastor. It can put your own words on a slide and fix the typos.
 :::
 
 :::details[What Ask remembers]

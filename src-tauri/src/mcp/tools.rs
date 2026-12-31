@@ -1095,7 +1095,7 @@ pub fn specs() -> Value {
         {
             "name": "add_text_to_setlist",
             "title": "Add text slides to a service",
-            "description": "Add one-off text slides to a service: sermon points, announcements, a welcome, \
+            "description": "Add one-off text slides to a service: sermon points, announcements, a heading, \
                 names for a baptism, a responsive reading. Plain words only — no formatting, images \
                 or layout; the church's lyrics style decides how they look.",
             "inputSchema": {

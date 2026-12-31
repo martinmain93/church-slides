@@ -90,8 +90,9 @@ export function UsageConsentPrompt({
           Help improve Church Slides?
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          Your songs, services and audio stay on this computer either way. Choose
-          what you&rsquo;re happy to send to the developer:
+          Your songs, services and audio leave this computer only when you share
+          them or use an online feature, such as an organization&rsquo;s library.
+          Choose what else you&rsquo;re happy to send to the developer:
         </p>
         <div className="mt-4 space-y-3">
           <Choice

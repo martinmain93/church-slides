@@ -1,6 +1,6 @@
 # Privacy and encryption
 
-**Status (2026-12-31):** agreed as a direction, nothing built. Each step
+**Status (2026-12-31):** agreed as a direction, only the wording in step 1 started. Each step
 needs its own approved user story before code
 ([CONTRIBUTING](../../CONTRIBUTING.md#process)).
 
@@ -19,18 +19,17 @@ closes the gaps, then says so plainly.
 First, because every later promise rests on it.
 
 - **Spoken requests.** They turn on by themselves when a computer signs in to
-  an organization with AI. Any one of a list of common words ("let", "go",
+  an organization with AI, and can be turned off in Settings. Any one of a list of common words ("let", "go",
   "John") sends the last few seconds of speech, as text, to the hosted model.
   Replayed over 265 minutes of sermons and meetings, 3,388 utterances passed
   that gate
   ([SPOKEN_REQUESTS_2026_12](../research/SPOKEN_REQUESTS_2026_12.md)). Make
   it a choice, narrow what's sent, or both (see the open questions).
-- **The first question the app asks** says songs, services and audio "stay on
-  this computer either way". That stops being true once a church shares its
-  library or listens online. Say what's true with and without an account.
-- **Error reports.** `SECURITY.md` calls them opt-in, but the box starts
-  ticked, and the web app sends them without asking. Make the words and the
-  behaviour match.
+- **The first question the app asks** said songs, services and audio "stay on
+  this computer either way". Reworded 2026-12-31 to say when they leave it.
+- **Error reports.** `SECURITY.md` called them opt-in; since 2026-12-31 it says
+  what happens. Still to decide: whether the box should start ticked, and
+  whether the web app should ask.
 - **Deleted songs and services** stay on the server while the organization
   exists. Remove them for good after a set time, long enough for a computer
   that has been offline to hear about the deletion.

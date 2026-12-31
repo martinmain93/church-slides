@@ -78,6 +78,9 @@ async function withoutChords(library: LibrarySource, serviceId: string): Promise
 }
 
 const SUGGEST = "Suggest three songs from the library that would fit at the end of this service, by key, tempo and theme, that we haven't sung lately. Don't add one yet.";
+/** Opens a conversation, never a finished set: choosing the songs is the
+ * leader's part (docs/roadmap/ASSISTANT_PHILOSOPHY.md). */
+const PLAN = "Show me a few songs we like but haven't sung in a few weeks, and ask if there's a theme or a scripture to find songs for. I'll choose the songs.";
 const CHECK = "What in the library needs attention? Just tell me, don't change anything yet.";
 
 async function fitting(library: LibrarySource, where: Whereabouts, now: Date): Promise<Chip[]> {
@@ -95,7 +98,7 @@ async function fitting(library: LibrarySource, where: Whereabouts, now: Date): P
     const set = await library.getSetlist(where.serviceId);
     if (!set) return [];
     const songs = set.items.filter((i) => i.song && (i.kind ?? "song") === "song");
-    if (!songs.length) return [{ label: "Fill it like the last service", ask: "Fill this service like the most recent one before it: the same shape, with songs we haven't sung in the last few weeks." }];
+    if (!songs.length) return [{ label: "Plan this service", ask: `Help me plan this service. ${PLAN}` }];
     const bare = await withoutChords(library, where.serviceId);
     if (bare) chips.push({ label: `${some(bare, "song")} without chords`, ask: `Which songs in this service have no chords?${perms.editSongs ? " Ask me for their sheets." : ""}` });
     chips.push({ label: "Suggest songs", ask: SUGGEST });
@@ -104,7 +107,7 @@ async function fitting(library: LibrarySource, where: Whereabouts, now: Date): P
   const services = await library.listSetlists();
   const next = nextServiceDate(now);
   if (services.length && !services.some((s) => s.service_date === next)) {
-    chips.push({ label: `Make ${serviceDateName(next)}`, ask: `Make the service for ${serviceDateName(next)} in the usual shape, with songs we haven't sung in the last few weeks.` });
+    chips.push({ label: `Plan ${serviceDateName(next)}`, ask: `Help me plan ${serviceDateName(next)}. ${PLAN}` });
   }
   const today = isoDate(now);
   const soon = services.filter((s) => s.service_date && s.service_date >= today).sort((a, b) => a.service_date!.localeCompare(b.service_date!))[0];
