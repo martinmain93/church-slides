@@ -149,6 +149,20 @@ Before that (2026-12-01): the band chart and Ask, released in 0.4.0.
   installers.
 - **Linux packages.** Linux builds from source today but isn't packaged.
 
+### Privacy and languages
+
+Added 2026-12-31. Not yet placed in "Next up".
+
+- **Privacy and encryption.** First make what we say about privacy exactly
+  true (spoken requests, error reports, deleted songs), then say it simply.
+  After that, a private mode where nothing is sent or announced, and
+  encryption on the computer and the local network. A shared library that
+  our server can't read comes later, if churches ask.
+  [PRIVACY_AND_ENCRYPTION](PRIVACY_AND_ENCRYPTION.md)
+- **More languages.** Songs and Bibles in any script, then the app itself,
+  then the AI that follows the band, which only knows English today.
+  [LANGUAGES](LANGUAGES.md)
+
 ### Ready for churches we don't know
 
 Added 2026-12-23, for the bigger release and before the public beta.
